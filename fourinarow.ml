@@ -91,16 +91,16 @@ module Robdd (Var:RobddVar)
       | _ -> assert false
 
   (* TODO cache *)
-  let (|||) a b = match a.t, b.t with
+  let rec (|||) a b = match a.t, b.t with
   | True, _ -> t
   | _, True -> t
   | False, _ -> b
   | _, False -> a
   | Tree (v1, iftrue1, iffalse1), Tree(v2, iftrue2, iffalse2) ->
       match Var.compare v1 v2 with
-      | 0 -> link v1 (iftrue1 &&& iftrue2) (iffalse1 &&& iffalse2)
-      | 1 -> link v1 (iftrue1 &&& b) (iffalse1 &&& b)
-      | -1 -> link v2 (iftrue2 &&& a) (iffalse2 &&& a)
+      | 0 -> link v1 (iftrue1 ||| iftrue2) (iffalse1 ||| iffalse2)
+      | 1 -> link v1 (iftrue1 ||| b) (iffalse1 ||| b)
+      | -1 -> link v2 (iftrue2 ||| a) (iffalse2 ||| a)
       | _ -> assert false
 
   let conj li = (* &&& *)
