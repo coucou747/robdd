@@ -138,7 +138,7 @@ module Robdd (Var:RobddVar)
         Hashtbl.add cache t.id ();
         match t.t with
         | Tree (_, iftrue, iffalse) ->
-            Format.fprintf f "%a -> %a;@\n%a -> %a [type=s];@\n%a%a"
+            Format.fprintf f "%a -> %a [arrowhead=box];@\n%a -> %a [arrowhead=obox];@\n%a%a"
               pp_lien t pp_lien iftrue
                   pp_lien t pp_lien iffalse
                       (pp_links cache) iftrue
