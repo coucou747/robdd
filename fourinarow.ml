@@ -174,9 +174,25 @@ let won sx sy aligned =
   and noirs = cases false
   and allx = 0 -- (sx - 1)
   and ally = 0 -- (sy - 1) in
+  let vide = Array.init sx (fun x ->
+    Array.init sy (fun y ->
+      let varb = FourInARowCase.make true x y
+      and varn = FourInARowCase.make false x y
+      in assertfalse varb &&& assertfalse varn))
+  in
+  let pleine = Array.init sx (fun x ->
+    Array.init sy (fun y ->
+      let varb = FourInARowCase.make true x y
+      and varn = FourInARowCase.make false x y
+      in asserttrue varb ||| asserttrue varn))
+  in
   let allcases = List.flatten (List.map (fun x -> List.map (fun y -> x, y) ally) allx) in
-  let coherent = List.map (fun (x, y) -> not' (blancs.(x).(y) &&& noirs.(x).(y))) allcases
-  in conj coherent
+  let coherent1 = List.map (fun (x, y) -> not' (blancs.(x).(y) &&& noirs.(x).(y))) allcases in
+  let coherent_gravity = List.flatten (List.map (fun x ->
+    List.map (fun y ->
+      let y2 = y + 1 in
+      not' (vide.(x).(y) &&& pleine.(x).(y2))) (0 -- (sy - 2))) allx)
+  in (List.append coherent1 coherent_gravity) |> conj
 
 let main =
   Format.printf "@[<v 2>digraph coherent {@\n%a@]@\n}@\n" F.pp (won 2 2 2)
