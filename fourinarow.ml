@@ -51,16 +51,24 @@ module Robdd (Var:RobddVar)
   let t = { id = -1; t = True }
   let f = { id = -2; t = False }
 
-  (* TODO cache *)
-  let rec not' l =
-    match l.t with
-    | True -> f
-    | False -> t
-    | Tree (v, iftrue, iffalse) -> link v (not' iftrue) (not' iffalse)
-   
+  let not' l =
+    let cache = Hashtbl.create 1000 in
+    let rec func l =
+      try Hashtbl.find cache l.id
+      with Not_found ->
+        match l.t with
+        | True -> f
+        | False -> t
+        | Tree (v, iftrue, iffalse) ->
+            let o = link v (func iftrue) (func iffalse)
+            in begin
+              Hashtbl.add cache l.id o;
+              o
+            end
+    in func l
+
   let asserttrue v = link v t f
   let assertfalse v = link v f t
-
 
   let equal_var v1 v2 =
     match Var.compare v1 v2 with
@@ -86,31 +94,31 @@ module Robdd (Var:RobddVar)
 
   let sort li = List.sort compare li
 
-  (* TODO cache *)
-  let rec (&&&) a b = match a.t, b.t with
-  | True, _ -> b
-  | _, True -> a
-  | False, _ -> f
-  | _, False -> f
-  | Tree (v1, iftrue1, iffalse1), Tree(v2, iftrue2, iffalse2) ->
-      match Var.compare v1 v2 with
-      | 0 -> link v1 (iftrue1 &&& iftrue2) (iffalse1 &&& iffalse2)
-      | 1 -> link v1 (iftrue1 &&& b) (iffalse1 &&& b)
-      | -1 -> link v2 (iftrue2 &&& a) (iffalse2 &&& a)
-      | _ -> assert false
+  let rec op iftrue iffalse a b =
+    let cache = Hashtbl.create 1000 in
+    let rec f a b = match a.t, b.t with
+    | True, _ -> iftrue b
+    | _, True -> iftrue a
+    | False, _ -> iffalse b
+    | _, False -> iffalse a
+    | Tree (v1, iftrue1, iffalse1), Tree(v2, iftrue2, iffalse2) ->
+        let key = (a.id, b.id) in
+        try Hashtbl.find cache key
+        with Not_found ->
+          let o = match Var.compare v1 v2 with
+          | 0 -> link v1 (f iftrue1 iftrue2) (f iffalse1 iffalse2)
+          | 1 -> link v1 (f iftrue1 b) (f iffalse1 b)
+          | -1 -> link v2 (f iftrue2 a) (f iffalse2 a)
+          | _ -> assert false
+          in begin
+            Hashtbl.add cache key o;
+            o
+          end
+    in f a b
 
-  (* TODO cache *)
-  let rec (|||) a b = match a.t, b.t with
-  | True, _ -> t
-  | _, True -> t
-  | False, _ -> b
-  | _, False -> a
-  | Tree (v1, iftrue1, iffalse1), Tree(v2, iftrue2, iffalse2) ->
-      match Var.compare v1 v2 with
-      | 0 -> link v1 (iftrue1 ||| iftrue2) (iffalse1 ||| iffalse2)
-      | 1 -> link v1 (iftrue1 ||| b) (iffalse1 ||| b)
-      | -1 -> link v2 (iftrue2 ||| a) (iffalse2 ||| a)
-      | _ -> assert false
+  let (&&&) a b = op (fun x -> x) (fun _ -> f) a b
+
+  let (|||) a b = op (fun _ -> t) (fun x -> x) a b
 
   let conj li = (* &&& *)
     match sort li with
