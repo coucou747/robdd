@@ -162,9 +162,9 @@ module Robdd (Var:RobddVar)
 
 end 
 module FourInARowCase = struct
-  type t = int * int * bool
-  let make color x y = (x, y, color)
-  let pp f (x, y, color) = Format.fprintf f "(%b, %i, %i)" color x y
+  type t = int * int * int * bool
+  let make board color x y = (board, x, y, color)
+  let pp f (board, x, y, color) = Format.fprintf f "(%d, %b, %i, %i)" board color x y
   let compare = compare
 end
 
@@ -174,34 +174,82 @@ let rec (--) a b = if a = b then [a] else a :: ((a+1) -- b);;
 
 let won sx sy aligned =
   let open F in
-  let cases color = Array.init sx (fun x ->
+  let cases plateau color = Array.init sx (fun x ->
     Array.init sy (fun y ->
-      let var = FourInARowCase.make color x y
+      let var = FourInARowCase.make plateau color x y
       in asserttrue var))
   in
-  let blancs = cases true
-  and noirs = cases false
+  let whites = cases 0 true
+  and blacks = cases 0 false
   and allx = 0 -- (sx - 1)
   and ally = 0 -- (sy - 1) in
-  let vide = Array.init sx (fun x ->
+  let empty = Array.init sx (fun x ->
     Array.init sy (fun y ->
-      let varb = FourInARowCase.make true x y
-      and varn = FourInARowCase.make false x y
+      let varb = FourInARowCase.make 0 true x y
+      and varn = FourInARowCase.make 0 false x y
       in assertfalse varb &&& assertfalse varn))
   in
-  let pleine = Array.init sx (fun x ->
+  let full = Array.init sx (fun x ->
     Array.init sy (fun y ->
-      let varb = FourInARowCase.make true x y
-      and varn = FourInARowCase.make false x y
+      let varb = FourInARowCase.make 0 true x y
+      and varn = FourInARowCase.make 0 false x y
       in asserttrue varb ||| asserttrue varn))
   in
   let allcases = List.flatten (List.map (fun x -> List.map (fun y -> x, y) ally) allx) in
-  let coherent1 = List.map (fun (x, y) -> not' (blancs.(x).(y) &&& noirs.(x).(y))) allcases in
+  let coherent1 = List.map (fun (x, y) -> not' (whites.(x).(y) &&& blacks.(x).(y))) allcases in
   let coherent_gravity = List.flatten (List.map (fun x ->
     List.map (fun y ->
       let y2 = y + 1 in
-      not' (vide.(x).(y) &&& pleine.(x).(y2))) (0 -- (sy - 2))) allx)
-  in (List.append coherent1 coherent_gravity) |> conj
+      not' (empty.(x).(y) &&& full.(x).(y2))) (0 -- (sy - 2))) allx) in
+  let coherent = (List.append coherent1 coherent_gravity) |> conj in
+  let start_aligned_y = 0 -- (sy - aligned) in
+  let start_aligned_x = 0 -- (sx - aligned) in
+  let won_horizontal color =
+    let aligned_x = List.map (fun start_x ->
+      start_x -- (start_x + aligned - 1)) start_aligned_x in
+    List.map (fun y -> List.map (fun lix ->
+      conj (List.map (fun x -> color.(x).(y)) lix)) aligned_x) ally |> List.flatten in
+  let won_vertical color =
+    let aligned_y = List.map (fun start_y ->
+      start_y -- (start_y + aligned - 1)) start_aligned_y in
+    List.map (fun x -> List.map (fun liy ->
+      conj (List.map (fun y -> color.(x).(y)) liy)) aligned_y) allx |> List.flatten in
+  let won_diag1 color =
+    List.map (fun x ->
+      List.map (fun y ->
+        conj (List.map (fun d -> color.(x + d).(y + d)) (0 -- (aligned - 1)))
+               ) start_aligned_y
+             ) start_aligned_x |> List.flatten in
+  let won_diag2 color =
+    List.map (fun x ->
+      List.map (fun y ->
+        conj (List.map (fun d -> color.(x + d).(y + aligned - 1 - d)) (0 -- (aligned - 1)))
+               ) start_aligned_y
+             ) start_aligned_x |> List.flatten in
+  let won color = List.flatten
+      [ won_horizontal color;
+        won_vertical color;
+        won_diag1 color;
+        won_diag2 color] |> disj in
+  let ended = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
+  let won_whites = won whites in
+  let won_blacks = won blacks in
+  let nulle = ended &&& not' won_whites &&& not' won_blacks in
+  let transition color =
+    List.map (fun (x, y) ->
+      let case0 = FourInARowCase.make 0 color x y
+      and case1 = FourInARowCase.make 1 color x y
+      and case0_o = FourInARowCase.make 0 (not color) x y
+      and case1_o = FourInARowCase.make 1 (not color) x y
+      in (assertfalse case1) :: (asserttrue case0) :: (equal_var case0_o case1_o) ::
+      List.flatten (List.map (fun (x', y') ->
+        if x' = x && y' = y then [] else
+        let case0 = FourInARowCase.make 0 color x' y'
+        and case1 = FourInARowCase.make 1 color x' y'
+        and case0_o = FourInARowCase.make 0 (not color) x' y'
+        and case1_o = FourInARowCase.make 1 (not color) x' y'
+        in [equal_var case0 case1; equal_var case0_o case1_o]) allcases) |> conj) allcases |> disj
+  in transition true
 
 let main =
-  Format.printf "@[<v 2>digraph coherent {@\n%a@]@\n}@\n" F.pp (won 2 2 2)
+  Format.printf "@[<v 2>digraph coherent {@\n%a@]@\n}@\n" F.pp (won 3 3 3)
