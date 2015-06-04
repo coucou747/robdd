@@ -171,8 +171,8 @@ module Robdd (Var:RobddVar)
 end 
 module FourInARowCase = struct
   type t = int * int * int * bool
-  let make board color x y = (board, x, y, color)
-  let pp f (board, x, y, color) = Format.fprintf f "(%d, %b, %i, %i)" board color x y
+  let make board color x y = (x, y, board, color)
+  let pp f (x, y, board, color) = Format.fprintf f "(%d, %b, %i, %i)" board color x y
   let compare = compare
 end
 
