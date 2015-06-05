@@ -286,7 +286,7 @@ module F = Robdd(FourInARowCase)
 
 let rec (--) a b = if a = b then [a] else a :: ((a+1) -- b);;
 
-let won sx sy aligned =
+let won gravity sx sy aligned =
   let open F in
   let cases plateau color = Array.init sx (fun x ->
     Array.init sy (fun y ->
@@ -310,12 +310,17 @@ let won sx sy aligned =
       in asserttrue varb ||| asserttrue varn))
   in
   let allcases = List.flatten (List.map (fun x -> List.map (fun y -> x, y) ally) allx) in
-  let coherent1 = List.map (fun (x, y) -> not' (whites.(x).(y) &&& blacks.(x).(y))) allcases in
-  let coherent_gravity = List.flatten (List.map (fun x ->
-    List.map (fun y ->
-      let y2 = y + 1 in
-      not' (empty.(x).(y) &&& full.(x).(y2))) (0 -- (sy - 2))) allx) in
-  let coherent = (List.append coherent1 coherent_gravity) |> conj in
+
+  let coherent =
+    let case_content = List.map (fun (x, y) -> not' (whites.(x).(y) &&& blacks.(x).(y))) allcases in
+    if gravity then
+      let coherent_gravity = List.flatten (List.map (fun x ->
+        List.map (fun y ->
+          let y2 = y + 1 in
+          not' (empty.(x).(y) &&& full.(x).(y2))) (0 -- (sy - 2))) allx)
+      in List.append case_content coherent_gravity |> conj
+    else case_content |> conj
+  in
   let start_aligned_y = 0 -- (sy - aligned) in
   let start_aligned_x = 0 -- (sx - aligned) in
   let won_horizontal color =
