@@ -21,10 +21,30 @@ module type RoBddT = sig
   val equal_var : var -> var -> t
   val fetch : (var -> bool) -> t -> bool
   val pp : Format.formatter -> t -> unit
+  module VarsSet : sig
+    include Set.S with type elt = var
+    val from_list : var list -> t
+  end
+  module VarsMap : sig
+    include Map.S with type key = var
+    val from_list : (var * 'a) list -> 'a t
+  end
+  val rename_variables : var VarsMap.t -> t -> t
+  val remove_variables : VarsSet.t -> t -> t
+  val count_nodes : t -> int
 end
 
-module Robdd (Var:RobddVar)
-    : RoBddT with type var = Var.t = struct
+module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
+
+  module VarsSet = struct
+    include Set.Make(Var)
+    let from_list li = List.fold_left (fun acc key -> add key acc) empty li
+  end
+  module VarsMap = struct
+    include Map.Make(Var)
+    let from_list li = List.fold_left (fun acc (key, v) -> add key v acc) empty li
+  end
+
   type t0 = True | False | Tree of Var.t * t * t
   and t = { id : int; t : t0 }
   type var = Var.t
@@ -187,7 +207,74 @@ module Robdd (Var:RobddVar)
     let cachelinks = Hashtbl.create 1000 in
     Format.fprintf f "%a%a" (pp_vars cachevars) t (pp_links cachelinks) t
 
-end 
+  let rec pp_small n f t =
+    match t.t with
+    | True -> Format.fprintf f "True"
+    | False -> Format.fprintf f "False"
+    | Tree(v, iftrue, iffalse) ->
+        if n = 0 then 
+          Format.fprintf f "Tree(%a, ..., ...)" Var.pp v
+        else
+          let p = pp_small (n - 1) in
+          Format.fprintf f "Tree(%a, %a, %a)" Var.pp v p iftrue p iffalse
+
+  let rename_variables map l =
+    let cache = Hashtbl.create 1000 in
+    let rec transform l = match l.t with
+    | True -> t
+    | False -> f
+    | Tree(v, iftrue, iffalse) ->
+        try Hashtbl.find cache l.id
+        with Not_found ->
+          let iftrue = transform iftrue
+          and iffalse = transform iffalse in
+          let o =
+            let v' = try VarsMap.find v map
+            with Not_found -> v in
+            link v' iftrue iffalse
+          in begin
+            Hashtbl.add cache l.id o;
+            o
+          end
+    in transform l
+
+  let remove_variables set l =
+    let cache = Hashtbl.create 1000 in
+    let rec transform l = match l.t with
+    | True -> t
+    | False -> f
+    | Tree(v, iftrue, iffalse) ->
+        try Hashtbl.find cache l.id
+        with Not_found ->
+          let iftrue = transform iftrue
+          and iffalse = transform iffalse in
+          let o =
+            if VarsSet.mem v set then iftrue ||| iffalse
+            else
+              link v iftrue iffalse
+          in begin
+            Hashtbl.add cache l.id o;
+            o
+          end
+    in transform l
+
+  let count_nodes t =
+    let cache = Hashtbl.create 1000 in
+    let rec transform t = match t.t with
+    | True | False -> 0
+    | Tree(v, iftrue, iffalse) ->
+        if Hashtbl.mem cache t.id
+        then 0
+        else begin
+          Hashtbl.add cache t.id 0;
+          1 + transform iftrue + transform iffalse
+        end
+    in transform t
+
+
+end
+
+
 module FourInARowCase = struct
   type t = int * int * int * bool
   let make board color x y = (x, y, board, color)
