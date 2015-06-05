@@ -19,6 +19,7 @@ module type RoBddT = sig
   val (&&&) : t -> t -> t
   val (|||) : t -> t -> t
   val equal_var : var -> var -> t
+  val fetch : (var -> bool) -> t -> bool
   val pp : Format.formatter -> t -> unit
 end
 
@@ -29,6 +30,12 @@ module Robdd (Var:RobddVar)
   type var = Var.t
 
   let cache = Hashtbl.create 1000
+
+  let rec fetch get x = match x.t with
+  | True -> true
+  | False -> false
+  | Tree (var, iftrue, iffalse) ->
+      if get var then fetch get iftrue else fetch get iffalse
 
   let next =
     let r = ref 0 in
