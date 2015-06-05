@@ -44,8 +44,17 @@ module Robdd (Var:RobddVar)
       !r
     end
 
+  let dessus v t = match t.t with
+  | Tree(v2, _, _) -> begin match compare v v2 with
+    | -1 -> true
+    | _ -> Format.fprintf Format.err_formatter "Erreur : %a < %a@\n%!" Var.pp v Var.pp v2; false
+  end
+  | _ -> true
+
   (* TODO weak ptr *)
   let link var iftrue iffalse =
+    assert (dessus var iftrue);
+    assert (dessus var iffalse);
     if iftrue.id = iffalse.id then iftrue else
     try Hashtbl.find cache (var, iftrue.id, iffalse.id)
     with Not_found ->
