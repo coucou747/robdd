@@ -146,8 +146,8 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
         with Not_found ->
           let o = match Var.compare v1 v2 with
           | 0 -> link v1 (f iftrue1 iftrue2) (f iffalse1 iffalse2)
-          | 1 -> link v1 (f iftrue1 b) (f iffalse1 b)
-          | -1 -> link v2 (f iftrue2 a) (f iffalse2 a)
+          | -1 -> link v1 (f iftrue1 b) (f iffalse1 b)
+          | 1 -> link v2 (f iftrue2 a) (f iffalse2 a)
           | _ -> assert false
           in begin
             Hashtbl.add cache key o;
