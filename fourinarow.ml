@@ -13,6 +13,7 @@ module type RoBddT = sig
   val f : t
   val asserttrue : var -> t
   val assertfalse : var -> t
+  val assertvar : var -> bool -> t
   val conj : t list -> t
   val disj : t list -> t
   val (&&&) : t -> t -> t
@@ -69,6 +70,8 @@ module Robdd (Var:RobddVar)
 
   let asserttrue v = link v t f
   let assertfalse v = link v f t
+
+  let assertvar v = function true -> asserttrue v | false -> assertfalse v
 
   let equal_var v1 v2 =
     match Var.compare v1 v2 with
