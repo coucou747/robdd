@@ -1,4 +1,11 @@
 
+let rec (--) a b = if a = b then [a] else a :: ((a+1) -- b)
+let rec ( ** ) a b =
+  if b = 0 then 1
+  else if b mod 2 = 0 then
+    let o = a ** (b / 2) in o * o
+  else a * (a ** (b - 1))
+
 module type RobddVar = sig
   type t
   val compare : t -> t -> int
@@ -283,8 +290,6 @@ module FourInARowCase = struct
 end
 
 module F = Robdd(FourInARowCase)
-
-let rec (--) a b = if a = b then [a] else a :: ((a+1) -- b);;
 
 let won gravity sx sy aligned =
   let open F in
