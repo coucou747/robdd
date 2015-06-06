@@ -28,6 +28,7 @@ module type RoBddT = sig
   val equal_var : var -> var -> t
   val fetch : (var -> bool) -> t -> bool
   val pp : Format.formatter -> t -> unit
+  val count : var list -> t -> int
   module VarsSet : sig
     include Set.S with type elt = var
     val from_list : var list -> t
@@ -278,7 +279,17 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
         end
     in transform t
 
-
+  let count vars t =
+    let vars = List.sort Var.compare vars in
+    let rec count vars t = match vars, t.t with
+    | li, True -> 2 ** (List.length li)
+    | _, False -> 0
+    | [], Tree(_,_,_) -> assert false
+    | hd::tl, Tree(v, iftrue, iffalse) ->
+        if Var.compare hd v = 0 then
+          count tl iftrue + count tl iffalse
+        else 2 * count tl t
+    in count vars t
 end
 
 
