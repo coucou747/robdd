@@ -1,5 +1,5 @@
 
-let rec (--) a b = if a = b then [a] else a :: ((a+1) -- b)
+let rec (--) a b = if a > b then [] else a :: ((a+1) -- b)
 let rec ( ** ) a b =
   if b = 0 then 1
   else if b mod 2 = 0 then
