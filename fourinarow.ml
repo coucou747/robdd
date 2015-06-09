@@ -446,19 +446,13 @@ let won gravity sx sy aligned =
   let vars_rename_map0to1 = vars_rename_map 0 1 in
   let vars_toremove1 = vars_toremove 1 in
 
-  let allstates = (* calcul de l'ensemble des plateaux possibles par profondeur, en partant d'un plateau vide. *)
-    let rec process current current_transition next_transition out =
+  let rec allstates current current_transition next_transition out =
       let out = current :: out in
       let next = remove_variables vars_toremove1 ( (rename_variables vars_rename_map0to1 current)
                                                      &&& current_transition) in
       let next = next &&& not' ended in
-(*
-      let next = match out with
-      | [_] -> next &&& whites.(1).(1)
-      | _ -> next in *)
       if next = f then out
-      else process next next_transition current_transition out
-    in process initial_board transition_whites transition_blacks []
+      else allstates next next_transition current_transition out
   in
   let debug t = iter (fun li ->
           let tab = Array.make_matrix sx sy ' ' in
@@ -471,55 +465,12 @@ let won gravity sx sy aligned =
             Format.printf "\n") tab;
           Format.printf "\n";
              ) allvars t in
-  let () = 
-    List.iteri (fun i s ->
-      Format.printf "//%d => %d\n%!" i (F.count allvars s);
-(*      debug s; *)
-               ) allstates in
-  let allstates = disj allstates in
-  let rec compute i won lost draw transition_toplay transition_other
-      allwin alllost alldraw =
-    if won == f && lost == f && draw == f
-    then (allwin, alllost, alldraw)
-    else
-      begin
-        Format.printf "//step %3d count : %12d %12d %12d\n%!"
-          i
-          (count allvars won)
-          (count allvars lost)
-          (count allvars draw);
-
-        let allwin = (i, won) :: allwin in
-        let alllost = (i, lost) :: alllost in
-        let alldraw = (i, draw) :: alldraw in
-
-        let won_state = before transition_toplay won in
-        let lost_state = before transition_toplay lost in
-        let draw_state = before transition_toplay draw in
-
-        let lost_state = lost_state &&& (not' (won_state ||| draw_state) ) in
-        let draw_state = draw_state &&& (not' won_state ) in
-
-        compute (i + 1)
-          lost_state
-          won_state
-          draw_state
-          transition_other
-          transition_toplay
-          alllost allwin alldraw
-      end
-  in
-  debug, allvars, compute 0
-    won_whites
-    (before transition_blacks won_blacks)
-    draw
-    transition_whites transition_blacks
-    [] [] []
+  debug, allvars, allstates initial_board transition_whites transition_blacks []
 
 type case = Computer | Human | Empty
 let main =
   let sx, sy, size = 3, 3, 3 in
-  let debug, allvars, (won, lost, draw) = won false sx sy size in
+  let debug, allvars, li = won false sx sy size in
 (*
   List.iter (fun (n, l) ->
     Format.printf "n=%d\n" n;
@@ -540,9 +491,6 @@ let main =
     done;
       Format.printf "\n"
     done;
-    List.iter (fun (i, d) -> Format.printf "//Draw %d : %b\n%!" i (F.fetch values d);) draw;
-    List.iter (fun (i, d) -> Format.printf "//Won  %d : %b\n%!" i (F.fetch values d);) won;
-    List.iter (fun (i, d) -> Format.printf "//Lost %d : %b\n%!" i (F.fetch values d);) lost;
 
   Scanf.scanf "%d, %d, %b\n"
       (fun x y b ->
