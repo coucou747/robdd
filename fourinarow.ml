@@ -348,17 +348,27 @@ let won gravity sx sy aligned =
       in asserttrue varb ||| asserttrue varn))
   in
   let allcases = List.flatten (List.map (fun x -> List.map (fun y -> x, y) ally) allx) in
-
-  let coherent =
-    let case_content = List.map (fun (x, y) -> not' (whites.(x).(y) &&& blacks.(x).(y))) allcases in
+  let coherent board =
+    let case_content = List.map (fun (x, y) ->
+      let color1 = FourInARowCase.make board true x y in
+      let color2 = FourInARowCase.make board false x y in
+      not' (asserttrue color1 &&& asserttrue color2)) allcases in
     if gravity then
       let coherent_gravity = List.flatten (List.map (fun x ->
         List.map (fun y ->
+          let color1_y = FourInARowCase.make board true x y in
+          let color2_y = FourInARowCase.make board false x y in
           let y2 = y + 1 in
-          not' (empty.(x).(y) &&& full.(x).(y2))) (0 -- (sy - 2))) allx)
+          let color1_y2 = FourInARowCase.make board true x y2 in
+          let color2_y2 = FourInARowCase.make board false x y2 in
+          not' (assertfalse color1_y &&& assertfalse color2_y &&&
+                (asserttrue color1_y2 ||| asserttrue color2_y2))
+                 ) (0 -- (sy - 2))) allx)
       in List.append case_content coherent_gravity |> conj
     else case_content |> conj
   in
+  let coherent0 = coherent 0 in
+  let coherent1 = coherent 1 in
   let start_aligned_y = 0 -- (sy - aligned) in
   let start_aligned_x = 0 -- (sx - aligned) in
   let won_horizontal color =
@@ -383,30 +393,159 @@ let won gravity sx sy aligned =
         conj (List.map (fun d -> color.(x + d).(y + aligned - 1 - d)) (0 -- (aligned - 1)))
                ) start_aligned_y
              ) start_aligned_x |> List.flatten in
-  let won color = List.flatten
-      [ won_horizontal color;
-        won_vertical color;
-        won_diag1 color;
-        won_diag2 color] |> disj in
-  let ended = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
-  let won_whites = won whites in
-  let won_blacks = won blacks in
-  let nulle = ended &&& not' won_whites &&& not' won_blacks in
+  let won color = coherent0 &&& disj ( List.flatten
+      [ won_horizontal color; won_vertical color; won_diag1 color; won_diag2 color]) in
+  let prop_full = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
+  let won_whites0 = won whites in
+  let won_blacks0 = won blacks in
+  let won_whites = won_whites0 &&& not' won_blacks0 in
+  let won_blacks = won_blacks0 &&& not' won_whites0 in
+  let draw = coherent0 &&& prop_full &&& (not' (won_whites0 ||| won_blacks0)) in
+  let ended = prop_full ||| won_whites ||| won_blacks in
+(*  Format.printf "@[<v 2>digraph draw {@\n%a@]@\n}\n" pp draw ; *)
   let transition color =
-    List.map (fun (x, y) ->
+    let coups = List.map (fun (x, y) ->
       let case0 = FourInARowCase.make 0 color x y
       and case1 = FourInARowCase.make 1 color x y
       and case0_o = FourInARowCase.make 0 (not color) x y
       and case1_o = FourInARowCase.make 1 (not color) x y
-      in (assertfalse case1) :: (asserttrue case0) :: (equal_var case0_o case1_o) ::
+      in (assertfalse case1) :: (asserttrue case0)
+      :: (assertfalse case0_o) :: (assertfalse case1_o) ::
       List.flatten (List.map (fun (x', y') ->
         if x' = x && y' = y then [] else
         let case0 = FourInARowCase.make 0 color x' y'
         and case1 = FourInARowCase.make 1 color x' y'
         and case0_o = FourInARowCase.make 0 (not color) x' y'
         and case1_o = FourInARowCase.make 1 (not color) x' y'
-        in [equal_var case0 case1; equal_var case0_o case1_o]) allcases) |> conj) allcases |> disj
-  in transition true
+        in [equal_var case0 case1; equal_var case0_o case1_o]) allcases) |> conj) allcases
+    in conj [coherent0; coherent1; disj coups]
+  in
+  let vars_toremove board = List.map (fun (x, y) ->
+    [ FourInARowCase.make board true x y;
+      FourInARowCase.make board false x y
+    ]) allcases |> List.flatten |> VarsSet.from_list in
+  let vars_rename_map from to_= List.map (fun (x, y) ->
+    [ FourInARowCase.make from true x y, FourInARowCase.make to_ true x y;
+      FourInARowCase.make from false x y, FourInARowCase.make to_ false x y
+    ]) allcases |> List.flatten |> VarsMap.from_list in
+  let vars_rename_map1to0 = vars_rename_map 1 0 in
+  let vars_toremove0 = vars_toremove 0 in
+  let transition color = transition color in
+  let before transition state =
+    not' ended &&&
+    rename_variables vars_rename_map1to0
+      (remove_variables vars_toremove0 (state &&& transition)) in
+  let transition_whites = transition true
+  and transition_blacks = transition false in
+  let allvars = 
+    List.append
+      (List.map (fun (x,y) -> FourInARowCase.make 0 true x y) allcases)
+      (List.map (fun (x,y) -> FourInARowCase.make 0 false x y) allcases)
+  in
+  let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
+  let vars_rename_map0to1 = vars_rename_map 0 1 in
+  let vars_toremove1 = vars_toremove 1 in
 
+  let allstates = (* calcul de l'ensemble des plateaux possibles par profondeur, en partant d'un plateau vide. *)
+    let rec process current current_transition next_transition out =
+      let out = current :: out in
+      let next = remove_variables vars_toremove1 ( (rename_variables vars_rename_map0to1 current)
+                                                     &&& current_transition) in
+      let next = next &&& not' ended in
+(*
+      let next = match out with
+      | [_] -> next &&& whites.(1).(1)
+      | _ -> next in *)
+      if next = f then out
+      else process next next_transition current_transition out
+    in process initial_board transition_whites transition_blacks []
+  in
+  let debug t = iter (fun li ->
+          let tab = Array.make_matrix sx sy ' ' in
+          List.iter (fun ((x, y, color, board), b) ->
+            if b then tab.(x).(y) <- if color then 'X' else 'O'
+                    ) li;
+          Array.iter (fun t ->
+            Format.printf "@[<h>//";
+            Array.iter (fun c -> Format.printf "%c|" c) t;
+            Format.printf "\n") tab;
+          Format.printf "\n";
+             ) allvars t in
+  let () = 
+    List.iteri (fun i s ->
+      Format.printf "//%d => %d\n%!" i (F.count allvars s);
+(*      debug s; *)
+               ) allstates in
+  let allstates = disj allstates in
+  let rec compute i won lost draw transition_toplay transition_other
+      allwin alllost alldraw =
+    if won == f && lost == f && draw == f
+    then (allwin, alllost, alldraw)
+    else
+      begin
+        Format.printf "//step %3d count : %12d %12d %12d\n%!"
+          i
+          (count allvars won)
+          (count allvars lost)
+          (count allvars draw);
+
+        let allwin = (i, won) :: allwin in
+        let alllost = (i, lost) :: alllost in
+        let alldraw = (i, draw) :: alldraw in
+
+        let won_state = before transition_toplay won in
+        let lost_state = before transition_toplay lost in
+        let draw_state = before transition_toplay draw in
+
+        let lost_state = lost_state &&& (not' (won_state ||| draw_state) ) in
+        let draw_state = draw_state &&& (not' won_state ) in
+
+        compute (i + 1)
+          lost_state
+          won_state
+          draw_state
+          transition_other
+          transition_toplay
+          alllost allwin alldraw
+      end
+  in
+  debug, allvars, compute 0
+    won_whites
+    (before transition_blacks won_blacks)
+    draw
+    transition_whites transition_blacks
+    [] [] []
+
+type case = Computer | Human | Empty
 let main =
-  Format.printf "@[<v 2>digraph coherent {@\n%a@]@\n}@\n" F.pp (won 3 3 3)
+  let sx, sy, size = 3, 3, 3 in
+  let debug, allvars, (won, lost, draw) = won false sx sy size in
+(*
+  List.iter (fun (n, l) ->
+    Format.printf "n=%d\n" n;
+    debug l) draw; *)
+
+  let tab = Array.make_matrix sx sy Empty in
+  let values (x, y, color, board) =
+    assert (board = 0);
+    tab.(x).(y) = if color then Computer else Human
+  in while true do
+    for y = 0 to sy - 1 do
+      Format.printf "//";
+    for x = 0 to sx - 1 do
+      Format.printf (match tab.(x).(y) with
+      | Computer -> " X |"
+      | Human -> " O |"
+      | Empty -> "   |")
+    done;
+      Format.printf "\n"
+    done;
+    List.iter (fun (i, d) -> Format.printf "//Draw %d : %b\n%!" i (F.fetch values d);) draw;
+    List.iter (fun (i, d) -> Format.printf "//Won  %d : %b\n%!" i (F.fetch values d);) won;
+    List.iter (fun (i, d) -> Format.printf "//Lost %d : %b\n%!" i (F.fetch values d);) lost;
+
+  Scanf.scanf "%d, %d, %b\n"
+      (fun x y b ->
+        tab.(x).(y) <- if b then Computer else Human
+      );
+  done
