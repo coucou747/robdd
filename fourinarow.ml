@@ -6,6 +6,18 @@ let rec ( ** ) a b =
     let o = a ** (b / 2) in o * o
   else a * (a ** (b - 1))
 
+(* https://fgiesen.wordpress.com/2009/12/13/decoding-morton-codes/ *)
+let part1_by_1 x =
+  let x = x land 0x0000ffff in
+  let x = (x lxor (x lsl  8)) land 0x00ff00ff in
+  let x = (x lxor (x lsl  4)) land 0x0f0f0f0f in
+  let x = (x lxor (x lsl  2)) land 0x33333333 in
+  let x = (x lxor (x lsl  1)) land 0x55555555 in
+  x
+
+let morton x y = (part1_by_1 x) lor (part1_by_1 y lsl 1)
+
+
 module type RobddVar = sig
   type t
   val compare : t -> t -> int
@@ -319,7 +331,15 @@ module FourInARowCase = struct
   type t = int * int * bool * int
   let make board color x y = (x, y, color, board)
   let pp f (x, y, color, board) = Format.fprintf f "(%d, %b, %i, %i)" board color x y
-  let compare = compare
+  let compare (x1, y1, color1, board1) (x2, y2, color2, board2) =
+(*  compare  (x1, y1, color1, board1) (x2, y2, color2, board2) *)
+
+    let m1 = morton x1 y1
+    and m2 = morton x2 y2 in
+    let c = compare m1 m2 in
+    if c = 0 then compare (color1, board1) (color2, board2)
+    else c
+
 end
 
 module F = Robdd(FourInARowCase)
