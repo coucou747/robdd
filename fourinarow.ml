@@ -312,6 +312,7 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
     in transform t
 
   let count vars t =
+    let cache = Hashtbl.create 1000 in
     let vars = List.sort Var.compare vars in
     let rec count vars t = match vars, t.t with
     | li, True -> 2 ** (List.length li)
@@ -319,7 +320,13 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
     | [], Tree(_,_,_) -> assert false
     | hd::tl, Tree(v, iftrue, iffalse) ->
         if Var.compare hd v = 0 then
-          count tl iftrue + count tl iffalse
+        try Hashtbl.find cache t.id
+        with Not_found ->
+          let c = count tl iftrue + count tl iffalse
+          in begin
+            Hashtbl.add cache t.id c;
+            c
+          end
         else 2 * count tl t
     in count vars t
 
@@ -490,14 +497,13 @@ let won gravity sx sy aligned =
       (List.map (fun (x,y) -> FourInARowCase.make 0 false x y) allcases)
   in
   let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
-
   let rec allstates current current_transition next_transition won_current won_other draw out =
     Printf.printf "current : %d nodes\n%!" (count_nodes current);
       let next = after current_transition current in
       let next_and_won_current = next &&& won_current in
       let next_and_won_other = next &&& won_other in
       let next_and_draw = next &&& draw in
-      let next = next &&& not' (won_current ||| won_other ||| draw ) in
+      let next = next &&& not' (disj [won_current; won_other; draw]) in
       let out = (next_transition, next, next_and_won_current, next_and_won_other, next_and_draw) :: out in
       if next = f then out
       else allstates next next_transition current_transition won_other won_current draw out
@@ -527,7 +533,7 @@ let won gravity sx sy aligned =
                 (count_nodes alldraw);
               let states_lost = states_lost &&& not' (states_won ||| states_draw) in
               let states_draw = states_draw &&& not' states_won in
-              assert (states = ( states_draw ||| states_won ||| states_lost));
+              assert (states = (disj [states_draw; states_won; states_lost]));
               (not rev,
                alllost ||| states_lost, allwon ||| states_won, alldraw ||| states_draw,
                lost ||| states_lost, won ||| states_won, draw ||| states_draw)
@@ -554,7 +560,8 @@ let main =
     (F.count allvars won)
     (F.count allvars lost)
     (F.count allvars draw);
-
+()
+(*
   let tab = Array.make_matrix sx sy Empty in
   let values (x, y, color, board) =
     assert (board = 0);
@@ -579,3 +586,4 @@ let main =
         tab.(x).(y) <- if b then Computer else Human
       );
   done
+*)
