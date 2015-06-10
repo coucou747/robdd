@@ -429,12 +429,16 @@ let won gravity sx sy aligned =
       FourInARowCase.make from false x y, FourInARowCase.make to_ false x y
     ]) allcases |> List.flatten |> VarsMap.from_list in
   let vars_rename_map1to0 = vars_rename_map 1 0 in
+  let vars_rename_map0to1 = vars_rename_map 0 1 in
   let vars_toremove0 = vars_toremove 0 in
+  let vars_toremove1 = vars_toremove 1 in
   let transition color = transition color in
   let before transition state =
     not' ended &&&
     rename_variables vars_rename_map1to0
       (remove_variables vars_toremove0 (state &&& transition)) in
+  let after transition state = remove_variables vars_toremove1
+      ((rename_variables vars_rename_map0to1 state) &&& transition) in
   let transition_whites = transition true
   and transition_blacks = transition false in
   let allvars = 
@@ -443,16 +447,16 @@ let won gravity sx sy aligned =
       (List.map (fun (x,y) -> FourInARowCase.make 0 false x y) allcases)
   in
   let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
-  let vars_rename_map0to1 = vars_rename_map 0 1 in
-  let vars_toremove1 = vars_toremove 1 in
 
-  let rec allstates current current_transition next_transition out =
-      let out = current :: out in
-      let next = remove_variables vars_toremove1 ( (rename_variables vars_rename_map0to1 current)
-                                                     &&& current_transition) in
-      let next = next &&& not' ended in
+  let rec allstates current current_transition next_transition won_current won_other draw out =
+      let next = after current_transition current in
+      let next_and_won_current = next &&& won_current in
+      let next_and_won_other = next &&& won_other in
+      let next_and_draw = next &&& draw in
+      let next = next &&& not' (won_current ||| won_other ||| draw ) in
+      let out = (next_transition, next, next_and_won_current, next_and_won_other, next_and_draw) :: out in
       if next = f then out
-      else allstates next next_transition current_transition out
+      else allstates next next_transition current_transition won_other won_current draw out
   in
   let debug t = iter (fun li ->
           let tab = Array.make_matrix sx sy ' ' in
@@ -465,16 +469,43 @@ let won gravity sx sy aligned =
             Format.printf "\n") tab;
           Format.printf "\n";
              ) allvars t in
-  debug, allvars, allstates initial_board transition_whites transition_blacks []
+  let negamax = function
+    | (_, states, won, lost, draw) :: tl ->
+        assert (states = f);
+        let rev, won, lost, draw, _, _, _ = List.fold_left
+            (fun (rev, allwon, alllost, alldraw, nextwon, nextlost, nextdraw) (transition, states, won, lost, draw) ->
+              let states_draw = states &&& before transition nextdraw in
+              let states_won = states &&& before transition nextwon in
+              let states_lost = states &&& before transition nextlost in
+              let states_lost = states_lost &&& not' (states_won ||| states_draw) in
+              let states_draw = states_draw &&& not' states_won in
+              assert (states = ( states_draw ||| states_won ||| states_lost));
+              (not rev,
+               alllost ||| states_lost, allwon ||| states_won, alldraw ||| states_draw,
+               lost ||| states_lost, won ||| states_won, draw ||| states_draw)
+            ) (false, f, f, f, won, lost, draw) tl
+        in if rev then lost, won, draw
+        else won, lost, draw
+    | [] -> assert false
+  in
+  let li = allstates initial_board transition_whites transition_blacks won_whites won_blacks draw [(transition_whites, initial_board, f, f, f)]
+  in debug, allvars, li, negamax li
 
 type case = Computer | Human | Empty
 let main =
   let sx, sy, size = 3, 3, 3 in
-  let debug, allvars, li = won false sx sy size in
-(*
-  List.iter (fun (n, l) ->
-    Format.printf "n=%d\n" n;
-    debug l) draw; *)
+  let debug, allvars, li, (won, lost, draw) = won false sx sy size in
+  Format.printf "%10s %14s %15s %15s\n" "states" "won" "lost" "draw";
+  List.iter (fun (_, states, won, lost, draw) ->
+    Format.printf "%10d %14d %15d %15d\n" (F.count allvars states)
+      (F.count allvars won)
+      (F.count allvars lost)
+      (F.count allvars draw);
+    ) li;
+  Format.printf "NEGAMAX => won:%10d lost:%10d draw:%10d\n"
+    (F.count allvars won)
+    (F.count allvars lost)
+    (F.count allvars draw);
 
   let tab = Array.make_matrix sx sy Empty in
   let values (x, y, color, board) =
@@ -491,7 +522,10 @@ let main =
     done;
       Format.printf "\n"
     done;
-
+    Format.printf "draw : %b, lost : %b, won : %b\n%!"
+      (F.fetch values draw)
+      (F.fetch values lost)
+      (F.fetch values won);
   Scanf.scanf "%d, %d, %b\n"
       (fun x y b ->
         tab.(x).(y) <- if b then Computer else Human
