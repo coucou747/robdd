@@ -74,7 +74,7 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
     end
 
   let dessus v t = match t.t with
-  | Tree(v2, _, _) -> begin match compare v v2 with
+  | Tree(v2, _, _) -> begin match Var.compare v v2 with
     | -1 -> true
     | _ -> Format.fprintf Format.err_formatter "Erreur : %a < %a@\n%!" Var.pp v Var.pp v2; false
   end
