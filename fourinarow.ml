@@ -389,6 +389,7 @@ let won gravity sx sy aligned =
   in
   let coherent0 = coherent 0 in
   let coherent1 = coherent 1 in
+  Format.printf "coherent0 : %d nodes\n%!" (count_nodes coherent0);
   let start_aligned_y = 0 -- (sy - aligned) in
   let start_aligned_x = 0 -- (sx - aligned) in
   let won_horizontal color =
@@ -418,9 +419,11 @@ let won gravity sx sy aligned =
   let prop_full = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
   let won_whites0 = won whites in
   let won_blacks0 = won blacks in
+  Format.printf "won_whites0 : %d nodes\n%!" (count_nodes won_whites0);
   let won_whites = won_whites0 &&& not' won_blacks0 in
   let won_blacks = won_blacks0 &&& not' won_whites0 in
   let draw = coherent0 &&& prop_full &&& (not' (won_whites0 ||| won_blacks0)) in
+  Format.printf "draw : %d nodes\n%!" (count_nodes draw);
   let ended = prop_full ||| won_whites ||| won_blacks in
 (*  Format.printf "@[<v 2>digraph draw {@\n%a@]@\n}\n" pp draw ; *)
   let transition color =
@@ -460,6 +463,7 @@ let won gravity sx sy aligned =
       ((rename_variables vars_rename_map0to1 state) &&& transition) in
   let transition_whites = transition true
   and transition_blacks = transition false in
+  Format.printf "transition_whites : %d nodes\n%!" (count_nodes transition_whites);
   let allvars = 
     List.append
       (List.map (fun (x,y) -> FourInARowCase.make 0 true x y) allcases)
