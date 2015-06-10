@@ -432,7 +432,6 @@ let won gravity sx sy aligned =
   let vars_rename_map0to1 = vars_rename_map 0 1 in
   let vars_toremove0 = vars_toremove 0 in
   let vars_toremove1 = vars_toremove 1 in
-  let transition color = transition color in
   let before transition state =
     not' ended &&&
     rename_variables vars_rename_map1to0
