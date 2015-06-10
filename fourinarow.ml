@@ -21,6 +21,7 @@ let morton x y = (part1_by_1 x) lor (part1_by_1 y lsl 1)
 module type RobddVar = sig
   type t
   val compare : t -> t -> int
+  val equal : t -> t -> bool
   val pp : Format.formatter -> t -> unit
 end
 
@@ -68,9 +69,10 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
 
   type t0 = True | False | Tree of Var.t * t * t
   and t = { id : int; t : t0 }
-  type var = Var.t
 
-  let cache = Hashtbl.create 1000
+  type alias = t
+
+  type var = Var.t
 
   let rec fetch get x = match x.t with
   | True -> true
@@ -92,20 +94,37 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
   end
   | _ -> true
 
-  (* TODO weak ptr *)
+  module W = Weak.Make(struct
+    type t = alias
+          
+    let hash t = match t.t with
+    | True -> 0
+    | False -> 1
+    | Tree (var, iftrue, iffalse) -> Hashtbl.hash (var, iftrue, iffalse)
+
+    let equal t0 t1 = match t0.t, t1.t with
+    | True, True -> true
+    | False, False -> true
+    | Tree (v1, iftrue1, iffalse1), Tree (v2, iftrue2, iffalse2) ->
+        iftrue1.id = iftrue2.id && iffalse1.id == iffalse2.id && Var.equal v1 v2
+    | _ -> false
+  end)
+
+  let cache = W.create 1000
+      
   let link var iftrue iffalse =
     assert (dessus var iftrue);
     assert (dessus var iffalse);
     if iftrue.id = iffalse.id then iftrue else
-    try Hashtbl.find cache (var, iftrue.id, iffalse.id)
+    let bdd = {id=0; t=Tree (var, iftrue, iffalse) } in
+    try W.find cache bdd
     with Not_found ->
-      let id = next () in
-      let bdd = {id; t=Tree (var, iftrue, iffalse) } in
+      let id = next () in let bdd = {bdd with id=id} in
       begin
-        Hashtbl.add cache (var, iftrue.id, iffalse.id) bdd;
+        W.add cache bdd;
         bdd
       end
-
+        
   let t = { id = -1; t = True }
   let f = { id = -2; t = False }
 
@@ -340,6 +359,7 @@ module FourInARowCase = struct
     if c = 0 then compare (color1, board1) (color2, board2)
     else c
 
+  let equal a b = a = b
 end
 
 module F = Robdd(FourInARowCase)
@@ -472,6 +492,7 @@ let won gravity sx sy aligned =
   let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
 
   let rec allstates current current_transition next_transition won_current won_other draw out =
+    Printf.printf "current : %d nodes\n%!" (count_nodes current);
       let next = after current_transition current in
       let next_and_won_current = next &&& won_current in
       let next_and_won_other = next &&& won_other in
@@ -500,6 +521,10 @@ let won gravity sx sy aligned =
               let states_draw = states &&& before transition nextdraw in
               let states_won = states &&& before transition nextwon in
               let states_lost = states &&& before transition nextlost in
+              Printf.printf "allwon : %d nodes alllost : %d alldraw : %d\n%!"
+                (count_nodes allwon)
+                (count_nodes alllost)
+                (count_nodes alldraw);
               let states_lost = states_lost &&& not' (states_won ||| states_draw) in
               let states_draw = states_draw &&& not' states_won in
               assert (states = ( states_draw ||| states_won ||| states_lost));
@@ -516,7 +541,7 @@ let won gravity sx sy aligned =
 
 type case = Computer | Human | Empty
 let main =
-  let sx, sy, size = 3, 3, 3 in
+  let sx, sy, size = 4, 4, 4 in
   let debug, allvars, li, (won, lost, draw) = won false sx sy size in
   Format.printf "%10s %14s %15s %15s\n" "states" "won" "lost" "draw";
   List.iter (fun (_, states, won, lost, draw) ->
