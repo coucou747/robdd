@@ -369,15 +369,14 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   type var = Var.t
 
-  type t0 = True | Tree of int * Var.t * t0 * t0 | TreeNot of int * Var.t * t0 * t0
+  type t0 = True | Tree of int * Var.t * t0 * bool * t0
   type t = { not : bool; t:t0 }
 
   let equals a b =
     a.not = b.not &&
     match a.t, b.t with
     | True, True -> true
-    | Tree (id1, _, _, _), Tree (id2, _, _, _)
-    | TreeNot (id1, _, _, _), TreeNot (id2, _, _, _) -> id1 = id2
+    | Tree (id1, _, _, _, _), Tree (id2, _, _, _, _) -> id1 = id2
     | _ -> false
 
   let not' t = {t with not = not t.not }
@@ -390,45 +389,36 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     
     let id t = match t with
     | True -> 0
-    | TreeNot (id, _,_,_)
-    | Tree (id, _, _, _) -> id
+    | Tree (id, _, _, _, _) -> id
 
     let hash t = match t with
     | True -> 0
-    | TreeNot (_, var, a, b)
-    | Tree (_, var, a, b) -> Hashtbl.hash (var, id a, id b)
+    | Tree (_, var, a, not, b) -> Hashtbl.hash (var, id a, not, id b)
 
     let equal0 t0 t1 = match t0, t1 with
     | True, True -> true
-    | Tree (id1, _, _, _), Tree (id2, _, _, _)
-    | TreeNot (id1, _, _, _), TreeNot(id2, _, _, _) -> id1 = id2
+    | Tree (id1, _, _, _, _), Tree (id2, _, _, _, _) -> id1 = id2
     | _ -> false
 
     let equal t0 t1 = match t0, t1 with
     | True, True -> true
-    | Tree (_, v1, iftrue1, iffalse1), Tree (_, v2, iftrue2, iffalse2) ->
-        Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
-    | TreeNot (_, v1, iftrue1, iffalse1), TreeNot (_, v2, iftrue2, iffalse2) ->
-        Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
+    | Tree (_, v1, iftrue1, n1, iffalse1), Tree (_, v2, iftrue2, n2, iffalse2) ->
+        n1 = n2 && Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
     | _ -> false
   end)
 
-  let cache = W.create 1000
-
-  let tree id v t f = Tree (id, v, t, f)
-  let treenot id v t f = TreeNot (id, v, t, f)
+  let cache = W.create hashtbl_size
 
   let link var iftruenot iftruet iffalsenot iffalset =
     if iftruet == iffalset && iftruenot = iffalsenot then {not=iftruenot; t= iftruet}
     else let n, iffalsenot = if iftruenot
     then true, not iffalsenot
     else false, iffalsenot in
-    let cons = if iffalsenot then treenot else tree in
-    let bdd = cons 0 var iftruet iffalset in
+    let bdd = Tree( 0, var, iftruet, iffalsenot, iffalset) in
     try { t = W.find cache bdd; not = n }
     with Not_found ->
       let id = next () in 
-      let bdd = cons id var iftruet iffalset in
+      let bdd = Tree( id, var, iftruet, iffalsenot, iffalset) in
       begin
         W.add cache bdd;
         { t=bdd; not=n }
@@ -450,18 +440,12 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     | _ -> assert false
 
   let (&&&) a b =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec op nota notb a b = match a, b with
       | x, True -> if notb then f else {not=nota; t=a}
       | True, x -> if nota then f else {not=notb; t=b}
-      | Tree(id1, v1, iftrue1, iffalse1), Tree(id2, v2, iftrue2, iffalse2) ->
-          merge id1 id2 nota notb nota notb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
-      | TreeNot(id1, v1, iftrue1, iffalse1), Tree(id2, v2, iftrue2, iffalse2) ->
-          merge id1 id2 nota notb (not nota) notb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
-      | Tree(id1, v1, iftrue1, iffalse1), TreeNot(id2, v2, iftrue2, iffalse2) ->
-          merge id1 id2 nota notb nota (not notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
-      | TreeNot(id1, v1, iftrue1, iffalse1), TreeNot(id2, v2, iftrue2, iffalse2) ->
-          merge id1 id2 nota notb (not nota) (not notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
+      | Tree(id1, v1, iftrue1, treenot1, iffalse1), Tree(id2, v2, iftrue2, treenot2, iffalse2) ->
+          merge id1 id2 nota notb (treenot1 <> nota) (treenot2 <> notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
     and merge id1 id2 nota notb notfa notfb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2 =
       if id1 = id2 then
         if nota = notb then {not=nota; t=a}
@@ -484,12 +468,18 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
   let (|||) a b = not' (not' a &&& not' b)
 
   let sort li =
-    let compare a b = match a.t, b.t with
+    let rec compare a b = match a, b with
     | True, True -> 0
     | True, _ -> 1
     | _, True -> -1
-    | (TreeNot (_, v1, _, _) | Tree (_, v1, _, _)),
-        (TreeNot (_, v2, _, _) | Tree (_, v2, _, _)) -> - Var.compare v1 v2
+    | Tree (_, v1, if1,_, else1), Tree (_, v2, if2, _, else2) ->
+        let o = - Var.compare v1 v2
+        in if o = 0 then
+          let o = compare if1 if2 in
+          if o = 0 then compare else1 else2
+          else o
+        else o
+    in let compare a b = compare a.t b.t
     in List.sort compare li
       
   let conj li = (* &&& *)
@@ -505,28 +495,24 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
   let fetch get x =
     let rec f n x = match x with
     | True -> n
-    | Tree (_, v, iftrue, iffalse) ->
-        if get v then f n iftrue else f n iffalse
-    | TreeNot (_, v, iftrue, iffalse) ->
-        if get v then f (not n) iftrue else f n iffalse
+    | Tree (_, v, iftrue, fnot, iffalse) ->
+        if get v then f n iftrue else f (if fnot then n else not n) iffalse
     in f x.not x.t
 
   let pres_lien f t = match t with
     | True -> Format.fprintf f "True"
-    | TreeNot (_, var, _, _)
-    | Tree (_, var, _, _) -> Var.pp f var
+    | Tree (_, var, _, _, _) -> Var.pp f var
 
   let pp_lien f = function
     | True -> Format.fprintf f "True"
-    | TreeNot (id, _, _, _)
-    | Tree (id, _, _, _) -> Format.fprintf f "%d" id
+    | Tree (id, _, _, _, _) -> Format.fprintf f "%d" id
 
   let rec pp_vars cache f t =
     if not(Hashtbl.mem cache t ) then
       begin
         Hashtbl.add cache t ();
         match t with
-        | Tree (_, _, iftrue, iffalse) ->
+        | Tree (_, _, iftrue, _, iffalse) ->
             Format.fprintf f "%a [label=\"%a\"];@\n%a%a" pp_lien t pres_lien t
               (pp_vars cache) iftrue
                   (pp_vars cache) iffalse
@@ -536,17 +522,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let rec pp_links cache f t =
     match t with
-    | Tree (id, _, iftrue, iffalse) ->
-        if not(Hashtbl.mem cache id) then
-          begin
-            Hashtbl.add cache id ();
-            Format.fprintf f "%a -> %a [arrowhead=box];@\n%a -> %a [arrowhead=obox];@\n%a%a"
-              pp_lien t pp_lien iftrue
-                  pp_lien t pp_lien iffalse
-                      (pp_links cache) iftrue
-                          (pp_links cache) iffalse
-          end
-    | TreeNot (id, _, iftrue, iffalse) ->
+    | Tree (id, _, iftrue, n, iffalse) ->
         if not(Hashtbl.mem cache id) then
           begin
             Hashtbl.add cache id ();
@@ -567,10 +543,10 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     let cache = Hashtbl.create hashtbl_size in
     let rec transform n l = match l with
     | True -> if n then f else t
-    | Tree(id, v, iftrue, iffalse) -> begin try Hashtbl.find cache (n, id)
+    | Tree(id, v, iftrue, treenot, iffalse) -> try Hashtbl.find cache (n, id)
     with Not_found ->
       let iftrue = transform n iftrue
-      and iffalse = transform n iffalse in
+      and iffalse = transform (n <> treenot) iffalse in
       let o =
         let v' = try VarsMap.find v map
         with Not_found -> v in
@@ -578,45 +554,18 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
       in begin
         Hashtbl.add cache (n, id) o;
         o
-      end end
-    | TreeNot (id, v, iftrue, iffalse) ->
-        try Hashtbl.find cache (n, id)
-        with Not_found ->
-          let iftrue = transform n iftrue
-          and iffalse = transform (not n) iffalse in
-          let o =
-            let v' = try VarsMap.find v map
-            with Not_found -> v in
-            linkt v' iftrue iffalse
-          in begin
-            Hashtbl.add cache (n, id) o;
-            o
-          end
+      end
     in transform l.not l.t
 
   let remove_variables set l =
     let cache = Hashtbl.create hashtbl_size in
     let rec transform n l = match l with
     | True -> if n then f else t
-    | Tree(id, v, iftrue, iffalse) ->
+    | Tree(id, v, iftrue, treenot, iffalse) ->
         begin try Hashtbl.find cache (n, id)
         with Not_found ->
           let iftrue = transform n iftrue
-          and iffalse = transform n iffalse in
-          let o =
-            if VarsSet.mem v set then iftrue ||| iffalse
-            else
-              linkt v iftrue iffalse
-          in begin
-            Hashtbl.add cache (n, id) o;
-            o
-          end
-        end
-    | TreeNot(id, v, iftrue, iffalse) ->
-        begin try Hashtbl.find cache (n, id)
-        with Not_found ->
-          let iftrue = transform n iftrue
-          and iffalse = transform (not n) iffalse in
+          and iffalse = transform (n <> treenot) iffalse in
           let o =
             if VarsSet.mem v set then iftrue ||| iffalse
             else
@@ -632,8 +581,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     let cache = Hashtbl.create hashtbl_size in
     let rec transform t = match t with
     | True -> 0
-    | TreeNot(id, v, iftrue, iffalse)
-    | Tree(id, v, iftrue, iffalse) ->
+    | Tree(id, v, iftrue, _, iffalse) ->
         if Hashtbl.mem cache id
         then 0
         else begin
@@ -648,23 +596,12 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     let vars = List.sort Var.compare vars in
     let rec count n vars t = match vars, t with
     | li, True -> if n then 0 else 2 ** (List.length li)
-    | [], TreeNot(_,_,_,_)
-    | [], Tree(_,_,_,_) -> assert false
-    | hd::tl, Tree(id, v, iftrue, iffalse) ->
+    | [], Tree(_,_,_,_,_) -> assert false
+    | hd::tl, Tree(id, v, iftrue, treenot, iffalse) ->
         if Var.compare hd v = 0 then
         try Hashtbl.find cache id
         with Not_found ->
-          let c = count n tl iftrue + count n tl iffalse
-          in begin
-            Hashtbl.add cache id c;
-            c
-          end
-        else 2 * count n tl t
-    | hd::tl, TreeNot(id, v, iftrue, iffalse) ->
-        if Var.compare hd v = 0 then
-        try Hashtbl.find cache id
-        with Not_found ->
-          let c = count n tl iftrue + count (not n) tl iffalse
+          let c = count n tl iftrue + count (n <> treenot) tl iffalse
           in begin
             Hashtbl.add cache id c;
             c
@@ -681,23 +618,12 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
           iter n ((hd, true)::acc) tl t;
           iter n ((hd, false)::acc) tl t
         end
-    | [], TreeNot(_,_,_,_)
-    | [], Tree(_,_,_,_) -> assert false
-    | hd::tl, Tree(_, v, iftrue, iffalse) ->
+    | [], Tree(_,_,_,_,_) -> assert false
+    | hd::tl, Tree(_, v, iftrue, treenot, iffalse) ->
         if Var.compare hd v = 0 then
          begin
            iter n ((hd, true)::acc) tl iftrue;
-           iter n ((hd, false)::acc) tl iffalse;
-         end
-        else
-          begin iter n ((hd, true)::acc) tl t;
-            iter n ((hd, false)::acc) tl t
-          end
-    | hd::tl, TreeNot(_, v, iftrue, iffalse) ->
-        if Var.compare hd v = 0 then
-         begin
-           iter n ((hd, true)::acc) tl iftrue;
-           iter (not n) ((hd, false)::acc) tl iffalse;
+           iter (n <> treenot) ((hd, false)::acc) tl iffalse;
          end
         else
           begin iter n ((hd, true)::acc) tl t;
