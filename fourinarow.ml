@@ -18,6 +18,13 @@ let part1_by_1 x =
 let morton x y = (part1_by_1 x) lor (part1_by_1 y lsl 1)
 
 
+let next =
+  let r = ref 0 in
+  fun () -> begin
+    r := !r + 1;
+    !r
+  end
+
 module type RobddVar = sig
   type t
   val compare : t -> t -> int
@@ -25,7 +32,7 @@ module type RobddVar = sig
   val pp : Format.formatter -> t -> unit
 end
 
-module type RoBddT = sig
+module type RobddT = sig
   type t
   type var
   val not' : t -> t
@@ -39,6 +46,7 @@ module type RoBddT = sig
   val (&&&) : t -> t -> t
   val (|||) : t -> t -> t
   val equal_var : var -> var -> t
+  val equals : t -> t -> bool
   val fetch : (var -> bool) -> t -> bool
   val pp : Format.formatter -> t -> unit
   val count : var list -> t -> int
@@ -56,7 +64,7 @@ module type RoBddT = sig
   val count_nodes : t -> int
 end
 
-module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
+module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   module VarsSet = struct
     include Set.Make(Var)
@@ -70,6 +78,8 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
   type t0 = True | False | Tree of Var.t * t * t
   and t = { id : int; t : t0 }
 
+  let equals a b = a.id = b.id
+
   type alias = t
 
   type var = Var.t
@@ -79,13 +89,6 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
   | False -> false
   | Tree (var, iftrue, iffalse) ->
       if get var then fetch get iftrue else fetch get iffalse
-
-  let next =
-    let r = ref 0 in
-    fun () -> begin
-      r := !r + 1;
-      !r
-    end
 
   let dessus v t = match t.t with
   | Tree(v2, _, _) -> begin match Var.compare v v2 with
@@ -100,7 +103,7 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
     let hash t = match t.t with
     | True -> 0
     | False -> 1
-    | Tree (var, iftrue, iffalse) -> Hashtbl.hash (var, iftrue, iffalse)
+    | Tree (var, iftrue, iffalse) -> Hashtbl.hash (var, iftrue.id, iffalse.id)
 
     let equal t0 t1 = match t0.t, t1.t with
     | True, True -> true
@@ -352,6 +355,379 @@ module Robdd (Var:RobddVar) : RoBddT with type var = Var.t = struct
     in iter [] vars t
 end
 
+module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
+
+  module VarsSet = struct
+    include Set.Make(Var)
+    let from_list li = List.fold_left (fun acc key -> add key acc) empty li
+  end
+  module VarsMap = struct
+    include Map.Make(Var)
+    let from_list li = List.fold_left (fun acc (key, v) -> add key v acc) empty li
+  end
+
+  type var = Var.t
+
+  type t0 = True | Tree of int * Var.t * t0 * t0 | TreeNot of int * Var.t * t0 * t0
+  type t = { not : bool; t:t0 }
+
+  let equals a b =
+    a.not = b.not &&
+    match a.t, b.t with
+    | True, True -> true
+    | Tree (id1, _, _, _), Tree (id2, _, _, _)
+    | TreeNot (id1, _, _, _), TreeNot (id2, _, _, _) -> id1 = id2
+    | _ -> false
+
+  let not' t = {t with not = not t.not }
+
+  let t = { t = True; not = false }
+  let f = { t = True; not = true }
+
+  module W = Weak.Make(struct
+    type t = t0
+    
+    let id t = match t with
+    | True -> 0
+    | TreeNot (id, _,_,_)
+    | Tree (id, _, _, _) -> id
+
+    let hash t = match t with
+    | True -> 0
+    | TreeNot (_, var, a, b)
+    | Tree (_, var, a, b) -> Hashtbl.hash (var, id a, id b)
+
+    let equal0 t0 t1 = match t0, t1 with
+    | True, True -> true
+    | Tree (id1, _, _, _), Tree (id2, _, _, _)
+    | TreeNot (id1, _, _, _), TreeNot(id2, _, _, _) -> id1 = id2
+    | _ -> false
+
+    let equal t0 t1 = match t0, t1 with
+    | True, True -> true
+    | Tree (_, v1, iftrue1, iffalse1), Tree (_, v2, iftrue2, iffalse2) ->
+        Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
+    | TreeNot (_, v1, iftrue1, iffalse1), TreeNot (_, v2, iftrue2, iffalse2) ->
+        Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
+    | _ -> false
+  end)
+
+  let cache = W.create 1000
+
+  let tree id v t f = Tree (id, v, t, f)
+  let treenot id v t f = TreeNot (id, v, t, f)
+
+  let link var iftruenot iftruet iffalsenot iffalset =
+    if iftruet == iffalset && iftruenot = iffalsenot then {not=iftruenot; t= iftruet}
+    else let n, iffalsenot = if iftruenot
+    then true, not iffalsenot
+    else false, iffalsenot in
+    let cons = if iffalsenot then treenot else tree in
+    let bdd = cons 0 var iftruet iffalset in
+    try { t = W.find cache bdd; not = n }
+    with Not_found ->
+      let id = next () in 
+      let bdd = cons id var iftruet iffalset in
+      begin
+        W.add cache bdd;
+        { t=bdd; not=n }
+      end
+
+  let linkt v iftrue iffalse =
+    link v iftrue.not iftrue.t iffalse.not iffalse.t
+
+  let asserttrue v = link v false True true True
+  let assertfalse v = link v true True false True
+
+  let assertvar v = function true -> asserttrue v | false -> assertfalse v
+
+  let equal_var v1 v2 =
+    match Var.compare v1 v2 with
+    | 0 -> t
+    | -1 -> linkt v1 (asserttrue v2) (assertfalse v2)
+    | 1 -> linkt v2 (asserttrue v1) (assertfalse v1)
+    | _ -> assert false
+
+  let (&&&) a b =
+    let cache = Hashtbl.create 1000 in
+    let rec op nota notb a b = match a, b with
+      | x, True -> if notb then f else {not=nota; t=a}
+      | True, x -> if nota then f else {not=notb; t=b}
+      | Tree(id1, v1, iftrue1, iffalse1), Tree(id2, v2, iftrue2, iffalse2) ->
+          merge id1 id2 nota notb nota notb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
+      | TreeNot(id1, v1, iftrue1, iffalse1), Tree(id2, v2, iftrue2, iffalse2) ->
+          merge id1 id2 nota notb (not nota) notb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
+      | Tree(id1, v1, iftrue1, iffalse1), TreeNot(id2, v2, iftrue2, iffalse2) ->
+          merge id1 id2 nota notb nota (not notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
+      | TreeNot(id1, v1, iftrue1, iffalse1), TreeNot(id2, v2, iftrue2, iffalse2) ->
+          merge id1 id2 nota notb (not nota) (not notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
+    and merge id1 id2 nota notb notfa notfb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2 =
+      if id1 = id2 then
+        if nota = notb then {not=nota; t=a}
+        else f
+      else
+      match Var.compare v1 v2 with
+      | 0 ->
+          let k = if id1 < id2 then id1, id2, notfa, notfb else id2, id1, notfb, notfa in
+          begin try Hashtbl.find cache k
+          with Not_found ->
+            let o = linkt v1 (op nota notb iftrue1 iftrue2) (op notfa notfb iffalse1 iffalse2)
+            in Hashtbl.add cache k o;
+            o
+          end
+      | -1 -> linkt v1 (op nota notb iftrue1 b) (op notfa notb iffalse1 b)
+      | 1 -> linkt v2 (op nota notb a iftrue2) (op nota notfb a iffalse2)
+      | _ -> assert false
+    in op a.not b.not a.t b.t
+
+  let (|||) a b = not' (not' a &&& not' b)
+
+  let sort li =
+    let compare a b = match a.t, b.t with
+    | True, True -> 0
+    | True, _ -> 1
+    | _, True -> -1
+    | (TreeNot (_, v1, _, _) | Tree (_, v1, _, _)),
+        (TreeNot (_, v2, _, _) | Tree (_, v2, _, _)) -> - Var.compare v1 v2
+    in List.sort compare li
+      
+  let conj li = (* &&& *)
+    match sort li with
+    | [] -> assert false
+    | hd::tl -> List.fold_left (&&&) hd tl
+
+  let disj li = (* || *)
+    match sort li with
+    | [] -> assert false
+    | hd::tl -> List.fold_left (|||) hd tl
+
+  let fetch get x =
+    let rec f n x = match x with
+    | True -> n
+    | Tree (_, v, iftrue, iffalse) ->
+        if get v then f n iftrue else f n iffalse
+    | TreeNot (_, v, iftrue, iffalse) ->
+        if get v then f (not n) iftrue else f n iffalse
+    in f x.not x.t
+
+  let pres_lien f t = match t with
+    | True -> Format.fprintf f "True"
+    | TreeNot (_, var, _, _)
+    | Tree (_, var, _, _) -> Var.pp f var
+
+  let pp_lien f = function
+    | True -> Format.fprintf f "True"
+    | TreeNot (id, _, _, _)
+    | Tree (id, _, _, _) -> Format.fprintf f "%d" id
+
+  let rec pp_vars cache f t =
+    if not(Hashtbl.mem cache t ) then
+      begin
+        Hashtbl.add cache t ();
+        match t with
+        | Tree (_, _, iftrue, iffalse) ->
+            Format.fprintf f "%a [label=\"%a\"];@\n%a%a" pp_lien t pres_lien t
+              (pp_vars cache) iftrue
+                  (pp_vars cache) iffalse
+        | _ -> Format.fprintf f "%a [label=\"%a\"];@\n" pp_lien t pres_lien t
+      end
+
+
+  let rec pp_links cache f t =
+    match t with
+    | Tree (id, _, iftrue, iffalse) ->
+        if not(Hashtbl.mem cache id) then
+          begin
+            Hashtbl.add cache id ();
+            Format.fprintf f "%a -> %a [arrowhead=box];@\n%a -> %a [arrowhead=obox];@\n%a%a"
+              pp_lien t pp_lien iftrue
+                  pp_lien t pp_lien iffalse
+                      (pp_links cache) iftrue
+                          (pp_links cache) iffalse
+          end
+    | TreeNot (id, _, iftrue, iffalse) ->
+        if not(Hashtbl.mem cache id) then
+          begin
+            Hashtbl.add cache id ();
+            Format.fprintf f "%a -> %a [arrowhead=box];@\n%a -> %a [arrowhead=obox];@\n%a%a"
+              pp_lien t pp_lien iftrue
+                  pp_lien t pp_lien iffalse
+                      (pp_links cache) iftrue
+                          (pp_links cache) iffalse
+          end
+    | _ -> ()
+
+  let pp f t = 
+    let cachevars = Hashtbl.create 1000 in
+    let cachelinks = Hashtbl.create 1000 in
+    Format.fprintf f "%a%a" (pp_vars cachevars) t.t (pp_links cachelinks) t.t
+
+  let rename_variables map l =
+    let cache = Hashtbl.create 1000 in
+    let rec transform n l = match l with
+    | True -> if n then f else t
+    | Tree(id, v, iftrue, iffalse) -> begin try Hashtbl.find cache (n, id)
+    with Not_found ->
+      let iftrue = transform n iftrue
+      and iffalse = transform n iffalse in
+      let o =
+        let v' = try VarsMap.find v map
+        with Not_found -> v in
+        linkt v' iftrue iffalse
+      in begin
+        Hashtbl.add cache (n, id) o;
+        o
+      end end
+    | TreeNot (id, v, iftrue, iffalse) ->
+        try Hashtbl.find cache (n, id)
+        with Not_found ->
+          let iftrue = transform n iftrue
+          and iffalse = transform (not n) iffalse in
+          let o =
+            let v' = try VarsMap.find v map
+            with Not_found -> v in
+            linkt v' iftrue iffalse
+          in begin
+            Hashtbl.add cache (n, id) o;
+            o
+          end
+    in transform l.not l.t
+
+  let remove_variables set l =
+    let cache = Hashtbl.create 1000 in
+    let rec transform n l = match l with
+    | True -> if n then f else t
+    | Tree(id, v, iftrue, iffalse) ->
+        begin try Hashtbl.find cache (n, id)
+        with Not_found ->
+          let iftrue = transform n iftrue
+          and iffalse = transform n iffalse in
+          let o =
+            if VarsSet.mem v set then iftrue ||| iffalse
+            else
+              linkt v iftrue iffalse
+          in begin
+            Hashtbl.add cache (n, id) o;
+            o
+          end
+        end
+    | TreeNot(id, v, iftrue, iffalse) ->
+        begin try Hashtbl.find cache (n, id)
+        with Not_found ->
+          let iftrue = transform n iftrue
+          and iffalse = transform (not n) iffalse in
+          let o =
+            if VarsSet.mem v set then iftrue ||| iffalse
+            else
+              linkt v iftrue iffalse
+          in begin
+            Hashtbl.add cache (n, id) o;
+            o
+          end
+        end
+    in transform l.not l.t
+
+  let count_nodes t =
+    let cache = Hashtbl.create 1000 in
+    let rec transform t = match t with
+    | True -> 0
+    | TreeNot(id, v, iftrue, iffalse)
+    | Tree(id, v, iftrue, iffalse) ->
+        if Hashtbl.mem cache id
+        then 0
+        else begin
+          Hashtbl.add cache id 0;
+          1 + transform iftrue + transform iffalse
+        end
+    in transform t.t
+
+
+  let count vars t =
+    let cache = Hashtbl.create 1000 in
+    let vars = List.sort Var.compare vars in
+    let rec count n vars t = match vars, t with
+    | li, True -> if n then 0 else 2 ** (List.length li)
+    | [], TreeNot(_,_,_,_)
+    | [], Tree(_,_,_,_) -> assert false
+    | hd::tl, Tree(id, v, iftrue, iffalse) ->
+        if Var.compare hd v = 0 then
+        try Hashtbl.find cache id
+        with Not_found ->
+          let c = count n tl iftrue + count n tl iffalse
+          in begin
+            Hashtbl.add cache id c;
+            c
+          end
+        else 2 * count n tl t
+    | hd::tl, TreeNot(id, v, iftrue, iffalse) ->
+        if Var.compare hd v = 0 then
+        try Hashtbl.find cache id
+        with Not_found ->
+          let c = count n tl iftrue + count (not n) tl iffalse
+          in begin
+            Hashtbl.add cache id c;
+            c
+          end
+        else 2 * count n tl t
+    in count t.not vars t.t
+
+  let iter f vars t =
+    let vars = List.sort Var.compare vars in
+    let rec iter n acc vars t = match vars, t with
+    | [], True -> if not n then f acc
+    | hd::tl, True ->
+        if not n then begin
+          iter n ((hd, true)::acc) tl t;
+          iter n ((hd, false)::acc) tl t
+        end
+    | [], TreeNot(_,_,_,_)
+    | [], Tree(_,_,_,_) -> assert false
+    | hd::tl, Tree(_, v, iftrue, iffalse) ->
+        if Var.compare hd v = 0 then
+         begin
+           iter n ((hd, true)::acc) tl iftrue;
+           iter n ((hd, false)::acc) tl iffalse;
+         end
+        else
+          begin iter n ((hd, true)::acc) tl t;
+            iter n ((hd, false)::acc) tl t
+          end
+    | hd::tl, TreeNot(_, v, iftrue, iffalse) ->
+        if Var.compare hd v = 0 then
+         begin
+           iter n ((hd, true)::acc) tl iftrue;
+           iter (not n) ((hd, false)::acc) tl iffalse;
+         end
+        else
+          begin iter n ((hd, true)::acc) tl t;
+            iter n ((hd, false)::acc) tl t
+          end
+    in iter t.not [] vars t.t
+
+end
+
+module CharVar = struct
+  type t = char
+  let pp f c = Format.fprintf f "%c" c
+  let compare = compare
+  let equal a b = a = b
+end
+(*
+let test =
+  let module CharRobdd = RobddNot(CharVar) in
+  let open CharRobdd in
+  let a = asserttrue 'a' in
+  let b = asserttrue 'b' in
+  let c = asserttrue 'c' in
+  let d = asserttrue 'd' in
+  let allvars = ['a'; 'b'; 'c'; 'd'] in
+  iter (fun li ->
+    List.iter (fun (v, b) -> Format.printf "%a %b; " CharVar.pp v b) li;
+    Format.printf "\n";
+               )  allvars ( c &&& (a ||| b) &&& (b &&& d));
+  Format.printf "\n";
+  exit 0 *)
+
 
 module FourInARowCase = struct
   type t = int * int * bool * int
@@ -369,7 +745,7 @@ module FourInARowCase = struct
   let equal a b = a = b
 end
 
-module F = Robdd(FourInARowCase)
+module F = RobddNot(FourInARowCase)
 
 let won gravity sx sy aligned =
   let open F in
@@ -452,6 +828,8 @@ let won gravity sx sy aligned =
   let draw = coherent0 &&& prop_full &&& (not' (won_whites0 ||| won_blacks0)) in
   Format.printf "draw : %d nodes\n%!" (count_nodes draw);
   let ended = prop_full ||| won_whites ||| won_blacks in
+  Format.printf "ended : %d nodes\n%!" (count_nodes draw);
+
 (*  Format.printf "@[<v 2>digraph draw {@\n%a@]@\n}\n" pp draw ; *)
   let transition color =
     let coups = List.map (fun (x, y) ->
@@ -505,7 +883,7 @@ let won gravity sx sy aligned =
       let next_and_draw = next &&& draw in
       let next = next &&& not' (disj [won_current; won_other; draw]) in
       let out = (next_transition, next, next_and_won_current, next_and_won_other, next_and_draw) :: out in
-      if next = f then out
+      if equals next f then out
       else allstates next next_transition current_transition won_other won_current draw out
   in
   let debug t = iter (fun li ->
@@ -521,7 +899,6 @@ let won gravity sx sy aligned =
              ) allvars t in
   let negamax = function
     | (_, states, won, lost, draw) :: tl ->
-        assert (states = f);
         let rev, won, lost, draw, _, _, _ = List.fold_left
             (fun (rev, allwon, alllost, alldraw, nextwon, nextlost, nextdraw) (transition, states, won, lost, draw) ->
               let states_draw = states &&& before transition nextdraw in
@@ -533,7 +910,6 @@ let won gravity sx sy aligned =
                 (count_nodes alldraw);
               let states_lost = states_lost &&& not' (states_won ||| states_draw) in
               let states_draw = states_draw &&& not' states_won in
-              assert (states = (disj [states_draw; states_won; states_lost]));
               (not rev,
                alllost ||| states_lost, allwon ||| states_won, alldraw ||| states_draw,
                lost ||| states_lost, won ||| states_won, draw ||| states_draw)
@@ -547,7 +923,7 @@ let won gravity sx sy aligned =
 
 type case = Computer | Human | Empty
 let main =
-  let sx, sy, size = 4, 4, 4 in
+  let sx, sy, size = 3, 3, 3 in
   let debug, allvars, li, (won, lost, draw) = won false sx sy size in
   Format.printf "%10s %14s %15s %15s\n" "states" "won" "lost" "draw";
   List.iter (fun (_, states, won, lost, draw) ->
