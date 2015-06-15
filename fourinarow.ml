@@ -17,6 +17,7 @@ let part1_by_1 x =
 
 let morton x y = (part1_by_1 x) lor (part1_by_1 y lsl 1)
 
+let hashtbl_size = 512
 
 let next =
   let r = ref 0 in
@@ -113,7 +114,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
     | _ -> false
   end)
 
-  let cache = W.create 1000
+  let cache = W.create hashtbl_size
       
   let link var iftrue iffalse =
     assert (dessus var iftrue);
@@ -132,7 +133,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
   let f = { id = -2; t = False }
 
   let not' l =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec func l =
       try Hashtbl.find cache l.id
       with Not_found ->
@@ -177,7 +178,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
   let sort li = List.sort compare li
 
   let rec op iftrue iffalse a b =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec f a b = match a.t, b.t with
     | True, _ -> iftrue b
     | _, True -> iftrue a
@@ -246,8 +247,8 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
       end
 
   let pp f t =
-    let cachevars = Hashtbl.create 1000 in
-    let cachelinks = Hashtbl.create 1000 in
+    let cachevars = Hashtbl.create hashtbl_size in
+    let cachelinks = Hashtbl.create hashtbl_size in
     Format.fprintf f "%a%a" (pp_vars cachevars) t (pp_links cachelinks) t
 
   let rec pp_small n f t =
@@ -262,7 +263,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
           Format.fprintf f "Tree(%a, %a, %a)" Var.pp v p iftrue p iffalse
 
   let rename_variables map l =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec transform l = match l.t with
     | True -> t
     | False -> f
@@ -282,7 +283,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
     in transform l
 
   let remove_variables set l =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec transform l = match l.t with
     | True -> t
     | False -> f
@@ -302,7 +303,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
     in transform l
 
   let count_nodes t =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec transform t = match t.t with
     | True | False -> 0
     | Tree(v, iftrue, iffalse) ->
@@ -315,7 +316,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
     in transform t
 
   let count vars t =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let vars = List.sort Var.compare vars in
     let rec count vars t = match vars, t.t with
     | li, True -> 2 ** (List.length li)
@@ -558,12 +559,12 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     | _ -> ()
 
   let pp f t = 
-    let cachevars = Hashtbl.create 1000 in
-    let cachelinks = Hashtbl.create 1000 in
+    let cachevars = Hashtbl.create hashtbl_size in
+    let cachelinks = Hashtbl.create hashtbl_size in
     Format.fprintf f "%a%a" (pp_vars cachevars) t.t (pp_links cachelinks) t.t
 
   let rename_variables map l =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec transform n l = match l with
     | True -> if n then f else t
     | Tree(id, v, iftrue, iffalse) -> begin try Hashtbl.find cache (n, id)
@@ -594,7 +595,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     in transform l.not l.t
 
   let remove_variables set l =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec transform n l = match l with
     | True -> if n then f else t
     | Tree(id, v, iftrue, iffalse) ->
@@ -628,7 +629,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     in transform l.not l.t
 
   let count_nodes t =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let rec transform t = match t with
     | True -> 0
     | TreeNot(id, v, iftrue, iffalse)
@@ -643,7 +644,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
 
   let count vars t =
-    let cache = Hashtbl.create 1000 in
+    let cache = Hashtbl.create hashtbl_size in
     let vars = List.sort Var.compare vars in
     let rec count n vars t = match vars, t with
     | li, True -> if n then 0 else 2 ** (List.length li)
