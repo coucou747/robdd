@@ -411,17 +411,15 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let link var iftruenot iftruet iffalsenot iffalset =
     if iftruet == iffalset && iftruenot = iffalsenot then {not=iftruenot; t= iftruet}
-    else let n, iffalsenot = if iftruenot
-    then true, not iffalsenot
-    else false, iffalsenot in
+    else let iffalsenot = iftruenot <> iffalsenot in
     let bdd = Tree( 0, var, iftruet, iffalsenot, iffalset) in
-    try { t = W.find cache bdd; not = n }
+    try { t = W.find cache bdd; not = iftruenot }
     with Not_found ->
       let id = next () in 
       let bdd = Tree( id, var, iftruet, iffalsenot, iffalset) in
       begin
         W.add cache bdd;
-        { t=bdd; not=n }
+        { t=bdd; not=iftruenot }
       end
 
   let linkt v iftrue iffalse =
