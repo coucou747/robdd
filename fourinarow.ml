@@ -657,14 +657,10 @@ let test =
 
 
 module FourInARowCase = struct
-  type t = int * int * bool * int
-  let make board color x y = (x, y, color, board)
-  let pp f (x, y, color, board) = Format.fprintf f "(%d, %b, %i, %i)" board color x y
-  let compare (x1, y1, color1, board1) (x2, y2, color2, board2) =
-(*  compare  (x1, y1, color1, board1) (x2, y2, color2, board2) *)
-
-    let m1 = morton x1 y1
-    and m2 = morton x2 y2 in
+  type t = int * int * int * bool * int
+  let make board color x y = (morton x y, x, y, color, board)
+  let pp f (_, x, y, color, board) = Format.fprintf f "(%d, %b, %i, %i)" board color x y
+  let compare (m1, _, _, color1, board1) (m2, _, _, color2, board2) =
     let c = compare m1 m2 in
     if c = 0 then compare (color1, board1) (color2, board2)
     else c
@@ -815,7 +811,7 @@ let won gravity sx sy aligned =
   in
   let debug t = iter (fun li ->
           let tab = Array.make_matrix sx sy ' ' in
-          List.iter (fun ((x, y, color, board), b) ->
+          List.iter (fun ((_, x, y, color, board), b) ->
             if b then tab.(x).(y) <- if color then 'X' else 'O'
                     ) li;
           Array.iter (fun t ->
