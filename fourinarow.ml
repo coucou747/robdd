@@ -177,8 +177,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let sort li = List.sort compare li
 
-  let rec op iftrue iffalse a b =
-    let cache = Hashtbl.create hashtbl_size in
+  let op cache iftrue iffalse a b =
     let rec f a b = match a.t, b.t with
     | True, _ -> iftrue b
     | _, True -> iftrue a
@@ -199,19 +198,23 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
           end
     in f a b
 
-  let (&&&) a b = op (fun x -> x) (fun _ -> f) a b
+  let andc cache a b = op cache (fun x -> x) (fun _ -> f) a b
+  let (&&&) a b = let cache = Hashtbl.create hashtbl_size in andc cache a b
 
-  let (|||) a b = op (fun _ -> t) (fun x -> x) a b
+  let orc cache a b = op cache (fun _ -> t) (fun x -> x) a b
+  let (|||) a b = let cache = Hashtbl.create hashtbl_size in orc cache a b
 
   let conj li = (* &&& *)
+    let cache = Hashtbl.create hashtbl_size in
     match sort li with
     | [] -> assert false
-    | hd::tl -> List.fold_left (&&&) hd tl
+    | hd::tl -> List.fold_left (andc cache) hd tl
 
   let disj li = (* || *)
+    let cache = Hashtbl.create hashtbl_size in
     match sort li with
     | [] -> assert false
-    | hd::tl -> List.fold_left (|||) hd tl
+    | hd::tl -> List.fold_left (orc cache) hd tl
  
   let pres_lien f t = match t.t with
     | True -> Format.fprintf f "True"
