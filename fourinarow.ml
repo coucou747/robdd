@@ -605,11 +605,11 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     | [], Tree(_,_,_,_,_) -> assert false
     | hd::tl, Tree(id, v, iftrue, treenot, iffalse) ->
         if Var.compare hd v = 0 then
-        try Hashtbl.find cache id
+        try Hashtbl.find cache (n, id)
         with Not_found ->
           let c = count n tl iftrue + count (n <> treenot) tl iffalse
           in begin
-            Hashtbl.add cache id c;
+            Hashtbl.add cache (n, id) c;
             c
           end
         else 2 * count n tl t
