@@ -18,6 +18,7 @@ let part1_by_1 x =
 let morton x y = (part1_by_1 x) lor (part1_by_1 y lsl 1)
 
 let hashtbl_size = 512
+let lim_generation = 1024 * 1024
 
 let next =
   let r = ref 0 in
@@ -387,7 +388,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
   let t = { t = True; not = false }
   let f = { t = True; not = true }
 
-  module W = Weak.Make(struct
+ module F = struct
     type t = t0
     
     let id t = match t with
@@ -408,20 +409,47 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     | Tree (_, v1, iftrue1, n1, iffalse1), Tree (_, v2, iftrue2, n2, iffalse2) ->
         n1 = n2 && Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
     | _ -> false
-  end)
+  end
+  module W = Weak.Make(F)
+  module H = Hashtbl.Make(F)
 
-  let cache = W.create hashtbl_size
+  let cache = H.create hashtbl_size
+  let cache_old = H.create hashtbl_size
+
+  let gc_pass = ref 0
 
   let link var iftruenot iftruet iffalsenot iffalset =
     if iftruet == iffalset && iftruenot = iffalsenot then {not=iftruenot; t= iftruet}
     else let iffalsenot = iftruenot <> iffalsenot in
     let bdd = Tree( 0, var, iftruet, iffalsenot, iffalset) in
-    try { t = W.find cache bdd; not = iftruenot }
+    try { t = H.find cache bdd; not = iftruenot }
     with Not_found ->
+      try { t = H.find cache_old bdd; not = iftruenot }
+      with Not_found ->
       let id = next () in 
       let bdd = Tree( id, var, iftruet, iffalsenot, iffalset) in
       begin
-        W.add cache bdd;
+        begin
+          if H.length cache > lim_generation then
+            let cache_weak = W.create hashtbl_size in
+            begin
+              gc_pass := !gc_pass + 1;
+              Format.printf "GARBAGE COLLECTION :\n%!";
+              H.iter (fun _ bdd -> W.add cache_weak bdd) cache;
+              H.clear cache;
+              if !gc_pass mod 5 == 1 then begin
+                Format.printf "MAJOR GARBAGE COLLECTION :\n%!";
+                H.iter (fun _ bdd -> W.add cache_weak bdd) cache_old;
+                H.clear cache_old;
+              end;
+              Format.printf "GC START\n%!";
+              Gc.full_major ();
+              Format.printf "GC END\n%!";
+              W.iter (fun bdd -> H.add cache_old bdd bdd) cache_weak;
+              Format.printf "GARBAGE COLLECTION OK\n%!";
+            end
+        end;
+        H.add cache bdd bdd;
         { t=bdd; not=iftruenot }
       end
 
