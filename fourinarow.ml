@@ -440,33 +440,34 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     | 1 -> linkt v2 (asserttrue v1) (assertfalse v1)
     | _ -> assert false
 
-  let (&&&) a b =
-    let cache = Hashtbl.create hashtbl_size in
-    let rec op nota notb a b = match a, b with
-      | x, True -> if notb then f else {not=nota; t=a}
-      | True, x -> if nota then f else {not=notb; t=b}
-      | Tree(id1, v1, iftrue1, treenot1, iffalse1), Tree(id2, v2, iftrue2, treenot2, iffalse2) ->
-          merge id1 id2 nota notb (treenot1 <> nota) (treenot2 <> notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
-    and merge id1 id2 nota notb notfa notfb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2 =
-      if id1 = id2 then
-        if nota = notb then {not=nota; t=a}
-        else f
-      else
-      match Var.compare v1 v2 with
-      | 0 ->
-          let k = if id1 < id2 then id1, id2, notfa, notfb else id2, id1, notfb, notfa in
-          begin try Hashtbl.find cache k
-          with Not_found ->
-            let o = linkt v1 (op nota notb iftrue1 iftrue2) (op notfa notfb iffalse1 iffalse2)
-            in Hashtbl.add cache k o;
-            o
-          end
-      | -1 -> linkt v1 (op nota notb iftrue1 b) (op notfa notb iffalse1 b)
-      | 1 -> linkt v2 (op nota notb a iftrue2) (op nota notfb a iffalse2)
-      | _ -> assert false
-    in op a.not b.not a.t b.t
+  let rec op cache nota notb a b = match a, b with
+  | x, True -> if notb then f else {not=nota; t=a}
+  | True, x -> if nota then f else {not=notb; t=b}
+  | Tree(id1, v1, iftrue1, treenot1, iffalse1), Tree(id2, v2, iftrue2, treenot2, iffalse2) ->
+      merge cache id1 id2 nota notb (treenot1 <> nota) (treenot2 <> notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
+  and merge cache id1 id2 nota notb notfa notfb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2 =
+    if id1 = id2 then
+      if nota = notb then {not=nota; t=a}
+      else f
+    else
+      let k = if id1 < id2 then id1, id2, nota, notb else id2, id1, notb, nota in
+      try Hashtbl.find cache k
+      with Not_found ->
+        let o = match Var.compare v1 v2 with
+        | 0 ->linkt v1 (op cache nota notb iftrue1 iftrue2) (op cache notfa notfb iffalse1 iffalse2)
+        | -1 -> linkt v1 (op cache nota notb iftrue1 b) (op cache notfa notb iffalse1 b)
+        | 1 -> linkt v2 (op cache nota notb a iftrue2) (op cache nota notfb a iffalse2)
+        | _ -> assert false
+        in Hashtbl.add cache k o;
+        o
 
-  let (|||) a b = not' (not' a &&& not' b)
+  let (&&&) a b =
+    let cache = Hashtbl.create hashtbl_size
+    in op cache a.not b.not a.t b.t
+
+  let (|||) a b =
+    let cache = Hashtbl.create hashtbl_size
+    in not' (op cache (not a.not) (not b.not) a.t b.t)
 
   let sort li =
     let rec compare a b = match a, b with
@@ -486,12 +487,16 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
   let conj li = (* &&& *)
     match sort li with
     | [] -> assert false
-    | hd::tl -> List.fold_left (&&&) hd tl
+    | hd::tl -> 
+        let cache = Hashtbl.create hashtbl_size in
+        List.fold_left (fun a b -> op cache a.not b.not a.t b.t) hd tl
 
   let disj li = (* || *)
     match sort li with
     | [] -> assert false
-    | hd::tl -> List.fold_left (|||) hd tl
+    | hd::tl ->
+        let cache = Hashtbl.create hashtbl_size in
+        not' (List.fold_left (fun a b -> op cache a.not (not b.not) a.t b.t) (not' hd) tl)
 
   let fetch get x =
     let rec f n x = match x with
