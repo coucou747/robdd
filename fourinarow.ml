@@ -18,7 +18,7 @@ let part1_by_1 x =
 let morton x y = (part1_by_1 x) lor (part1_by_1 y lsl 1)
 
 let hashtbl_size = 512
-let lim_generation = 1024 * 1024
+let lim_generation = 32 * 1024 * 1024
 
 let next =
   let r = ref 0 in
@@ -373,7 +373,10 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   type var = Var.t
 
-  type t0 = True | Tree of int * Var.t * t0 * bool * t0
+  type t0 = True
+    | Tree of int * Var.t * t0 * bool * t0
+    | Int64 of int * Int64.t
+
   type t = { not : bool; t:t0 }
 
   let equals a b =
@@ -392,20 +395,23 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     type t = t0
     
     let id t = match t with
-    | True -> 0
     | Tree (id, _, _, _, _) -> id
+    | _ -> assert false
 
     let hash t = match t with
     | True -> 0
     | Tree (_, var, a, not, b) -> Hashtbl.hash (var, id a, not, id b)
+    | Int64 (vars, i) -> Hashtbl.hash (vars, i)
 
     let equal0 t0 t1 = match t0, t1 with
     | True, True -> true
     | Tree (id1, _, _, _, _), Tree (id2, _, _, _, _) -> id1 = id2
+    | Int64 (varsa, a), Int64 (varsb, b) -> a = b && varsa = varsb
     | _ -> false
 
     let equal t0 t1 = match t0, t1 with
     | True, True -> true
+    | Int64 (varsa, a), Int64 (varsb, b) -> a = b && varsa = varsb
     | Tree (_, v1, iftrue1, n1, iffalse1), Tree (_, v2, iftrue2, n2, iffalse2) ->
         n1 = n2 && Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
     | _ -> false
@@ -418,6 +424,7 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let gc_pass = ref 0
 
+  (* TODO création des int64 *)
   let link var iftruenot iftruet iffalsenot iffalset =
     if iftruet == iffalset && iftruenot = iffalsenot then {not=iftruenot; t= iftruet}
     else let iffalsenot = iftruenot <> iffalsenot in
@@ -471,6 +478,8 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
   let rec op cache nota notb a b = match a, b with
   | x, True -> if notb then f else {not=nota; t=a}
   | True, x -> if nota then f else {not=notb; t=b}
+  | Int64 (varsa, a), Int64 (varsb, b) ->
+      
   | Tree(id1, v1, iftrue1, treenot1, iffalse1), Tree(id2, v2, iftrue2, treenot2, iffalse2) ->
       merge cache id1 id2 nota notb (treenot1 <> nota) (treenot2 <> notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
   and merge cache id1 id2 nota notb notfa notfb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2 =
@@ -553,7 +562,6 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
         | _ -> Format.fprintf f "%a [label=\"%a\"];@\n" pp_lien t pres_lien t
       end
 
-
   let rec pp_links cache f t =
     match t with
     | Tree (id, _, iftrue, n, iffalse) ->
@@ -623,7 +631,6 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
           1 + transform iftrue + transform iffalse
         end
     in transform t.t
-
 
   let count vars t =
     let cache = Hashtbl.create hashtbl_size in
@@ -861,7 +868,7 @@ let won gravity sx sy aligned =
               let states_draw = states &&& before transition nextdraw in
               let states_won = states &&& before transition nextwon in
               let states_lost = states &&& before transition nextlost in
-              Printf.printf "allwon : %d nodes alllost : %d alldraw : %d\n%!"
+              Printf.printf "allwon : %10d nodes alllost : %10d alldraw : %10d\n%!"
                 (count_nodes allwon)
                 (count_nodes alllost)
                 (count_nodes alldraw);
@@ -880,7 +887,7 @@ let won gravity sx sy aligned =
 
 type case = Computer | Human | Empty
 let main =
-  let sx, sy, size = 3, 3, 3 in
+  let sx, sy, size = 4, 4, 4 in
   let debug, allvars, li, (won, lost, draw) = won false sx sy size in
   Format.printf "%10s %14s %15s %15s\n" "states" "won" "lost" "draw";
   List.iter (fun (_, states, won, lost, draw) ->
