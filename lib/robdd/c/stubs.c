@@ -39,14 +39,23 @@ static int compare(value av, value bv) {
 #undef CMP
   return 0;
 }
+static uint64_t hash_mix_handle(uint64_t x) {
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
 static intnat hash(value v) {
   struct handle *h = Handle(v);
   struct robdd_key k;
-  uint64_t x;
+  uint64_t x, y, tags;
   pthread_mutex_lock(&mutex);
   k = h->backend->key(h->node);
   pthread_mutex_unlock(&mutex);
-  x = k.bits ^ (uint64_t)k.pointer ^ ((uint64_t)k.negated << 32) ^ (unsigned)h->version;
+  y = hash_mix_handle((uint64_t)k.pointer);
+  tags = ((uint64_t)(unsigned int)k.kind << 33) |
+         ((uint64_t)(unsigned int)!!k.negated << 32) | (unsigned int)h->version;
+  x = hash_mix_handle(k.bits) ^ ((y << 1) | (y >> 63)) ^ hash_mix_handle(tags);
   return (intnat)(x ^ (x >> 32));
 }
 static struct custom_operations custom = {

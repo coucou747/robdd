@@ -21,9 +21,22 @@ static struct robdd *unique[ROBDD_BUCKETS];
 static struct robdd terminal_true = { -1, 0, 1, NULL, NULL, NULL };
 static struct robdd terminal_false = { -1, 0, 0, NULL, NULL, NULL };
 
+/* Les adresses alignées et les couples de nœuds identiques ne doivent pas
+   concentrer les recherches dans quelques compartiments. */
+static uint64_t hash_mix_simple(uint64_t x) {
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
+
+static uint64_t hash_pair_simple(const struct robdd *a, const struct robdd *b) {
+  uint64_t y = hash_mix_simple((uint64_t)(uintptr_t)b);
+  return hash_mix_simple((uint64_t)(uintptr_t)a) ^ ((y << 1) | (y >> 63));
+}
+
 static unsigned bucket(int var, const struct robdd *t, const struct robdd *f) {
-  uintptr_t a = (uintptr_t)t, b = (uintptr_t)f;
-  return (unsigned)((a / 16 ^ b / 16 * 33 ^ (unsigned)var) % ROBDD_BUCKETS);
+  return (unsigned)((hash_pair_simple(t, f) ^ hash_mix_simple((uint64_t)(unsigned int)var)) % ROBDD_BUCKETS);
 }
 
 static void retain(struct robdd *a) {
@@ -91,7 +104,7 @@ static struct robdd *apply(struct memo *memo, enum operation op,
       retain(a); return a;
     }
   }
-  h = (unsigned)(((uintptr_t)a / 16 ^ (uintptr_t)b / 16 * 33) % MEMO_BUCKETS);
+  h = (unsigned)(hash_pair_simple(a, b) % MEMO_BUCKETS);
   for (entry = memo->bucket[h]; entry; entry = entry->next) {
     if (entry->a == a && entry->b == b) { retain(entry->result); return entry->result; }
   }

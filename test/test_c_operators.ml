@@ -23,6 +23,15 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     | Or (a, b) -> build a ||| build b
 
   let run () =
+    (* Deux poignées égales doivent également avoir le même hachage OCaml. *)
+    let check_key a b =
+      let cache = Hashtbl.create 2 in
+      Hashtbl.add cache a true;
+      assert (Hashtbl.find_opt cache b = Some true)
+    in
+    let x = asserttrue 0 and y = asserttrue 0 in
+    check_key x y;
+    check_key (not' x) (not' y);
     (* Les supports sont différents et les indices ne sont pas consécutifs.
        Les opérations ne doivent pas reconstruire les opérandes via [node]. *)
     let a = asserttrue 0 &&& assertfalse 4 in

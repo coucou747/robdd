@@ -151,8 +151,18 @@ struct robdd_s ** tab_hash_make = NULL;
 
 #define LENHASH 95563
 
+/* Mélange chaque composante séparément : une branche nulle ne doit pas
+   rendre le hachage indépendant de l'autre branche. */
+static uint64_t hash_mix64(uint64_t x){
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
+
 uint64_t hash_(uint64_t a, uint64_t b, int c){
-  return a + b * a * 713 + (uint64_t)c * 72073;
+  uint64_t y = hash_mix64(b);
+  return hash_mix64(a) ^ ((y << 1) | (y >> 63)) ^ hash_mix64((uint64_t)(unsigned int)c);
 }
 
 inline void remInCache(robdd t){

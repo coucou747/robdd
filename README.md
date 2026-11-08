@@ -61,9 +61,9 @@ indices et variables OCaml pour les opérations telles que `fetch` et `iter`.
 `Chess.Square.Indexed` et `Connect4.Case.Indexed` créent une numérotation dense
 pour un échiquier ou un plateau de dimensions fixées. Pour un type de variable
 personnalisé, son module doit fournir `index` et respecter les contraintes
-décrites dans `lib/robdd/intf.mli`. Le renommage explicite de variables reste
-un parcours qui reconstruit le graphe avec les nouveaux indices ; le comptage
-et l'itération restent également côté OCaml.
+décrites dans `lib/robdd/intf.mli`. Un renommage qui change les indices des
+variables présentes reconstruit le graphe ; un renommage sans effet le réutilise.
+Le comptage et l'itération restent également côté OCaml.
 
 Chaque valeur native est détenue par un bloc personnalisé OCaml. Son finaliseur
 relâche une référence C ; les branches empruntées sont retenues avant d'être
@@ -74,7 +74,7 @@ appels concurrents ; ils nécessitent OCaml 5 pour les domaines.
 
 ## Benchmark : huit reines
 
-![Temps de construction et de dénombrement des solutions des huit reines](bench/queens.svg)
+![Temps et pic de mémoire résidente pour les huit reines](bench/queens.svg)
 
 Ce graphique est un instantané obtenu sur la machine et à la date indiquées
 avec les [données détaillées](bench/queens.json). Chaque version construit le
@@ -86,11 +86,21 @@ d'espace d'adressage virtuel ; une barre hachurée indique un dépassement de
 temps, une barre orange une mémoire insuffisante et une barre rouge une autre
 erreur. Pour une exécution interrompue, le temps affiché est celui écoulé avant
 l'arrêt ; ce n'est pas un temps de résolution.
+
+La mémoire indiquée est le **pic de mémoire résidente (RSS)** du processus de
+calcul, mesuré par le système avec `wait4`, en Mio. Elle comprend les pages
+résidentes du runtime OCaml et des allocations C, ainsi que celles des
+bibliothèques chargées ; elle ne comprend pas la mémoire virtuelle non
+résidente. Cette mesure ne repose pas sur les statistiques du ramasse-miettes
+OCaml. Chaque version est mesurée dans un nouveau processus ; un superviseur
+léger évite d'inclure le pic mémoire du programme Python qui dessine le
+graphique. Pour une exécution interrompue, la valeur marquée d'un astérisque
+est le pic observé jusqu'à l'arrêt. La limite de 2 Gio porte sur l'espace
+d'adressage virtuel, et non sur le RSS.
 Il s'agit d'une comparaison indicative : une mesure unique, la charge de la
 machine et l'ordre des variables influencent les résultats.
 
-Pour régénérer le graphique et le fichier JSON sous Linux ou un système POSIX
-qui prend en charge `RLIMIT_AS` :
+Pour régénérer le graphique et le fichier JSON sous Linux ou macOS :
 
 ```sh
 python3 -m pip install -r bench/requirements.txt
@@ -125,11 +135,19 @@ isolément une seule optimisation. Les valeurs peuvent varier d'un essai à l'au
 Les versions C utilisent d'autres représentations :
 
 - **c** stocke des nœuds binaires partagés par une table unique et libérés par
-  comptage de références. **c65** utilise des feuilles en tables de vérité,
-  mais ne partage pas les nœuds binaires par table unique ; **c66** ajoute ce
-  partage. **c67** ajoute des liens complémentés ; **c68** normalise davantage
-  leur représentation. **c64** est une autre variante avec liens complémentés,
-  dont les nœuds forment directement les chaînes de sa table de hachage.
+  comptage de références. **c65** utilise des feuilles en tables de vérité
+  allouées et partage les nœuds binaires par une table unique. **c66** stocke
+  les tables directement dans la valeur ROBDD et utilise en plus un cache
+  temporaire pour `NAND`. **c67** ajoute des liens complémentés ; **c68**
+  normalise davantage leur représentation. **c64** est une autre variante avec
+  liens complémentés, dont les nœuds forment directement les chaînes de sa
+  table de hachage.
+
+Les hachages des variantes C mélangent séparément les composantes des clés :
+une branche nulle ou deux opérandes identiques ne regroupent ainsi plus
+systématiquement les recherches dans un même compartiment. La table des nœuds
+de `66` utilise 100 003 compartiments. Le cache de nœuds de `65` partage les
+résultats construits, mais ne mémorise pas les appels récursifs à `NAND`.
 
 Les résultats C incluent les passages par la couche OCaml, notamment la gestion
 des variables et le comptage, même si `ET`, `OU` et `NON` sont calculés côté C.

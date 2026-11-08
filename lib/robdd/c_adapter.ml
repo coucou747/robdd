@@ -23,8 +23,7 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
   let children = C_native.children
   let truth = C_native.truth
 
-  (* La version 65 ne partage pas les nœuds : deux graphes distincts peuvent
-     représenter la même fonction. La réduction doit donc comparer leur sens. *)
+  (* Compare les fonctions même lorsque leurs racines ne sont pas identiques. *)
   let equal_raw a b =
     let cache = Hashtbl.create 128 in
     let rec equal a b =
@@ -123,6 +122,9 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     in loop bdd.root
 
   let rename_variables map bdd =
+    let unchanged = IntMap.for_all (fun _ v ->
+      match VarsMap.find_opt v map with None -> true | Some v' -> Var.equal v v') bdd.vars in
+    if unchanged then bdd else
     (* Les métadonnées peuvent contenir des variables éliminées par une
        opération : seul le support réel participe au renommage. *)
     let seen = Hashtbl.create 128 in
@@ -148,7 +150,8 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
        | Some p when p >= i -> invalid_arg "ROBDD C : renommage non ordonné"
        | _ -> ());
       previous := Some i) !indices;
-    { vars = !variables; root = reindex !indices bdd.root }
+    let unchanged = IntMap.for_all (fun old_index new_index -> old_index = new_index) !indices in
+    { vars = !variables; root = if unchanged then bdd.root else reindex !indices bdd.root }
 
   let remove_variables set bdd =
     let transform = rec_with_cache (fun loop a ->

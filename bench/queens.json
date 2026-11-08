@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "date_utc": "2026-11-08T20:17:38+00:00",
+    "date_utc": "2026-11-08T21:42:16+00:00",
     "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
     "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
     "ocaml": "5.4.1",
@@ -8,62 +8,70 @@
     "memory_limit_bytes": 2147483648,
     "samples_per_implementation": 1,
     "solutions_expected": 92,
-    "measurement": "temps mural du processus, construction du ROBDD et comptage"
+    "measurement": "temps mural du worker, construction du ROBDD et comptage",
+    "memory_measurement": "pic RSS du worker par wait4 depuis un superviseur léger, en Kio"
   },
   "results": [
     {
       "implementation": "plain",
+      "peak_rss_kib": 248452,
       "status": "ok",
-      "seconds": 5.0654,
+      "seconds": 5.0339,
       "solutions": 92
     },
     {
       "implementation": "complemented",
+      "peak_rss_kib": 53020,
       "status": "ok",
-      "seconds": 0.586,
+      "seconds": 0.5758,
       "solutions": 92
     },
     {
       "implementation": "table",
+      "peak_rss_kib": 39736,
       "status": "ok",
-      "seconds": 0.8392,
+      "seconds": 0.8316,
       "solutions": 92
     },
     {
       "implementation": "c",
+      "peak_rss_kib": 9360,
       "status": "ok",
-      "seconds": 0.1876,
+      "seconds": 0.2114,
       "solutions": 92
     },
     {
       "implementation": "c64",
+      "peak_rss_kib": 11084,
       "status": "ok",
-      "seconds": 6.9283,
+      "seconds": 0.297,
       "solutions": 92
     },
     {
       "implementation": "c65",
-      "status": "memory",
-      "seconds": 13.6835,
-      "exit_code": 2,
-      "stdout": "",
-      "stderr": "Fatal error: exception Out of memory\n"
-    },
-    {
-      "implementation": "c66",
+      "peak_rss_kib": 7308,
       "status": "timeout",
       "seconds": null
     },
     {
-      "implementation": "c67",
+      "implementation": "c66",
+      "peak_rss_kib": 12708,
       "status": "ok",
-      "seconds": 0.2449,
+      "seconds": 2.3697,
+      "solutions": 92
+    },
+    {
+      "implementation": "c67",
+      "peak_rss_kib": 12232,
+      "status": "ok",
+      "seconds": 0.2384,
       "solutions": 92
     },
     {
       "implementation": "c68",
+      "peak_rss_kib": 12448,
       "status": "ok",
-      "seconds": 0.2691,
+      "seconds": 0.2683,
       "solutions": 92
     }
   ]

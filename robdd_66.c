@@ -103,7 +103,27 @@ struct list {
 
 struct list ** tab_hash_make = NULL;
 
-#define lenhash 100
+#ifndef lenhash
+#define lenhash 100003
+#endif
+
+/* Des mélanges distincts évitent que tous les couples (a,a), fréquents dans
+   NON a = NAND(a,a), ne se retrouvent dans le même compartiment. */
+static uint64_t hash_mix66(uint64_t x){
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
+
+static uint64_t hash_pair66(uint64_t a, uint64_t b){
+  uint64_t y = hash_mix66(b);
+  return hash_mix66(a) ^ ((y << 1) | (y >> 63));
+}
+
+static uint64_t hash_node66(uint64_t a, uint64_t b, int var){
+  return hash_pair66(a, b) ^ hash_mix66((uint64_t)(unsigned int)var);
+}
 
 void remInCache(robdd t){
 
@@ -113,7 +133,7 @@ void remInCache(robdd t){
         t.r.binary->false.r.table : t.r.binary->false.r.binary->uid;
   int var = t.r.binary->var;
 
-  uint64_t hash = (hasht ^ hashf) + var;
+  uint64_t hash = hash_node66(hasht, hashf, var);
   int index = hash % lenhash;
   struct list *cache = tab_hash_make[index];
   struct list *prev = NULL;
@@ -143,7 +163,7 @@ int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int var){
   }
   uint64_t hasht = t.i == table ? t.r.table : t.r.binary->uid;
   uint64_t hashf = f.i == table ? f.r.table : f.r.binary->uid;
-  uint64_t hash = (hasht ^ hashf) + var;
+  uint64_t hash = hash_node66(hasht, hashf, var);
   int index = hash % lenhash;
   //printf("index=%d\n", index);
   (*cache) = tab_hash_make[index];
@@ -269,7 +289,7 @@ struct list3 **nand_binary_table, **nand_binary_binary;
 
 int findInCacheNand(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
   if (cache == nand_binary_binary && a > b) return findInCacheNand(out, b, a, cache);
-  int hash = (a ^ b) % LENCACHENAND;
+  int hash = hash_pair66(a, b) % LENCACHENAND;
   struct list3 *li = cache[hash];
   struct list3 *prev = NULL;
   while (li != NULL){

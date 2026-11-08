@@ -9,6 +9,10 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   open B
   let run () =
     let original = asserttrue 0 &&& assertfalse 2 in
+    let before = Robdds.C_stats.node_calls () in
+    let same = rename_variables VarsMap.empty original in
+    assert (Robdds.C_stats.node_calls () = before);
+    assert (equals same original);
     let renamed = rename_variables (VarsMap.singleton 0 1) original in
     for bits = 0 to 7 do
       let get i = bits land (1 lsl i) <> 0 in
@@ -16,7 +20,9 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     done;
     (* La variable 0 est dans les métadonnées, mais pas dans le support. *)
     let stale = (asserttrue 0 &&& f) ||| asserttrue 3 in
+    let before = Robdds.C_stats.node_calls () in
     let result = rename_variables (VarsMap.singleton 0 3) stale in
+    assert (Robdds.C_stats.node_calls () = before);
     assert (equals result (asserttrue 3));
     assert (try ignore (rename_variables (VarsMap.singleton 0 4) original); false
             with Invalid_argument _ -> true)

@@ -21,3 +21,41 @@
 (test
  (name test_indexed)
  (libraries robdds))
+
+(copy_files ../lib/robdd/c/prefix_65.h)
+(copy_files ../lib/robdd/c/unprefix_65.h)
+(rule (targets cache_test_65_src.h) (deps ../robdd_65.c) (action (copy %{deps} %{targets})))
+
+(test
+ (name test_c65_cache)
+ (foreign_stubs
+  (language c)
+  (names c65_cache_probe)
+  (flags (:standard -std=gnu11 -w))))
+
+(copy_files ../lib/robdd/c/prefix_64.h)
+(copy_files ../lib/robdd/c/unprefix_64.h)
+(copy_files ../lib/robdd/c/prefix_66.h)
+(copy_files ../lib/robdd/c/unprefix_66.h)
+(rule (targets hash_test_64_src.h) (deps ../robdd_64.c) (action (copy %{deps} %{targets})))
+(rule (targets hash_test_66_src.h) (deps ../robdd_66.c) (action (copy %{deps} %{targets})))
+
+(test
+ (name test_c_hashes)
+ (foreign_stubs
+  (language c)
+  (names hash_simple_probe hash64_probe hash65_probe hash66_probe hash67_probe hash68_probe)
+  (flags (:standard -std=gnu11 -fgnu89-inline -w))))
+
+(copy_files ../lib/robdd/c/prefix_67.h)
+(copy_files ../lib/robdd/c/unprefix_67.h)
+(copy_files ../lib/robdd/c/prefix_68.h)
+(copy_files ../lib/robdd/c/unprefix_68.h)
+(rule (targets hash_test_simple_src.h) (deps ../robdd.c) (action (copy %{deps} %{targets})))
+(rule (targets hash_test_67_src.h) (deps ../robdd_67.c) (action (copy %{deps} %{targets})))
+(rule (targets hash_test_68_src.h) (deps ../robdd_68.c) (action (copy %{deps} %{targets})))
+
+(rule
+ (alias runtest)
+ (deps test_bench_measure.py ../bench/measure.py ../bench/rss_monitor.exe)
+ (action (run python3 %{dep:test_bench_measure.py} %{dep:../bench/measure.py} %{dep:../bench/rss_monitor.exe})))

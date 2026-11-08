@@ -2,8 +2,9 @@
   Un robdd alloué contient un compteur de références et une union étiquetée :
   soit une table de vérité sur les six variables 0 à 5 dans un uint64_t,
   soit un nœud (variable, identifiant, pointeurs true et false). Les variables
-  des descendants ont un indice inférieur. make réduit certains nœuds égaux ;
-  le cache de partage est encore à faire. NAND sert à construire NOT, AND et OR.
+  des descendants ont un indice inférieur. make réduit les branches égales et
+  partage les nœuds binaires par une table unique sans référence propriétaire.
+  NAND sert à construire NOT, AND et OR.
 */
 
 #include <stdlib.h>
@@ -66,6 +67,7 @@ struct robdd_s {
   int uid;
   struct robdd *true;
   struct robdd *false;
+  struct robdd *cache_next;
 };
 
 union robdd_content {
@@ -98,23 +100,47 @@ void retain(struct robdd *a){
   a->nref ++;
 }
 
-/* Les nœuds de cette version ne sont pas internés : la réduction compare
-   donc les fonctions, et pas seulement les adresses ou identifiants. */
-static int equivalent(struct robdd *a, struct robdd *b) {
-  if (a == b) return 1;
-  if (a->i == table && b->i == table) return a->r.table == b->r.table;
-  if (a->i == table) return equivalent(a, b->r.binary.true) && equivalent(a, b->r.binary.false);
-  if (b->i == table) return equivalent(a->r.binary.true, b) && equivalent(a->r.binary.false, b);
-  if (a->r.binary.var == b->r.binary.var)
-    return equivalent(a->r.binary.true, b->r.binary.true) && equivalent(a->r.binary.false, b->r.binary.false);
-  if (a->r.binary.var > b->r.binary.var)
-    return equivalent(a->r.binary.true, b) && equivalent(a->r.binary.false, b);
-  return equivalent(a, b->r.binary.true) && equivalent(a, b->r.binary.false);
+/* Le cache ne possède pas les nœuds. Un nœud reste présent tant qu'au moins
+   une racine ou un parent le référence, et il est retiré avant sa libération.
+   Les feuilles tables sont comparées par valeur, les nœuds par identité. */
+#define CACHE_SIZE_65 65537
+static struct robdd *node_cache[CACHE_SIZE_65];
+
+static int same_child(const struct robdd *a, const struct robdd *b) {
+  return a == b || (a->i == table && b->i == table && a->r.table == b->r.table);
+}
+
+static uint64_t hash_mix65(uint64_t x) {
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
+
+static uint64_t child_hash(const struct robdd *a) {
+  uint64_t x = a->i == table ? a->r.table : (uint64_t)(uintptr_t)a;
+  if (a->i == binary) x ^= UINT64_C(0xd6e8feb86659fd93);
+  return hash_mix65(x);
+}
+
+static size_t node_hash(int var, const struct robdd *yes, const struct robdd *no) {
+  uint64_t y = child_hash(no);
+  uint64_t h = child_hash(yes) ^ ((y << 1) | (y >> 63));
+  h ^= hash_mix65((uint64_t)(unsigned int)var);
+  return (size_t)(h % CACHE_SIZE_65);
+}
+
+static void remove_from_cache(struct robdd *a) {
+  size_t h = node_hash(a->r.binary.var, a->r.binary.true, a->r.binary.false);
+  struct robdd **slot = &node_cache[h];
+  while (*slot && *slot != a) slot = &(*slot)->r.binary.cache_next;
+  assert (*slot == a);
+  *slot = a->r.binary.cache_next;
 }
 
 struct robdd *make(int var, struct robdd *t, struct robdd *f){
   if (t == NULL || f == NULL) return NULL;
-  if (equivalent(t, f)) { retain(t); return t; }
+  if (same_child(t, f)) { retain(t); return t; }
   if (var < 6){
     assert (t->i == table && f->i == table);
     int n = 1 << var;
@@ -131,12 +157,16 @@ struct robdd *make(int var, struct robdd *t, struct robdd *f){
     assert (f->i == table || f->r.binary.var < var);
     assert (t->i == table || t->r.binary.var < var);
 
-    if (t->i == binary && f->i == binary && t->r.binary.uid == f->r.binary.uid){
-      retain(t);
-      return t;
+    size_t h = node_hash(var, t, f);
+    struct robdd *out;
+    for (out = node_cache[h]; out != NULL; out = out->r.binary.cache_next) {
+      if (out->r.binary.var == var && same_child(out->r.binary.true, t) &&
+          same_child(out->r.binary.false, f)) {
+        retain(out);
+        return out;
+      }
     }
-    // TODO cache
-    struct robdd *out = malloc(sizeof(struct robdd));
+    out = malloc(sizeof(struct robdd));
     if (out == NULL) return NULL;
     out->i = binary;
     out->r.binary.var = var;
@@ -144,10 +174,11 @@ struct robdd *make(int var, struct robdd *t, struct robdd *f){
     out->nref = 1;
     out->r.binary.true = t;
     out->r.binary.false = f;
+    out->r.binary.cache_next = node_cache[h];
 
-    f->nref ++;
-    t->nref ++;
-
+    retain(f);
+    retain(t);
+    node_cache[h] = out;
     global_uid ++;
     return out;
   }
@@ -157,6 +188,7 @@ void release(struct robdd *a){
   a->nref --;
   if (a->i == binary){
     if (a->nref == 0){
+      remove_from_cache(a);
       release(a->r.binary.true);
       release(a->r.binary.false);
       free(a);

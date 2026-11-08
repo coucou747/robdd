@@ -1,3 +1,8 @@
+(rule
+ (target rss_monitor.exe)
+ (deps rss_monitor.c)
+ (action (run cc -std=c11 -O2 -Wall -Wextra %{dep:rss_monitor.c} -o %{target})))
+
 (executable
  (name worker)
  (libraries robdds chess))
@@ -7,5 +12,5 @@
  (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
  (targets queens.svg queens.json)
  (mode promote)
- (deps plot.py requirements.txt)
- (action (run python3 %{dep:plot.py} %{exe:worker.exe} queens.svg queens.json)))
+ (deps plot.py measure.py requirements.txt rss_monitor.exe)
+ (action (run python3 %{dep:plot.py} %{exe:worker.exe} %{dep:rss_monitor.exe} queens.svg queens.json)))

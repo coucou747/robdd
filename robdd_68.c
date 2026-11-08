@@ -154,6 +154,27 @@ struct list ** tab_hash_make = NULL;
 
 #define LENHASH 100000
 
+/* Les composantes sont mélangées séparément : notamment, les couples (a,a)
+   ne doivent pas tous aboutir dans le même compartiment. */
+static uint64_t hash_mix68(uint64_t x){
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
+
+static uint64_t hash_pair68(uint64_t a, uint64_t b){
+  uint64_t y = hash_mix68(b);
+  return hash_mix68(a) ^ ((y << 1) | (y >> 63));
+}
+
+static uint64_t hash_node68(uint64_t a, uint64_t b, int var,
+                            int a_binary, int b_binary, int a_not){
+  uint64_t tags = ((uint64_t)(unsigned int)var << 3) |
+                  ((uint64_t)!!a_binary << 2) | ((uint64_t)!!b_binary << 1) | !!a_not;
+  return hash_pair68(a, b) ^ hash_mix68(tags);
+}
+
 int findPtrInCache(robdd t){
   int i;
   for (i = 0; i < LENHASH; i++){
@@ -174,7 +195,10 @@ inline void remInCache(robdd t){
   uint64_t hashf = t.r.binary->false.i == table ?
         t.r.binary->false.r.table : t.r.binary->false.r.binary->uid;
   int var = t.r.binary->var;
-  uint64_t hash = (hasht ^ hashf) + var;
+  uint64_t hash = hash_node68(hasht, hashf, var,
+                                 t.r.binary->true.i == binary,
+                                 t.r.binary->false.i == binary,
+                                 t.r.binary->true.i == binary && t.r.binary->true.not);
   int index = hash % LENHASH;
   struct list *cache = tab_hash_make[index];
   struct list *prev = NULL;
@@ -210,7 +234,7 @@ inline int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int va
 
   uint64_t tnot = t.i == table ? 0 : t.not;
 
-  uint64_t hash = (hasht ^ hashf) + var;
+  uint64_t hash = hash_node68(hasht, hashf, var, t.i == binary, f.i == binary, tnot != 0);
   int index = hash % LENHASH;
   //printf("index=%d\n", index);
   (*cache) = tab_hash_make[index];
@@ -368,7 +392,7 @@ struct list3 **and_binary_table, **and_binary_binary;
 
 inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
   if (cache == and_binary_binary && a > b) return findInCacheAnd(out, b, a, cache);
-  int hash = (a ^ b) % LENCACHEAND;
+  int hash = hash_pair68(a, b) % LENCACHEAND;
   struct list3 *li = cache[hash];
   struct list3 *prev = NULL;
   while (li != NULL){
