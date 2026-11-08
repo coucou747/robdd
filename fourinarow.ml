@@ -94,7 +94,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let dessus v t = match t.t with
   | Tree(v2, _, _) -> begin match Var.compare v v2 with
-    | -1 -> true
+    | c when c < 0 -> true
     | _ -> Format.fprintf Format.err_formatter "Erreur : %a < %a@\n%!" Var.pp v Var.pp v2; false
   end
   | _ -> true
@@ -157,9 +157,8 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
   let equal_var v1 v2 =
     match Var.compare v1 v2 with
     | 0 -> t
-    | -1 -> link v1 (asserttrue v2) (assertfalse v2)
-    | 1 -> link v2 (asserttrue v1) (assertfalse v1)
-    | _ -> assert false
+    | c when c < 0 -> link v1 (asserttrue v2) (assertfalse v2)
+    | _ -> link v2 (asserttrue v1) (assertfalse v1)
 
   let rec compare a b = match a.t, b.t with
   | True, True -> 0
@@ -190,9 +189,8 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
         with Not_found ->
           let o = match Var.compare v1 v2 with
           | 0 -> link v1 (f iftrue1 iftrue2) (f iffalse1 iffalse2)
-          | -1 -> link v1 (f iftrue1 b) (f iffalse1 b)
-          | 1 -> link v2 (f iftrue2 a) (f iffalse2 a)
-          | _ -> assert false
+          | c when c < 0 -> link v1 (f iftrue1 b) (f iffalse1 b)
+          | _ -> link v2 (f iftrue2 a) (f iffalse2 a)
           in begin
             Hashtbl.add cache key o;
             o
@@ -360,7 +358,7 @@ module Robdd (Var:RobddVar) : RobddT with type var = Var.t = struct
     in iter [] vars t
 end
 
-module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
+module RobddNotCore (Var:RobddVar) = struct
 
   module VarsSet = struct
     include Set.Make(Var)
@@ -375,7 +373,6 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   type t0 = True
     | Tree of int * Var.t * t0 * bool * t0
-    | Int64 of int * Int64.t
 
   type t = { not : bool; t:t0 }
 
@@ -396,22 +393,19 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
     
     let id t = match t with
     | Tree (id, _, _, _, _) -> id
-    | _ -> assert false
+    | True -> -1
 
     let hash t = match t with
     | True -> 0
     | Tree (_, var, a, not, b) -> Hashtbl.hash (var, id a, not, id b)
-    | Int64 (vars, i) -> Hashtbl.hash (vars, i)
 
     let equal0 t0 t1 = match t0, t1 with
     | True, True -> true
     | Tree (id1, _, _, _, _), Tree (id2, _, _, _, _) -> id1 = id2
-    | Int64 (varsa, a), Int64 (varsb, b) -> a = b && varsa = varsb
     | _ -> false
 
     let equal t0 t1 = match t0, t1 with
     | True, True -> true
-    | Int64 (varsa, a), Int64 (varsb, b) -> a = b && varsa = varsb
     | Tree (_, v1, iftrue1, n1, iffalse1), Tree (_, v2, iftrue2, n2, iffalse2) ->
         n1 = n2 && Var.equal v1 v2 && equal0 iftrue1 iftrue2 && equal0 iffalse1 iffalse2
     | _ -> false
@@ -424,7 +418,6 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let gc_pass = ref 0
 
-  (* TODO création des int64 *)
   let link var iftruenot iftruet iffalsenot iffalset =
     if iftruet == iffalset && iftruenot = iffalsenot then {not=iftruenot; t= iftruet}
     else let iffalsenot = iftruenot <> iffalsenot in
@@ -471,15 +464,12 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
   let equal_var v1 v2 =
     match Var.compare v1 v2 with
     | 0 -> t
-    | -1 -> linkt v1 (asserttrue v2) (assertfalse v2)
-    | 1 -> linkt v2 (asserttrue v1) (assertfalse v1)
-    | _ -> assert false
+    | c when c < 0 -> linkt v1 (asserttrue v2) (assertfalse v2)
+    | _ -> linkt v2 (asserttrue v1) (assertfalse v1)
 
   let rec op cache nota notb a b = match a, b with
-  | x, True -> if notb then f else {not=nota; t=a}
-  | True, x -> if nota then f else {not=notb; t=b}
-  | Int64 (varsa, a), Int64 (varsb, b) ->
-      
+  | _, True -> if notb then f else {not=nota; t=a}
+  | True, _ -> if nota then f else {not=notb; t=b}
   | Tree(id1, v1, iftrue1, treenot1, iffalse1), Tree(id2, v2, iftrue2, treenot2, iffalse2) ->
       merge cache id1 id2 nota notb (treenot1 <> nota) (treenot2 <> notb) a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2
   and merge cache id1 id2 nota notb notfa notfb a b v1 v2 iftrue1 iftrue2 iffalse1 iffalse2 =
@@ -492,9 +482,8 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
       with Not_found ->
         let o = match Var.compare v1 v2 with
         | 0 ->linkt v1 (op cache nota notb iftrue1 iftrue2) (op cache notfa notfb iffalse1 iffalse2)
-        | -1 -> linkt v1 (op cache nota notb iftrue1 b) (op cache notfa notb iffalse1 b)
-        | 1 -> linkt v2 (op cache nota notb a iftrue2) (op cache nota notfb a iffalse2)
-        | _ -> assert false
+        | c when c < 0 -> linkt v1 (op cache nota notb iftrue1 b) (op cache notfa notb iffalse1 b)
+        | _ -> linkt v2 (op cache nota notb a iftrue2) (op cache nota notfb a iffalse2)
         in Hashtbl.add cache k o;
         o
 
@@ -537,9 +526,9 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
 
   let fetch get x =
     let rec f n x = match x with
-    | True -> n
+    | True -> not n
     | Tree (_, v, iftrue, fnot, iffalse) ->
-        if get v then f n iftrue else f (if fnot then n else not n) iffalse
+        if get v then f n iftrue else f (n <> fnot) iffalse
     in f x.not x.t
 
   let pres_lien f t = match t with
@@ -672,6 +661,138 @@ module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
           end
     in iter t.not [] vars t.t
 
+end
+
+
+(* Les fonctions de six variables au plus tiennent dans une table de vérité.
+   Le bit i correspond à l'affectation décrite par les bits de i, dans l'ordre
+   de la liste de variables. La table est répétée si elle utilise moins de six
+   variables. Les ROBDD plus grands restent des graphes à liens complémentés. *)
+module RobddNot (Var:RobddVar) : RobddT with type var = Var.t = struct
+  module Core = RobddNotCore(Var)
+  module VarsSet = Core.VarsSet
+  module VarsMap = Core.VarsMap
+
+  type var = Var.t
+  type t = Int64 of var list * int64 | Tree of Core.t
+
+  let table_bit table i =
+    Int64.logand table (Int64.shift_left 1L i) <> 0L
+
+  (* Développe une table en nœuds canoniques, pour les opérations mixtes et
+     celles qui parcourent ou transforment un graphe. *)
+  let to_core = function
+    | Tree bdd -> bdd
+    | Int64 (vars, table) ->
+        let rec build vars index bit = match vars with
+          | [] -> if table_bit table index then Core.t else Core.f
+          | v :: rest ->
+              let iftrue = build rest (index lor bit) (bit lsl 1) in
+              let iffalse = build rest index (bit lsl 1) in
+              Core.linkt v iftrue iffalse
+        in build vars 0 1
+
+  (* Ne parcourt pas davantage le graphe dès que le support dépasse six
+     variables. Le cache évite de revisiter les sous-graphes partagés. *)
+  let of_core bdd =
+    let seen = Hashtbl.create hashtbl_size in
+    let rec support vars node =
+      if VarsSet.cardinal vars > 6 then vars else
+      match node with
+      | Core.True -> vars
+      | Core.Tree (id, v, iftrue, _, iffalse) ->
+          if Hashtbl.mem seen id then vars else begin
+            Hashtbl.add seen id ();
+            let vars = VarsSet.add v vars in
+            let vars = support vars iftrue in
+            support vars iffalse
+          end
+    in
+    let vars = support VarsSet.empty bdd.Core.t in
+    if VarsSet.cardinal vars > 6 then Tree bdd else
+    let vars = VarsSet.elements vars in
+    let table = ref 0L in
+    for i = 0 to 63 do
+      let rec get v bit = function
+        | [] -> false
+        | x :: rest ->
+            if Var.equal v x then i land bit <> 0
+            else get v (bit lsl 1) rest
+      in
+      if Core.fetch (fun v -> get v 1 vars) bdd then
+        table := Int64.logor !table (Int64.shift_left 1L i)
+    done;
+    Int64 (vars, !table)
+
+  let t = Int64 ([], Int64.minus_one)
+  let f = Int64 ([], 0L)
+  let not' = function
+    | Int64 (vars, table) -> Int64 (vars, Int64.lognot table)
+    | Tree bdd -> Tree (Core.not' bdd)
+
+  let equals a b = Core.equals (to_core a) (to_core b)
+  let asserttrue v = of_core (Core.asserttrue v)
+  let assertfalse v = of_core (Core.assertfalse v)
+  let assertvar v value = if value then asserttrue v else assertfalse v
+  let equal_var a b = of_core (Core.equal_var a b)
+
+  (* Remappe une affectation de l'union des supports vers une table d'entrée. *)
+  let table_index vars all_vars assignment =
+    let rec index vars bit result = match vars with
+      | [] -> result
+      | v :: rest ->
+          let rec find pos = function
+            | [] -> assert false
+            | x :: xs -> if Var.equal v x then pos else find (pos + 1) xs
+          in
+          let pos = find 0 all_vars in
+          let result = if assignment land (1 lsl pos) <> 0 then result lor bit else result in
+          index rest (bit lsl 1) result
+    in index vars 1 0
+
+  let (&&&) a b = match a, b with
+    | Int64 (_, ta), _ when ta = 0L -> f
+    | _, Int64 (_, tb) when tb = 0L -> f
+    | Int64 (_, ta), _ when ta = Int64.minus_one -> b
+    | _, Int64 (_, tb) when tb = Int64.minus_one -> a
+    | Int64 (va, ta), Int64 (vb, tb) when List.length va = List.length vb && List.for_all2 Var.equal va vb ->
+        Int64 (va, Int64.logand ta tb)
+    | Int64 (va, ta), Int64 (vb, tb) ->
+        let vars = VarsSet.elements (VarsSet.union (VarsSet.from_list va) (VarsSet.from_list vb)) in
+        if List.length vars > 6 then of_core (Core.( &&& ) (to_core a) (to_core b))
+        else begin
+          let result = ref 0L in
+          for i = 0 to 63 do
+            if table_bit ta (table_index va vars i) && table_bit tb (table_index vb vars i) then
+              result := Int64.logor !result (Int64.shift_left 1L i)
+          done;
+          Int64 (vars, !result)
+        end
+    | _ -> of_core (Core.( &&& ) (to_core a) (to_core b))
+
+  let (|||) a b = not' (not' a &&& not' b)
+  let conj = function
+    | [] -> assert false
+    | hd :: tl -> List.fold_left ( &&& ) hd tl
+  let disj = function
+    | [] -> assert false
+    | hd :: tl -> List.fold_left ( ||| ) hd tl
+
+  let fetch get = function
+    | Tree bdd -> Core.fetch get bdd
+    | Int64 (vars, table) ->
+        let rec index vars bit result = match vars with
+          | [] -> result
+          | v :: rest ->
+              index rest (bit lsl 1) (if get v then result lor bit else result)
+        in table_bit table (index vars 1 0)
+
+  let pp formatter bdd = Core.pp formatter (to_core bdd)
+  let count vars bdd = Core.count vars (to_core bdd)
+  let iter fn vars bdd = Core.iter fn vars (to_core bdd)
+  let rename_variables map bdd = of_core (Core.rename_variables map (to_core bdd))
+  let remove_variables set bdd = of_core (Core.remove_variables set (to_core bdd))
+  let count_nodes bdd = Core.count_nodes (to_core bdd)
 end
 
 module CharVar = struct
