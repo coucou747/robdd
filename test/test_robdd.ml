@@ -4,6 +4,7 @@ module Int_var = struct
   let compare a b = 3 * Int.compare a b
   let equal = Int.equal
   let pp = Format.pp_print_int
+  let index i = if i < 0 || i > 15 then invalid_arg "indice hors limites" else 15 - i
 end
 
 module Make (B : Robdds.Intf.S with type var = int) = struct
@@ -60,11 +61,34 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     assert (equals (big &&& t) big);
     assert (equals (a &&& not' a) f);
     assert (count (List.init 8 Fun.id) big = 1);
-    assert (equals (remove_variables (VarsSet.from_list [4; 5; 6; 7]) big) a)
+    assert (equals (remove_variables (VarsSet.from_list [4; 5; 6; 7]) big) a);
+    (* Huit variables forcent les versions hybrides à créer des nœuds. *)
+    let anchor = conj (List.init 6 (fun i -> asserttrue (i + 2))) in
+    let x = asserttrue 0 and y = asserttrue 1 in
+    let simplified = anchor &&& (x ||| y) &&& (x ||| not' y) in
+    assert (equals simplified (anchor &&& x));
+    assert (count [0; 2; 3; 4; 5; 6; 7] simplified = 1);
+    let quantified = remove_variables (VarsSet.singleton 1) (anchor &&& x &&& y) in
+    assert (count [0; 2; 3; 4; 5; 6; 7] quantified = 1)
+
 end
 
 module Plain = Make (Robdds.Plain.Make (Int_var))
 module Complemented = Make (Robdds.Complemented.Make (Int_var))
 module Table = Make (Robdds.Table.Make (Int_var))
 
-let () = Plain.run (); Complemented.run (); Table.run ()
+module C_simple = Make (Robdds.C_simple.Make (Int_var))
+module C64 = Make (Robdds.C64.Make (Int_var))
+module C65 = Make (Robdds.C65.Make (Int_var))
+module C66 = Make (Robdds.C66.Make (Int_var))
+module C67 = Make (Robdds.C67.Make (Int_var))
+module C68 = Make (Robdds.C68.Make (Int_var))
+
+let run name test =
+  try test () with exn ->
+    Printf.eprintf "Échec de l'implémentation %s\n%!" name;
+    raise exn
+
+let () =
+  run "Plain" Plain.run; run "Complemented" Complemented.run; run "Table" Table.run;
+  run "C_simple" C_simple.run; run "C64" C64.run; run "C65" C65.run; run "C66" C66.run; run "C67" C67.run; run "C68" C68.run

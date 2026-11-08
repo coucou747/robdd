@@ -23,4 +23,18 @@ end
 module Plain = Make (Robdds.Plain.Make (Connect4.Case))
 module Complemented = Make (Robdds.Complemented.Make (Connect4.Case))
 module Table = Make (Robdds.Table.Make (Connect4.Case))
-let () = Plain.run (); Complemented.run (); Table.run ()
+module Indexed_case = Connect4.Case.Indexed (struct let width = 2 let height = 2 end)
+module C_simple = Make (Robdds.C_simple.Make (Indexed_case))
+module C64 = Make (Robdds.C64.Make (Indexed_case))
+module C65 = Make (Robdds.C65.Make (Indexed_case))
+module C66 = Make (Robdds.C66.Make (Indexed_case))
+module C67 = Make (Robdds.C67.Make (Indexed_case))
+module C68 = Make (Robdds.C68.Make (Indexed_case))
+let run name test =
+  try test () with exn ->
+    Printf.eprintf "Échec de l'implémentation %s\n%!" name;
+    raise exn
+
+let () =
+  run "Plain" Plain.run; run "Complemented" Complemented.run; run "Table" Table.run;
+  run "C_simple" C_simple.run; run "C64" C64.run; run "C65" C65.run; run "C66" C66.run; run "C67" C67.run; run "C68" C68.run

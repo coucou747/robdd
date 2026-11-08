@@ -7,6 +7,16 @@ module type Variable = sig
   val pp : Format.formatter -> t -> unit
 end
 
+(** Une variable munie d'un indice utilisable par les représentations C.
+    L'indice est stable, non négatif et représentable par un [int] C. Deux
+    variables ont le même indice exactement lorsqu'elles sont égales.
+    L'ordre est inversé : si [compare a b < 0], alors [index a > index b],
+    car les indices des nœuds C décroissent le long des branches. *)
+module type IndexedVariable = sig
+  include Variable
+  val index : t -> int
+end
+
 (** Opérations sur des ROBDD canoniques pour un même ordre de variables. *)
 module type S = sig
   type t
@@ -52,3 +62,4 @@ module type S = sig
 end
 
 module type Implementation = functor (Var : Variable) -> S with type var = Var.t
+module type IndexedImplementation = functor (Var : IndexedVariable) -> S with type var = Var.t

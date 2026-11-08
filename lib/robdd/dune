@@ -1,4 +1,18 @@
+(copy_files c/*.c)
+(copy_files c/*.h)
+(rule (targets robdd_src.h) (deps ../../robdd.c) (action (copy %{deps} %{targets})))
+(rule (targets robdd_64_src.h) (deps ../../robdd_64.c) (action (copy %{deps} %{targets})))
+(rule (targets robdd_65_src.h) (deps ../../robdd_65.c) (action (copy %{deps} %{targets})))
+(rule (targets robdd_66_src.h) (deps ../../robdd_66.c) (action (copy %{deps} %{targets})))
+(rule (targets robdd_67_src.h) (deps ../../robdd_67.c) (action (copy %{deps} %{targets})))
+(rule (targets robdd_68_src.h) (deps ../../robdd_68.c) (action (copy %{deps} %{targets})))
+
 (library
  (name robdds)
  (modules_without_implementation intf)
- (private_modules util complemented_core))
+ (private_modules util complemented_core c_native c_adapter)
+ (foreign_stubs
+  (language c)
+  (names stubs backend_simple backend_64 backend_65 backend_66 backend_67 backend_68)
+  (flags (:standard -std=gnu11 -fgnu89-inline -w)))
+ (c_library_flags -lpthread))

@@ -18,3 +18,30 @@ let compare (m1, _, _, color1, board1) (m2, _, _, color2, board2) =
     else c
 
 let equal a b = a = b
+
+(* Les indices sont fixés une fois pour les deux couleurs et les deux états
+   de chaque case, en respectant l'ordre Morton de [compare]. *)
+module Indexed (Size : sig val width : int val height : int end) = struct
+  type nonrec t = t
+  let compare = compare
+  let equal = equal
+  let pp = pp
+
+  let indices =
+    let width = Size.width and height = Size.height in
+    if width <= 0 || height <= 0 || width > 65536 || height > 65536 ||
+       Int64.mul (Int64.mul (Int64.of_int width) (Int64.of_int height)) 4L > 0x7fffffffL
+    then invalid_arg "Puissance 4 : dimensions invalides pour les indices C";
+    let vars = List.init width (fun x ->
+      List.init height (fun y ->
+        [make 0 false x y; make 1 false x y; make 0 true x y; make 1 true x y])
+      |> List.concat) |> List.concat |> List.sort compare in
+    let n = List.length vars in
+    let indices = Hashtbl.create n in
+    List.iteri (fun i v -> Hashtbl.add indices v (n - 1 - i)) vars;
+    indices
+
+  let index v = match Hashtbl.find_opt indices v with
+    | Some i -> i
+    | None -> invalid_arg "Puissance 4 : variable hors du plateau"
+end

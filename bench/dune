@@ -1,0 +1,11 @@
+(executable
+ (name worker)
+ (libraries robdds chess))
+
+(rule
+ (alias benchmark-queens)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets queens.svg queens.json)
+ (mode promote)
+ (deps plot.py requirements.txt)
+ (action (run python3 %{dep:plot.py} %{exe:worker.exe} queens.svg queens.json)))

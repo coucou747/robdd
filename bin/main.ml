@@ -9,8 +9,8 @@ let options = [
   "--height", Arg.Set_int height, "Nombre de lignes (défaut : 4)";
   "--align", Arg.Set_int aligned, "Nombre de pions à aligner (défaut : 4)";
   "--gravity", Arg.Set gravity, "Activer la gravité";
-  "--implementation", Arg.Symbol (["plain"; "complemented"; "table"], fun value -> implementation := value),
-    "plain, complemented ou table (défaut : table)";
+  "--implementation", Arg.Symbol (["plain"; "complemented"; "table"; "c"; "c64"; "c65"; "c66"; "c67"; "c68"], fun value -> implementation := value),
+    "plain, complemented, table, c, c64, c65, c66, c67 ou c68 (défaut : table)";
 ]
 
 let () =
@@ -24,6 +24,16 @@ let () =
     | "plain" -> (module Robdds.Plain.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "complemented" -> (module Robdds.Complemented.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "table" -> (module Robdds.Table.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
+    | ("c" | "c64" | "c65" | "c66" | "c67" | "c68") as name ->
+        let module Indexed = Connect4.Case.Indexed (struct let width = !width let height = !height end) in
+        (match name with
+        | "c" -> (module Robdds.C_simple.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | "c64" -> (module Robdds.C64.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | "c65" -> (module Robdds.C65.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | "c66" -> (module Robdds.C66.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | "c67" -> (module Robdds.C67.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | "c68" -> (module Robdds.C68.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | _ -> assert false)
     | _ -> assert false)) in
   let module Solver = Connect4.Solver.Make (B) in
   let _, allvars, layers, (won, lost, draw) = Solver.won !gravity !width !height !aligned in

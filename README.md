@@ -9,8 +9,10 @@ Le projet est organisé en bibliothèques OCaml construites avec Dune :
   variables et utilise des graphes pour les autres.
 - `lib/connect4/case.ml` définit les variables d'un plateau ;
   `solver.ml` fournit un foncteur paramétré par une implémentation ROBDD.
-- `test/` contient des foncteurs de test appliqués aux trois implémentations,
-  ainsi que des tests du calcul des plateaux avec et sans gravité.
+- `test/` contient des foncteurs de test appliqués aux implémentations OCaml
+  et C, ainsi que des tests du calcul des plateaux avec et sans gravité. Le
+  foncteur `test_chess.ml` vérifie les problèmes des n tours et des n reines
+  sur des échiquiers de taille 0 à 6, avec un oracle indépendant.
 - `bin/main.ml` instancie le solveur et affiche les résultats.
 
 Construire et tester :
@@ -28,6 +30,109 @@ dune exec bin/main.exe -- --width 2 --height 2 --align 2 --implementation table
 
 Les options `--width`, `--height`, `--align`, `--gravity` et
 `--implementation` permettent de choisir le plateau et la représentation
-(`plain`, `complemented` ou `table`). Par défaut, le programme calcule le
+(`plain`, `complemented`, `table` ou les variantes C ci-dessous). Par défaut, le programme calcule le
 plateau 4 × 4 sans gravité comme la version d'origine. Le coût en temps et en
 mémoire augmente rapidement avec les dimensions.
+
+## Implémentations C
+
+Chaque fichier C possède un foncteur qui satisfait la même interface OCaml :
+
+| Fichier | Foncteur | Option de l'exécutable |
+| --- | --- | --- |
+| `robdd.c` | `Robdds.C_simple.Make` | `c` |
+| `robdd_64.c` | `Robdds.C64.Make` | `c64` |
+| `robdd_65.c` | `Robdds.C65.Make` | `c65` |
+| `robdd_66.c` | `Robdds.C66.Make` | `c66` |
+| `robdd_67.c` | `Robdds.C67.Make` | `c67` |
+| `robdd_68.c` | `Robdds.C68.Make` | `c68` |
+
+`robdd.c`, auparavant inachevé, est maintenant une implémentation binaire à
+comptage de références et table unique. Les autres versions conservent leur
+stockage hybride, avec des tables de vérité pour les six indices inférieurs.
+
+Les foncteurs C prennent une `Robdds.Intf.IndexedVariable` : chaque variable
+fournit un indice C stable, unique et compatible avec l'ordre des variables.
+Les indices diminuent en descendant dans le graphe. Les opérations `ET`, `OU`
+et `NON` utilisent directement ces indices et sont exécutées côté C, sans
+reconstruire leurs opérandes. L'adaptateur conserve une correspondance entre
+indices et variables OCaml pour les opérations telles que `fetch` et `iter`.
+
+`Chess.Square.Indexed` et `Connect4.Case.Indexed` créent une numérotation dense
+pour un échiquier ou un plateau de dimensions fixées. Pour un type de variable
+personnalisé, son module doit fournir `index` et respecter les contraintes
+décrites dans `lib/robdd/intf.mli`. Le renommage explicite de variables reste
+un parcours qui reconstruit le graphe avec les nouveaux indices ; le comptage
+et l'itération restent également côté OCaml.
+
+Chaque valeur native est détenue par un bloc personnalisé OCaml. Son finaliseur
+relâche une référence C ; les branches empruntées sont retenues avant d'être
+exposées à OCaml. Un verrou protège les caches et compteurs globaux des versions
+C, y compris pendant les finalisations et les accès depuis plusieurs domaines.
+Les tests incluent des collections forcées, la libération des poignées et des
+appels concurrents ; ils nécessitent OCaml 5 pour les domaines.
+
+## Benchmark : huit reines
+
+![Temps de construction et de dénombrement des solutions des huit reines](bench/queens.svg)
+
+Ce graphique est un instantané obtenu sur la machine et à la date indiquées
+avec les [données détaillées](bench/queens.json). Chaque version construit le
+même ROBDD à partir du modèle partagé avec les tests, puis compte ses solutions ;
+un résultat n'est considéré valide que s'il vaut **92**. Le temps indiqué est
+le temps mural d'un processus, lancement compris. Chaque version est exécutée
+séquentiellement, une seule fois, avec une limite de 20 secondes et de 2 Gio
+d'espace d'adressage virtuel ; une barre hachurée indique un dépassement de
+temps, une barre orange une mémoire insuffisante et une barre rouge une autre
+erreur. Pour une exécution interrompue, le temps affiché est celui écoulé avant
+l'arrêt ; ce n'est pas un temps de résolution.
+Il s'agit d'une comparaison indicative : une mesure unique, la charge de la
+machine et l'ordre des variables influencent les résultats.
+
+Pour régénérer le graphique et le fichier JSON sous Linux ou un système POSIX
+qui prend en charge `RLIMIT_AS` :
+
+```sh
+python3 -m pip install -r bench/requirements.txt
+FOURINAROW_BENCH=1 dune build @benchmark-queens --force
+```
+
+La variable `FOURINAROW_BENCH` active cette règle coûteuse, qui reste ainsi
+inactive pendant une compilation ou des tests ordinaires. Dune copie les deux
+résultats dans `bench/queens.svg` et `bench/queens.json`. La génération nécessite Python 3 et Matplotlib en plus des dépendances du projet.
+
+Les trois lignes OCaml correspondent à trois façons de stocker un ROBDD :
+
+- **Graphe classique** (`plain`) : chaque nœud teste une variable et pointe vers
+  deux branches, avec deux terminaux distincts pour vrai et faux. Les nœuds
+  identiques sont partagés ; pour nier une fonction, cette version parcourt le
+  graphe et construit son complément.
+- **Liens complémentés** (`complemented`) : un indicateur sur une référence
+  signifie que la fonction pointée est inversée. Une fonction et sa négation
+  peuvent ainsi partager le même graphe, et nier une fonction consiste à changer
+  cet indicateur. Les nœuds et les opérations récursives sont mémorisés.
+- **Tables 64 bits** (`table`) : une fonction qui dépend d'au plus six variables
+  peut être stockée directement comme une table de vérité dans un entier 64 bits.
+  Certaines opérations deviennent alors des opérations sur les bits. Si la
+  fonction entière dépend de plus de six variables, cette implémentation utilise
+  le graphe à liens complémentés ; elle ne remplace pas automatiquement les
+  feuilles de ce grand graphe par des tables.
+
+Ces trois lignes exécutent le même problème. Les temps incluent toutes les
+opérations nécessaires à la construction et au comptage ; ils ne mesurent pas
+isolément une seule optimisation. Les valeurs peuvent varier d'un essai à l'autre.
+
+Les versions C utilisent d'autres représentations :
+
+- **c** stocke des nœuds binaires partagés par une table unique et libérés par
+  comptage de références. **c65** utilise des feuilles en tables de vérité,
+  mais ne partage pas les nœuds binaires par table unique ; **c66** ajoute ce
+  partage. **c67** ajoute des liens complémentés ; **c68** normalise davantage
+  leur représentation. **c64** est une autre variante avec liens complémentés,
+  dont les nœuds forment directement les chaînes de sa table de hachage.
+
+Les résultats C incluent les passages par la couche OCaml, notamment la gestion
+des variables et le comptage, même si `ET`, `OU` et `NON` sont calculés côté C.
+Le benchmark mesure donc l'implémentation utilisable depuis OCaml, pas uniquement
+les opérateurs C isolés. Il ne permet pas d'attribuer à lui seul un écart à une
+seule optimisation.
