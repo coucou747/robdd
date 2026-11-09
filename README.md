@@ -28,6 +28,17 @@ Exécuter par exemple un petit plateau :
 dune exec bin/main.exe -- --width 2 --height 2 --align 2 --implementation table
 ```
 
+Comparer les implémentations sur un plateau 4 × 3 avec gravité (C65 est
+exclue) :
+
+```sh
+FOURINAROW_BENCH=1 dune build @benchmark-connect4 --force
+```
+
+Le benchmark lance `bin/main.exe` une fois par implémentation dans un processus
+isolé et enregistre temps, pic RSS, appels OCaml↔C et gagnant dans
+`bench/connect4.json`, avec le graphique correspondant dans `bench/connect4.svg`.
+
 Les options `--width`, `--height`, `--align`, `--gravity` et
 `--implementation` permettent de choisir le plateau et la représentation
 (`plain`, `complemented`, `table` ou les variantes C ci-dessous). Par défaut, le programme calcule le

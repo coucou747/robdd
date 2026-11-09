@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -27,17 +28,23 @@ int main(int argc, char **argv) {
   double timeout, start, elapsed;
   char *end;
 
-  if (argc != 7) {
-    fprintf(stderr, "Usage: rss_monitor WORKER NAME TIMEOUT MEMORY STDOUT_FD STDERR_FD\n");
+  int exec_mode = argc >= 2 && strcmp(argv[1], "--exec") == 0;
+  int timeout_arg = exec_mode ? 2 : 3;
+  int memory_arg = exec_mode ? 3 : 4;
+  int stdout_arg = exec_mode ? 4 : 5;
+  int stderr_arg = exec_mode ? 5 : 6;
+  if ((exec_mode && argc < 7) || (!exec_mode && argc != 7)) {
+    fprintf(stderr, "Usage: rss_monitor WORKER NAME TIMEOUT MEMORY STDOUT_FD STDERR_FD\n"
+                    "   or: rss_monitor --exec TIMEOUT MEMORY STDOUT_FD STDERR_FD COMMAND [ARG...]\n");
     return 2;
   }
-  timeout = strtod(argv[3], &end);
+  timeout = strtod(argv[timeout_arg], &end);
   if (*end || timeout <= 0) { fprintf(stderr, "Délai invalide\n"); return 2; }
-  limit.rlim_cur = limit.rlim_max = (rlim_t)strtoull(argv[4], &end, 10);
+  limit.rlim_cur = limit.rlim_max = (rlim_t)strtoull(argv[memory_arg], &end, 10);
   if (*end || limit.rlim_cur == 0) { fprintf(stderr, "Limite mémoire invalide\n"); return 2; }
-  stdout_fd = (int)strtol(argv[5], &end, 10);
+  stdout_fd = (int)strtol(argv[stdout_arg], &end, 10);
   if (*end || stdout_fd < 0) return 2;
-  stderr_fd = (int)strtol(argv[6], &end, 10);
+  stderr_fd = (int)strtol(argv[stderr_arg], &end, 10);
   if (*end || stderr_fd < 0) return 2;
 
   start = now();
@@ -50,7 +57,8 @@ int main(int argc, char **argv) {
       (void)write(STDERR_FILENO, error, sizeof(error) - 1);
       _exit(127);
     }
-    execl(argv[1], argv[1], argv[2], (char *)NULL);
+    if (exec_mode) execvp(argv[6], &argv[6]);
+    else execl(argv[1], argv[1], argv[2], (char *)NULL);
     (void)write(STDERR_FILENO, error, sizeof(error) - 1);
     _exit(127);
   }

@@ -3,12 +3,14 @@ let height = ref 4
 let aligned = ref 4
 let gravity = ref false
 let implementation = ref "table"
+let report_c_stats = ref false
 
 let options = [
   "--width", Arg.Set_int width, "Nombre de colonnes (défaut : 4)";
   "--height", Arg.Set_int height, "Nombre de lignes (défaut : 4)";
   "--align", Arg.Set_int aligned, "Nombre de pions à aligner (défaut : 4)";
   "--gravity", Arg.Set gravity, "Activer la gravité";
+  "--c-stats", Arg.Set report_c_stats, "Afficher le nombre d'appels OCaml vers C";
   "--implementation", Arg.Symbol (["plain"; "complemented"; "table"; "c"; "c64"; "c65"; "c66"; "c67"; "c68"], fun value -> implementation := value),
     "plain, complemented, table, c, c64, c65, c66, c67 ou c68 (défaut : table)";
 ]
@@ -36,6 +38,7 @@ let () =
         | _ -> assert false)
     | _ -> assert false)) in
   let module Solver = Connect4.Solver.Make (B) in
+  let c_calls_before = Robdds.C_stats.external_calls () in
   let _, allvars, layers, (won, lost, draw) = Solver.won !gravity !width !height !aligned in
   Format.printf "%10s %14s %15s %15s\n" "states" "won" "lost" "draw";
   List.iter (fun (_, states, won, lost, draw) ->
@@ -43,4 +46,15 @@ let () =
       (B.count allvars won) (B.count allvars lost) (B.count allvars draw)
   ) layers;
   Format.printf "NEGAMAX => won:%10d lost:%10d draw:%10d\n"
-    (B.count allvars won) (B.count allvars lost) (B.count allvars draw)
+    (B.count allvars won) (B.count allvars lost) (B.count allvars draw);
+  let empty_board _ = false in
+  if B.fetch empty_board won then
+    Format.printf "Résultat depuis le plateau initial : le premier joueur peut forcer la victoire.\n"
+  else if B.fetch empty_board lost then
+    Format.printf "Résultat depuis le plateau initial : le second joueur peut forcer la victoire.\n"
+  else if B.fetch empty_board draw then
+    Format.printf "Résultat depuis le plateau initial : la partie est nulle avec un jeu optimal.\n"
+  else
+    failwith "Le plateau initial n'appartient à aucun résultat du solveur";
+  if !report_c_stats then
+    Format.printf "BENCH_C_CALLS_TOTAL %d\n" (Robdds.C_stats.external_calls () - c_calls_before)
