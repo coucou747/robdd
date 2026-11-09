@@ -255,15 +255,8 @@ struct robdd *or(struct robdd *a, struct robdd *b){
 }
 
 uint64_t count_positions(struct robdd *a){
-  // TODO utiliser un cache
   if (a->i == table){
-    uint64_t i = a->r.table;
-    uint64_t sol = 0;
-    while (i != 0){
-      sol += i & 1L;
-      i = i >> 1;
-    }
-    return sol;
+    return __builtin_popcountll(a->r.table);
   }else{
     uint64_t t = count_positions(a->r.binary.true);
     uint64_t f = count_positions(a->r.binary.false);

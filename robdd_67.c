@@ -623,13 +623,7 @@ robdd or(robdd a, robdd b){
 
 uint64_t count_positions(robdd a, int countTrue){
   if (a.i == table){
-    uint64_t i = a.r.table;
-    uint64_t sol = 0;
-    while (i != 0){
-      sol += (i & 1L) == countTrue;
-      i = i >> 1;
-    }
-    return sol;
+    return countTrue ? __builtin_popcountll(a.r.table) : 64 - __builtin_popcountll(a.r.table);
   }else{
     if (a.not) countTrue = !countTrue;
     uint64_t t = count_positions(a.r.binary->true, countTrue);

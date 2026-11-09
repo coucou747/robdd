@@ -32,6 +32,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       let expected = List.length (List.filter (fun bits -> mask land (1 lsl bits) <> 0)
         [0; 1; 2; 3; 4; 5; 6; 7]) in
       assert (count vars b = expected);
+      assert (count vars (not' b) = 8 - expected);
       let visited = ref 0 in
       iter (fun _ -> incr visited) vars b;
       assert (!visited = expected)

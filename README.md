@@ -93,6 +93,8 @@ d'espace d'adressage virtuel ; une barre hachurée indique un dépassement de
 temps, une barre orange une mémoire insuffisante et une barre rouge une autre
 erreur. Pour une exécution interrompue, le temps affiché est celui écoulé avant
 l'arrêt ; ce n'est pas un temps de résolution.
+La version C65 est exclue de ces benchmarks : elle dépasse la limite de
+60 secondes sur les trois problèmes.
 
 La mémoire indiquée est le **pic de mémoire résidente (RSS)** du processus de
 calcul, mesuré par le système avec `wait4`, en Mio. Elle comprend les pages

@@ -12,13 +12,12 @@ let () =
     | "table" -> (module Robdds.Table.Make (Chess.Square) : Robdds.Intf.S with type var = Chess.Square.t)
     | "c" -> (module Robdds.C_simple.Make (Indexed_square) : Robdds.Intf.S with type var = Chess.Square.t)
     | "c64" -> (module Robdds.C64.Make (Indexed_square) : Robdds.Intf.S with type var = Chess.Square.t)
-    | "c65" -> (module Robdds.C65.Make (Indexed_square) : Robdds.Intf.S with type var = Chess.Square.t)
     | "c66" -> (module Robdds.C66.Make (Indexed_square) : Robdds.Intf.S with type var = Chess.Square.t)
     | "c67" -> (module Robdds.C67.Make (Indexed_square) : Robdds.Intf.S with type var = Chess.Square.t)
     | "c68" -> (module Robdds.C68.Make (Indexed_square) : Robdds.Intf.S with type var = Chess.Square.t)
     | s -> failwith ("Implémentation inconnue : " ^ s))) in
   let module Problem = Chess.Board.Make (B) in
-  let uses_c = List.mem implementation ["c"; "c64"; "c65"; "c66"; "c67"; "c68"] in
+  let uses_c = List.mem implementation ["c"; "c64"; "c66"; "c67"; "c68"] in
   let report_c_calls phase =
     if uses_c then Printf.printf "BENCH_C_CALLS_%s %d\n%!" phase (Robdds.C_stats.external_calls ())
     else Printf.printf "BENCH_C_CALLS_%s 0\n%!" phase

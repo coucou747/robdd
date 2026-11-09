@@ -26,6 +26,16 @@
  (name test_c_count)
  (libraries robdds))
 
+(rule (targets count_test_67_src.h) (deps ../robdd_67.c) (action (copy %{deps} %{targets})))
+(rule (targets count_test_68_src.h) (deps ../robdd_68.c) (action (copy %{deps} %{targets})))
+
+(test
+ (name test_count_positions)
+ (foreign_stubs
+  (language c)
+  (names count67_probe count68_probe)
+  (flags (:standard -std=gnu11 -fgnu89-inline -w))))
+
 (test
  (name test_indexed)
  (libraries robdds))

@@ -20,8 +20,8 @@ except ImportError as exc:
     matplotlib = None
     plt = None
 
-IMPLEMENTATIONS = ["plain", "complemented", "table", "c", "c64", "c65", "c66", "c67", "c68"]
-LABELS = ["OCaml · graphe classique", "OCaml · liens complémentés", "OCaml · tables 64 bits", "C · simple", "C · 64", "C · 65", "C · 66", "C · 67", "C · 68"]
+IMPLEMENTATIONS = ["plain", "complemented", "table", "c", "c64", "c66", "c67", "c68"]
+LABELS = ["OCaml · graphe classique", "OCaml · liens complémentés", "OCaml · tables 64 bits", "C · simple", "C · 64", "C · 66", "C · 67", "C · 68"]
 TIMEOUT_SECONDS = 60
 MEMORY_BYTES = 2 * 1024**3
 PROBLEMS = {
