@@ -36,8 +36,34 @@ module E = Make (Robdds.C67.Make (Int_var))
 module F = Make (Robdds.C68.Make (Int_var))
 module G = Make (Robdds.C68_noalloc.Make (Int_var))
 
+module Wide_index = struct
+  type t = int
+  let compare = Int.compare
+  let equal = Int.equal
+  let pp = Format.pp_print_int
+  let index i = i
+end
+
+module Check_c68_index_bounds (B : Robdds.Intf.S with type var = int) = struct
+  open B
+  let run () =
+    let top_index = asserttrue 255 in
+    assert (count [255] top_index = 1);
+    let renamed = rename_variables (VarsMap.singleton 254 255) (asserttrue 254) in
+    assert (count [255] renamed = 1);
+    assert (try ignore (asserttrue 256); false with Invalid_argument _ -> true);
+    assert (try
+      ignore (rename_variables (VarsMap.singleton 254 256) (asserttrue 254));
+      false
+    with Invalid_argument _ -> true)
+end
+
+module H = Check_c68_index_bounds (Robdds.C68.Make (Wide_index))
+module I = Check_c68_index_bounds (Robdds.C68_noalloc.Make (Wide_index))
+
 let () =
   A.run (); B.run (); C.run (); D.run (); E.run (); F.run (); G.run ();
+  H.run (); I.run ();
   (* Les caches et compteurs C sont globaux : les domaines partagent les mêmes
      backends et exécutent aussi des collections pendant les opérations. *)
   if not (Array.mem "--no-domains" Sys.argv) then begin

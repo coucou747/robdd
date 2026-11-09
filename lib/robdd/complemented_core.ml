@@ -3,7 +3,7 @@ open Util
 (* Profiling facultatif de la quantification existentielle. Les compteurs sont
    globaux au processus et ne coûtent rien lorsqu'ils ne sont pas activés. *)
 let remove_profile_enabled = ref false
-let remove_profile_data = Array.make 5 0L
+let remove_profile_data = Array.make 7 0L
 let remove_profile_now_ns () = Int64.of_float (Unix.gettimeofday () *. 1e9)
 let remove_profile_reset () =
   Array.fill remove_profile_data 0 (Array.length remove_profile_data) 0L;
@@ -120,7 +120,10 @@ module Make (Var : Intf.Variable) = struct
     | c when c < 0 -> linkt v1 (asserttrue v2) (assertfalse v2)
     | _ -> linkt v2 (asserttrue v1) (assertfalse v1)
 
-  let rec op cache nota notb a b = match a, b with
+  let rec op cache nota notb a b =
+    if !remove_profile_enabled then
+      remove_profile_data.(5) <- Int64.succ remove_profile_data.(5);
+    match a, b with
   | _, True -> if notb then f else {not=nota; t=a}
   | True, _ -> if nota then f else {not=notb; t=b}
   | Tree(id1, v1, iftrue1, treenot1, iffalse1), Tree(id2, v2, iftrue2, treenot2, iffalse2) ->
@@ -131,6 +134,8 @@ module Make (Var : Intf.Variable) = struct
       else f
     else
       let k = if id1 < id2 then id1, id2, nota, notb else id2, id1, notb, nota in
+      if !remove_profile_enabled then
+        remove_profile_data.(6) <- Int64.succ remove_profile_data.(6);
       try Hashtbl.find cache k
       with Not_found ->
         let o = match Var.compare v1 v2 with

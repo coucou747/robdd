@@ -17,6 +17,7 @@ static const struct robdd_backend *backends[] = {
   &backend_simple, &backend_64, &backend_65, &backend_66, &backend_67, &backend_68,
   &backend_68_noalloc
 };
+static int is_c68_version(int version) { return version == 5 || version == 6; }
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static long live_handles;
 static long node_calls;
@@ -27,6 +28,9 @@ enum c68_profile_operation {
   C68_AND, C68_OR, C68_MULTI_AND, C68_REMOVE, C68_RENAME, C68_TRUTH,
   C68_AND_CREATE_CACHES, C68_AND_REMOVE_CACHES,
   C68_AND_CREATE_CACHES_IN_REMOVE, C68_AND_REMOVE_CACHES_IN_REMOVE,
+  C68_AND_INTERNAL_INCLUSIVE, C68_AND_INTERNAL_EXCLUSIVE, C68_FIND_CACHE_AND,
+  C68_FIND_CACHE_AND_PROBES, C68_FIND_CACHE_AND_MAX_PROBES,
+  C68_FIND_CACHE_AND_MISSES,
   C68_PROFILE_OPERATIONS
 };
 struct c68_profile_stat { uint64_t calls, nanoseconds; };
@@ -125,6 +129,8 @@ CAMLprim value caml_robdd_node(value vv, value vi, value vt, value vf) {
   if (version < 0 || version >= 7 || index < 0 || index > INT_MAX ||
       Handle(vt)->version != version || Handle(vf)->version != version)
     caml_invalid_argument("ROBDD C : nœud invalide");
+  if (is_c68_version(version) && index > UINT8_MAX)
+    caml_invalid_argument("ROBDD C68 : indice de variable supérieur à 255");
   out = empty_handle(version);
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, C68_NODE);
@@ -303,7 +309,9 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   }
   for (i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
-    if (index < 0 || index > INT_MAX || (i && indices[i - 1] >= index)) {
+    if (index < 0 || index > INT_MAX ||
+        (is_c68_version(version) && index > UINT8_MAX) ||
+        (i && indices[i - 1] >= index)) {
       free(indices);
       caml_invalid_argument("ROBDD : indices de suppression invalides");
     }
@@ -342,6 +350,8 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
     intnat old_index = Long_val(Field(vfrom, i));
     intnat new_index = Long_val(Field(vto, i));
     if (old_index < 0 || old_index > INT_MAX || new_index < 0 || new_index > INT_MAX ||
+        (is_c68_version(version) &&
+         (old_index > UINT8_MAX || new_index > UINT8_MAX)) ||
         (i && from[i - 1] >= old_index)) {
       free(from); free(to);
       caml_invalid_argument("ROBDD : indices de renommage invalides");
@@ -361,7 +371,10 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
   }
   pthread_mutex_unlock(&mutex);
   free(from); free(to);
-  if (status == 2) { free(support); caml_invalid_argument("ROBDD : renommage qui change l'ordre"); }
+  if (status == 2) {
+    free(support);
+    caml_invalid_argument("ROBDD : renommage invalide (ordre ou borne C68)");
+  }
   if (status != 0 || !node) { free(support); caml_raise_out_of_memory(); }
   if (support_count > Max_wosize) { free(support); caml_raise_out_of_memory(); }
   support_array = caml_alloc(support_count, 0);
@@ -400,7 +413,7 @@ CAMLprim value caml_robdd_c68_profile_reset(value unit) {
 CAMLprim value caml_robdd_c68_profile_snapshot(value unit) {
   CAMLparam1(unit); CAMLlocal2(out, item);
   uint64_t snapshot[C68_PROFILE_OPERATIONS * 2];
-  uint64_t cache_snapshot[8];
+  uint64_t cache_snapshot[16];
   int i;
   pthread_mutex_lock(&mutex);
   for (i = 0; i < C68_PROFILE_OPERATIONS; ++i) {
@@ -417,6 +430,18 @@ CAMLprim value caml_robdd_c68_profile_snapshot(value unit) {
   snapshot[2 * C68_AND_CREATE_CACHES_IN_REMOVE + 1] = cache_snapshot[5];
   snapshot[2 * C68_AND_REMOVE_CACHES_IN_REMOVE] = cache_snapshot[6];
   snapshot[2 * C68_AND_REMOVE_CACHES_IN_REMOVE + 1] = cache_snapshot[7];
+  snapshot[2 * C68_AND_INTERNAL_INCLUSIVE] = cache_snapshot[8];
+  snapshot[2 * C68_AND_INTERNAL_INCLUSIVE + 1] = cache_snapshot[9];
+  snapshot[2 * C68_AND_INTERNAL_EXCLUSIVE] = cache_snapshot[8];
+  snapshot[2 * C68_AND_INTERNAL_EXCLUSIVE + 1] = cache_snapshot[10];
+  snapshot[2 * C68_FIND_CACHE_AND] = cache_snapshot[11];
+  snapshot[2 * C68_FIND_CACHE_AND + 1] = cache_snapshot[12];
+  snapshot[2 * C68_FIND_CACHE_AND_PROBES] = cache_snapshot[13];
+  snapshot[2 * C68_FIND_CACHE_AND_PROBES + 1] = 0;
+  snapshot[2 * C68_FIND_CACHE_AND_MAX_PROBES] = cache_snapshot[14];
+  snapshot[2 * C68_FIND_CACHE_AND_MAX_PROBES + 1] = 0;
+  snapshot[2 * C68_FIND_CACHE_AND_MISSES] = cache_snapshot[15];
+  snapshot[2 * C68_FIND_CACHE_AND_MISSES + 1] = 0;
   out = caml_alloc(C68_PROFILE_OPERATIONS * 2, 0);
   for (i = 0; i < C68_PROFILE_OPERATIONS * 2; ++i) {
     item = caml_copy_int64((int64_t)snapshot[i]);

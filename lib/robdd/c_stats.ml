@@ -14,7 +14,9 @@ let c68_profile_operations = [|
   "constant"; "node"; "top"; "children"; "count"; "not";
   "and"; "or"; "multi_and"; "remove_variables"; "rename_variables"; "truth";
   "and_create_caches"; "and_remove_caches";
-  "and_create_caches_in_remove_variables"; "and_remove_caches_in_remove_variables"
+  "and_create_caches_in_remove_variables"; "and_remove_caches_in_remove_variables";
+  "and_internal_inclusive"; "and_internal_exclusive"; "findInCacheAnd";
+  "findInCacheAnd_probes"; "findInCacheAnd_max_chain"; "findInCacheAnd_misses"
 |]
 let c68_profile_reset = C_native.c68_profile_reset
 let c68_profile_snapshot = C_native.c68_profile_snapshot

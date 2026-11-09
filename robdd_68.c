@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,17 +73,50 @@ union robdd_content {
 
 struct robdd_i {
   union robdd_content r;
-  enum implem i;
-  int not;
+  /* Deux tags dans un octet : table/binaire et négation. */
+  union {
+    uint8_t flags;
+    struct {
+      uint8_t i : 1;
+      uint8_t not : 1;
+    };
+  };
 };
 
 struct robdd_s {
-  int nref;
-  int var;
+  /* nref occupe les 24 bits bas, var les 8 bits hauts. */
+  uint32_t nref_var;
   int uid;
   struct robdd_i true;
   struct robdd_i false;
 };
+
+#define ROBDD68_NREF_MASK UINT32_C(0x00ffffff)
+#define ROBDD68_MAX_NREF ROBDD68_NREF_MASK
+
+static inline uint32_t robdd_refcount(const struct robdd_s *node) {
+  return node->nref_var & ROBDD68_NREF_MASK;
+}
+
+static inline int robdd_var(const struct robdd_s *node) {
+  return (int)(node->nref_var >> 24);
+}
+
+static inline void robdd_set_header(struct robdd_s *node, int var, uint32_t refs) {
+  assert(var >= 0 && var <= UINT8_MAX);
+  assert(refs <= ROBDD68_MAX_NREF);
+  node->nref_var = ((uint32_t)var << 24) | refs;
+}
+
+static inline void robdd_set_refcount(struct robdd_s *node, uint32_t refs) {
+  assert(refs <= ROBDD68_MAX_NREF);
+  node->nref_var = (node->nref_var & UINT32_C(0xff000000)) | refs;
+}
+
+_Static_assert(sizeof(struct robdd_i) == 16, "robdd_i doit rester à 16 octets");
+_Static_assert(offsetof(struct robdd_i, flags) == sizeof(union robdd_content),
+               "les tags robdd_i doivent tenir après la charge utile");
+_Static_assert(sizeof(struct robdd_s) == 40, "robdd_s compact doit faire 40 octets");
 
 #ifdef NOMALLOC
 union robdd_s_list{
@@ -130,6 +164,7 @@ robdd true, false;
 
 inline robdd robdd_of_table(uint64_t t){
   robdd out;
+  out.flags = 0;
   out.r.table = t;
   out.i = table;
   out.not = 0;
@@ -145,7 +180,11 @@ int robdd_eq(robdd a, robdd b){
 }
 
 inline void retain(robdd a){
-  if (a.i == binary) a.r.binary->nref ++;
+  if (a.i == binary) {
+    uint32_t refs = robdd_refcount(a.r.binary);
+    if (refs == ROBDD68_MAX_NREF) abort();
+    robdd_set_refcount(a.r.binary, refs + 1);
+  }
 }
 
 struct list {
@@ -197,7 +236,7 @@ inline void remInCache(robdd t){
         t.r.binary->true.r.table : t.r.binary->true.r.binary->uid;
   uint64_t hashf = t.r.binary->false.i == table ?
         t.r.binary->false.r.table : t.r.binary->false.r.binary->uid;
-  int var = t.r.binary->var;
+  int var = robdd_var(t.r.binary);
   uint64_t hash = hash_node68(hasht, hashf, var,
                                  t.r.binary->true.i == binary,
                                  t.r.binary->false.i == binary,
@@ -245,7 +284,7 @@ inline int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int va
   while(cache2 != NULL){
     robdd c = cache2->r;
     //printf("c.uid=%d\n", c.r.binary->uid);
-    if (c.r.binary->var == var){
+    if (robdd_var(c.r.binary) == var){
       uint64_t hasht2 = c.r.binary->true.i == table ?
         c.r.binary->true.r.table : c.r.binary->true.r.binary->uid;
       uint64_t hashf2 = c.r.binary->false.i == table ?
@@ -291,8 +330,8 @@ inline robdd make(int var, robdd t, robdd f){
     }
     return robdd_of_table(i);
   }else{
-    assert (f.i == table || f.r.binary->var < var);
-    assert (t.i == table || t.r.binary->var < var);
+    assert (f.i == table || robdd_var(f.r.binary) < var);
+    assert (t.i == table || robdd_var(t.r.binary) < var);
 
     if (t.i == table && f.i == table &&
         t.r.table == f.r.table
@@ -319,12 +358,13 @@ inline robdd make(int var, robdd t, robdd f){
     }
 
     robdd out;
+    out.flags = 0;
     #ifndef NOCACHE
     struct list *cache = NULL;
     if (findInCache(&out, &cache, t, f, var)){
       retain(out);
       assert(out.i == binary);
-      assert(out.r.binary->var == var);
+      assert(robdd_var(out.r.binary) == var);
 
       assert(f.i == out.r.binary->false.i);
       assert(t.i == out.r.binary->true.i);
@@ -341,9 +381,9 @@ inline robdd make(int var, robdd t, robdd f){
     #endif
     out.r.binary = malloc_robdd_s(); //malloc(sizeof(struct robdd_s));
     out.i = binary;
-    out.r.binary->var = var;
+    if (var < 0 || var > UINT8_MAX) abort();
     out.r.binary->uid = global_uid;
-    out.r.binary->nref = 1;
+    robdd_set_header(out.r.binary, var, 1);
     out.not = not_;
     out.r.binary->true = t;
     out.r.binary->false = f;
@@ -359,8 +399,10 @@ inline robdd make(int var, robdd t, robdd f){
 
 inline void release(robdd a){
   if (a.i == binary){
-    a.r.binary->nref --;
-    if (a.r.binary->nref == 0){
+    uint32_t refs = robdd_refcount(a.r.binary);
+    if (refs == 0) abort();
+    robdd_set_refcount(a.r.binary, refs - 1);
+    if (refs == 1){
       //      assert(findPtrInCache(a) == 0);
       #ifndef NOCACHE
       remInCache(a);
@@ -398,9 +440,18 @@ struct and_cache_profile {
   uint64_t remove_calls, remove_nanoseconds;
   uint64_t create_in_remove_calls, create_in_remove_nanoseconds;
   uint64_t remove_in_remove_calls, remove_in_remove_nanoseconds;
+  uint64_t and_calls, and_inclusive_nanoseconds, and_exclusive_nanoseconds;
+  uint64_t find_calls, find_nanoseconds;
+  uint64_t find_misses, find_probes, find_max_probes;
 };
 static struct and_cache_profile and_cache_profile68;
 static int and_cache_context_remove68;
+static int and_function_profile_enabled68;
+struct and_profile_frame68 {
+  uint64_t child_and_nanoseconds, child_find_nanoseconds;
+  struct and_profile_frame68 *parent;
+};
+static _Thread_local struct and_profile_frame68 *and_profile_top68;
 
 static uint64_t profile_now_nanoseconds68(void) {
   struct timespec now;
@@ -432,19 +483,37 @@ static void profile_tick68(int multi, int hit) {
   }
 }
 
-inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
-  if (cache == and_binary_binary && a > b) return findInCacheAnd(out, b, a, cache);
+static inline int findInCacheAnd_body68(robdd **out, uint64_t a, uint64_t b,
+                                        struct list3 **cache){
+  uint64_t probes = 0;
+  if (cache == and_binary_binary && a > b) {
+    uint64_t tmp = a;
+    a = b;
+    b = tmp;
+  }
   int hash = hash_pair68(a, b) % LENCACHEAND;
   struct list3 *li = cache[hash];
   struct list3 *prev = NULL;
   while (li != NULL){
+    if (and_function_profile_enabled68) probes++;
     if (li->a == a && li->b == b){
+      if (and_function_profile_enabled68) {
+        and_cache_profile68.find_probes += probes;
+        if (probes > and_cache_profile68.find_max_probes)
+          and_cache_profile68.find_max_probes = probes;
+      }
       profile_tick68(0, 1);
       (*out) = &li->c;
       return 1;
     }
     prev = li;
     li = li->next;
+  }
+  if (and_function_profile_enabled68) {
+    and_cache_profile68.find_misses++;
+    and_cache_profile68.find_probes += probes;
+    if (probes > and_cache_profile68.find_max_probes)
+      and_cache_profile68.find_max_probes = probes;
   }
   li = prev;
   profile_tick68(0, 0);
@@ -466,6 +535,21 @@ inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **ca
   return 0;
 }
 
+inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
+  uint64_t started, elapsed;
+  int result;
+  if (!and_function_profile_enabled68)
+    return findInCacheAnd_body68(out, a, b, cache);
+  started = profile_now_nanoseconds68();
+  result = findInCacheAnd_body68(out, a, b, cache);
+  elapsed = profile_now_nanoseconds68() - started;
+  and_cache_profile68.find_calls++;
+  and_cache_profile68.find_nanoseconds += elapsed;
+  if (and_profile_top68)
+    and_profile_top68->child_find_nanoseconds += elapsed;
+  return result;
+}
+
 
 inline uint64_t id(robdd a){
   if (a.i == binary){
@@ -475,8 +559,9 @@ inline uint64_t id(robdd a){
     return a.r.table;
 }
 
-inline robdd and_(robdd a, robdd b){
-  profile_tick68(0, -1);
+inline robdd and_(robdd a, robdd b);
+
+static inline robdd and_body68(robdd a, robdd b){
   if (a.i == table){
     if (b.i == table){
       return robdd_of_table(table_and(a.r.table, b.r.table));
@@ -508,7 +593,7 @@ inline robdd and_(robdd a, robdd b){
 
       robdd t = and_(ta, b);
       robdd f = and_(fa, b);
-      (*out) = make(a.r.binary->var, t, f);
+      (*out) = make(robdd_var(a.r.binary), t, f);
       retain(*out);
       release(t);
       release(f);
@@ -524,7 +609,7 @@ inline robdd and_(robdd a, robdd b){
         }
       }
 
-      if (a.r.binary->var == b.r.binary->var){
+      if (robdd_var(a.r.binary) == robdd_var(b.r.binary)){
 
         robdd *out = NULL;
         if (findInCacheAnd( &out,
@@ -533,7 +618,7 @@ inline robdd and_(robdd a, robdd b){
                             and_binary_binary)){
           retain(*out);
 
-          assert(out->i == table || out->r.binary->var <= a.r.binary->var);
+          assert(out->i == table || robdd_var(out->r.binary) <= robdd_var(a.r.binary));
 
           return (*out);
         }
@@ -555,12 +640,12 @@ inline robdd and_(robdd a, robdd b){
         robdd t = and_(ta, tb);
         robdd f = and_(fa, fb);
 
-        (*out) = make(a.r.binary->var, t, f);
+        (*out) = make(robdd_var(a.r.binary), t, f);
         release(t);
         release(f);
         retain(*out);
         return (*out);
-      }else if (a.r.binary->var > b.r.binary->var){
+      }else if (robdd_var(a.r.binary) > robdd_var(b.r.binary)){
         robdd *out = NULL;
         if (findInCacheAnd( &out,
                             id(a),
@@ -580,7 +665,7 @@ inline robdd and_(robdd a, robdd b){
 
         robdd t = and_(ta, b);
         robdd f = and_(fa, b);
-        (*out) = make(a.r.binary->var, t, f);
+        (*out) = make(robdd_var(a.r.binary), t, f);
         release(t);
         release(f);
         retain(*out);
@@ -590,6 +675,27 @@ inline robdd and_(robdd a, robdd b){
       }
     }
   }
+}
+
+inline robdd and_(robdd a, robdd b){
+  struct and_profile_frame68 frame = {0, 0, and_profile_top68};
+  uint64_t started, elapsed, nested;
+  robdd result;
+  profile_tick68(0, -1);
+  if (!and_function_profile_enabled68)
+    return and_body68(a, b);
+  started = profile_now_nanoseconds68();
+  and_profile_top68 = &frame;
+  result = and_body68(a, b);
+  elapsed = profile_now_nanoseconds68() - started;
+  and_profile_top68 = frame.parent;
+  and_cache_profile68.and_calls++;
+  and_cache_profile68.and_inclusive_nanoseconds += elapsed;
+  nested = frame.child_and_nanoseconds + frame.child_find_nanoseconds;
+  and_cache_profile68.and_exclusive_nanoseconds += elapsed > nested ? elapsed - nested : 0;
+  if (frame.parent)
+    frame.parent->child_and_nanoseconds += elapsed;
+  return result;
 }
 
 /* Each backend includes this file in its own translation unit. */
@@ -695,7 +801,7 @@ robdd and_tab(robdd *tab, int n){
       if (
           (tab[i].i == table && tab[j].i == binary) ||
           (tab[i].i == binary && tab[j].i == binary &&
-           tab[i].r.binary->var < tab[j].r.binary->var
+           robdd_var(tab[i].r.binary) < robdd_var(tab[j].r.binary)
            )
         ){
         tmp = tab[i];
@@ -727,11 +833,11 @@ robdd multi_and_(robdd *tab, int n, uint64_t table0){
       table0 = table_and(tab[i].r.table, table0);
     }else{
       noalloc = 0;
-      if (tab[i].r.binary->var > maxvar){
+      if (robdd_var(tab[i].r.binary) > maxvar){
         nmaxvar = 1;
         lastIndice = i;
-        maxvar = tab[i].r.binary->var;
-      }else if (tab[i].r.binary->var == maxvar){
+        maxvar = robdd_var(tab[i].r.binary);
+      }else if (robdd_var(tab[i].r.binary) == maxvar){
         nmaxvar ++;
       }
       // ça rend la fonction 5* plus lente
@@ -761,7 +867,7 @@ robdd multi_and_(robdd *tab, int n, uint64_t table0){
   f = t + n;
   for (i = 0; i < n; i ++){
     if (tab[i].i == binary){
-      if (tab[i].r.binary->var == maxvar){
+      if (robdd_var(tab[i].r.binary) == maxvar){
         t[nt] = tab[i].r.binary->true;
         f[nf] = tab[i].r.binary->false;
         if (tab[i].not){
@@ -800,6 +906,7 @@ robdd multi_and(robdd *tab, int n){
 
 inline robdd not(robdd a){
   robdd out;
+  out.flags = 0;
   if (a.i == table){
     out.i = table;
     out.not = 0;
@@ -906,11 +1013,12 @@ uint64_t count_positions(robdd a, int countTrue){
     }
     uint64_t t = count_positions(a.r.binary->true, countTrue);
     uint64_t f = count_positions(a.r.binary->false, countTrue);
-    int vt = a.r.binary->true.i == table ? 5 : a.r.binary->true.r.binary->var;
-    int vf = a.r.binary->false.i == table ? 5 : a.r.binary->false.r.binary->var;
-    t = t << (a.r.binary->var - vt - 1);
-    f = f << (a.r.binary->var - vf - 1);
-    assert(a.r.binary->var > vt && a.r.binary->var > vf);
+    int var = robdd_var(a.r.binary);
+    int vt = a.r.binary->true.i == table ? 5 : robdd_var(a.r.binary->true.r.binary);
+    int vf = a.r.binary->false.i == table ? 5 : robdd_var(a.r.binary->false.r.binary);
+    t = t << (var - vt - 1);
+    f = f << (var - vf - 1);
+    assert(var > vt && var > vf);
     return t + f;
   }
 }
@@ -931,7 +1039,7 @@ void internal_iter_table(uint64_t table, int bits, int var, void (*iter2)(char*)
 
 void internal_iter(robdd a, void (*iter2)(char*), char *vars, int var, int not){
   if (a.i == table && a.r.table == 0) return;
-  int vara = a.i == table ? 5 : a.r.binary->var;
+  int vara = a.i == table ? 5 : robdd_var(a.r.binary);
   if (vara != var){
     vars[var] = 0;
     internal_iter(a, iter2, vars, var - 1, not);
@@ -949,7 +1057,7 @@ void internal_iter(robdd a, void (*iter2)(char*), char *vars, int var, int not){
 }
 
 void iter(robdd a, void (*iter2)(char*)){
-  int var = a.i == table ? 5 : a.r.binary->var;
+  int var = a.i == table ? 5 : robdd_var(a.r.binary);
   printf("nvars = %d\n", var + 1);
   char *vars = malloc((var + 1) * sizeof(char));
   int i;
@@ -965,7 +1073,8 @@ void show_graphviz_name(robdd a){
    printf("\"");
    table_show(a.r.table);
  }else{
-   printf("\"%d_%d_%d\"", a.r.binary->var, a.r.binary->uid, a.r.binary->nref);
+   printf("\"%d_%d_%u\"", robdd_var(a.r.binary), a.r.binary->uid,
+          robdd_refcount(a.r.binary));
  }
 }
 

@@ -95,6 +95,21 @@ négamax était de 119,5 s puis 101,3 s. Ces durées proviennent de deux
 exécutions distinctes et varient d'un run à l'autre ; elles montrent surtout
 l'effet du changement de portée du cache, pas un benchmark contrôlé.
 
+Le profil distingue aussi `and_internal_inclusive`, `and_internal_exclusive`
+et `findInCacheAnd`. La durée inclusive additionne chaque appel récursif et
+peut donc dépasser le temps mural. La durée exclusive retire les appels
+`and_` imbriqués et les recherches de cache directes ; `findInCacheAnd` est
+affiché séparément. Sur des profils instrumentés 5 × 4, le négamax a compté
+37,2 millions d'appels récursifs à `and_` en C et 38,9 millions d'appels à
+`op` en OCaml. Le cache C a reçu 19,8 millions de recherches, avec 132,6
+millions de sondes au total (6,7 en moyenne), une chaîne maximale observée de
+29 et 15,8 millions d'échecs. Ces mesures ne montrent pas de longues chaînes
+catastrophiques pour `LENCACHEAND=10000`, mais le coût des recherches reste
+notable : 16,3 s mesurées dans `findInCacheAnd` pendant le négamax. Le temps
+exclusif de `and_` est de 46,1 s. Ces minutages par appel ajoutent du coût au
+benchmark ; ils servent à localiser le travail, pas à comparer les temps
+muraux.
+
 Les options `--width`, `--height`, `--align`, `--gravity` et
 `--implementation` permettent de choisir le plateau et la représentation
 (`plain`, `complemented`, `table` ou les variantes C ci-dessous). Par défaut, le programme calcule le
@@ -229,6 +244,17 @@ Les versions C utilisent d'autres représentations :
   table de hachage. **c68-noalloc** utilise le même algorithme que **c68**, mais
   réutilise les nœuds binaires libérés via une réserve `NOMALLOC` par blocs de
   100 000. Le benchmark Puissance 4 compare ces deux modes côte à côte.
+
+C68 conserve les tables de vérité en ligne. Une valeur `robdd_i` fait donc
+toujours 16 octets ; ses tags sont regroupés dans un octet. L'en-tête compact
+ramène chaque nœud binaire `robdd_s` de 48 à 40 octets en encodant l'indice sur
+8 bits et le compteur de références sur 24 bits. C68 et C68-noalloc acceptent
+donc des indices de variable de 0 à 255 ; un dépassement du compteur de
+références est traité comme une erreur fatale plutôt que de boucler.
+
+Sur le benchmark 5 × 4, le pic RSS C68 est passé de 494 960 Kio à 418 744 Kio
+(−15,4 %). Le temps mesuré dans deux essais isolés était de 110,0 s puis 114,2 s ;
+cette différence ne permet pas de conclure à une régression de temps.
 
 Les hachages des variantes C mélangent séparément les composantes des clés :
 une branche nulle ou deux opérandes identiques ne regroupent ainsi plus

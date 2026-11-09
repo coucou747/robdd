@@ -34,6 +34,7 @@ extern void b68_and_remove_caches(void);
 extern const struct robdd_backend backend_68_noalloc;
 void backend_68_noalloc_cache_profile_reset(void) {
   and_cache_profile68 = (struct and_cache_profile){0};
+  and_function_profile_enabled68 = 1;
 }
 void backend_68_noalloc_cache_profile_snapshot(uint64_t *out) {
   out[0] = and_cache_profile68.create_calls;
@@ -44,11 +45,20 @@ void backend_68_noalloc_cache_profile_snapshot(uint64_t *out) {
   out[5] = and_cache_profile68.create_in_remove_nanoseconds;
   out[6] = and_cache_profile68.remove_in_remove_calls;
   out[7] = and_cache_profile68.remove_in_remove_nanoseconds;
+  out[8] = and_cache_profile68.and_calls;
+  out[9] = and_cache_profile68.and_inclusive_nanoseconds;
+  out[10] = and_cache_profile68.and_exclusive_nanoseconds;
+  out[11] = and_cache_profile68.find_calls;
+  out[12] = and_cache_profile68.find_nanoseconds;
+  out[13] = and_cache_profile68.find_probes;
+  out[14] = and_cache_profile68.find_max_probes;
+  out[15] = and_cache_profile68.find_misses;
 }
 #else
 extern const struct robdd_backend backend_68;
 void backend_68_cache_profile_reset(void) {
   and_cache_profile68 = (struct and_cache_profile){0};
+  and_function_profile_enabled68 = 1;
 }
 void backend_68_cache_profile_snapshot(uint64_t *out) {
   out[0] = and_cache_profile68.create_calls;
@@ -59,6 +69,14 @@ void backend_68_cache_profile_snapshot(uint64_t *out) {
   out[5] = and_cache_profile68.create_in_remove_nanoseconds;
   out[6] = and_cache_profile68.remove_in_remove_calls;
   out[7] = and_cache_profile68.remove_in_remove_nanoseconds;
+  out[8] = and_cache_profile68.and_calls;
+  out[9] = and_cache_profile68.and_inclusive_nanoseconds;
+  out[10] = and_cache_profile68.and_exclusive_nanoseconds;
+  out[11] = and_cache_profile68.find_calls;
+  out[12] = and_cache_profile68.find_nanoseconds;
+  out[13] = and_cache_profile68.find_probes;
+  out[14] = and_cache_profile68.find_max_probes;
+  out[15] = and_cache_profile68.find_misses;
 }
 #endif
 
@@ -66,11 +84,12 @@ static void *constant(int x) {
   robdd *r = malloc(sizeof *r); if (r) *r = b68_robdd_of_table(x ? UINT64_MAX : 0); return r;
 }
 static void *node(int v, const void *t, const void *f) {
+  if (v < 0 || v > UINT8_MAX) return NULL;
   robdd *r = malloc(sizeof *r); if (r) *r = b68_make(v, *(const robdd *)t, *(const robdd *)f); return r;
 }
 static int top(const void *p) {
   const robdd *r = p;
-  return r->i == table ? table_top(r->r.table) : r->r.binary->var;
+  return r->i == table ? table_top(r->r.table) : robdd_var(r->r.binary);
 }
 static int children(const void *p, void **t, void **f) {
   const robdd *r = p;
@@ -341,7 +360,7 @@ static int collect_support(struct transform_context *ctx, robdd value) {
   robdd yes, no;
   struct transform_key key;
   if (value.i == table) var = table_top(value.r.table);
-  else var = value.r.binary->var;
+  else var = robdd_var(value.r.binary);
   if (var < 0) return 1;
   key = transform_key_of(value);
   inserted = key_set_insert(&ctx->seen, key);
@@ -375,7 +394,7 @@ static robdd transform_node(struct transform_context *ctx, robdd value) {
   robdd yes, no, out;
   if (ctx->failed) return (robdd){0};
   if (value.i == table) var = table_top(value.r.table);
-  else var = value.r.binary->var;
+  else var = robdd_var(value.r.binary);
   if (var < 0) {
     b68_retain(value);
     return value;
@@ -468,6 +487,8 @@ static int rename_variables_native(const void *root, const int *from, const int 
   ctx.from_indices = from;
   ctx.to_indices = to;
   ctx.rename_count = count;
+  for (i = 0; i < count; ++i)
+    if (to[i] < 0 || to[i] > UINT8_MAX) return 2;
   for (i = 1; i < count; ++i)
     if (from[i - 1] >= from[i]) return 2;
   init_terminals();

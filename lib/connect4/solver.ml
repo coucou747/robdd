@@ -18,10 +18,17 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
       calls = Int64.sub ocaml_after.(calls_index) ocaml_before.(calls_index);
       seconds = Int64.to_float (Int64.sub ocaml_after.(time_index) ocaml_before.(time_index)) /. 1e9
     } in
+    let ocaml_counter name index = {
+      primitive = name;
+      calls = Int64.sub ocaml_after.(index) ocaml_before.(index);
+      seconds = 0.
+    } in
     let ocaml_primitives = [
       ocaml_primitive "OCaml.remove_variables" 0 1;
       ocaml_primitive "OCaml.remove_or_cache_create" 2 3;
-      ocaml_primitive "OCaml.remove_or" 2 4
+      ocaml_primitive "OCaml.remove_or" 2 4;
+      ocaml_counter "OCaml.op_recursive_calls" 5;
+      ocaml_counter "OCaml.op_cache_lookups" 6
     ] in
     { phase; wall_seconds; primitives = backend_primitives @ ocaml_primitives }
 

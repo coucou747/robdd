@@ -55,7 +55,7 @@ let () =
   let c_calls_before = Robdds.C_stats.external_calls () in
   if !profile_c68 then begin
     let report = Solver.profile !gravity !width !height !aligned in
-    Format.printf "Profil du solveur %s : temps mural et durées inclusives par primitive\n"
+    Format.printf "Profil du solveur %s : temps mural et durées par primitive\n"
       !implementation;
     List.iter (fun phase ->
       Format.printf "\n%s : %.3f s au total\n" phase.Solver.phase phase.Solver.wall_seconds;
@@ -76,7 +76,11 @@ let () =
     let remove_calls, remove_seconds = total "and_remove_caches" in
     Format.printf "\nCaches AND sur tout le calcul : create %Ld appels / %.6f s ; remove %Ld appels / %.6f s\n"
       create_calls create_seconds remove_calls remove_seconds;
-    Format.printf "Les temps des primitives sont inclus dans le temps mural de leur phase.\n";
+    Format.printf "Les temps par primitive sont inclus dans le temps mural de leur phase.\n";
+    Format.printf "and_internal_inclusive cumule les appels and_ avec leur récursion ; and_internal_exclusive retire les appels and_ imbriqués et les recherches findInCacheAnd.\n";
+    Format.printf "Le temps findInCacheAnd est inclus dans and_internal_inclusive, mais retiré de and_internal_exclusive.\n";
+    Format.printf "Les lignes findInCacheAnd_probes, findInCacheAnd_max_chain et findInCacheAnd_misses affichent des compteurs dans la colonne appels, sans durée.\n";
+    Format.printf "Les compteurs OCaml.op_recursive_calls et OCaml.op_cache_lookups permettent de comparer les parcours récursifs.\n";
     Format.printf "Les lignes OCaml quantification/cache sont incluses dans OCaml.remove_variables.\n"
   end else if !perft then begin
     let report = Solver.perft !gravity !width !height !aligned in
