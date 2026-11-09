@@ -14,7 +14,30 @@ struct robdd_backend {
   void *(*negate)(const void *);
   void *(*conjunction)(const void *, const void *);
   void *(*disjunction)(const void *, const void *);
+  /* Conjonction de plusieurs valeurs. L'opérateur rend une référence neuve. */
+  void *(*multi_conjunction)(const void *const *, size_t);
 };
+static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
+                                       const void *const *values, size_t length) {
+  void *result;
+  size_t i;
+  if (length == 0) return NULL;
+  if (length == 1) return backend->conjunction(values[0], values[0]);
+  result = backend->conjunction(values[0], values[1]);
+  if (!result) return NULL;
+  for (i = 2; i < length; ++i) {
+    void *next = backend->conjunction(result, values[i]);
+    backend->release(result);
+    if (!next) return NULL;
+    result = next;
+  }
+  return result;
+}
+/* Compte les affectations sur des indices strictement décroissants. Les
+   résultats suivent l'arithmétique modulaire des entiers OCaml. */
+enum robdd_count_status { COUNT_OK, COUNT_MISSING_VARIABLE, COUNT_OUT_OF_MEMORY };
+enum robdd_count_status robdd_count(const struct robdd_backend *, const void *,
+                                    const int *, size_t, uintptr_t *);
 /* Les six variables de poids faible sont encodées dans la table. */
 static int table_top(uint64_t t) {
   int v;

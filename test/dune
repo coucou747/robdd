@@ -19,6 +19,10 @@
  (libraries robdds))
 
 (test
+ (name test_c_count)
+ (libraries robdds))
+
+(test
  (name test_indexed)
  (libraries robdds))
 
@@ -59,3 +63,8 @@
  (alias runtest)
  (deps test_bench_measure.py ../bench/measure.py ../bench/rss_monitor.exe)
  (action (run python3 %{dep:test_bench_measure.py} %{dep:../bench/measure.py} %{dep:../bench/rss_monitor.exe})))
+
+(rule
+ (alias runtest)
+ (deps test_knights_oracle.py)
+ (action (run python3 %{dep:test_knights_oracle.py})))

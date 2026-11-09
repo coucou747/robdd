@@ -543,20 +543,20 @@ inline robdd and(robdd a, robdd b){
 
 robdd and_tab_(robdd *tab, int n){
   if (n == 0) return true;
-  if (n == 1) return tab[0];
+  if (n == 1) { retain(tab[0]); return tab[0]; }
   if (n == 2) return and_(tab[0], tab[1]);
   robdd a = and_tab_(tab, n / 2);
   robdd b = and_tab_(tab + n / 2, n - n / 2);
-  robdd out = and(a, b);
+  robdd out = and_(a, b);
   release(a);
   release(b);
   return out;
 }
 
 robdd and_tab(robdd *tab, int n){
-  //and_create_caches();
+  and_create_caches();
   robdd out = and_tab_(tab, n);
-  //and_remove_caches();
+  and_remove_caches();
   return out;
 }
 

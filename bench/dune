@@ -9,8 +9,31 @@
 
 (rule
  (alias benchmark-queens)
+ (locks benchmark-chess)
  (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
  (targets queens.svg queens.json)
  (mode promote)
- (deps plot.py measure.py requirements.txt rss_monitor.exe)
- (action (run python3 %{dep:plot.py} %{exe:worker.exe} %{dep:rss_monitor.exe} queens.svg queens.json)))
+ (deps plot.py measure.py rss_monitor.exe)
+ (action (run python3 %{dep:plot.py} %{exe:worker.exe} %{dep:rss_monitor.exe} queens queens.svg queens.json)))
+
+(rule
+ (alias benchmark-rooks)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets rooks.svg rooks.json)
+ (mode promote)
+ (deps plot.py measure.py rss_monitor.exe)
+ (action (run python3 %{dep:plot.py} %{exe:worker.exe} %{dep:rss_monitor.exe} rooks rooks.svg rooks.json)))
+
+(rule
+ (alias benchmark-knights)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets knights.svg knights.json)
+ (mode promote)
+ (deps plot.py measure.py rss_monitor.exe)
+ (action (run python3 %{dep:plot.py} %{exe:worker.exe} %{dep:rss_monitor.exe} knights knights.svg knights.json)))
+
+(alias
+ (name benchmark-chess)
+ (deps (alias benchmark-queens) (alias benchmark-rooks) (alias benchmark-knights)))

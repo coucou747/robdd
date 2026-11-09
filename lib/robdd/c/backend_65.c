@@ -2,6 +2,7 @@
 #include "prefix_65.h"
 #include "robdd_65_src.h"
 #include "unprefix_65.h"
+extern const struct robdd_backend backend_65;
 
 static void *constant(int x) { return b65_robdd_of_table(x ? UINT64_MAX : 0); }
 static void *node(int v, const void *t, const void *f) { return b65_make(v, (struct robdd *)t, (struct robdd *)f); }
@@ -32,4 +33,5 @@ static struct robdd_key key(const void *p) {
 static void *negate(const void *a) { return b65_not((struct robdd *)a); }
 static void *conjunction(const void *a, const void *b) { return b65_and((struct robdd *)a, (struct robdd *)b); }
 static void *disjunction(const void *a, const void *b) { return b65_or((struct robdd *)a, (struct robdd *)b); }
-const struct robdd_backend backend_65 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction };
+static void *multi_conjunction(const void *const *values, size_t n) { return robdd_multi_and_fallback(&backend_65, values, n); }
+const struct robdd_backend backend_65 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction, multi_conjunction };

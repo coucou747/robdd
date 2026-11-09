@@ -72,16 +72,23 @@ C, y compris pendant les finalisations et les accès depuis plusieurs domaines.
 Les tests incluent des collections forcées, la libération des poignées et des
 appels concurrents ; ils nécessitent OCaml 5 pour les domaines.
 
-## Benchmark : huit reines
+## Benchmarks : huit tours, reines et cavaliers
+
+![Temps et pic de mémoire résidente pour les huit tours](bench/rooks.svg)
 
 ![Temps et pic de mémoire résidente pour les huit reines](bench/queens.svg)
 
-Ce graphique est un instantané obtenu sur la machine et à la date indiquées
-avec les [données détaillées](bench/queens.json). Chaque version construit le
-même ROBDD à partir du modèle partagé avec les tests, puis compte ses solutions ;
-un résultat n'est considéré valide que s'il vaut **92**. Le temps indiqué est
+![Temps et pic de mémoire résidente pour les huit cavaliers](bench/knights.svg)
+
+Ces graphiques sont des instantanés obtenus sur la machine et à la date indiquées
+dans les données détaillées : [tours](bench/rooks.json), [reines](bench/queens.json)
+et [cavaliers](bench/knights.json). Sur un échiquier 8 × 8, chaque version
+construit le même ROBDD à partir du modèle partagé avec les tests, puis compte
+les placements de huit pièces qui ne s'attaquent pas. Les résultats attendus
+sont respectivement **40 320**, **92** et **379 978 716** ; un autre résultat
+est signalé comme une erreur. Le temps indiqué est
 le temps mural d'un processus, lancement compris. Chaque version est exécutée
-séquentiellement, une seule fois, avec une limite de 20 secondes et de 2 Gio
+séquentiellement, une seule fois, avec une limite de 60 secondes et de 2 Gio
 d'espace d'adressage virtuel ; une barre hachurée indique un dépassement de
 temps, une barre orange une mémoire insuffisante et une barre rouge une autre
 erreur. Pour une exécution interrompue, le temps affiché est celui écoulé avant
@@ -97,19 +104,27 @@ léger évite d'inclure le pic mémoire du programme Python qui dessine le
 graphique. Pour une exécution interrompue, la valeur marquée d'un astérisque
 est le pic observé jusqu'à l'arrêt. La limite de 2 Gio porte sur l'espace
 d'adressage virtuel, et non sur le RSS.
+Le troisième panneau compte les appels des stubs OCaml vers C, relevés par
+`C_stats` dans le processus mesuré. La lecture du compteur et les callbacks de
+hachage, comparaison et finalisation sont exclus ; les trois implémentations
+OCaml affichent zéro. Un astérisque indique un compte partiel relevé après la
+construction, lorsque le processus est ensuite interrompu pendant le comptage ;
+« n.d. » indique une interruption avant la lecture du compteur.
 Il s'agit d'une comparaison indicative : une mesure unique, la charge de la
 machine et l'ordre des variables influencent les résultats.
 
 Pour régénérer le graphique et le fichier JSON sous Linux ou macOS :
 
 ```sh
-python3 -m pip install -r bench/requirements.txt
-FOURINAROW_BENCH=1 dune build @benchmark-queens --force
+FOURINAROW_BENCH=1 dune build @benchmark-chess --force
 ```
 
 La variable `FOURINAROW_BENCH` active cette règle coûteuse, qui reste ainsi
 inactive pendant une compilation ou des tests ordinaires. Dune copie les deux
-résultats dans `bench/queens.svg` et `bench/queens.json`. La génération nécessite Python 3 et Matplotlib en plus des dépendances du projet.
+résultats SVG et JSON dans `bench/`. Les alias `@benchmark-rooks`,
+`@benchmark-queens` et `@benchmark-knights` permettent aussi de mesurer un seul
+problème. Les benchmarks sont exécutés séquentiellement pour éviter qu'ils se
+perturbent. Le script de tracé n'utilise que la bibliothèque standard de Python 3.
 
 Les trois lignes OCaml correspondent à trois façons de stocker un ROBDD :
 
@@ -150,7 +165,16 @@ de `66` utilise 100 003 compartiments. Le cache de nœuds de `65` partage les
 résultats construits, mais ne mémorise pas les appels récursifs à `NAND`.
 
 Les résultats C incluent les passages par la couche OCaml, notamment la gestion
-des variables et le comptage, même si `ET`, `OU` et `NON` sont calculés côté C.
+des variables. Les opérations `ET`, `OU`, `NON` et le parcours de comptage sont
+calculés côté C ; OCaml prépare la liste des indices pour ce dernier.
 Le benchmark mesure donc l'implémentation utilisable depuis OCaml, pas uniquement
 les opérateurs C isolés. Il ne permet pas d'attribuer à lui seul un écart à une
 seule optimisation.
+
+Les implémentations ne combinent pas toutes les listes de contraintes de la
+même manière : les versions OCaml classique et à liens complémentés les trient
+et partagent un cache pendant la conjonction ; la version OCaml à tables et les
+adaptateurs C les combinent dans l'ordre fourni, avec un cache séparé pour chaque
+opération. L'ordre des opérations et le partage du cache peuvent fortement
+modifier le coût de construction, notamment pour les cavaliers. Ces graphiques
+comparent donc les implémentations complètes, pas seulement leurs représentations.

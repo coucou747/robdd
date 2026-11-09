@@ -106,8 +106,16 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
   let equal_var v1 v2 =
     if Var.equal v1 v2 then t else
     (asserttrue v1 &&& asserttrue v2) ||| (assertfalse v1 &&& assertfalse v2)
-  let conj = function [] -> assert false | x :: xs -> List.fold_left ( &&& ) x xs
-  let disj = function [] -> assert false | x :: xs -> List.fold_left ( ||| ) x xs
+  let conj = function
+    | [] -> assert false
+    | [x] -> x
+    | xs ->
+        let vars = List.fold_left (fun vars b -> vars_union vars b.vars)
+            (List.hd xs).vars (List.tl xs) in
+        { vars; root = C_native.multi_and version (Array.of_list (List.map (fun b -> b.root) xs)) }
+  let disj = function
+    | [] -> assert false
+    | xs -> not' (conj (List.map not' xs))
 
   let equals a b =
     ignore (vars_union a.vars b.vars);
@@ -163,21 +171,13 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     { bdd with root = transform bdd.root }
 
   let count vars bdd =
-    let vars = Array.of_list (List.sort Var.compare vars) in
-    let cache = Hashtbl.create 128 in
-    let rec loop i a =
-      let v = top a in
-      if v < 0 then if truth a then Util.( ** ) 2 (Array.length vars - i) else 0
-      else if i = Array.length vars then invalid_arg "count : variable manquante"
-      else match Hashtbl.find_opt cache (i, a) with
-      | Some result -> result
-      | None ->
-          let c = Var.compare vars.(i) (IntMap.find v bdd.vars) in
-          let result = if c < 0 then 2 * loop (i + 1) a
-            else if c = 0 then let yes, no = children a in loop (i + 1) yes + loop (i + 1) no
-            else invalid_arg "count : variable manquante" in
-          Hashtbl.add cache (i, a) result; result
-    in loop 0 bdd.root
+    let sorted = List.sort Var.compare vars in
+    let indices = Array.of_list (List.map index sorted) in
+    for i = 1 to Array.length indices - 1 do
+      if indices.(i - 1) <= indices.(i) then
+        invalid_arg "count : variables répétées ou indices incompatibles"
+    done;
+    C_native.count indices bdd.root
 
   let iter fn vars bdd =
     let vars = Array.of_list (List.sort Var.compare vars) in

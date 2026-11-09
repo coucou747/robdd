@@ -22,11 +22,11 @@ def _tail(file, limit=65536):
     return file.read().decode("utf-8", errors="replace")
 
 
-def run_one(monitor, worker, name, timeout_seconds, memory_bytes):
+def run_one(monitor, worker, name, timeout_seconds, memory_bytes, expected=92, problem=None):
     """Le superviseur léger isole la mesure de la mémoire du lanceur Python."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         process = subprocess.Popen(
-            [monitor, worker, name, str(timeout_seconds), str(memory_bytes),
+            [monitor, worker, name if problem is None else f"{name}:{problem}", str(timeout_seconds), str(memory_bytes),
              str(out.fileno()), str(err.fileno())],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             pass_fds=(out.fileno(), err.fileno()), start_new_session=True)
@@ -59,10 +59,18 @@ def run_one(monitor, worker, name, timeout_seconds, memory_bytes):
             raise RuntimeError("Le système n'a pas fourni de pic RSS pour le worker")
         stdout, stderr = _tail(out), _tail(err)
         result = {"implementation": name, "peak_rss_kib": peak_rss_kib}
+        call_lines = [line for line in stdout.splitlines() if line.startswith("BENCH_C_CALLS_")]
+        if call_lines:
+            phase, count = call_lines[-1].split()[0].removeprefix("BENCH_C_CALLS_"), int(call_lines[-1].split()[1])
+            result["c_calls"], result["c_calls_scope"] = count, phase.lower()
+        elif name in {"plain", "complemented", "table"}:
+            result["c_calls"], result["c_calls_scope"] = 0, "total"
+        else:
+            result["c_calls"], result["c_calls_scope"] = None, "unavailable"
         if timed_out:
             return {**result, "status": "timeout", "seconds": None}
-        if exit_code == 0 and "BENCH_RESULT 92" in stdout.splitlines():
-            return {**result, "status": "ok", "seconds": round(elapsed, 4), "solutions": 92}
+        if exit_code == 0 and f"BENCH_RESULT {expected}" in stdout.splitlines():
+            return {**result, "status": "ok", "seconds": round(elapsed, 4), "solutions": expected}
         message = stderr.lower()
         kind = "memory" if "out of memory" in message or "out_of_memory" in message else "error"
         return {**result, "status": kind, "seconds": round(elapsed, 4),

@@ -40,7 +40,10 @@ module Make (B : Robdds.Intf.S with type var = Square.t) = struct
           assert (columns.(row) = -1);
           columns.(row) <- col
         end) assignment;
-      assert (Array.for_all (fun col -> col >= 0) columns);
+      if not (Array.for_all (fun col -> col >= 0) columns) then
+        failwith (Printf.sprintf "%s : affectation sans une pièce par ligne sur %d : %s"
+          "plateau" n
+          (String.concat "," (List.map (fun ((r, c), b) -> Printf.sprintf "(%d,%d)=%b" r c b) assignment)));
       result := Solutions.add (Array.to_list columns) !result
     ) (squares n) bdd;
     assert (!visited = Solutions.cardinal !result);
@@ -64,6 +67,26 @@ module Make (B : Robdds.Intf.S with type var = Square.t) = struct
           name n n bits valid actual)
     done
 
+  (* Oracle exhaustif indépendant : ni construction des contraintes ni
+     dénombrement ROBDD ne sont réutilisés. *)
+  let check_knights ~name n bdd =
+    let vars = squares n in
+    let expected = ref 0 in
+    for bits = 0 to (1 lsl (n * n)) - 1 do
+      let occupied (row, col) = bits land (1 lsl (row * n + col)) <> 0 in
+      let selected = List.filter occupied vars in
+      let valid = List.length selected = n &&
+        List.for_all (fun ((r1, c1), (r2, c2)) ->
+          let dr = abs (r1 - r2) and dc = abs (c1 - c2) in
+          not ((dr = 1 && dc = 2) || (dr = 2 && dc = 1))) (pairs selected) in
+      if valid then incr expected;
+      if n <= 3 && fetch occupied bdd <> valid then
+        failwith (Printf.sprintf "%s : cavaliers %dx%d, masque %d incorrect" name n n bits)
+    done;
+    let actual = B.count vars bdd in
+    if actual <> !expected then
+      failwith (Printf.sprintf "%s : %d cavaliers, attendu %d, obtenu %d" name n !expected actual)
+
   let run ~name ~max_size () =
     let rook_counts = [|1; 1; 2; 6; 24; 120; 720|] in
     let queen_counts = [|1; 1; 0; 0; 2; 10; 4|] in
@@ -81,6 +104,9 @@ module Make (B : Robdds.Intf.S with type var = Square.t) = struct
           failwith (Printf.sprintf "%s : ensemble de solutions incorrect pour %d %s" name n kind);
         if n <= 3 then check_all_boards ~name ~queens n bdd
       ) [false; true]
+    done;
+    for n = 0 to min max_size 4 do
+      check_knights ~name n (knights n)
     done
 end
 

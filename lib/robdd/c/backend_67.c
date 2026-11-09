@@ -1,7 +1,9 @@
 #include "backend.h"
+#include <limits.h>
 #include "prefix_67.h"
 #include "robdd_67_src.h"
 #include "unprefix_67.h"
+extern const struct robdd_backend backend_67;
 
 static void *constant(int x) {
   robdd *r = malloc(sizeof *r); if (r) *r = b67_robdd_of_table(x ? UINT64_MAX : 0); return r;
@@ -55,4 +57,19 @@ static void *disjunction(const void *a, const void *b) {
   if (r) { init_terminals(); *r = b67_or(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
-const struct robdd_backend backend_67 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction };
+static void *multi_conjunction(const void *const *values, size_t n) {
+  robdd *args;
+  robdd result;
+  size_t i;
+  if (!n || n > INT_MAX || n > SIZE_MAX / sizeof(*args)) return NULL;
+  args = malloc(n * sizeof(*args));
+  if (!args) return NULL;
+  for (i = 0; i < n; ++i) args[i] = *(const robdd *)values[i];
+  result = b67_and_tab(args, (int)n);
+  free(args);
+  robdd *out = malloc(sizeof(*out));
+  if (!out) { b67_release(result); return NULL; }
+  *out = result;
+  return out;
+}
+const struct robdd_backend backend_67 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction, multi_conjunction };

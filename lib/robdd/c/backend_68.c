@@ -2,6 +2,8 @@
 #include "prefix_68.h"
 #include "robdd_68_src.h"
 #include "unprefix_68.h"
+#include <limits.h>
+extern const struct robdd_backend backend_68;
 
 static void *constant(int x) {
   robdd *r = malloc(sizeof *r); if (r) *r = b68_robdd_of_table(x ? UINT64_MAX : 0); return r;
@@ -55,4 +57,20 @@ static void *disjunction(const void *a, const void *b) {
   if (r) { init_terminals(); *r = b68_or(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
-const struct robdd_backend backend_68 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction };
+static void *multi_conjunction(const void *const *values, size_t n) {
+  robdd *args;
+  robdd result;
+  size_t i;
+  if (!n || n > (size_t)INT_MAX || n > SIZE_MAX / sizeof(*args)) return NULL;
+  args = malloc(n * sizeof(*args));
+  if (!args) return NULL;
+  for (i = 0; i < n; ++i) args[i] = *(const robdd *)values[i];
+  init_terminals();
+  result = b68_multi_and(args, (int)n);
+  free(args);
+  robdd *out = malloc(sizeof(*out));
+  if (!out) { b68_release(result); return NULL; }
+  *out = result;
+  return out;
+}
+const struct robdd_backend backend_68 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction, multi_conjunction };

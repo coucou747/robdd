@@ -29,4 +29,29 @@ module Make (B : Robdds.Intf.S with type var = Square.t) = struct
       |> List.map (fun (a, b) -> not' (asserttrue a &&& asserttrue b))
     in all (lines @ diagonals)
 
+  (* Exactement [count] cases occupées, avec partage des sous-problèmes. *)
+  let exactly count vars =
+    let vars = Array.of_list vars in
+    let memo = Hashtbl.create 128 in
+    let rec build i remaining =
+      if remaining < 0 || remaining > Array.length vars - i then f
+      else if i = Array.length vars then t
+      else match Hashtbl.find_opt memo (i, remaining) with
+        | Some bdd -> bdd
+        | None ->
+            let v = vars.(i) in
+            let result = (asserttrue v &&& build (i + 1) (remaining - 1)) |||
+                         (assertfalse v &&& build (i + 1) remaining) in
+            Hashtbl.add memo (i, remaining) result;
+            result
+    in build 0 count
+
+  let knights n =
+    let vars = squares n in
+    let attacks = pairs vars |> List.filter (fun ((r1, c1), (r2, c2)) ->
+      let dr = abs (r1 - r2) and dc = abs (c1 - c2) in
+      (dr = 1 && dc = 2) || (dr = 2 && dc = 1)) in
+    let clauses = List.map (fun (a, b) -> not' (asserttrue a &&& asserttrue b)) attacks in
+    all (exactly n vars :: clauses)
+
 end

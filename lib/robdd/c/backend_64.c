@@ -2,6 +2,7 @@
 #include "prefix_64.h"
 #include "robdd_64_src.h"
 #include "unprefix_64.h"
+extern const struct robdd_backend backend_64;
 
 static void *constant(int x) {
   robdd *r = malloc(sizeof *r); if (r) *r = b64_robdd_of_table(x ? UINT64_MAX : 0); return r;
@@ -55,4 +56,5 @@ static void *disjunction(const void *a, const void *b) {
   if (r) { init_terminals(); *r = b64_or(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
-const struct robdd_backend backend_64 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction };
+static void *multi_conjunction(const void *const *values, size_t n) { return robdd_multi_and_fallback(&backend_64, values, n); }
+const struct robdd_backend backend_64 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction, multi_conjunction };

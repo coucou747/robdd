@@ -695,8 +695,8 @@ robdd multi_and_(robdd *tab, int n, uint64_t table0){
   for (i = 0; i < n; i ++){
     if (tab[i].i == binary){
       if (tab[i].r.binary->var == maxvar){
-        t[nt] = tab[i].r.binary->false;
-        f[nf] = tab[i].r.binary->true;
+        t[nt] = tab[i].r.binary->true;
+        f[nf] = tab[i].r.binary->false;
         if (tab[i].not){
           f[nf] = not(f[nf]);
           t[nt] = not(t[nt]);
