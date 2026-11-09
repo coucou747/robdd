@@ -600,12 +600,12 @@ static inline robdd and_body68(robdd a, robdd b){
       return (*out);
     }else{
 
-      if (a.r.binary->uid == b.r.binary->uid){
+      if (a.r.binary->uid == b.r.binary->uid){  // si on a (A &&& A)
         if ( a.not == b.not ){
           retain(a);
           return a;
         }else{
-          return false;
+          return false; // si on a (A &&& non A)
         }
       }
 

@@ -25,8 +25,7 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
     } in
     let ocaml_primitives = [
       ocaml_primitive "OCaml.remove_variables" 0 1;
-      ocaml_primitive "OCaml.remove_or_cache_create" 2 3;
-      ocaml_primitive "OCaml.remove_or" 2 4;
+      ocaml_primitive "OCaml.remove_quantified_or" 2 4;
       ocaml_counter "OCaml.op_recursive_calls" 5;
       ocaml_counter "OCaml.op_cache_lookups" 6
     ] in

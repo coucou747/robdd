@@ -1,0 +1,90 @@
+{
+  "metadata": {
+    "date_utc": "2026-11-09T21:02:01+00:00",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
+    "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+    "ocaml": "5.4.1",
+    "timeout_seconds": 60,
+    "memory_limit_bytes": 2147483648,
+    "samples_per_implementation": 1,
+    "problem": "knights",
+    "problem_label": "Huit cavaliers",
+    "solutions_expected": 379978716,
+    "measurement": "temps mural du worker, construction du ROBDD et comptage",
+    "memory_measurement": "pic RSS du worker par wait4 depuis un superviseur léger, en Kio",
+    "c_call_measurement": "appels des stubs OCaml vers C, hors lecture du compteur et callbacks"
+  },
+  "results": [
+    {
+      "implementation": "plain",
+      "peak_rss_kib": 1596828,
+      "c_calls": 0,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 41.1331,
+      "solutions": 379978716
+    },
+    {
+      "implementation": "complemented",
+      "peak_rss_kib": 101964,
+      "c_calls": 0,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 1.471,
+      "solutions": 379978716
+    },
+    {
+      "implementation": "table",
+      "peak_rss_kib": 940964,
+      "c_calls": 0,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 30.3859,
+      "solutions": 379978716
+    },
+    {
+      "implementation": "c",
+      "peak_rss_kib": 34964,
+      "c_calls": 3236,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 19.0885,
+      "solutions": 379978716
+    },
+    {
+      "implementation": "c64",
+      "peak_rss_kib": 40664,
+      "c_calls": 3236,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 11.3379,
+      "solutions": 379978716
+    },
+    {
+      "implementation": "c66",
+      "peak_rss_kib": 51548,
+      "c_calls": null,
+      "c_calls_scope": "unavailable",
+      "status": "timeout",
+      "seconds": null
+    },
+    {
+      "implementation": "c67",
+      "peak_rss_kib": 55676,
+      "c_calls": 3236,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 8.4666,
+      "solutions": 379978716
+    },
+    {
+      "implementation": "c68",
+      "peak_rss_kib": 51868,
+      "c_calls": 3236,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 1.5624,
+      "solutions": 379978716
+    }
+  ]
+}

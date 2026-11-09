@@ -250,14 +250,14 @@ module Make (Var : Intf.Variable) = struct
     let profiling = !remove_profile_enabled in
     let started = if profiling then remove_profile_now_ns () else 0L in
     let cache = Hashtbl.create hashtbl_size in
+    (* Tous les OR dus à la quantification partagent le même cache d'opération,
+       comme le cache AND natif ouvert autour du parcours dans C68. *)
+    let op_cache = Hashtbl.create hashtbl_size in
     let quantify_or a b =
-      if not profiling then a ||| b else begin
-        let cache_started = remove_profile_now_ns () in
-        let op_cache = Hashtbl.create hashtbl_size in
+      if not profiling then not' (op op_cache (not a.not) (not b.not) a.t b.t)
+      else begin
         let op_started = remove_profile_now_ns () in
         remove_profile_data.(2) <- Int64.succ remove_profile_data.(2);
-        remove_profile_data.(3) <- Int64.add remove_profile_data.(3)
-          (Int64.sub op_started cache_started);
         let result = not' (op op_cache (not a.not) (not b.not) a.t b.t) in
         remove_profile_data.(4) <- Int64.add remove_profile_data.(4)
           (Int64.sub (remove_profile_now_ns ()) op_started);

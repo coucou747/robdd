@@ -1,0 +1,81 @@
+{
+  "metadata": {
+    "problem_label": "Puissance 4 5×4 · alignement 4 · gravité",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
+    "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+    "ocaml": "5.4.1",
+    "timeout_seconds": 600,
+    "memory_limit_bytes": 10737418240,
+    "samples_per_implementation": 1
+  },
+  "configuration": {
+    "width": 5,
+    "height": 4,
+    "align": 4,
+    "gravity": true
+  },
+  "timeout_seconds": 600,
+  "memory_limit_bytes": 10737418240,
+  "results": [
+    {
+      "implementation": "plain",
+      "status": "ok",
+      "seconds": 88.9061,
+      "peak_rss_kib": 707440,
+      "winner": "le premier joueur peut forcer la victoire.",
+      "c_calls": 0,
+      "exit_code": 0,
+      "stderr": null
+    },
+    {
+      "implementation": "complemented",
+      "status": "ok",
+      "seconds": 71.6598,
+      "peak_rss_kib": 1757120,
+      "winner": "le premier joueur peut forcer la victoire.",
+      "c_calls": 0,
+      "exit_code": 0,
+      "stderr": null
+    },
+    {
+      "implementation": "table",
+      "status": "ok",
+      "seconds": 76.7539,
+      "peak_rss_kib": 1841156,
+      "winner": "le premier joueur peut forcer la victoire.",
+      "c_calls": 0,
+      "exit_code": 0,
+      "stderr": null
+    },
+    {
+      "implementation": "c",
+      "status": "ok",
+      "seconds": 117.171,
+      "peak_rss_kib": 164896,
+      "winner": "le premier joueur peut forcer la victoire.",
+      "c_calls": 24293996,
+      "exit_code": 0,
+      "stderr": null
+    },
+    {
+      "implementation": "c68",
+      "status": "ok",
+      "seconds": 111.5411,
+      "peak_rss_kib": 420024,
+      "winner": "le premier joueur peut forcer la victoire.",
+      "c_calls": 14984,
+      "exit_code": 0,
+      "stderr": null
+    },
+    {
+      "implementation": "c68-noalloc",
+      "status": "ok",
+      "seconds": 106.6686,
+      "peak_rss_kib": 382164,
+      "winner": "le premier joueur peut forcer la victoire.",
+      "c_calls": 14984,
+      "exit_code": 0,
+      "stderr": null
+    }
+  ]
+}

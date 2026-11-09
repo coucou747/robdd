@@ -110,6 +110,22 @@ exclusif de `and_` est de 46,1 s. Ces minutages par appel ajoutent du coût au
 benchmark ; ils servent à localiser le travail, pas à comparer les temps
 muraux.
 
+Le parcours `remove_variables` OCaml utilise maintenant un seul cache pour
+tous les OR de quantification d'un appel, comme le cache AND partagé pendant
+le parcours natif C68. Avant ce changement, le négamax créait 2 079 236 tables
+de hachage pour ces OR, pour environ 19,1 s de créations mesurées. Avec le
+cache partagé, le profil OCaml mesure 14,8 s dans `remove_variables` au lieu de
+34,3 s, et 61,3 s pour tout le négamax au lieu de 79,6 s. Le profil compte aussi
+33,7 millions d'appels récursifs à `op` contre 38,9 millions auparavant.
+
+Sur une exécution normale du solveur complet 5 × 4, la version OCaml à liens
+complémentés a pris 73,3 s et atteint 1 757 104 Kio de RSS; C68 a pris 113,0 s
+et atteint 419 600 Kio. Les deux annoncent une victoire forcée du premier
+joueur depuis le plateau vide. Ce sont des échantillons uniques, comparés aux
+exécutions précédentes plutôt qu'une série contrôlée; les durées profilées
+incluent le coût des compteurs et ne sont pas directement comparables aux
+durées normales.
+
 Les options `--width`, `--height`, `--align`, `--gravity` et
 `--implementation` permettent de choisir le plateau et la représentation
 (`plain`, `complemented`, `table` ou les variantes C ci-dessous). Par défaut, le programme calcule le
@@ -210,6 +226,14 @@ résultats SVG et JSON dans `bench/`. Les alias `@benchmark-rooks`,
 `@benchmark-queens` et `@benchmark-knights` permettent aussi de mesurer un seul
 problème. Les benchmarks sont exécutés séquentiellement pour éviter qu'ils se
 perturbent. Le script de tracé n'utilise que la bibliothèque standard de Python 3.
+
+Pour régénérer tous les benchmarks — Puissance 4 standard et sérieux, huit
+tours, huit reines et huit cavaliers — en une seule commande :
+
+```sh
+FOURINAROW_BENCH=1 dune build \
+  @benchmark-connect4 @benchmark-connect4-serious @benchmark-chess --force
+```
 
 Les trois lignes OCaml correspondent à trois façons de stocker un ROBDD :
 
