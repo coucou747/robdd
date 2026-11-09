@@ -12,7 +12,7 @@ import tempfile
 import plot
 
 
-WINNER_PREFIX = "Résultat depuis le plateau initial : "
+WINNER_PREFIX = "Résultat depuis la position initiale"
 
 
 def run_one(main, monitor, implementation, width, height, align, timeout, memory_bytes):
@@ -42,8 +42,10 @@ def run_one(main, monitor, implementation, width, height, align, timeout, memory
         stdout = out.read().decode("utf-8", errors="replace")
         err.seek(0)
         stderr = err.read().decode("utf-8", errors="replace")
-        winner = next((line.removeprefix(WINNER_PREFIX) for line in stdout.splitlines()
-                       if line.startswith(WINNER_PREFIX)), None)
+        winner_line = next((line for line in stdout.splitlines()
+                            if line.startswith(WINNER_PREFIX)), None)
+        winner = (winner_line.split(") : ", 1)[1] if winner_line and ") : " in winner_line
+                  else winner_line) if winner_line else None
         c_calls_line = next((line for line in stdout.splitlines()
                              if line.startswith("BENCH_C_CALLS_TOTAL ")), None)
         c_calls = int(c_calls_line.split()[1]) if c_calls_line else None

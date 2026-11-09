@@ -51,8 +51,9 @@ isolé et enregistre temps, pic RSS, appels OCaml↔C et gagnant dans
 `bench/connect4.json`, avec le graphique correspondant dans `bench/connect4.svg`.
 
 Un second benchmark plus long utilise un plateau 5 × 4, un alignement de 4,
-une limite de 10 minutes par exécution et une limite mémoire de 10 Gio. Il compare seulement les trois
-implémentations OCaml, C simple et C68 :
+une limite de 10 minutes par exécution et une limite d'espace virtuel de 10 Gio.
+Il compare les trois implémentations OCaml, C simple, C68 et C68 avec le pool
+`NOMALLOC` :
 
 ```sh
 FOURINAROW_BENCH=1 dune build @benchmark-connect4-serious --force
@@ -60,6 +61,39 @@ FOURINAROW_BENCH=1 dune build @benchmark-connect4-serious --force
 
 Ses mesures sont enregistrées dans `bench/connect4_serious.json` et son SVG
 dans `bench/connect4_serious.svg`.
+
+![Benchmark Puissance 4 5 × 4 : C68 avec et sans pool NOMALLOC](bench/connect4_serious.svg)
+
+Sur cette mesure unique, le pool réduit le pic RSS de C68 de 483,3 à 412,7 Mio,
+avec le même nombre d'appels C (14 984). Le temps reste similaire : 131,94 s
+contre 131,08 s ; le gain observé porte donc surtout sur la mémoire.
+
+Pour mesurer séparément l'exploration avant négamax, le mode perft de C68 donne
+le nombre de positions distinctes et le temps de génération à chaque pli :
+
+```sh
+dune exec bin/main.exe -- --width 5 --height 4 --align 4 --gravity --implementation c68 --perft --c-stats
+```
+
+Ce perft fusionne les transpositions dans le ROBDD ; il compte des plateaux
+distincts par pli, pas les séquences de coups.
+
+Pour chronométrer aussi le négamax et chaque primitive appelée dans C68 :
+
+```sh
+dune exec bin/main.exe -- --width 5 --height 4 --align 4 --gravity --implementation c68 --profile-c68 --c-stats
+```
+
+Le cache AND est maintenant conservé pendant chaque opération native
+`remove_variables`, puis nettoyé à sa fin. Cela permet aux OR internes de
+réutiliser les résultats du cache et évite un balayage complet de ses
+compartiments après chaque AND. Sur une mesure du plateau 5 × 4, le nombre de
+nettoyages est passé d'environ 890 000 à 4 927 sur l'ensemble du solveur, et le
+temps total mesuré dans `and_remove_caches` de 21,6 s à 7,0 s. Pendant le
+négamax, `remove_variables` est passé de 48,2 s à 28,9 s ; le temps mural du
+négamax était de 119,5 s puis 101,3 s. Ces durées proviennent de deux
+exécutions distinctes et varient d'un run à l'autre ; elles montrent surtout
+l'effet du changement de portée du cache, pas un benchmark contrôlé.
 
 Les options `--width`, `--height`, `--align`, `--gravity` et
 `--implementation` permettent de choisir le plateau et la représentation
@@ -79,6 +113,7 @@ Chaque fichier C possède un foncteur qui satisfait la même interface OCaml :
 | `robdd_66.c` | `Robdds.C66.Make` | `c66` |
 | `robdd_67.c` | `Robdds.C67.Make` | `c67` |
 | `robdd_68.c` | `Robdds.C68.Make` | `c68` |
+| `robdd_68.c` avec `NOMALLOC` | `Robdds.C68_noalloc.Make` | `c68-noalloc` |
 
 `robdd.c`, auparavant inachevé, est maintenant une implémentation binaire à
 comptage de références et table unique. Les autres versions conservent leur
@@ -191,7 +226,9 @@ Les versions C utilisent d'autres représentations :
   temporaire pour `NAND`. **c67** ajoute des liens complémentés ; **c68**
   normalise davantage leur représentation. **c64** est une autre variante avec
   liens complémentés, dont les nœuds forment directement les chaînes de sa
-  table de hachage.
+  table de hachage. **c68-noalloc** utilise le même algorithme que **c68**, mais
+  réutilise les nœuds binaires libérés via une réserve `NOMALLOC` par blocs de
+  100 000. Le benchmark Puissance 4 compare ces deux modes côte à côte.
 
 Les hachages des variantes C mélangent séparément les composantes des clés :
 une branche nulle ou deux opérandes identiques ne regroupent ainsi plus

@@ -1,13 +1,42 @@
 let rec (--) a b = if a > b then [] else a :: ((a + 1) -- b)
 
 module Make (F : Robdds.Intf.S with type var = Case.t) = struct
+  type perft_layer = { ply : int; positions : int; expansion_seconds : float }
+  type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }
+  type primitive_stat = { primitive : string; calls : int64; seconds : float }
+  type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }
+  type profile_report = { phases : profile_phase list }
+
+  let profile_phase phase wall_seconds before after ocaml_before ocaml_after =
+    let backend_primitives = Array.to_list (Array.mapi (fun i name -> {
+      primitive = name;
+      calls = Int64.sub after.(2 * i) before.(2 * i);
+      seconds = Int64.to_float (Int64.sub after.(2 * i + 1) before.(2 * i + 1)) /. 1e9
+    }) Robdds.C_stats.c68_profile_operations) in
+    let ocaml_primitive name calls_index time_index = {
+      primitive = name;
+      calls = Int64.sub ocaml_after.(calls_index) ocaml_before.(calls_index);
+      seconds = Int64.to_float (Int64.sub ocaml_after.(time_index) ocaml_before.(time_index)) /. 1e9
+    } in
+    let ocaml_primitives = [
+      ocaml_primitive "OCaml.remove_variables" 0 1;
+      ocaml_primitive "OCaml.remove_or_cache_create" 2 3;
+      ocaml_primitive "OCaml.remove_or" 2 4
+    ] in
+    { phase; wall_seconds; primitives = backend_primitives @ ocaml_primitives }
+
   (* Une couche décrit les positions d'un nombre de coups donné. [transition]
      est la relation du joueur qui pourrait jouer depuis ces positions,
      [states] contient les positions non terminales, et les trois derniers
      champs les positions terminales découvertes à ce pli. [won] et [lost]
      sont relatifs au joueur qui vient de jouer pour atteindre ce pli. *)
   type layer = F.t * F.t * F.t * F.t * F.t
-  let won gravity sx sy aligned =
+  let solve ~compute_outcome ~profile ~report_progress gravity sx sy aligned =
+  if profile then begin
+    Robdds.C_stats.c68_profile_reset ();
+    Robdds.C_stats.ocaml_remove_profile_reset ();
+  end;
+  let started_at = Unix.gettimeofday () in
   let open F in
   let cases plateau color = Array.init sx (fun x ->
     Array.init sy (fun y ->
@@ -61,8 +90,9 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   in
   let coherent0 = coherent 0 in
   let coherent1 = coherent 1 in
-  Format.printf "Positions cohérentes sur le plateau courant : %d\n%!"
-    (count_solutions coherent0);
+  if report_progress then
+    Format.printf "Positions cohérentes sur le plateau courant : %d\n%!"
+      (count_solutions coherent0);
   let start_aligned_y = 0 -- (sy - aligned) in
   let start_aligned_x = 0 -- (sx - aligned) in
   let won_horizontal color =
@@ -92,15 +122,18 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   let prop_full = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
   let won_whites0 = won whites in
   let won_blacks0 = won blacks in
-  Format.printf "Positions où le premier joueur a déjà gagné : %d\n%!"
-    (count_solutions won_whites0);
+  if report_progress then
+    Format.printf "Positions où le premier joueur a déjà gagné : %d\n%!"
+      (count_solutions won_whites0);
   let won_whites = won_whites0 &&& not' won_blacks0 in
   let won_blacks = won_blacks0 &&& not' won_whites0 in
   let draw = coherent0 &&& prop_full &&& (not' (won_whites0 ||| won_blacks0)) in
-  Format.printf "Positions terminales nulles : %d\n%!" (count_solutions draw);
+  if report_progress then
+    Format.printf "Positions terminales nulles : %d\n%!" (count_solutions draw);
   let ended = prop_full ||| won_whites ||| won_blacks in
-  Format.printf "Positions terminales (victoire ou nul) : %d\n%!"
-    (count_solutions ended);
+  if report_progress then
+    Format.printf "Positions terminales (victoire ou nul) : %d\n%!"
+      (count_solutions ended);
 
 (*  Format.printf "@[<v 2>digraph draw {@\n%a@]@\n}\n" pp draw ; *)
   let transition color =
@@ -145,24 +178,33 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
       ((rename_variables vars_rename_map0to1 state) &&& transition) in
   let transition_whites = transition true
   and transition_blacks = transition false in
-  Format.printf "Transitions légales du premier joueur (état courant vers suivant) : %d\n%!"
-    (count_transition_solutions transition_whites);
+  if report_progress then
+    Format.printf "Transitions légales du premier joueur (état courant vers suivant) : %d\n%!"
+      (count_transition_solutions transition_whites);
   let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
+  let setup_seconds = Unix.gettimeofday () -. started_at in
+  let setup_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in
+  let setup_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in
+  let layer_times = ref [] in
   (* Explore les positions par nombre de coups. Les positions terminales sont
      sorties de [next] et gardées à part ; seules les positions non terminales
      servent à poursuivre l'exploration. On alterne les transitions à chaque
      pli. Les couches sont ajoutées en tête, donc renvoyées de la plus profonde
      à la position initiale. *)
   let rec allstates ply current current_transition next_transition won_current won_other draw out =
-    Printf.printf "Exploration du pli %d : %d positions non terminales\n%!"
-      ply (count_solutions current);
+      if report_progress then
+        Printf.printf "Exploration du pli %d : %d positions non terminales\n%!"
+          ply (count_solutions current);
+      let expansion_started = Unix.gettimeofday () in
       let next = after current_transition current in
       let next_and_won_current = next &&& won_current in
       let next_and_won_other = next &&& won_other in
       let next_and_draw = next &&& draw in
       let next = next &&& not' (disj [won_current; won_other; draw]) in
       let out = (next_transition, next, next_and_won_current, next_and_won_other, next_and_draw) :: out in
-      if equals next f then out
+      let has_more = not (equals next f) in
+      layer_times := (ply + 1, Unix.gettimeofday () -. expansion_started) :: !layer_times;
+      if not has_more then out
       else allstates (ply + 1) next next_transition current_transition won_other won_current draw out
   in
   let debug t = iter (fun li ->
@@ -188,10 +230,11 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
               let states_draw = states &&& before transition nextdraw in
               let states_won = states &&& before transition nextwon in
               let states_lost = states &&& before transition nextlost in
-              Printf.printf "Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\n%!"
-                (count_solutions allwon)
-                (count_solutions alllost)
-                (count_solutions alldraw);
+              if report_progress then
+                Printf.printf "Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\n%!"
+                  (count_solutions allwon)
+                  (count_solutions alllost)
+                  (count_solutions alldraw);
               let states_lost = states_lost &&& not' (states_won ||| states_draw) in
               let states_draw = states_draw &&& not' states_won in
               (not rev,
@@ -203,7 +246,54 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
     | [] -> assert false
   in
   (* La graine est bien la position vide, avec le premier joueur aux traits. *)
+  let expansion_started = Unix.gettimeofday () in
   let li = allstates 0 initial_board transition_whites transition_blacks won_whites won_blacks draw [(transition_whites, initial_board, f, f, f)]
-  in debug, allvars, li, negamax li
+  in
+  let expansion_seconds = Unix.gettimeofday () -. expansion_started in
+  let expansion_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in
+  let expansion_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in
+  let last_ply = List.length li - 1 in
+  let perft_layers = if compute_outcome then [] else List.mapi (fun row (_, states, won, lost, draw) ->
+    let ply = last_ply - row in
+    let positions = count_solutions states + count_solutions won +
+                    count_solutions lost + count_solutions draw in
+    let expansion_seconds = match List.assoc_opt ply !layer_times with
+      | Some seconds -> seconds
+      | None -> 0.
+    in { ply; positions; expansion_seconds }) li |> List.rev in
+  let negamax_started = Unix.gettimeofday () in
+  let outcomes = if compute_outcome then negamax li else f, f, f in
+  let negamax_seconds = if compute_outcome then Unix.gettimeofday () -. negamax_started else 0. in
+  let negamax_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in
+  let negamax_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in
+  if profile then Robdds.C_stats.ocaml_remove_profile_stop ();
+  let profile_report = if profile then {
+    phases = [
+      profile_phase "construction" setup_seconds
+        (Array.make (Array.length setup_stats) 0L) setup_stats
+        (Array.make (Array.length setup_ocaml_stats) 0L) setup_ocaml_stats;
+      profile_phase "exploration avant négamax" expansion_seconds
+        setup_stats expansion_stats setup_ocaml_stats expansion_ocaml_stats;
+      profile_phase "négamax" negamax_seconds
+        expansion_stats negamax_stats expansion_ocaml_stats negamax_ocaml_stats
+    ]
+  } else { phases = [] } in
+  debug, allvars, li, outcomes,
+  { setup_seconds; expansion_seconds; layers = perft_layers }, profile_report
+
+  let won gravity sx sy aligned =
+    let debug, vars, layers, outcomes, _, _ =
+      solve ~compute_outcome:true ~profile:false ~report_progress:true gravity sx sy aligned in
+    debug, vars, layers, outcomes
+
+  let perft gravity sx sy aligned =
+    let _, _, _, _, report, _ =
+      solve ~compute_outcome:false ~profile:false ~report_progress:false gravity sx sy aligned in
+    report
+
+  let profile gravity sx sy aligned =
+    let _, _, _, _, _, report =
+      solve ~compute_outcome:true ~profile:true ~report_progress:true gravity sx sy aligned in
+    report
 
 end

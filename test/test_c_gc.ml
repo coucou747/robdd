@@ -34,13 +34,14 @@ module C = Make (Robdds.C65.Make (Int_var))
 module D = Make (Robdds.C66.Make (Int_var))
 module E = Make (Robdds.C67.Make (Int_var))
 module F = Make (Robdds.C68.Make (Int_var))
+module G = Make (Robdds.C68_noalloc.Make (Int_var))
 
 let () =
-  A.run (); B.run (); C.run (); D.run (); E.run (); F.run ();
+  A.run (); B.run (); C.run (); D.run (); E.run (); F.run (); G.run ();
   (* Les caches et compteurs C sont globaux : les domaines partagent les mêmes
      backends et exécutent aussi des collections pendant les opérations. *)
   if not (Array.mem "--no-domains" Sys.argv) then begin
-    let worker = Domain.spawn (fun () -> B.exercise (); F.exercise ()) in
+    let worker = Domain.spawn (fun () -> B.exercise (); F.exercise (); G.exercise ()) in
     C.exercise (); E.exercise ();
     Domain.join worker;
     Gc.full_major (); Gc.full_major ()

@@ -39,6 +39,7 @@ module C65 = Make (Robdds.C65.Make (Indexed_case))
 module C66 = Make (Robdds.C66.Make (Indexed_case))
 module C67 = Make (Robdds.C67.Make (Indexed_case))
 module C68 = Make (Robdds.C68.Make (Indexed_case))
+module C68_noalloc = Make (Robdds.C68_noalloc.Make (Indexed_case))
 let run name test =
   try test () with exn ->
     Printf.eprintf "Échec de l'implémentation %s\n%!" name;
@@ -46,4 +47,4 @@ let run name test =
 
 let () =
   run "Plain" Plain.run; run "Complemented" Complemented.run; run "Table" Table.run;
-  run "C_simple" C_simple.run; run "C64" C64.run; run "C65" C65.run; run "C66" C66.run; run "C67" C67.run; run "C68" C68.run
+  run "C_simple" C_simple.run; run "C64" C64.run; run "C65" C65.run; run "C66" C66.run; run "C67" C67.run; run "C68" C68.run; run "C68_noalloc" C68_noalloc.run

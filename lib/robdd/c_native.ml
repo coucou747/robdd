@@ -16,3 +16,5 @@ let and_ a b = boolean 0 a b
 let or_ a b = boolean 1 a b
 external node_calls : unit -> int = "caml_robdd_node_calls"
 external external_calls : unit -> int = "caml_robdd_external_calls"
+external c68_profile_reset : unit -> unit = "caml_robdd_c68_profile_reset"
+external c68_profile_snapshot : unit -> int64 array = "caml_robdd_c68_profile_snapshot"

@@ -1,10 +1,66 @@
 #include "backend.h"
+#ifdef B68_NOALLOC
+#define NOMALLOC
+#include "prefix_68_noalloc.h"
+#define b68_and b68n_and
+#define b68_false b68n_false
+#define b68_make b68n_make
+#define b68_multi_and b68n_multi_and
+#define b68_not b68n_not
+#define b68_or b68n_or
+#define b68_release b68n_release
+#define b68_retain b68n_retain
+#define b68_robdd_of_table b68n_robdd_of_table
+#define b68_true b68n_true
+#else
 #include "prefix_68.h"
+#endif
 #include "robdd_68_src.h"
 #include "unprefix_68.h"
 #include <limits.h>
 #include <stdint.h>
+#ifdef B68_NOALLOC
+extern void b68n_and_create_caches(void);
+extern void b68n_and_remove_caches(void);
+#define B68_CACHE_SCOPE_BEGIN b68n_and_create_caches
+#define B68_CACHE_SCOPE_END b68n_and_remove_caches
+#else
+extern void b68_and_create_caches(void);
+extern void b68_and_remove_caches(void);
+#define B68_CACHE_SCOPE_BEGIN b68_and_create_caches
+#define B68_CACHE_SCOPE_END b68_and_remove_caches
+#endif
+#ifdef B68_NOALLOC
+extern const struct robdd_backend backend_68_noalloc;
+void backend_68_noalloc_cache_profile_reset(void) {
+  and_cache_profile68 = (struct and_cache_profile){0};
+}
+void backend_68_noalloc_cache_profile_snapshot(uint64_t *out) {
+  out[0] = and_cache_profile68.create_calls;
+  out[1] = and_cache_profile68.create_nanoseconds;
+  out[2] = and_cache_profile68.remove_calls;
+  out[3] = and_cache_profile68.remove_nanoseconds;
+  out[4] = and_cache_profile68.create_in_remove_calls;
+  out[5] = and_cache_profile68.create_in_remove_nanoseconds;
+  out[6] = and_cache_profile68.remove_in_remove_calls;
+  out[7] = and_cache_profile68.remove_in_remove_nanoseconds;
+}
+#else
 extern const struct robdd_backend backend_68;
+void backend_68_cache_profile_reset(void) {
+  and_cache_profile68 = (struct and_cache_profile){0};
+}
+void backend_68_cache_profile_snapshot(uint64_t *out) {
+  out[0] = and_cache_profile68.create_calls;
+  out[1] = and_cache_profile68.create_nanoseconds;
+  out[2] = and_cache_profile68.remove_calls;
+  out[3] = and_cache_profile68.remove_nanoseconds;
+  out[4] = and_cache_profile68.create_in_remove_calls;
+  out[5] = and_cache_profile68.create_in_remove_nanoseconds;
+  out[6] = and_cache_profile68.remove_in_remove_calls;
+  out[7] = and_cache_profile68.remove_in_remove_nanoseconds;
+}
+#endif
 
 static void *constant(int x) {
   robdd *r = malloc(sizeof *r); if (r) *r = b68_robdd_of_table(x ? UINT64_MAX : 0); return r;
@@ -335,9 +391,12 @@ static robdd transform_node(struct transform_context *ctx, robdd value) {
   if (ctx->failed) return (robdd){0};
   no = transform_node(ctx, no);
   if (ctx->failed) { b68_release(yes); return (robdd){0}; }
-  if (ctx->remove_mode && contains_index(ctx->remove_indices, ctx->remove_count, var))
+  if (ctx->remove_mode && contains_index(ctx->remove_indices, ctx->remove_count, var)) {
+    int previous_context = and_cache_context_remove68;
+    and_cache_context_remove68 = 1;
     out = b68_or(yes, no);
-  else
+    and_cache_context_remove68 = previous_context;
+  } else
     out = b68_make(ctx->remove_mode ? var : mapped_index(ctx, var), yes, no);
   b68_release(yes);
   b68_release(no);
@@ -372,16 +431,30 @@ static void *remove_variables_native(const void *root, const int *indices, size_
   struct transform_context ctx = {0};
   robdd result;
   robdd *boxed;
+  int previous_context = and_cache_context_remove68;
+  and_cache_context_remove68 = 1;
+  B68_CACHE_SCOPE_BEGIN();
   ctx.remove_mode = 1;
   ctx.remove_indices = indices;
   ctx.remove_count = count;
   init_terminals();
   result = transform_node(&ctx, *(const robdd *)root);
   transform_context_clear(&ctx);
-  if (ctx.failed) return NULL;
+  if (ctx.failed) {
+    B68_CACHE_SCOPE_END();
+    and_cache_context_remove68 = previous_context;
+    return NULL;
+  }
   boxed = malloc(sizeof(*boxed));
-  if (!boxed) { b68_release(result); return NULL; }
+  if (!boxed) {
+    b68_release(result);
+    B68_CACHE_SCOPE_END();
+    and_cache_context_remove68 = previous_context;
+    return NULL;
+  }
   *boxed = result;
+  B68_CACHE_SCOPE_END();
+  and_cache_context_remove68 = previous_context;
   return boxed;
 }
 
@@ -430,7 +503,11 @@ static int rename_variables_native(const void *root, const int *from, const int 
   return 0;
 }
 
+#ifdef B68_NOALLOC
+const struct robdd_backend backend_68_noalloc = {
+#else
 const struct robdd_backend backend_68 = {
+#endif
   constant, node, top, children, destroy, key, negate, conjunction,
   disjunction, multi_conjunction, remove_variables_native, rename_variables_native
 };

@@ -1,5 +1,16 @@
 open Util
 
+(* Profiling facultatif de la quantification existentielle. Les compteurs sont
+   globaux au processus et ne coûtent rien lorsqu'ils ne sont pas activés. *)
+let remove_profile_enabled = ref false
+let remove_profile_data = Array.make 5 0L
+let remove_profile_now_ns () = Int64.of_float (Unix.gettimeofday () *. 1e9)
+let remove_profile_reset () =
+  Array.fill remove_profile_data 0 (Array.length remove_profile_data) 0L;
+  remove_profile_enabled := true
+let remove_profile_stop () = remove_profile_enabled := false
+let remove_profile_snapshot () = Array.copy remove_profile_data
+
 module Make (Var : Intf.Variable) = struct
 
   module VarsSet = struct
@@ -231,7 +242,23 @@ module Make (Var : Intf.Variable) = struct
     in transform l.not l.t
 
   let remove_variables set l =
+    let profiling = !remove_profile_enabled in
+    let started = if profiling then remove_profile_now_ns () else 0L in
     let cache = Hashtbl.create hashtbl_size in
+    let quantify_or a b =
+      if not profiling then a ||| b else begin
+        let cache_started = remove_profile_now_ns () in
+        let op_cache = Hashtbl.create hashtbl_size in
+        let op_started = remove_profile_now_ns () in
+        remove_profile_data.(2) <- Int64.succ remove_profile_data.(2);
+        remove_profile_data.(3) <- Int64.add remove_profile_data.(3)
+          (Int64.sub op_started cache_started);
+        let result = not' (op op_cache (not a.not) (not b.not) a.t b.t) in
+        remove_profile_data.(4) <- Int64.add remove_profile_data.(4)
+          (Int64.sub (remove_profile_now_ns ()) op_started);
+        result
+      end
+    in
     let rec transform n l = match l with
     | True -> if n then f else t
     | Tree(id, v, iftrue, treenot, iffalse) ->
@@ -240,7 +267,7 @@ module Make (Var : Intf.Variable) = struct
           let iftrue = transform n iftrue
           and iffalse = transform (n <> treenot) iffalse in
           let o =
-            if VarsSet.mem v set then iftrue ||| iffalse
+            if VarsSet.mem v set then quantify_or iftrue iffalse
             else
               linkt v iftrue iffalse
           in begin
@@ -248,7 +275,14 @@ module Make (Var : Intf.Variable) = struct
             o
           end
         end
-    in transform l.not l.t
+    in
+    let result = transform l.not l.t in
+    if profiling then begin
+      remove_profile_data.(0) <- Int64.succ remove_profile_data.(0);
+      remove_profile_data.(1) <- Int64.add remove_profile_data.(1)
+        (Int64.sub (remove_profile_now_ns ()) started)
+    end;
+    result
 
   let count_nodes t =
     let cache = Hashtbl.create hashtbl_size in

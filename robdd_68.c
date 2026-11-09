@@ -393,6 +393,21 @@ struct list3 {
 
 struct list3 **and_binary_table, **and_binary_binary;
 
+struct and_cache_profile {
+  uint64_t create_calls, create_nanoseconds;
+  uint64_t remove_calls, remove_nanoseconds;
+  uint64_t create_in_remove_calls, create_in_remove_nanoseconds;
+  uint64_t remove_in_remove_calls, remove_in_remove_nanoseconds;
+};
+static struct and_cache_profile and_cache_profile68;
+static int and_cache_context_remove68;
+
+static uint64_t profile_now_nanoseconds68(void) {
+  struct timespec now;
+  if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+  return (uint64_t)now.tv_sec * UINT64_C(1000000000) + (uint64_t)now.tv_nsec;
+}
+
 static unsigned long long profile_and68, profile_multi68, profile_cache_hit68, profile_cache_miss68;
 static time_t profile_last68;
 static int profile_on68 = -1;
@@ -577,16 +592,33 @@ inline robdd and_(robdd a, robdd b){
   }
 }
 
+/* Each backend includes this file in its own translation unit. */
+static int created_and_cache = 0;
+
 void and_create_caches(){
+  created_and_cache ++;
+  if (created_and_cache != 1) return;
+  uint64_t started = profile_now_nanoseconds68();
+  and_cache_profile68.create_calls++;
+  if (and_cache_context_remove68) and_cache_profile68.create_in_remove_calls++;
   if (and_binary_binary == NULL){
     and_binary_binary = calloc(LENCACHEAND, sizeof(*and_binary_binary));
   }
   if (and_binary_table == NULL){
     and_binary_table = calloc(LENCACHEAND, sizeof(*and_binary_table));
   }
+  uint64_t elapsed = profile_now_nanoseconds68() - started;
+  and_cache_profile68.create_nanoseconds += elapsed;
+  if (and_cache_context_remove68)
+    and_cache_profile68.create_in_remove_nanoseconds += elapsed;
 }
 
 void and_remove_caches(){
+  created_and_cache --;
+  if (created_and_cache != 0) return;
+  uint64_t started = profile_now_nanoseconds68();
+  and_cache_profile68.remove_calls++;
+  if (and_cache_context_remove68) and_cache_profile68.remove_in_remove_calls++;
   int i;
   for (i= 0; i < LENCACHEAND; i++){
     if (and_binary_binary[i] != NULL){
@@ -616,6 +648,10 @@ void and_remove_caches(){
   //and_binary_binary = NULL;
   //free(and_binary_table);
   //and_binary_table = NULL;
+  uint64_t elapsed = profile_now_nanoseconds68() - started;
+  and_cache_profile68.remove_nanoseconds += elapsed;
+  if (and_cache_context_remove68)
+    and_cache_profile68.remove_in_remove_nanoseconds += elapsed;
 }
 
 inline robdd and(robdd a, robdd b){
@@ -651,7 +687,7 @@ robdd and_tab(robdd *tab, int n){
   robdd *torelease;
   torelease = calloc(n, sizeof(robdd) * 2);
   int ntorelease = 0;
-  //and_create_caches();
+  and_create_caches();
   int i, j;
   robdd tmp;
   for (i = 0; i < n; i ++){
@@ -674,7 +710,7 @@ robdd and_tab(robdd *tab, int n){
     release(torelease[i]);
   }
   free(torelease);
-  //and_remove_caches();
+  and_remove_caches();
   return out;
 }
 

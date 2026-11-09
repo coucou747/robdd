@@ -24,6 +24,7 @@ IMPLEMENTATIONS = ["plain", "complemented", "table", "c", "c64", "c66", "c67", "
 LABELS = ["OCaml · graphe classique", "OCaml · liens complémentés", "OCaml · tables 64 bits", "C · simple", "C · 64", "C · 66", "C · 67", "C · 68"]
 LABELS_BY_IMPLEMENTATION = dict(zip(
     ["plain", "complemented", "table", "c", "c64", "c66", "c67", "c68"], LABELS))
+LABELS_BY_IMPLEMENTATION["c68-noalloc"] = "C68 · pool NOMALLOC"
 TIMEOUT_SECONDS = 60
 MEMORY_BYTES = 2 * 1024**3
 PROBLEMS = {

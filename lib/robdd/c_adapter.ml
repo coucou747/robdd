@@ -133,7 +133,7 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     let unchanged = IntMap.for_all (fun _ v ->
       match VarsMap.find_opt v map with None -> true | Some v' -> Var.equal v v') bdd.vars in
     if unchanged then bdd else
-    if version = 5 then begin
+    if version = 5 || version = 6 then begin
       (* Le C natif renvoie le support réel, pour ne pas reconstruire une
          correspondance OCaml en traversant le graphe par petits appels C. *)
       let mappings = VarsMap.bindings map
@@ -182,7 +182,7 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     end
 
   let remove_variables set bdd =
-    if version = 5 then begin
+    if version = 5 || version = 6 then begin
       let indices = IntMap.fold (fun index var acc ->
         if VarsSet.mem var set then index :: acc else acc) bdd.vars []
         |> List.sort Int.compare |> Array.of_list in

@@ -1,5 +1,10 @@
 module Make (B : Robdds.Intf.S with type var = Case.t) : sig
   type layer = B.t * B.t * B.t * B.t * B.t
+  type perft_layer = { ply : int; positions : int; expansion_seconds : float }
+  type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }
+  type primitive_stat = { primitive : string; calls : int64; seconds : float }
+  type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }
+  type profile_report = { phases : profile_phase list }
 
   (** [won gravity width height aligned] calcule les positions accessibles et
       leur classement. La recherche part du plateau vide, avec le premier
@@ -13,4 +18,18 @@ module Make (B : Robdds.Intf.S with type var = Case.t) : sig
       dernière couche de la liste décrit le pli 0, le plateau vide. *)
   val won : bool -> int -> int -> int ->
     (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t)
+
+  (** [perft gravity width height aligned] explore les positions accessibles
+      avec ce ROBDD sans exécuter le négamax. Les positions identiques à un
+      même pli sont fusionnées par le ROBDD : [positions] compte donc des
+      plateaux distincts, pas des séquences de coups. Les durées mesurent la
+      génération des transitions, par pli, séparément de la construction du
+      modèle de jeu. *)
+  val perft : bool -> int -> int -> int -> perft_report
+
+  (** [profile gravity width height aligned] exécute le solveur complet et
+      sépare construction, exploration avant négamax et négamax. Pour chaque
+      phase, le temps mural total est donné avec les durées inclusives mesurées
+      dans les primitives du backend C68. *)
+  val profile : bool -> int -> int -> int -> profile_report
 end
