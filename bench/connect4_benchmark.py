@@ -12,23 +12,20 @@ import tempfile
 import plot
 
 
-IMPLEMENTATIONS = ["plain", "complemented", "table", "c", "c64", "c66", "c67", "c68"]
-TIMEOUT_SECONDS = 120
-MEMORY_BYTES = 2 * 1024**3
 WINNER_PREFIX = "Résultat depuis le plateau initial : "
 
 
-def run_one(main, monitor, implementation):
-    args = [main, "--width", "4", "--height", "3", "--align", "3", "--gravity",
+def run_one(main, monitor, implementation, width, height, align, timeout, memory_bytes):
+    args = [main, "--width", str(width), "--height", str(height), "--align", str(align), "--gravity",
             "--implementation", implementation, "--c-stats"]
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         process = subprocess.Popen(
-            [monitor, "--exec", str(TIMEOUT_SECONDS), str(MEMORY_BYTES),
+            [monitor, "--exec", str(timeout), str(memory_bytes),
              str(out.fileno()), str(err.fileno()), *args],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             pass_fds=(out.fileno(), err.fileno()), start_new_session=True)
         try:
-            report, monitor_error = process.communicate(timeout=TIMEOUT_SECONDS + 10)
+            report, monitor_error = process.communicate(timeout=timeout + 10)
         except subprocess.TimeoutExpired as exc:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -53,7 +50,8 @@ def run_one(main, monitor, implementation):
         if timed_out:
             status = "timeout"
         elif exit_code != 0:
-            status = "error"
+            status = "memory" if ("out of memory" in stderr.lower() or
+                                  "allocation failure" in stderr.lower()) else "error"
         elif winner is None:
             status = "error"
         else:
@@ -65,13 +63,17 @@ def run_one(main, monitor, implementation):
 
 
 def main():
-    if len(sys.argv) != 5:
-        raise SystemExit("Usage : connect4_benchmark.py MAIN RSS_MONITOR SORTIE.svg SORTIE.json")
-    main_exe, monitor, svg_path, output_path = map(os.path.abspath, sys.argv[1:])
+    if len(sys.argv) < 10:
+        raise SystemExit("Usage : connect4_benchmark.py MAIN RSS_MONITOR SORTIE.svg SORTIE.json "
+                         "WIDTH HEIGHT ALIGN TIMEOUT MEMORY_BYTES IMPLEMENTATION...")
+    main_exe, monitor, svg_path, output_path = map(os.path.abspath, sys.argv[1:5])
+    width, height, align, timeout, memory_bytes = map(int, sys.argv[5:10])
+    implementations = sys.argv[10:]
     results = []
-    for implementation in IMPLEMENTATIONS:
+    for implementation in implementations:
         print(f"Mesure de {implementation}…", flush=True)
-        result = run_one(main_exe, monitor, implementation)
+        result = run_one(main_exe, monitor, implementation, width, height, align,
+                         timeout, memory_bytes)
         results.append(result)
         print(f"  {result['status']} : {result['seconds']} s, "
               f"RSS {result['peak_rss_kib'] / 1024:.1f} Mio, "
@@ -79,18 +81,18 @@ def main():
               f"résultat : {result['winner'] or 'n.d.'}", flush=True)
     data = {
         "metadata": {
-            "problem_label": "Puissance 4 4×3 · alignement 3 · gravité",
+            "problem_label": f"Puissance 4 {width}×{height} · alignement {align} · gravité",
             "cpu": plot.cpu_name(),
             "platform": platform.platform(),
             "ocaml": subprocess.run(["ocamlc", "-version"], capture_output=True,
                                      text=True, check=True).stdout.strip(),
-            "timeout_seconds": TIMEOUT_SECONDS,
-            "memory_limit_bytes": MEMORY_BYTES,
+            "timeout_seconds": timeout,
+            "memory_limit_bytes": memory_bytes,
             "samples_per_implementation": 1,
         },
-        "configuration": {"width": 4, "height": 3, "align": 3, "gravity": True},
-        "timeout_seconds": TIMEOUT_SECONDS,
-        "memory_limit_bytes": MEMORY_BYTES,
+        "configuration": {"width": width, "height": height, "align": align, "gravity": True},
+        "timeout_seconds": timeout,
+        "memory_limit_bytes": memory_bytes,
         "results": results,
     }
     Path(output_path).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",

@@ -41,7 +41,16 @@
  (targets connect4.svg connect4.json)
  (mode promote)
  (deps connect4_benchmark.py plot.py measure.py rss_monitor.exe)
- (action (run python3 %{dep:connect4_benchmark.py} %{exe:../bin/main.exe} %{dep:rss_monitor.exe} connect4.svg connect4.json)))
+ (action (run python3 %{dep:connect4_benchmark.py} %{exe:../bin/main.exe} %{dep:rss_monitor.exe} connect4.svg connect4.json 4 3 3 120 2147483648 plain complemented table c c64 c66 c67 c68)))
+
+(rule
+ (alias benchmark-connect4-serious)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets connect4_serious.svg connect4_serious.json)
+ (mode promote)
+ (deps connect4_benchmark.py plot.py measure.py rss_monitor.exe)
+ (action (run python3 %{dep:connect4_benchmark.py} %{exe:../bin/main.exe} %{dep:rss_monitor.exe} connect4_serious.svg connect4_serious.json 5 4 4 600 10737418240 plain complemented table c c68)))
 
 (alias
  (name benchmark-chess)

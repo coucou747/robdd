@@ -16,6 +16,11 @@ struct robdd_backend {
   void *(*disjunction)(const void *, const void *);
   /* Conjonction de plusieurs valeurs. L'opérateur rend une référence neuve. */
   void *(*multi_conjunction)(const void *const *, size_t);
+  /* Transformations optionnelles natives ; elles rendent une nouvelle boîte. */
+  void *(*remove_variables)(const void *, const int *, size_t);
+  /* Renvoie le support original trié, utile pour reconstruire les métadonnées OCaml. */
+  int (*rename_variables)(const void *, const int *, const int *, size_t,
+                          void **, int **, size_t *);
 };
 static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
                                        const void *const *values, size_t length) {

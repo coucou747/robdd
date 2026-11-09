@@ -9,6 +9,9 @@ external live_handles : unit -> int = "caml_robdd_live_handles"
 external not_ : t -> t = "caml_robdd_not"
 external boolean : int -> t -> t -> t = "caml_robdd_boolean"
 external multi_and : int -> t array -> t = "caml_robdd_multi_and"
+external remove_variables : int -> t -> int array -> t = "caml_robdd_remove_variables"
+external rename_variables : int -> t -> int array -> int array -> t * int array
+  = "caml_robdd_rename_variables"
 let and_ a b = boolean 0 a b
 let or_ a b = boolean 1 a b
 external node_calls : unit -> int = "caml_robdd_node_calls"

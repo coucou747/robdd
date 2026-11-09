@@ -133,6 +133,25 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     let unchanged = IntMap.for_all (fun _ v ->
       match VarsMap.find_opt v map with None -> true | Some v' -> Var.equal v v') bdd.vars in
     if unchanged then bdd else
+    if version = 5 then begin
+      (* Le C natif renvoie le support réel, pour ne pas reconstruire une
+         correspondance OCaml en traversant le graphe par petits appels C. *)
+      let mappings = VarsMap.bindings map
+        |> List.filter_map (fun (old_var, new_var) ->
+            let active_metadata = IntMap.fold (fun _ v active -> active || Var.equal v old_var)
+                bdd.vars false in
+            if active_metadata then Some (index old_var, index new_var) else None)
+        |> List.sort (fun (a, _) (b, _) -> Int.compare a b) in
+      let from_indices = Array.of_list (List.map fst mappings) in
+      let to_indices = Array.of_list (List.map snd mappings) in
+      let root, support = C_native.rename_variables version bdd.root from_indices to_indices in
+      let variables = Array.fold_left (fun variables old_index ->
+        let old_var = IntMap.find old_index bdd.vars in
+        let new_var = match VarsMap.find_opt old_var map with Some v -> v | None -> old_var in
+        add_var (index new_var) new_var variables) IntMap.empty support in
+      validate_order variables;
+      { vars = variables; root }
+    end else begin
     (* Les métadonnées peuvent contenir des variables éliminées par une
        opération : seul le support réel participe au renommage. *)
     let seen = Hashtbl.create 128 in
@@ -160,8 +179,15 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       previous := Some i) !indices;
     let unchanged = IntMap.for_all (fun old_index new_index -> old_index = new_index) !indices in
     { vars = !variables; root = if unchanged then bdd.root else reindex !indices bdd.root }
+    end
 
   let remove_variables set bdd =
+    if version = 5 then begin
+      let indices = IntMap.fold (fun index var acc ->
+        if VarsSet.mem var set then index :: acc else acc) bdd.vars []
+        |> List.sort Int.compare |> Array.of_list in
+      { bdd with root = C_native.remove_variables version bdd.root indices }
+    end else begin
     let transform = rec_with_cache (fun loop a ->
       let v = top a in
       if v < 0 then a else
@@ -169,6 +195,7 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       let yes = loop yes and no = loop no in
       if VarsSet.mem (IntMap.find v bdd.vars) set then either yes no else node v yes no) in
     { bdd with root = transform bdd.root }
+    end
 
   let count vars bdd =
     let sorted = List.sort Var.compare vars in

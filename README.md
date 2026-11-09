@@ -1,5 +1,16 @@
 # ROBDD et puissance 4
 
+Démonstration de divers optimisations sur les ROBDD, ainsi que de leur utilité pour savoir qui gagne au puissance 4.
+
+On peut utiliser un arbre binaire pour représenter un plateau de jeu qui respecte certaines propriétés : on met un certain nombre de variables booléennes pour représenter le tableau, et l'arbre de décision binaire permet de dire si la propriété est respectée.
+à partir de ça, on encode des propriétés : le premier joueur gagne, le second joueur gagne, la partie est terminée et c'est match nul.
+Mais on peut aussi encoder la propriété d'une transition : avec les variables qui représentent deux plateaux, on peut encoder ce qu'est un mouvement valide.
+
+Ainsi on peut partir des positions finales, puis appliquer la transition pour savoir quels plateaux peuvent mener à une position finale donnée : quels plateaux permettent de gagner en 1 coup, perdre en 1 coup ou faire null en 1 coup. En effectuant en boucle cette opération, on peut calculer ce qui permet de gagner et perdre en X coups, jusqu'à ne plus avoir de plateaux à manipuler.
+
+En effectuant des && avec le plateau de départ, on peut déterminer si le premier joueur a une solution gagnante, ou si c'est le second joueur, ou si le jeu est équilibré.
+
+
 Le projet est organisé en bibliothèques OCaml construites avec Dune :
 
 - `lib/robdd/intf.mli` définit les interfaces des variables et des ROBDD.
@@ -38,6 +49,17 @@ FOURINAROW_BENCH=1 dune build @benchmark-connect4 --force
 Le benchmark lance `bin/main.exe` une fois par implémentation dans un processus
 isolé et enregistre temps, pic RSS, appels OCaml↔C et gagnant dans
 `bench/connect4.json`, avec le graphique correspondant dans `bench/connect4.svg`.
+
+Un second benchmark plus long utilise un plateau 5 × 4, un alignement de 4,
+une limite de 10 minutes par exécution et une limite mémoire de 10 Gio. Il compare seulement les trois
+implémentations OCaml, C simple et C68 :
+
+```sh
+FOURINAROW_BENCH=1 dune build @benchmark-connect4-serious --force
+```
+
+Ses mesures sont enregistrées dans `bench/connect4_serious.json` et son SVG
+dans `bench/connect4_serious.svg`.
 
 Les options `--width`, `--height`, `--align`, `--gravity` et
 `--implementation` permettent de choisir le plateau et la représentation

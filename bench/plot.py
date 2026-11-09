@@ -22,6 +22,8 @@ except ImportError as exc:
 
 IMPLEMENTATIONS = ["plain", "complemented", "table", "c", "c64", "c66", "c67", "c68"]
 LABELS = ["OCaml · graphe classique", "OCaml · liens complémentés", "OCaml · tables 64 bits", "C · simple", "C · 64", "C · 66", "C · 67", "C · 68"]
+LABELS_BY_IMPLEMENTATION = dict(zip(
+    ["plain", "complemented", "table", "c", "c64", "c66", "c67", "c68"], LABELS))
 TIMEOUT_SECONDS = 60
 MEMORY_BYTES = 2 * 1024**3
 PROBLEMS = {
@@ -80,7 +82,8 @@ def make_plot(results, metadata, path):
             call_label += " *"
         ax_calls.text((call_count or 0) + max_calls * .015, i, call_label,
                       va="center", fontsize=9, color="#1e293b")
-    ax_time.set_yticks(range(len(LABELS)), LABELS, fontsize=9)
+    labels = [LABELS_BY_IMPLEMENTATION.get(r["implementation"], r["implementation"]) for r in results]
+    ax_time.set_yticks(range(len(labels)), labels, fontsize=9)
     ax_time.invert_yaxis()
     ax_rss.tick_params(axis="y", labelleft=False)
     ax_calls.tick_params(axis="y", labelleft=False)
@@ -123,7 +126,7 @@ def make_plot(results, metadata, path):
 def make_svg(results, metadata, path):
     """Rendu SVG sans dépendances externes, pour Python standard uniquement."""
     width, height = 1650, 650
-    labels = LABELS[:len(results)]
+    labels = [LABELS_BY_IMPLEMENTATION.get(r["implementation"], r["implementation"]) for r in results]
     timeout = metadata["timeout_seconds"]
     rss_values = [r["peak_rss_kib"] / 1024 for r in results]
     max_rss = max(rss_values, default=1) or 1

@@ -239,6 +239,88 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
   CAMLreturn(out);
 }
 
+CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
+  CAMLparam3(vv, va, vvars); CAMLlocal1(out);
+  int version = Int_val(vv);
+  mlsize_t n = Wosize_val(vvars), i;
+  int *indices = NULL;
+  COUNT_EXTERNAL_CALL();
+  if (version < 0 || version >= 6 || Handle(va)->version != version ||
+      !backends[version]->remove_variables)
+    caml_invalid_argument("ROBDD : suppression native non disponible");
+  if (n > SIZE_MAX / sizeof(*indices)) caml_raise_out_of_memory();
+  if (n) {
+    indices = malloc(n * sizeof(*indices));
+    if (!indices) caml_raise_out_of_memory();
+  }
+  for (i = 0; i < n; ++i) {
+    intnat index = Long_val(Field(vvars, i));
+    if (index < 0 || index > INT_MAX || (i && indices[i - 1] >= index)) {
+      free(indices);
+      caml_invalid_argument("ROBDD : indices de suppression invalides");
+    }
+    indices[i] = (int)index;
+  }
+  out = empty_handle(version);
+  pthread_mutex_lock(&mutex);
+  Handle(out)->node = backends[version]->remove_variables(Handle(va)->node, indices, n);
+  if (Handle(out)->node) ++live_handles;
+  pthread_mutex_unlock(&mutex);
+  free(indices);
+  if (!Handle(out)->node) caml_raise_out_of_memory();
+  CAMLreturn(out);
+}
+
+CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, value vto) {
+  CAMLparam4(vv, va, vfrom, vto); CAMLlocal3(out, support_array, result);
+  int version = Int_val(vv), status;
+  mlsize_t n = Wosize_val(vfrom), i;
+  int *from = NULL, *to = NULL, *support = NULL;
+  size_t support_count = 0;
+  void *node = NULL;
+  COUNT_EXTERNAL_CALL();
+  if (version < 0 || version >= 6 || Handle(va)->version != version ||
+      !backends[version]->rename_variables || Wosize_val(vto) != n)
+    caml_invalid_argument("ROBDD : renommage natif non disponible");
+  if (n > SIZE_MAX / sizeof(*from)) caml_raise_out_of_memory();
+  if (n) {
+    from = malloc(n * sizeof(*from));
+    to = malloc(n * sizeof(*to));
+    if (!from || !to) { free(from); free(to); caml_raise_out_of_memory(); }
+  }
+  for (i = 0; i < n; ++i) {
+    intnat old_index = Long_val(Field(vfrom, i));
+    intnat new_index = Long_val(Field(vto, i));
+    if (old_index < 0 || old_index > INT_MAX || new_index < 0 || new_index > INT_MAX ||
+        (i && from[i - 1] >= old_index)) {
+      free(from); free(to);
+      caml_invalid_argument("ROBDD : indices de renommage invalides");
+    }
+    from[i] = (int)old_index;
+    to[i] = (int)new_index;
+  }
+  out = empty_handle(version);
+  pthread_mutex_lock(&mutex);
+  status = backends[version]->rename_variables(Handle(va)->node, from, to, n,
+                                               &node, &support, &support_count);
+  if (status == 0) {
+    Handle(out)->node = node;
+    if (node) ++live_handles;
+  }
+  pthread_mutex_unlock(&mutex);
+  free(from); free(to);
+  if (status == 2) { free(support); caml_invalid_argument("ROBDD : renommage qui change l'ordre"); }
+  if (status != 0 || !node) { free(support); caml_raise_out_of_memory(); }
+  if (support_count > Max_wosize) { free(support); caml_raise_out_of_memory(); }
+  support_array = caml_alloc(support_count, 0);
+  for (i = 0; i < support_count; ++i) Store_field(support_array, i, Val_long(support[i]));
+  free(support);
+  result = caml_alloc_tuple(2);
+  Store_field(result, 0, out);
+  Store_field(result, 1, support_array);
+  CAMLreturn(result);
+}
+
 CAMLprim value caml_robdd_node_calls(value unit) {
   CAMLparam1(unit);
   long count;
