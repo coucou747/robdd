@@ -40,20 +40,27 @@ let () =
   let module Solver = Connect4.Solver.Make (B) in
   let c_calls_before = Robdds.C_stats.external_calls () in
   let _, allvars, layers, (won, lost, draw) = Solver.won !gravity !width !height !aligned in
-  Format.printf "%10s %14s %15s %15s\n" "states" "won" "lost" "draw";
-  List.iter (fun (_, states, won, lost, draw) ->
-    Format.printf "%10d %14d %15d %15d\n" (B.count allvars states)
+  Format.printf "Couches (affichées du pli le plus profond vers le pli 0) :\n";
+  Format.printf "Pli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n";
+  Format.printf "%5s %18s %20s %20s %14s\n"
+    "pli" "non terminales" "gagnées dernier coup" "gagnées adversaire" "nulles";
+  let last_ply = List.length layers - 1 in
+  List.iteri (fun row (_, states, won, lost, draw) ->
+    let ply = last_ply - row in
+    Format.printf "%5d %18d %20d %20d %14d\n" ply (B.count allvars states)
       (B.count allvars won) (B.count allvars lost) (B.count allvars draw)
   ) layers;
-  Format.printf "NEGAMAX => won:%10d lost:%10d draw:%10d\n"
+  Format.printf "NEGAMAX (positions non terminales classées) => won:%10d lost:%10d draw:%10d\n"
     (B.count allvars won) (B.count allvars lost) (B.count allvars draw);
+  (* Le ROBDD résultat est évalué sur l'affectation vide de l'état courant,
+     exactement la graine passée à Solver.won : toutes les cases sont vides. *)
   let empty_board _ = false in
   if B.fetch empty_board won then
-    Format.printf "Résultat depuis le plateau initial : le premier joueur peut forcer la victoire.\n"
+    Format.printf "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : le premier joueur peut forcer la victoire.\n"
   else if B.fetch empty_board lost then
-    Format.printf "Résultat depuis le plateau initial : le second joueur peut forcer la victoire.\n"
+    Format.printf "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : le second joueur peut forcer la victoire.\n"
   else if B.fetch empty_board draw then
-    Format.printf "Résultat depuis le plateau initial : la partie est nulle avec un jeu optimal.\n"
+    Format.printf "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n"
   else
     failwith "Le plateau initial n'appartient à aucun résultat du solveur";
   if !report_c_stats then

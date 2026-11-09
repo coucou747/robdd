@@ -11,13 +11,22 @@ module Make (B : Robdds.Intf.S with type var = Connect4.Case.t) = struct
     assert (B.count vars won = 17);
     assert (B.count vars lost = 0);
     assert (B.count vars draw = 0);
+    (* La racine classée par négamax doit être le plateau vide, avec le
+       premier joueur aux traits, pas seulement une autre position gagnante. *)
+    let empty_board _ = false in
+    assert (B.fetch empty_board won);
+    assert (not (B.fetch empty_board lost));
+    assert (not (B.fetch empty_board draw));
     let _, vars, layers, (won, lost, draw) = Solver.won true 2 2 2 in
     let counts = List.map (fun (_, states, won, lost, draw) ->
       (B.count vars states, B.count vars won, B.count vars lost, B.count vars draw)) layers in
     assert (counts = [(0, 6, 0, 0); (4, 0, 0, 0); (2, 0, 0, 0); (1, 0, 0, 0)]);
     assert (B.count vars won = 7);
     assert (B.count vars lost = 0);
-    assert (B.count vars draw = 0)
+    assert (B.count vars draw = 0);
+    assert (B.fetch empty_board won);
+    assert (not (B.fetch empty_board lost));
+    assert (not (B.fetch empty_board draw))
 end
 
 module Plain = Make (Robdds.Plain.Make (Connect4.Case))

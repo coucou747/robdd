@@ -1,6 +1,11 @@
 let rec (--) a b = if a > b then [] else a :: ((a + 1) -- b)
 
 module Make (F : Robdds.Intf.S with type var = Case.t) = struct
+  (* Une couche décrit les positions d'un nombre de coups donné. [transition]
+     est la relation du joueur qui pourrait jouer depuis ces positions,
+     [states] contient les positions non terminales, et les trois derniers
+     champs les positions terminales découvertes à ce pli. [won] et [lost]
+     sont relatifs au joueur qui vient de jouer pour atteindre ce pli. *)
   type layer = F.t * F.t * F.t * F.t * F.t
   let won gravity sx sy aligned =
   let open F in
@@ -56,7 +61,8 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   in
   let coherent0 = coherent 0 in
   let coherent1 = coherent 1 in
-  Format.printf "coherent0 : %d solutions\n%!" (count_solutions coherent0);
+  Format.printf "Positions cohérentes sur le plateau courant : %d\n%!"
+    (count_solutions coherent0);
   let start_aligned_y = 0 -- (sy - aligned) in
   let start_aligned_x = 0 -- (sx - aligned) in
   let won_horizontal color =
@@ -86,13 +92,15 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   let prop_full = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
   let won_whites0 = won whites in
   let won_blacks0 = won blacks in
-  Format.printf "won_whites0 : %d solutions\n%!" (count_solutions won_whites0);
+  Format.printf "Positions où le premier joueur a déjà gagné : %d\n%!"
+    (count_solutions won_whites0);
   let won_whites = won_whites0 &&& not' won_blacks0 in
   let won_blacks = won_blacks0 &&& not' won_whites0 in
   let draw = coherent0 &&& prop_full &&& (not' (won_whites0 ||| won_blacks0)) in
-  Format.printf "draw : %d solutions\n%!" (count_solutions draw);
+  Format.printf "Positions terminales nulles : %d\n%!" (count_solutions draw);
   let ended = prop_full ||| won_whites ||| won_blacks in
-  Format.printf "ended : %d solutions\n%!" (count_solutions ended);
+  Format.printf "Positions terminales (victoire ou nul) : %d\n%!"
+    (count_solutions ended);
 
 (*  Format.printf "@[<v 2>digraph draw {@\n%a@]@\n}\n" pp draw ; *)
   let transition color =
@@ -124,19 +132,30 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   let vars_rename_map0to1 = vars_rename_map 0 1 in
   let vars_toremove0 = vars_toremove 0 in
   let vars_toremove1 = vars_toremove 1 in
+  (* Préimage d'un ensemble de positions : joindre l'état courant à la
+     transition, éliminer ses variables, puis renommer l'état suivant en état
+     courant. [ended] empêche de jouer après une victoire ou un nul. *)
   let before transition state =
     not' ended &&&
     rename_variables vars_rename_map1to0
       (remove_variables vars_toremove0 (state &&& transition)) in
+  (* Image directe : renommer l'état courant en état suivant, joindre la
+     transition, puis éliminer l'ancien état. *)
   let after transition state = remove_variables vars_toremove1
       ((rename_variables vars_rename_map0to1 state) &&& transition) in
   let transition_whites = transition true
   and transition_blacks = transition false in
-  Format.printf "transition_whites : %d solutions\n%!"
+  Format.printf "Transitions légales du premier joueur (état courant vers suivant) : %d\n%!"
     (count_transition_solutions transition_whites);
   let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
-  let rec allstates current current_transition next_transition won_current won_other draw out =
-    Printf.printf "current : %d solutions\n%!" (count_solutions current);
+  (* Explore les positions par nombre de coups. Les positions terminales sont
+     sorties de [next] et gardées à part ; seules les positions non terminales
+     servent à poursuivre l'exploration. On alterne les transitions à chaque
+     pli. Les couches sont ajoutées en tête, donc renvoyées de la plus profonde
+     à la position initiale. *)
+  let rec allstates ply current current_transition next_transition won_current won_other draw out =
+    Printf.printf "Exploration du pli %d : %d positions non terminales\n%!"
+      ply (count_solutions current);
       let next = after current_transition current in
       let next_and_won_current = next &&& won_current in
       let next_and_won_other = next &&& won_other in
@@ -144,7 +163,7 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
       let next = next &&& not' (disj [won_current; won_other; draw]) in
       let out = (next_transition, next, next_and_won_current, next_and_won_other, next_and_draw) :: out in
       if equals next f then out
-      else allstates next next_transition current_transition won_other won_current draw out
+      else allstates (ply + 1) next next_transition current_transition won_other won_current draw out
   in
   let debug t = iter (fun li ->
           let tab = Array.make_matrix sx sy ' ' in
@@ -157,6 +176,11 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
             Format.printf "\n") tab;
           Format.printf "\n";
              ) allvars t in
+  (* Classe les positions non terminales en remontant des feuilles vers la
+     racine. [before] calcule les coups qui mènent à chaque résultat adverse :
+     un état est gagnant s'il existe un coup menant à une défaite adverse ; il
+     est nul s'il peut mener à un nul et qu'aucun coup ne gagne ; sinon il est
+     perdant. Les rôles gagnant/perdant s'inversent à chaque pli. *)
   let negamax = function
     | (_, _, won, lost, draw) :: tl ->
         let rev, won, lost, draw, _, _, _ = List.fold_left
@@ -164,7 +188,7 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
               let states_draw = states &&& before transition nextdraw in
               let states_won = states &&& before transition nextwon in
               let states_lost = states &&& before transition nextlost in
-              Printf.printf "allwon : %10d solutions alllost : %10d solutions alldraw : %10d solutions\n%!"
+              Printf.printf "Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\n%!"
                 (count_solutions allwon)
                 (count_solutions alllost)
                 (count_solutions alldraw);
@@ -178,7 +202,8 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
         else won, lost, draw
     | [] -> assert false
   in
-  let li = allstates initial_board transition_whites transition_blacks won_whites won_blacks draw [(transition_whites, initial_board, f, f, f)]
+  (* La graine est bien la position vide, avec le premier joueur aux traits. *)
+  let li = allstates 0 initial_board transition_whites transition_blacks won_whites won_blacks draw [(transition_whites, initial_board, f, f, f)]
   in debug, allvars, li, negamax li
 
 end

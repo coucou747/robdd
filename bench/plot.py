@@ -115,7 +115,8 @@ def make_plot(results, metadata, path):
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(.20, .16),
                frameon=False, ncol=len(handles), fontsize=9)
     fig.text(.20, .09, "* Exécution interrompue : mémoire observée jusqu'à l'arrêt.", fontsize=9, color="#475569")
-    fig.text(.20, .045, f"{metadata['cpu']}  ·  OCaml {metadata['ocaml']}  ·  1 mesure / version  ·  limite : 2 Gio d'espace virtuel",
+    memory_gib = metadata["memory_limit_bytes"] / 1024**3
+    fig.text(.20, .045, f"{metadata['cpu']}  ·  OCaml {metadata['ocaml']}  ·  1 mesure / version  ·  limite : {memory_gib:g} Gio d'espace virtuel",
              fontsize=8, color="#64748b")
     fig.savefig(path, format="svg", bbox_inches="tight", facecolor=fig.get_facecolor())
     plt.close(fig)
@@ -191,7 +192,7 @@ def make_svg(results, metadata, path):
              '<rect x="410" y="555" width="15" height="15" fill="url(#timeout)" stroke="#64748b"/><text x="431" y="568" font-size="11">Temps dépassé</text>',
              '<text x="190" y="600" font-size="11" fill="#475569">* Exécution interrompue : mémoire observée jusqu\'à l\'arrêt.</text>',
              '<text x="680" y="600" font-size="11" fill="#475569">n.d. Worker interrompu avant lecture du compteur.</text>',
-             f'<text x="190" y="630" font-size="10" fill="#64748b">{escape(metadata["cpu"])} · OCaml {escape(metadata["ocaml"])} · 1 mesure/version · limite : 2 Gio d\'espace virtuel</text>',
+             f'<text x="190" y="630" font-size="10" fill="#64748b">{escape(metadata["cpu"])} · OCaml {escape(metadata["ocaml"])} · 1 mesure/version · limite : {metadata["memory_limit_bytes"] / 1024**3:g} Gio d\'espace virtuel</text>',
              '</g>', '<defs><pattern id="timeout" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f0"/><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>', '</svg>']
     with open(path, "w", encoding="utf-8") as output:
         output.write("\n".join(body) + "\n")
