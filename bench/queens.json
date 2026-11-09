@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "date_utc": "2026-11-09T00:44:30+00:00",
+    "date_utc": "2026-11-09T09:49:26+00:00",
     "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
     "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
     "ocaml": "5.4.1",
@@ -12,87 +12,88 @@
     "solutions_expected": 92,
     "measurement": "temps mural du worker, construction du ROBDD et comptage",
     "memory_measurement": "pic RSS du worker par wait4 depuis un superviseur léger, en Kio",
-    "c_call_measurement": "appels explicites des stubs OCaml vers C, relevés par C_stats; callbacks exclus"
+    "c_call_measurement": "appels des stubs OCaml vers C, hors lecture du compteur et callbacks"
   },
   "results": [
     {
       "implementation": "plain",
-      "peak_rss_kib": 248496,
+      "peak_rss_kib": 248556,
       "c_calls": 0,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 4.8271,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 4.9946,
+      "solutions": 92
     },
     {
       "implementation": "complemented",
-      "peak_rss_kib": 53272,
+      "peak_rss_kib": 53184,
       "c_calls": 0,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 0.5638,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 0.5814,
+      "solutions": 92
     },
     {
       "implementation": "table",
-      "peak_rss_kib": 39432,
+      "peak_rss_kib": 39436,
       "c_calls": 0,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 0.7919,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 0.8334,
+      "solutions": 92
     },
     {
       "implementation": "c",
       "peak_rss_kib": 7364,
       "c_calls": 3204,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 0.192,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 0.1853,
+      "solutions": 92
     },
     {
       "implementation": "c64",
-      "peak_rss_kib": 8588,
+      "peak_rss_kib": 8584,
       "c_calls": 3204,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 0.282,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 0.296,
+      "solutions": 92
     },
     {
       "implementation": "c65",
-      "peak_rss_kib": 6828,
+      "peak_rss_kib": 6760,
       "c_calls": null,
+      "c_calls_scope": "unavailable",
       "status": "timeout",
-      "seconds": null,
-      "c_calls_scope": "unavailable"
+      "seconds": null
     },
     {
       "implementation": "c66",
-      "peak_rss_kib": 10200,
+      "peak_rss_kib": 10124,
       "c_calls": 3204,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 2.0874,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 2.2265,
+      "solutions": 92
     },
     {
       "implementation": "c67",
-      "peak_rss_kib": 79644,
-      "c_calls": null,
-      "status": "timeout",
-      "seconds": null,
-      "c_calls_scope": "unavailable"
+      "peak_rss_kib": 23504,
+      "c_calls": 3204,
+      "c_calls_scope": "total",
+      "status": "ok",
+      "seconds": 0.4338,
+      "solutions": 92
     },
     {
       "implementation": "c68",
-      "peak_rss_kib": 8104,
+      "peak_rss_kib": 19052,
       "c_calls": 3204,
+      "c_calls_scope": "total",
       "status": "ok",
-      "seconds": 0.0784,
-      "solutions": 92,
-      "c_calls_scope": "total"
+      "seconds": 0.1604,
+      "solutions": 92
     }
   ]
 }

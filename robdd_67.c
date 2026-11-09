@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <time.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <assert.h>
 
 uint64_t table_false = 0;
@@ -353,6 +356,29 @@ struct list3 {
 
 struct list3 **and_binary_table, **and_binary_binary;
 
+static unsigned long long profile_and67, profile_cache_hit67, profile_cache_miss67;
+static time_t profile_last67;
+static int profile_on67 = -1;
+static void profile_tick67(int hit) {
+  if (profile_on67 < 0) profile_on67 = getenv("ROBDD_PROFILE") != NULL;
+  if (!profile_on67) return;
+  if (hit >= 0) {
+    if (hit) profile_cache_hit67++;
+    else profile_cache_miss67++;
+  }
+  profile_and67++;
+  if ((profile_and67 & 0x3ffff) == 0) {
+    time_t now = time(NULL);
+    if (now - profile_last67 >= 5) {
+      fprintf(stderr, "ROBDD_PROFILE C67 and=%llu cache_hit=%llu cache_miss=%llu uid=%llu\n",
+              profile_and67, profile_cache_hit67, profile_cache_miss67,
+              (unsigned long long)global_uid);
+      fflush(stderr);
+      profile_last67 = now;
+    }
+  }
+}
+
 inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
   if (cache == and_binary_binary && a > b) return findInCacheAnd(out, b, a, cache);
   int hash = hash_pair67(a, b) % LENCACHEAND;
@@ -360,6 +386,7 @@ inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **ca
   struct list3 *prev = NULL;
   while (li != NULL){
     if (li->a == a && li->b == b){
+      profile_tick67(1);
       (*out) = &li->c;
       return 1;
     }
@@ -367,6 +394,7 @@ inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **ca
     li = li->next;
   }
   li = prev;
+  profile_tick67(0);
   if (prev == NULL){
     li = malloc(sizeof(struct list3));
     cache[hash] = li;
@@ -391,6 +419,7 @@ static uint64_t and_key(robdd a) {
 }
 
 inline robdd and_(robdd a, robdd b){
+  profile_tick67(-1);
   if (a.i == table){
     if (b.i == table){
       return robdd_of_table(table_and(a.r.table, b.r.table));
@@ -555,6 +584,25 @@ robdd and_tab_(robdd *tab, int n){
 
 robdd and_tab(robdd *tab, int n){
   and_create_caches();
+
+
+  int i, j;
+  robdd tmp;
+  for (i = 0; i < n; i ++){
+    for (j = i + 1; j < n; j ++){
+      if (
+          (tab[i].i == table && tab[j].i == binary) ||
+          (tab[i].i == binary && tab[j].i == binary &&
+           tab[i].r.binary->var < tab[j].r.binary->var
+           )
+        ){
+        tmp = tab[i];
+        tab[i] = tab[j];
+        tab[j] = tmp;
+      }
+    }
+  }
+
   robdd out = and_tab_(tab, n);
   and_remove_caches();
   return out;

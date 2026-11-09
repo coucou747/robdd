@@ -62,6 +62,7 @@ static void *multi_conjunction(const void *const *values, size_t n) {
   robdd result;
   size_t i;
   if (!n || n > INT_MAX || n > SIZE_MAX / sizeof(*args)) return NULL;
+  init_terminals();
   args = malloc(n * sizeof(*args));
   if (!args) return NULL;
   for (i = 0; i < n; ++i) args[i] = *(const robdd *)values[i];

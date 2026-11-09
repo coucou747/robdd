@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <time.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <assert.h>
 
 uint64_t table_false = 0;
@@ -390,6 +393,30 @@ struct list3 {
 
 struct list3 **and_binary_table, **and_binary_binary;
 
+static unsigned long long profile_and68, profile_multi68, profile_cache_hit68, profile_cache_miss68;
+static time_t profile_last68;
+static int profile_on68 = -1;
+static void profile_tick68(int multi, int hit) {
+  if (profile_on68 < 0) profile_on68 = getenv("ROBDD_PROFILE") != NULL;
+  if (!profile_on68) return;
+  if (multi) profile_multi68++;
+  else profile_and68++;
+  if (hit >= 0) {
+    if (hit) profile_cache_hit68++;
+    else profile_cache_miss68++;
+  }
+  if (((profile_and68 + profile_multi68) & 0x3ffff) == 0) {
+    time_t now = time(NULL);
+    if (now - profile_last68 >= 5) {
+      fprintf(stderr, "ROBDD_PROFILE C68 and=%llu multi=%llu cache_hit=%llu cache_miss=%llu uid=%llu\n",
+              profile_and68, profile_multi68, profile_cache_hit68, profile_cache_miss68,
+              (unsigned long long)global_uid);
+      fflush(stderr);
+      profile_last68 = now;
+    }
+  }
+}
+
 inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
   if (cache == and_binary_binary && a > b) return findInCacheAnd(out, b, a, cache);
   int hash = hash_pair68(a, b) % LENCACHEAND;
@@ -397,6 +424,7 @@ inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **ca
   struct list3 *prev = NULL;
   while (li != NULL){
     if (li->a == a && li->b == b){
+      profile_tick68(0, 1);
       (*out) = &li->c;
       return 1;
     }
@@ -404,6 +432,7 @@ inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **ca
     li = li->next;
   }
   li = prev;
+  profile_tick68(0, 0);
   if (prev == NULL){
     li = malloc(sizeof(struct list3));
     cache[hash] = li;
@@ -432,6 +461,7 @@ inline uint64_t id(robdd a){
 }
 
 inline robdd and_(robdd a, robdd b){
+  profile_tick68(0, -1);
   if (a.i == table){
     if (b.i == table){
       return robdd_of_table(table_and(a.r.table, b.r.table));
@@ -649,6 +679,7 @@ robdd and_tab(robdd *tab, int n){
 }
 
 robdd multi_and_(robdd *tab, int n, uint64_t table0){
+  profile_tick68(1, -1);
   int i, j;
   if (table0 == 0) return false;
   if (n == 0) return robdd_of_table(table0);
@@ -725,7 +756,8 @@ robdd multi_and_(robdd *tab, int n, uint64_t table0){
 
 robdd multi_and(robdd *tab, int n){
   and_create_caches();
-  robdd out = multi_and_(tab, n, true.r.table);
+  robdd out = and_tab(tab, n);
+  //robdd out = multi_and_(tab, n, true.r.table);
   and_remove_caches();
   return out;
 }
