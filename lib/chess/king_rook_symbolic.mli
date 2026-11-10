@@ -17,7 +17,10 @@ module Make (B : Robdds.Intf.S with type var = Var.t) : sig
   val counts : table -> counts
   (* Classe les états sans conserver les couches de distance. *)
   val count_only : unit -> counts
+  val is_valid : King_rook.position -> bool
   val outcome : table -> King_rook.position -> King_rook.outcome
+  (* Les successeurs sont extraits de la relation de transitions symbolique. *)
+  val moves : table -> King_rook.position -> King_rook.move list
   val best_moves : table -> King_rook.position -> King_rook.move list
   val principal_variation : table -> King_rook.position -> King_rook.move list * bool
 end

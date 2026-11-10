@@ -14,7 +14,8 @@ let () =
           let p = K.{white_king=wk; black_king=bk;
             rook=(if rook = 64 then None else Some rook);
             turn=(if turn = 0 then White else Black)} in
-          if K.valid p then begin
+          assert (S.is_valid p = K.valid p);
+    if K.valid p then begin
             let result = match K.outcome explicit p with K.Mate_in _ -> 0 | K.Draw -> 1 in
             expected.(turn).(result) <- expected.(turn).(result) + 1
           end
@@ -31,6 +32,10 @@ let () =
     assert (K.valid p);
     assert (K.outcome explicit p = expected);
     assert (S.outcome table p = expected)
+  in
+  let check_moves p =
+    let normalize = List.sort Stdlib.compare in
+    assert (normalize (S.moves table p) = normalize (K.moves p))
   in
   let mate1 = pos "c7" "a8" (Some "b1") K.White in
   check mate1 (K.Mate_in 1);
@@ -65,6 +70,7 @@ let () =
      roi et la partie est nulle. Ce n'est pas un pat : la capture est légale. *)
   let capture = pos "e1" "h8" (Some "g8") K.Black in
   check capture K.Draw;
+  check_moves capture;
   let rook_capture = List.find (fun m ->
     m.K.capture && K.square_name m.from_square = "h8" &&
     K.square_name m.to_square = "g8") (S.best_moves table capture) in
@@ -72,14 +78,21 @@ let () =
   assert (rook_capture.position.turn = K.White);
   assert (S.outcome table rook_capture.position = K.Draw);
   assert (K.moves rook_capture.position = []);
-  check (pos "e1" "g8" None K.White) K.Draw;
+  let bare_kings = pos "e1" "g8" None K.White in
+  check bare_kings K.Draw;
+  check_moves bare_kings;
+  check_moves (pos "e1" "h8" (Some "a1") K.White);
   assert (not (K.valid (pos "e1" "e2" (Some "a1") K.White)));
   assert (not (K.valid (pos "e1" "h8" (Some "e1") K.White)));
   assert (not (K.valid (pos "e1" "h8" (Some "h1") K.White)));
   assert (try ignore (K.square "i1"); false with Invalid_argument _ -> true);
   let rng = Random.State.make [|13; 42|] in
-  for _ = 1 to 2000 do
+  for i = 1 to 2000 do
     let p = K.{white_king=Random.State.int rng 64; black_king=Random.State.int rng 64;
       rook=Some (Random.State.int rng 64); turn=(if Random.State.bool rng then White else Black)} in
-    if K.valid p then assert (S.outcome table p = K.outcome explicit p)
+    assert (S.is_valid p = K.valid p);
+    if K.valid p then begin
+      assert (S.outcome table p = K.outcome explicit p);
+      if i <= 250 then check_moves p
+    end
   done

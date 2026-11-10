@@ -12,7 +12,7 @@ let () =
   try
     let turn = match !turn with "white" -> K.White | "black" -> K.Black | _ -> invalid_arg "--turn doit valoir white ou black" in
     let p = K.{white_king=square !wk; black_king=square !bk; rook=Some (square !rook); turn} in
-    if not (K.valid p) then invalid_arg "Position illégale pour le trait indiqué";
+    if not (Solver.is_valid p) then invalid_arg "Position illégale pour le trait indiqué";
     let table = Solver.build () in
     let counts = Solver.counts table in
     Printf.printf "Positions légales (traits distincts, tour capturée incluse) : %d gagnantes pour les Blancs, %d nulles\n"

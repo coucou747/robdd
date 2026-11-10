@@ -321,8 +321,11 @@ pas de bit. Le classement construit les préimages ROBDD jusqu'au point fixe :
 les Blancs minimisent la distance au mat et les Noirs évitent le mat ou le
 retardent. Le calcul construit la table complète au démarrage, ce qui peut
 prendre plusieurs secondes. Les règles génériques des pièces se trouvent dans
-`Chess.Endgames` ; leur encodage doit fournir les mises à jour complètes de
-l'état, y compris les droits au roque, la prise en passant et les promotions.
+`Chess.Endgames`. Le modèle roi-tour utilise directement ce foncteur pour ses
+transitions, ses contrôles d'échec et l'extraction des coups ; son encodage
+décrit les cases et les mises à jour des bits. Pour les modèles avec pions ou
+roque, l'encodage fournit aussi les droits issus de l'historique et les mises à
+jour des coups spéciaux ; le foncteur vérifie leurs conditions de jeu.
 
 Le solveur affiche aussi le nombre total de positions légales gagnantes pour
 les Blancs et nulles. Les états sont comptés séparément selon le trait et les
