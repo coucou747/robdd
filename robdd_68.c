@@ -1004,23 +1004,119 @@ robdd or(robdd a, robdd b){
   return not(and(not(a), not(b)));
 }
 
-uint64_t count_positions(robdd a, int countTrue){
+/* Le cache est local à un appel : ses clés sont des pointeurs vers des nœuds
+   gardés vivants par la racine pendant tout le parcours. La polarité effective
+   est incluse dans la clé, car un nœud peut être compté vrai ou faux. */
+struct count_positions_entry68 {
+  const struct robdd_s *node;
+  uint64_t count;
+  unsigned char count_true;
+};
+
+struct count_positions_cache68 {
+  struct count_positions_entry68 *entries;
+  size_t capacity;
+  size_t size;
+};
+
+static size_t count_positions_hash68(const struct robdd_s *node, int count_true) {
+  uint64_t key = (uint64_t)(uintptr_t)node;
+  if (count_true) key ^= UINT64_C(0x9e3779b97f4a7c15);
+  return (size_t)hash_mix68(key);
+}
+
+static int count_positions_cache_resize68(struct count_positions_cache68 *cache,
+                                           size_t capacity) {
+  struct count_positions_entry68 *entries;
+  size_t i;
+  if (capacity < 128 || (capacity & (capacity - 1)) != 0 ||
+      capacity > SIZE_MAX / sizeof(*entries)) return 0;
+  entries = calloc(capacity, sizeof(*entries));
+  if (!entries) return 0;
+  for (i = 0; i < cache->capacity; ++i) {
+    struct count_positions_entry68 entry = cache->entries[i];
+    if (entry.node) {
+      size_t slot = count_positions_hash68(entry.node, entry.count_true) & (capacity - 1);
+      while (entries[slot].node) slot = (slot + 1) & (capacity - 1);
+      entries[slot] = entry;
+    }
+  }
+  free(cache->entries);
+  cache->entries = entries;
+  cache->capacity = capacity;
+  return 1;
+}
+
+static int count_positions_cache_find68(const struct count_positions_cache68 *cache,
+                                         const struct robdd_s *node, int count_true,
+                                         uint64_t *count) {
+  size_t slot, start;
+  if (!cache->capacity) return 0;
+  slot = count_positions_hash68(node, count_true) & (cache->capacity - 1);
+  start = slot;
+  while (cache->entries[slot].node) {
+    const struct count_positions_entry68 *entry = &cache->entries[slot];
+    if (entry->node == node && entry->count_true == (unsigned char)count_true) {
+      *count = entry->count;
+      return 1;
+    }
+    slot = (slot + 1) & (cache->capacity - 1);
+    if (slot == start) return 0;
+  }
+  return 0;
+}
+
+static void count_positions_cache_insert68(struct count_positions_cache68 *cache,
+                                            const struct robdd_s *node, int count_true,
+                                            uint64_t count) {
+  size_t slot;
+  if (!cache->capacity) {
+    if (!count_positions_cache_resize68(cache, 128)) return;
+  } else if (cache->size >= cache->capacity - cache->capacity / 4 &&
+             cache->capacity <= SIZE_MAX / 2) {
+    /* En cas d'échec d'allocation, la table existante reste valide et le
+       comptage continue sans mémoriser cette entrée. */
+    (void)count_positions_cache_resize68(cache, cache->capacity * 2);
+  }
+  if (cache->size == cache->capacity) return;
+  slot = count_positions_hash68(node, count_true) & (cache->capacity - 1);
+  while (cache->entries[slot].node) slot = (slot + 1) & (cache->capacity - 1);
+  cache->entries[slot].node = node;
+  cache->entries[slot].count_true = (unsigned char)count_true;
+  cache->entries[slot].count = count;
+  ++cache->size;
+}
+
+static uint64_t count_positions_cached68(robdd a, int countTrue,
+                                          struct count_positions_cache68 *cache) {
   if (a.i == table){
     return countTrue ? __builtin_popcountll(a.r.table) : 64 - __builtin_popcountll(a.r.table);
   }else{
     if (a.not) {
       countTrue = !countTrue;
     }
-    uint64_t t = count_positions(a.r.binary->true, countTrue);
-    uint64_t f = count_positions(a.r.binary->false, countTrue);
+    uint64_t cached;
+    if (count_positions_cache_find68(cache, a.r.binary, countTrue, &cached))
+      return cached;
+    uint64_t t = count_positions_cached68(a.r.binary->true, countTrue, cache);
+    uint64_t f = count_positions_cached68(a.r.binary->false, countTrue, cache);
     int var = robdd_var(a.r.binary);
     int vt = a.r.binary->true.i == table ? 5 : robdd_var(a.r.binary->true.r.binary);
     int vf = a.r.binary->false.i == table ? 5 : robdd_var(a.r.binary->false.r.binary);
     t = t << (var - vt - 1);
     f = f << (var - vf - 1);
     assert(var > vt && var > vf);
-    return t + f;
+    cached = t + f;
+    count_positions_cache_insert68(cache, a.r.binary, countTrue, cached);
+    return cached;
   }
+}
+
+uint64_t count_positions(robdd a, int countTrue){
+  struct count_positions_cache68 cache = {0};
+  uint64_t count = count_positions_cached68(a, countTrue, &cache);
+  free(cache.entries);
+  return count;
 }
 
 void internal_iter_table(uint64_t table, int bits, int var, void (*iter2)(char*), char *vars){

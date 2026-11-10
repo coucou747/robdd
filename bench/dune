@@ -5,6 +5,7 @@
 
 (executable
  (name worker)
+ (modules worker)
  (libraries robdds chess))
 
 (rule
@@ -55,3 +56,17 @@
 (alias
  (name benchmark-chess)
  (deps (alias benchmark-queens) (alias benchmark-rooks) (alias benchmark-knights)))
+
+(executable
+ (name king_rook_worker)
+ (modules king_rook_worker)
+ (libraries robdds chess))
+
+(rule
+ (alias benchmark-king-rook)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (target king_rook.json)
+ (mode promote)
+ (deps king_rook_benchmark.py rss_monitor.exe)
+ (action (run python3 %{dep:king_rook_benchmark.py} %{exe:king_rook_worker.exe} %{dep:rss_monitor.exe} %{target})))

@@ -300,3 +300,47 @@ adaptateurs C les combinent dans l'ordre fourni, avec un cache séparé pour cha
 opération. L'ordre des opérations et le partage du cache peuvent fortement
 modifier le coût de construction, notamment pour les cavaliers. Ces graphiques
 comparent donc les implémentations complètes, pas seulement leurs représentations.
+
+### Finale roi et tour contre roi
+
+```sh
+dune exec bin/chessSolve.exe -- --white-king e1 --black-king h8 --rook a1 --turn white
+```
+
+Les cases utilisent la notation algébrique et le trait vaut `white` ou `black`.
+La tour est blanche. L'exécutable rejette les positions illégales, affiche tous
+les meilleurs premiers coups et une ligne principale déterministe. Une distance
+est donnée en **demi-coups** jusqu'au mat ; un nul peut mener à la capture de la
+tour, au pat ou à une position répétée. Le calcul ne modélise pas les règles des
+50 et 75 coups.
+
+Le modèle symbolique `Chess.King_rook_symbolic` utilise C68 dans l'exécutable.
+Chaque état comporte 19 bits : six par roi, six pour la tour et un bit indiquant
+sa capture. Les deux joueurs ont des ensembles distincts ; le trait n'occupe
+pas de bit. Le classement construit les préimages ROBDD jusqu'au point fixe :
+les Blancs minimisent la distance au mat et les Noirs évitent le mat ou le
+retardent. Le calcul construit la table complète au démarrage, ce qui peut
+prendre plusieurs secondes. Les règles génériques des pièces se trouvent dans
+`Chess.Endgames` ; leur encodage doit fournir les mises à jour complètes de
+l'état, y compris les droits au roque, la prise en passant et les promotions.
+
+Le solveur affiche aussi le nombre total de positions légales gagnantes pour
+les Blancs et nulles. Les états sont comptés séparément selon le trait et les
+positions où la tour est capturée sont incluses, avec sa case canonique. Un mat
+déjà présent compte parmi les positions gagnantes. Les états illégaux sont exclus.
+
+Pour mesurer uniquement la classification et le comptage, sans conserver les
+couches de distance ni extraire de ligne principale :
+
+```sh
+FOURINAROW_BENCH=1 dune build @benchmark-king-rook --force
+```
+
+Le benchmark lance chaque backend dans un processus distinct, avec une limite
+par défaut de 30 secondes et de 1 536 Mio d'espace mémoire virtuel. Il écrit
+`bench/king_rook.json` avec la durée, le pic RSS, les comptes par trait et le
+statut (notamment les dépassements de temps). Une mesure unique est effectuée
+par backend. Les paramètres et la liste des backends sont modifiables via les options de
+`python3 bench/king_rook_benchmark.py --help`. Le script prend les chemins des
+exécutables construits `_build/default/bench/king_rook_worker.exe` et
+`_build/default/bench/rss_monitor.exe`, puis le chemin du fichier JSON de sortie.

@@ -82,3 +82,16 @@
  (alias runtest)
  (deps test_knights_oracle.py)
  (action (run python3 %{dep:test_knights_oracle.py})))
+
+(test
+ (name test_endgames)
+ (libraries robdds chess))
+
+(test
+ (name test_king_rook)
+ (libraries robdds chess))
+
+(rule
+ (alias runtest)
+ (deps test_king_rook_benchmark.py ../bench/king_rook_benchmark.py ../bench/rss_monitor.exe)
+ (action (run python3 %{dep:test_king_rook_benchmark.py} %{dep:../bench/king_rook_benchmark.py} %{dep:../bench/rss_monitor.exe})))
