@@ -1,4 +1,7 @@
 import importlib.util
+import json
+import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import sys
 import tempfile
@@ -31,6 +34,28 @@ else:
             self.assertEqual(ok["counts"], benchmark.EXPECTED_COUNTS)
             self.assertEqual(benchmark.run_one(str(worker), MONITOR, "bad", 2, 128)["status"], "error")
             self.assertEqual(benchmark.run_one(str(worker), MONITOR, "slow", 0.1, 128)["status"], "timeout")
+
+
+    def test_svg_and_render_command(self):
+        data = {"metadata": {"timeout_seconds": 30, "memory_limit_mib": 1536,
+                              "cpu": "CPU & test", "ocaml": "5.4"},
+                "results": [
+                    {"backend": "c68", "status": "ok", "seconds": 16.98, "peak_rss_kib": 145860},
+                    {"backend": "c67", "status": "timeout", "seconds": 30.01, "peak_rss_kib": 1024},
+                ]}
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "results.json"
+            output = Path(directory) / "results.svg"
+            source.write_text(json.dumps(data), encoding="utf-8")
+            subprocess.run([sys.executable, BENCHMARK, "--render", str(source), str(output)], check=True)
+            root = ET.parse(output).getroot()
+            texts = " ".join(root.itertext())
+            self.assertIn("c68", texts)
+            self.assertIn("c67", texts)
+            self.assertIn("16.98 s", texts)
+            self.assertIn("≥ 30 s · limite", texts)
+            self.assertIn("1.0 Mio *", texts)
+            self.assertIn("CPU & test", texts)
 
 
 if __name__ == "__main__":

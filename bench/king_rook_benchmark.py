@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mesure le classement roi-tour contre roi, sans extraction de variantes."""
 import argparse
+from html import escape
 import json
 import os
 import platform
@@ -78,11 +79,80 @@ def run_one(worker, monitor, backend, timeout, memory_mib):
         return result
 
 
+def render_svg(data, path):
+    """Deux mesures par backend ; le RSS d'un processus arrêté est partiel."""
+    results, metadata = data["results"], data["metadata"]
+    timeout = float(metadata["timeout_seconds"])
+    max_time = max([timeout] + [float(r.get("seconds") or 0) for r in results]) or 1
+    max_rss = max([float(r.get("peak_rss_kib") or 0) / 1024 for r in results] + [1])
+    left, time_width, rss_left, rss_width = 215, 355, 760, 310
+    top, step = 160, 45
+    grid_bottom = top + max(0, len(results) - 1) * step + 25
+    height = grid_bottom + 125
+    body = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="1230" height="{height}" viewBox="0 0 1230 {height}">',
+        '<title>Benchmark ROBDD : roi et tour contre roi</title>',
+        '<desc>Temps de classification et pic de mémoire par backend. Les limites de temps et les mesures de mémoire partielles sont indiquées.</desc>',
+        '<defs><pattern id="timeout" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f0"/><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>',
+        '<rect width="100%" height="100%" fill="#f8fafc"/>',
+        '<g font-family="DejaVu Sans,Arial,sans-serif" fill="#0f172a">',
+        '<text x="45" y="42" font-size="23" font-weight="bold">Roi et tour contre roi · classement ROBDD</text>',
+        '<text x="45" y="72" font-size="14" fill="#475569">Construction et comptage, sans extraction de variante ni couches de distance</text>',
+        f'<text x="{left}" y="121" font-size="16" font-weight="bold">Temps mural (s)</text>',
+        f'<text x="{rss_left}" y="121" font-size="16" font-weight="bold">Pic RSS (Mio)</text>',
+    ]
+    for i in range(5):
+        fraction = i / 4
+        for x, width, value in ((left, time_width, max_time), (rss_left, rss_width, max_rss)):
+            tick_x = x + fraction * width
+            body.append(f'<line x1="{tick_x:.1f}" y1="135" x2="{tick_x:.1f}" y2="{grid_bottom}" stroke="#cbd5e1"/>')
+            body.append(f'<text x="{tick_x:.1f}" y="{grid_bottom + 20}" text-anchor="middle" font-size="11" fill="#64748b">{fraction * value:.0f}</text>')
+    for i, result in enumerate(results):
+        y = top + i * step
+        name = escape(str(result["backend"]))
+        status = result["status"]
+        color = "#2563eb" if result["backend"] in ("plain", "complemented", "table") else "#0f766e"
+        if status == "timeout":
+            fill, label = "url(#timeout)", f"≥ {timeout:g} s · limite"
+            time_value = timeout
+        elif status != "ok":
+            fill, label = "#fca5a5", f"{status} · {float(result.get('seconds') or 0):.2f} s"
+            time_value = float(result.get("seconds") or 0)
+        else:
+            fill = color
+            time_value = float(result["seconds"])
+            label = f"{time_value:.2f} s"
+        rss = float(result.get("peak_rss_kib") or 0) / 1024
+        time_end, rss_end = left + time_width * time_value / max_time, rss_left + rss_width * rss / max_rss
+        marker = " *" if status != "ok" else ""
+        body.extend([
+            f'<text x="{left - 18}" y="{y + 5}" text-anchor="end" font-size="14" fill="#334155">{name}</text>',
+            f'<rect x="{left}" y="{y - 13}" width="{max(0, time_end - left):.1f}" height="26" rx="3" fill="{fill}"/>',
+            f'<text x="{time_end + 8:.1f}" y="{y + 5}" font-size="12">{escape(label)}</text>',
+            f'<rect x="{rss_left}" y="{y - 13}" width="{max(0, rss_end - rss_left):.1f}" height="26" rx="3" fill="{fill}"/>',
+            f'<text x="{rss_end + 8:.1f}" y="{y + 5}" font-size="12">{rss:.1f} Mio{marker}</text>',
+        ])
+    cpu = escape(str(metadata.get("cpu", "inconnu")))
+    ocaml = escape(str(metadata.get("ocaml", "inconnu")))
+    memory = float(metadata["memory_limit_mib"])
+    body.extend([
+        f'<text x="45" y="{grid_bottom + 56}" font-size="12" fill="#475569">* Exécution interrompue : pic RSS observé jusqu’à l’arrêt.</text>',
+        f'<text x="45" y="{grid_bottom + 80}" font-size="11" fill="#64748b">{cpu} · OCaml {ocaml} · 1 mesure / backend · limite : {memory:g} Mio d’espace virtuel</text>',
+        '</g></svg>',
+    ])
+    Path(path).write_text("\n".join(body) + "\n", encoding="utf-8")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    if len(sys.argv) == 4 and sys.argv[1] == "--render":
+        data = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+        render_svg(data, sys.argv[3])
+        return
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Pour redessiner sans relancer : --render MESURES.json GRAPHIQUE.svg")
     parser.add_argument("worker", help="Exécutable king_rook_worker")
     parser.add_argument("monitor", help="Exécutable rss_monitor")
     parser.add_argument("output", help="Fichier JSON des mesures")
+    parser.add_argument("--svg", help="Fichier SVG (par défaut : même nom que le JSON)")
     parser.add_argument("--timeout", type=float, default=30, help="Secondes par backend")
     parser.add_argument("--memory-mib", type=int, default=1536, help="Limite d'espace virtuel par backend")
     parser.add_argument("--backends", nargs="+", choices=BACKENDS, default=BACKENDS)
@@ -107,7 +177,9 @@ def main():
                           "memory_limit_mib": args.memory_mib, "samples_per_backend": 1},
             "results": results}
     Path(args.output).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Résultats : {args.output}", flush=True)
+    svg = args.svg or str(Path(args.output).with_suffix(".svg"))
+    render_svg(data, svg)
+    print(f"Résultats : {args.output} ; graphique : {svg}", flush=True)
     if not any(r["status"] == "ok" for r in results) or any(
             r["status"] in ("error", "mismatch") for r in results):
         raise SystemExit(1)

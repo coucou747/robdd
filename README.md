@@ -339,8 +339,16 @@ FOURINAROW_BENCH=1 dune build @benchmark-king-rook --force
 Le benchmark lance chaque backend dans un processus distinct, avec une limite
 par défaut de 30 secondes et de 1 536 Mio d'espace mémoire virtuel. Il écrit
 `bench/king_rook.json` avec la durée, le pic RSS, les comptes par trait et le
-statut (notamment les dépassements de temps). Une mesure unique est effectuée
+statut (notamment les dépassements de temps), ainsi que `bench/king_rook.svg`
+qui compare les temps et les pics mémoire. Une mesure unique est effectuée
 par backend. Les paramètres et la liste des backends sont modifiables via les options de
 `python3 bench/king_rook_benchmark.py --help`. Le script prend les chemins des
 exécutables construits `_build/default/bench/king_rook_worker.exe` et
 `_build/default/bench/rss_monitor.exe`, puis le chemin du fichier JSON de sortie.
+
+On peut également régénérer le graphique à partir des mesures déjà enregistrées,
+sans relancer le benchmark :
+
+```sh
+python3 bench/king_rook_benchmark.py --render bench/king_rook.json bench/king_rook.svg
+```
