@@ -58,7 +58,7 @@ module Make (B : Robdds.Intf.S) (E : Encoding with type bdd = B.t and type var =
     let current = E.variables Current and next = E.variables Next in
     let rename = VarsMap.from_list (List.combine current next) in
     remove_variables (VarsSet.from_list next) (relation &&& rename_variables rename target)
-  let transition ?(source=t) ?(target=t) color =
+  let transition ?(source=t) ?(target=t) ?(pieces=pieces) color =
     let dir = if color = White then 1 else -1 in
     let legal = target &&& safe Next color in
     let destinations = List.map (fun dest ->
@@ -98,7 +98,8 @@ module Make (B : Robdds.Intf.S) (E : Encoding with type bdd = B.t and type var =
     (* Le foncteur impose les cases initiales, les droits, la présence de la
        tour, les cases libres et la sécurité du roi, y compris au passage. *)
     let rank = if color = White then 0 else 7 in
-    let castles = List.filter_map (fun (side, rook_x, dest_x) ->
+    let castles = if not (List.mem King pieces) then [] else
+      List.filter_map (fun (side, rook_x, dest_x) ->
       let from_ = 4,rank and dest = dest_x,rank in
       let rook = rook_x,rank and middle = 4 + sign (dest_x-4),rank in
       if not (List.for_all (fun sq -> List.mem sq E.squares)

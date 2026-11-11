@@ -70,3 +70,18 @@
  (mode promote)
  (deps king_rook_benchmark.py rss_monitor.exe)
  (action (run python3 %{dep:king_rook_benchmark.py} %{exe:king_rook_worker.exe} %{dep:rss_monitor.exe} king_rook.json --svg king_rook.svg)))
+
+
+(executable
+ (name king_bishop_knight_worker)
+ (modules king_bishop_knight_worker)
+ (libraries robdds chess))
+
+(rule
+ (alias benchmark-king-bishop-knight)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets king_bishop_knight.json king_bishop_knight.svg)
+ (mode promote)
+ (deps king_bishop_knight_benchmark.py king_rook_benchmark.py rss_monitor.exe)
+ (action (run python3 %{dep:king_bishop_knight_benchmark.py} %{exe:king_bishop_knight_worker.exe} %{dep:rss_monitor.exe} king_bishop_knight.json --svg king_bishop_knight.svg)))

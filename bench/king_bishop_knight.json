@@ -1,0 +1,413 @@
+{
+  "metadata": {
+    "problem": "roi-fou-cavalier contre roi",
+    "title": "Roi, fou et cavalier contre roi · ROBDD",
+    "subtitle": "Jusqu’à 5 demi-coups · positions légales, pièces présentes",
+    "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
+    "ocaml": "5.4.1",
+    "timeout_seconds": 45,
+    "memory_limit_mib": 3072,
+    "cpu_affinity": [
+      3
+    ],
+    "max_plies": 5,
+    "samples_per_backend": 1,
+    "white_layers_source": "https://oeis.org/A274683",
+    "measurement_note": "Benchmark épinglé au CPU 3 ; des tests ont été exécutés en parallèle sur le CPU 5 pendant une partie des mesures."
+  },
+  "results": [
+    {
+      "backend": "c68",
+      "seconds": 11.643,
+      "peak_rss_kib": 66540,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "c68-noalloc",
+      "seconds": 10.438,
+      "peak_rss_kib": 60348,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "table",
+      "seconds": 17.941,
+      "peak_rss_kib": 508780,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "complemented",
+      "seconds": 16.184,
+      "peak_rss_kib": 503468,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "plain",
+      "seconds": 16.67,
+      "peak_rss_kib": 233132,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "c",
+      "seconds": 13.926,
+      "peak_rss_kib": 57860,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "c64",
+      "seconds": 11.703,
+      "peak_rss_kib": 56524,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    },
+    {
+      "backend": "c65",
+      "seconds": 45.002,
+      "peak_rss_kib": 17608,
+      "exit_code": -9,
+      "layers": [],
+      "status": "timeout"
+    },
+    {
+      "backend": "c66",
+      "seconds": 45.012,
+      "peak_rss_kib": 99216,
+      "exit_code": -9,
+      "layers": [],
+      "status": "timeout"
+    },
+    {
+      "backend": "c67",
+      "seconds": 11.688,
+      "peak_rss_kib": 81092,
+      "exit_code": 0,
+      "layers": [
+        {
+          "turn": "black",
+          "plies": 0,
+          "positions": 464
+        },
+        {
+          "turn": "white",
+          "plies": 1,
+          "positions": 1840
+        },
+        {
+          "turn": "black",
+          "plies": 2,
+          "positions": 312
+        },
+        {
+          "turn": "white",
+          "plies": 3,
+          "positions": 1200
+        },
+        {
+          "turn": "black",
+          "plies": 4,
+          "positions": 296
+        },
+        {
+          "turn": "white",
+          "plies": 5,
+          "positions": 3216
+        }
+      ],
+      "complete": false,
+      "counts": {
+        "white_to_move_winning": 6256,
+        "white_to_move_drawn": null,
+        "black_to_move_winning": 1072,
+        "black_to_move_drawn": null
+      },
+      "status": "ok",
+      "winning_counts_are_lower_bounds": true
+    }
+  ]
+}

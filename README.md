@@ -50,6 +50,8 @@ Le benchmark lance `bin/main.exe` une fois par implémentation dans un processus
 isolé et enregistre temps, pic RSS, appels OCaml↔C et gagnant dans
 `bench/connect4.json`, avec le graphique correspondant dans `bench/connect4.svg`.
 
+![Benchmark Puissance 4x4x3](bench/connect4.svg)
+
 Un second benchmark plus long utilise un plateau 5 × 4, un alignement de 4,
 une limite de 10 minutes par exécution et une limite d'espace virtuel de 10 Gio.
 Il compare les trois implémentations OCaml, C simple, C68 et C68 avec le pool
@@ -354,4 +356,81 @@ sans relancer le benchmark :
 
 ```sh
 python3 bench/king_rook_benchmark.py --render bench/king_rook.json bench/king_rook.svg
+```
+
+![fin de parties roi tour](bench/king_rook.svg)
+
+### Finale roi, fou et cavalier contre roi
+
+`Chess.King_bishop_knight.Make(B)` construit les relations légales avec
+`Chess.Endgames.Make`. Chaque état possède 26 bits : six par roi, six pour la
+case du cavalier et un pour sa capture, puis six pour la case du fou et un
+pour sa capture. Le trait est représenté par deux ensembles distincts. Une
+pièce capturée est représentée par `None` et une case canonique. Si le fou ou
+le cavalier est pris, la position est nulle par matériel insuffisant.
+
+`build ()` calcule le point fixe complet ; `build ~max_plies:n ()` limite le
+calcul à `n` demi-coups. Dans un calcul limité, une position non encore
+classée vaut `Unknown` : seuls les mats découverts et les nulles déjà prouvées
+(capture ou pat) sont annoncés. `exact_mates`, `known_draws`,
+`iter_positions` et `layer_counts` donnent accès aux positions déjà classées et
+aux comptes par distance et par trait. `totals ~present_only:true` limite les
+comptes aux positions où les deux pièces sont présentes, pour les comparer aux
+tables KBNK. Les règles de
+répétition et des 50/75 coups restent hors modèle.
+
+L'instantané `bench/king_bishop_knight_analysis.json` conserve les couches du
+calcul C68 effectivement terminées ; son champ `complete` indique si le point
+fixe a été atteint. Il ne faut pas déduire un nombre total de nulles d'un
+instantané incomplet.
+
+Les 33 couches et totaux publiés par les sources externes sont recopiés
+séparément dans `bench/king_bishop_knight_reference.json` : ce fichier de
+référence ne doit pas être confondu avec le résultat ROBDD.
+
+Le calcul C68 complet a convergé. Sur la machine du benchmark (Xeon E5-2665),
+une exécution a pris environ 2 h 39 min ; le graphique ci-dessous mesure
+uniquement les cinq premiers demi-coups. Avec les quatre pièces présentes, le
+calcul donne
+les résultats ci-dessous, conformes à l'OEIS et à la table KBNK de
+[xegtb](https://github.com/farshim/xegtb) :
+
+| Trait | Positions légales | Mat forcé par les Blancs | Nulles |
+| --- | ---: | ---: | ---: |
+| Blancs | 10 875 504 | 10 822 184 | 53 320 |
+| Noirs | 13 660 584 | 11 188 168 | 2 472 416 |
+
+Les 33 couches blanches concordent avec l'OEIS, dont 1 840 mats en 1,
+1 200 en 2 et 3 216 en 3. Le plus long est un mat en 33 coups blancs.
+
+Les tests comparent notamment les premières couches à la séquence
+[OEIS A274683](https://oeis.org/A274683) et des positions de mat en 1, 2 et 3
+à l'[analyse de Leslie-Hurd](https://www.gilith.com/chess/endgames/kbn_k.html)
+et à la [table de finales Lichess](https://tablebase.lichess.ovh/).
+Les références concernent les positions avec fou et cavalier présents ; elles
+indiquent un mat maximal en 33 coups blancs et incluent aussi des positions
+nulles même lorsque les deux pièces sont encore présentes.
+
+Pour comparer les backends sur les trois premières couches de mat (jusqu'à
+5 demi-coups) et produire un JSON ainsi qu'un SVG :
+
+```sh
+FOURINAROW_BENCH=1 dune build @benchmark-king-bishop-knight --force
+```
+![fin de parties fou cavalier](bench/king_bishop_knight.svg)
+
+Chaque backend est exécuté séparément, avec 45 secondes et 3 072 Mio d'espace
+virtuel au maximum par défaut. Les couches terminées restent enregistrées même
+si le temps est dépassé. Pour mesurer le point fixe plutôt que cette profondeur
+bornée, utiliser l'option `--full` du script
+`bench/king_bishop_knight_benchmark.py` ; les limites peuvent être modifiées avec
+`--timeout` et `--memory-mib`. Un calcul borné ne donne pas le nombre total de
+nulles. Aucun exécutable destiné à l'utilisateur n'est ajouté.
+
+Le test exhaustif, séparé de `dune runtest` en raison de son coût, compare les
+33 couches aux données OEIS, vérifie les totaux KBNK et une position nulle au
+trait blanc :
+
+```sh
+dune build @test-king-bishop-knight-full
 ```

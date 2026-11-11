@@ -96,8 +96,8 @@ def render_svg(data, path):
         '<defs><pattern id="timeout" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f0"/><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>',
         '<rect width="100%" height="100%" fill="#f8fafc"/>',
         '<g font-family="DejaVu Sans,Arial,sans-serif" fill="#0f172a">',
-        '<text x="45" y="42" font-size="23" font-weight="bold">Roi et tour contre roi · classement ROBDD</text>',
-        '<text x="45" y="72" font-size="14" fill="#475569">Construction et comptage, sans extraction de variante ni couches de distance</text>',
+        f'<text x="45" y="42" font-size="23" font-weight="bold">{escape(str(metadata.get("title", "Roi et tour contre roi · classement ROBDD")))}</text>',
+        f'<text x="45" y="72" font-size="14" fill="#475569">{escape(str(metadata.get("subtitle", "Construction et comptage, sans extraction de variante ni couches de distance")))}</text>',
         f'<text x="{left}" y="121" font-size="16" font-weight="bold">Temps mural (s)</text>',
         f'<text x="{rss_left}" y="121" font-size="16" font-weight="bold">Pic RSS (Mio)</text>',
     ]

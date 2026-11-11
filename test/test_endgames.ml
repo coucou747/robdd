@@ -44,6 +44,8 @@ module Test (F : Factory) = struct
   let run () =
     assert (B.equals (G.before (B.equal_var 0 1) (B.asserttrue 0)) (B.asserttrue 0));
     test Knight (1,1) (2,3) [] None true;
+    assert (B.equals (G.transition ~pieces:[Knight] White) (G.transition White));
+    assert (B.equals (G.transition ~pieces:[King] White) B.f);
     assert (B.equals (G.transition ~source:(B.asserttrue 0) ~target:(B.asserttrue 1) White)
       (B.((&&&) (asserttrue 0) (asserttrue 1))));
     frame_enabled := false; check false; frame_enabled := true;
@@ -82,6 +84,7 @@ module Test (F : Factory) = struct
     current := [White,King,(4,0); Black,King,(4,7); White,Rook,(7,0)];
     next := [White,King,(6,0); Black,King,(4,7); White,Rook,(5,0)];
     wanted := (4,0),(6,0),None; special := "castle"; check true;
+    assert (B.equals (G.transition ~pieces:[Rook] White) B.f);
     rights := false; check false; rights := true;
     current := [White,King,(4,0); Black,King,(4,7)]; check false;
     current := [White,King,(4,0); Black,King,(4,7); White,Rook,(7,0); Black,Rook,(5,7)]; check false;

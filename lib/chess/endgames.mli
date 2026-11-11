@@ -41,6 +41,7 @@ module Make (B : Robdds.Intf.S) (E : Encoding with type bdd = B.t and type var =
   val attacked : board -> color -> Square.t -> B.t
   val safe : board -> color -> B.t
   val before : B.t -> B.t -> B.t
-  (* [source] et [target] restreignent respectivement les états courant et suivant. *)
-  val transition : ?source:B.t -> ?target:B.t -> color -> B.t
+  (* [source] et [target] restreignent les états ; [pieces] permet de
+     partitionner la relation selon le type de pièce déplacée. *)
+  val transition : ?source:B.t -> ?target:B.t -> ?pieces:piece list -> color -> B.t
 end
