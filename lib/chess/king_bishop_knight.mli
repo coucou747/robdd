@@ -3,6 +3,7 @@
 type turn = White | Black
 type position = { white_king : int; black_king : int; knight : int option; bishop : int option; turn : turn }
 type outcome = Mate_in of int | Draw | Unknown
+type move = { piece : string; from_square : int; to_square : int; capture : string option; position : position }
 module Var : Robdds.Intf.IndexedVariable with type t = int * int
 module Make (B : Robdds.Intf.S with type var = Var.t) : sig
   type report
@@ -20,6 +21,10 @@ module Make (B : Robdds.Intf.S with type var = Var.t) : sig
   val build : ?max_plies:int -> ?on_layer:(layer_count -> unit) -> unit -> report
   val complete : report -> bool
   val outcome : report -> position -> outcome
+  val moves : report -> position -> move list
+  (* [None] signifie qu'un résultat optimal n'est pas encore connu. *)
+  val best_moves : report -> position -> move list option
+  val principal_variation : report -> position -> (move list * bool) option
   (* Comptes exacts, distingués par trait et nombre de demi-coups. *)
   val layer_counts : report -> layer_count list
   (* [None] signifie que la distance demandée n'a pas encore été calculée. *)

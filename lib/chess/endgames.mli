@@ -45,3 +45,61 @@ module Make (B : Robdds.Intf.S) (E : Encoding with type bdd = B.t and type var =
      partitionner la relation selon le type de pièce déplacée. *)
   val transition : ?source:B.t -> ?target:B.t -> ?pieces:piece list -> color -> B.t
 end
+
+(** Résultat vu du côté des Blancs ; une recherche bornée peut être inconnue. *)
+type outcome = Mate_in of int | Draw | Unknown
+type layer_count = { turn : color; plies : int; positions : int }
+
+(** Les listes [variables Current] et [variables Next] doivent décrire les
+    mêmes bits dans le même ordre, compatible avec le renommage ROBDD.
+    [valid], [black_in_check] et [active] portent sur l'état courant ;
+    [assignment] et [decode] convertissent les positions de cette copie.
+
+    Les relations vont de [Current] vers [Next]. Elles peuvent inclure des
+    états invalides, que le solveur filtre aux deux extrémités, mais tout coup
+    entre deux états valides doit être légal. [active] est faux pour les états
+    terminaux nuls par matériel insuffisant ; les relations ne doivent pas
+    autoriser de coup depuis ces états. *)
+module type Game = sig
+  type bdd
+  type var
+  type position
+  type move
+  val variables : board -> var list
+  val valid : color -> bdd
+  val black_in_check : bdd
+  val active : bdd
+  val relations : color -> bdd list
+  val is_valid : position -> bool
+  val turn : position -> color
+  val assignment : position -> var -> bool
+  val decode : color -> (var * bool) list -> position
+  val move : position -> position -> move
+  val destination : move -> position
+  val compare_moves : move -> move -> int
+  val equal_positions : position -> position -> bool
+end
+
+(** Point fixe minimax partagé pour les finales où seuls les Blancs peuvent
+    mater : ils cherchent le mat le plus rapide, les Noirs choisissent la
+    nulle ou retardent le mat. Les victoires noires et les règles de répétition
+    et des 50/75 coups ne sont pas modélisées. *)
+module Solver (B : Robdds.Intf.S)
+    (G : Game with type bdd = B.t and type var = B.var) : sig
+  type report
+  val before : B.t -> B.t -> B.t
+  val build : ?max_plies:int -> ?on_layer:(layer_count -> unit) -> unit -> report
+  val complete : report -> bool
+  val totals : ?active_only:bool -> report -> int * int option * int * int option
+  val count_only : unit -> int * int option * int * int option
+  val outcome : report -> G.position -> outcome
+  val layer_counts : report -> layer_count list
+  val exact_mates : report -> color -> int -> B.t option
+  val draws : report -> color -> B.t option
+  val known_draws : report -> color -> B.t
+  val iter_positions : color -> (G.position -> unit) -> B.t -> unit
+  val moves : report -> G.position -> G.move list
+  (* [None] : le résultat est inconnu à la profondeur calculée. *)
+  val best_moves : report -> G.position -> G.move list option
+  val principal_variation : report -> G.position -> (G.move list * bool) option
+end

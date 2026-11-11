@@ -37,16 +37,37 @@ let () =
   (* Positions de la table de finales Lichess et de l'analyse de Leslie-Hurd :
      https://www.gilith.com/chess/endgames/kbn_k.html *)
   check (pos "b6" "a8" (Some "a6") (Some "c6") K.Black) (K.Mate_in 0);
-  check (pos "b6" "a8" (Some "a6") (Some "d7") K.White) (K.Mate_in 1);
-  check (pos "b6" "b8" (Some "c7") (Some "d7") K.White) (K.Mate_in 3);
-  check (pos "b6" "a8" (Some "e6") (Some "d7") K.White) (K.Mate_in 5);
+  let mate1 = pos "b6" "a8" (Some "a6") (Some "d7") K.White in
+  let mate2 = pos "b6" "b8" (Some "c7") (Some "d7") K.White in
+  let mate3 = pos "b6" "a8" (Some "e6") (Some "d7") K.White in
+  check mate1 (K.Mate_in 1);
+  check mate2 (K.Mate_in 3);
+  check mate3 (K.Mate_in 5);
+  let best p = Option.get (S.best_moves r p) in
+  assert (List.exists (fun m -> m.K.piece = "Fou blanc" && m.from_square = sq "d7" && m.to_square = sq "c6") (best mate1));
+  assert (List.exists (fun m -> m.K.piece = "Cavalier blanc" && m.from_square = sq "c7" && m.to_square = sq "a6") (best mate2));
+  let line, repeated = Option.get (S.principal_variation r mate3) in
+  assert (List.length line = 5 && not repeated);
+  let black_defence = pos "b6" "a8" (Some "c7") (Some "d7") K.Black in
+  check black_defence (K.Mate_in 4);
+  assert (List.map (fun m -> m.K.to_square) (best black_defence) = [sq "b8"]);
   (* L'OEIS A274683 donne le mat maximal en 33 coups pour cette position. *)
-  check (pos "a1" "c1" (Some "h6") (Some "e1") K.White) K.Unknown;
+  let unknown = pos "a1" "c1" (Some "h6") (Some "e1") K.White in
+  check unknown K.Unknown;
+  assert (S.best_moves r unknown = None);
+  assert (S.principal_variation r unknown = None);
   (* Nulle dans Lichess, mais pas encore prouvée au pli 5 : ne pas deviner. *)
   check (pos "h8" "e4" (Some "d4") (Some "f4") K.White) K.Unknown;
   (* KxC ou KxF mène à une finale matériellement nulle. *)
-  check (pos "a1" "h8" (Some "g8") (Some "c1") K.Black) K.Draw;
-  check (pos "a1" "h8" (Some "c1") (Some "g8") K.Black) K.Draw;
+  let knight_capture = pos "a1" "h8" (Some "g8") (Some "c1") K.Black in
+  let bishop_capture = pos "a1" "h8" (Some "c1") (Some "g8") K.Black in
+  check knight_capture K.Draw;
+  check bishop_capture K.Draw;
+  let chosen p = Option.get (S.best_moves r p) in
+  assert (List.exists (fun m -> m.K.to_square = sq "g8" && m.capture = Some "Cavalier blanc" && m.position.knight = None) (chosen knight_capture));
+  assert (List.exists (fun m -> m.K.to_square = sq "g8" && m.capture = Some "Fou blanc" && m.position.bishop = None) (chosen bishop_capture));
+  let protected = pos "a1" "h8" (Some "g8") (Some "c4") K.Black in
+  assert (List.for_all (fun m -> m.K.to_square <> sq "g8") (S.moves r protected));
   check (pos "a1" "g8" None (Some "c1") K.White) K.Draw;
   (* Position de pat vérifiée avec la table de finales Lichess. *)
   check (pos "c7" "a8" (Some "h1") (Some "b6") K.Black) K.Draw;

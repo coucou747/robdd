@@ -360,6 +360,12 @@ python3 bench/king_rook_benchmark.py --render bench/king_rook.json bench/king_ro
 
 ![fin de parties roi tour](bench/king_rook.svg)
 
+Les deux finales utilisent le même foncteur `Chess.Endgames.Solver` pour les
+préimages, le classement minimax, les distances et l'extraction des coups. Le
+module `Game` de chaque finale fournit son encodage, ses états légaux et ses
+conversions de positions et de coups. Ce solveur traite les finales où seuls
+les Blancs peuvent mater ; il ne modélise pas les victoires noires.
+
 ### Finale roi, fou et cavalier contre roi
 
 `Chess.King_bishop_knight.Make(B)` construit les relations légales avec
@@ -374,10 +380,11 @@ calcul à `n` demi-coups. Dans un calcul limité, une position non encore
 classée vaut `Unknown` : seuls les mats découverts et les nulles déjà prouvées
 (capture ou pat) sont annoncés. `exact_mates`, `known_draws`,
 `iter_positions` et `layer_counts` donnent accès aux positions déjà classées et
-aux comptes par distance et par trait. `totals ~present_only:true` limite les
-comptes aux positions où les deux pièces sont présentes, pour les comparer aux
-tables KBNK. Les règles de
-répétition et des 50/75 coups restent hors modèle.
+aux comptes par distance et par trait. `best_moves` et `principal_variation`
+renvoient `None` si la position n'est pas encore classée.
+`totals ~present_only:true` limite les comptes aux positions où les deux pièces
+sont présentes, pour les comparer aux tables KBNK. Les règles de répétition et
+des 50/75 coups restent hors modèle.
 
 L'instantané `bench/king_bishop_knight_analysis.json` conserve les couches du
 calcul C68 effectivement terminées ; son champ `complete` indique si le point

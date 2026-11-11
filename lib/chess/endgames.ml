@@ -114,3 +114,173 @@ module Make (B : Robdds.Intf.S) (E : Encoding with type bdd = B.t and type var =
       [King_side,7,6; Queen_side,0,2] in
     any (moves @ castles)
 end
+
+(** Classification commune des finales où les Blancs cherchent le mat et où
+    [active] distingue le matériel encore suffisant pour mater. Les relations
+    peuvent être partitionnées et ne sont pas obligatoirement restreintes aux
+    états valides : le solveur applique ces contraintes aux deux extrémités. *)
+type outcome = Mate_in of int | Draw | Unknown
+type layer_count = { turn : color; plies : int; positions : int }
+
+module type Game = sig
+  type bdd
+  type var
+  type position
+  type move
+  val variables : board -> var list
+  val valid : color -> bdd
+  val black_in_check : bdd
+  val active : bdd
+  val relations : color -> bdd list
+  val is_valid : position -> bool
+  val turn : position -> color
+  val assignment : position -> var -> bool
+  val decode : color -> (var * bool) list -> position
+  val move : position -> position -> move
+  val destination : move -> position
+  val compare_moves : move -> move -> int
+  val equal_positions : position -> position -> bool
+end
+
+module Solver (B : Robdds.Intf.S)
+    (G : Game with type bdd = B.t and type var = B.var) = struct
+  open B
+  let any = function [] -> f | xs -> disj xs
+  let all = function [] -> t | xs -> conj xs
+  let current = G.variables Current and next = G.variables Next
+  let remove_current = VarsSet.from_list current
+  let remove_next = VarsSet.from_list next
+  let to_next = VarsMap.from_list (List.combine current next)
+  let to_current = VarsMap.from_list (List.combine next current)
+  let before relation target = remove_variables remove_next (relation &&& rename_variables to_next target)
+  let before_any relations target = any (List.map (fun relation -> before relation target) relations)
+  type report = {
+    complete : bool;
+    white_layers : B.t list;
+    black_layers : B.t list;
+    white_won : B.t;
+    black_won : B.t;
+    white_valid : B.t;
+    black_valid : B.t;
+    drawn_black : B.t;
+    white_relations : B.t list;
+    black_relations : B.t list;
+  }
+  let calculate ?max_plies ?on_layer ~keep_layers () =
+    (match max_plies with Some n when n < 0 -> invalid_arg "max_plies négatif" | _ -> ());
+    let vw = G.valid White and vb = G.valid Black in
+    let tw = G.relations White and tb = G.relations Black in
+    let before_white = before_any tw and before_black = before_any tb in
+    let has_black = before_black vw in
+    let initial = vb &&& G.black_in_check &&& G.active &&& not' has_black in
+    (* Dans un calcul borné, seules ces nulles sont prouvées immédiatement.
+       Le calcul complet obtient toutes les nulles par complément du point fixe. *)
+    let drawn_black = match max_plies with
+      | None -> f
+      | Some _ ->
+          let capture = before_black (vw &&& not' G.active) in
+          vb &&& (not' G.active ||| capture ||| (not' G.black_in_check &&& not' has_black)) in
+    let notify turn plies previous layer = match on_layer with
+      | None -> ()
+      | Some callback -> callback {turn; plies; positions=count current (layer &&& not' previous)} in
+    let report complete white black whites blacks = {
+      complete; white_layers=List.rev whites; black_layers=List.rev blacks;
+      white_won=white; black_won=black; white_valid=vw; black_valid=vb;
+      drawn_black; white_relations=tw; black_relations=tb
+    } in
+    notify Black 0 f initial;
+    let within n = match max_plies with None -> true | Some limit -> n <= limit in
+    let rec loop index white black black_front whites blacks =
+      if not (within (2*index-1)) then report false white black whites blacks else
+      let white' = white ||| (vw &&& before_white black_front) in
+      notify White (2*index-1) white white';
+      let whites' = if keep_layers then white'::whites else whites in
+      if not (within (2*index)) then report false white' black whites' blacks else
+      let black' = black ||| (vb &&& has_black &&& not' (before_black (vw &&& not' white'))) in
+      notify Black (2*index) black black';
+      if equals white white' && equals black black' then report true white black whites blacks
+      else loop (index+1) white' black' (black' &&& not' black) whites'
+          (if keep_layers then black'::blacks else blacks)
+    in loop 1 f initial initial (if keep_layers then [f] else []) (if keep_layers then [initial] else [])
+  let build ?max_plies ?on_layer () = calculate ?max_plies ?on_layer ~keep_layers:true ()
+  let complete r = r.complete
+  let totals ?(active_only=false) r =
+    let domain valid = if active_only then valid &&& G.active else valid in
+    let ww = count current r.white_won and bw = count current r.black_won in
+    let wv = count current (domain r.white_valid) and bv = count current (domain r.black_valid) in
+    ww, (if r.complete then Some (wv-ww) else None), bw, (if r.complete then Some (bv-bw) else None)
+  let count_only () = totals (calculate ~keep_layers:false ())
+  let outcome r p =
+    if not (G.is_valid p) then invalid_arg "Position illégale";
+    let turn = G.turn p in
+    let layers = if turn = White then r.white_layers else r.black_layers in
+    let assignment = G.assignment p in
+    let rec find i = function
+      | [] ->
+          if r.complete || not (fetch assignment G.active) ||
+             (turn = Black && fetch assignment r.drawn_black) then Draw else Unknown
+      | layer::rest ->
+          if fetch assignment layer then Mate_in (if turn = White then 2*i-1 else 2*i)
+          else find (i+1) rest in
+    find 0 layers
+  let layer_counts r =
+    let exact turn layers =
+      let rec loop previous i = function
+        | [] -> []
+        | head::tail ->
+            let n = count current head in
+            let rest = loop n (i+1) tail in
+            if turn = White && i = 0 then rest else
+            {turn; plies=(if turn = White then 2*i-1 else 2*i); positions=n-previous} :: rest in
+      loop 0 0 layers in
+    List.sort (fun a b -> Int.compare a.plies b.plies)
+      (exact White r.white_layers @ exact Black r.black_layers)
+  let exact_mates r turn plies =
+    if plies < 0 || (turn = White && plies mod 2 <> 1) ||
+       (turn = Black && plies mod 2 <> 0) then invalid_arg "distance incompatible avec le trait";
+    let index = if turn = White then (plies+1)/2 else plies/2 in
+    let layers = if turn = White then r.white_layers else r.black_layers in
+    match List.nth_opt layers index with
+    | None -> if r.complete then Some f else None
+    | Some layer ->
+        let previous = if index = 0 then f else List.nth layers (index-1) in
+        Some (layer &&& not' previous)
+  let draws r turn =
+    if not r.complete then None else
+    let valid, won = if turn = White then r.white_valid,r.white_won else r.black_valid,r.black_won in
+    Some (valid &&& not' won)
+  let known_draws r turn =
+    match draws r turn with
+    | Some all -> all
+    | None -> if turn = White then r.white_valid &&& not' G.active else r.drawn_black
+  let iter_positions turn fn states = iter (fun bindings -> fn (G.decode turn bindings)) current states
+  let moves r p =
+    if not (G.is_valid p) then invalid_arg "Position illégale";
+    let turn = G.turn p in
+    let next_turn = if turn = White then Black else White in
+    let relations = if turn = White then r.white_relations else r.black_relations in
+    let next_valid = if turn = White then r.black_valid else r.white_valid in
+    let state = all (List.map (fun var -> assertvar var (G.assignment p var)) current) in
+    let target = rename_variables to_next next_valid in
+    let successors = any (List.map (fun relation ->
+      remove_variables remove_current (state &&& relation &&& target)) relations) in
+    let successors = rename_variables to_current successors in
+    let result = ref [] in
+    iter_positions next_turn (fun next -> result := G.move p next :: !result) successors;
+    List.sort G.compare_moves !result
+  (* [None] signifie que le résultat de la position n'est pas encore connu. *)
+  let best_moves r p =
+    match outcome r p with
+    | Unknown -> None
+    | Mate_in 0 -> Some []
+    | Mate_in n -> Some (List.filter (fun m -> outcome r (G.destination m) = Mate_in (n-1)) (moves r p))
+    | Draw -> Some (List.filter (fun m -> outcome r (G.destination m) = Draw) (moves r p))
+  let principal_variation r p =
+    let rec loop visited p acc =
+      if List.exists (G.equal_positions p) visited then Some (List.rev acc, true) else
+      match best_moves r p with
+      | None -> None
+      | Some [] -> Some (List.rev acc, false)
+      | Some (m::_) -> loop (p::visited) (G.destination m) (m::acc)
+    in loop [] p []
+end

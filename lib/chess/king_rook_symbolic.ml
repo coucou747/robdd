@@ -97,37 +97,6 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
     let current,_ = valid 0 turn in
     let following,_ = valid 1 (if turn = King_rook.White then King_rook.Black else King_rook.White) in
     Rules.transition ~source:(present 0 &&& current) ~target:following color
-  let vars_next = VarsSet.from_list (vars 1)
-  let to_next = VarsMap.from_list (List.init 19 (fun bit -> (bit,0),(bit,1)))
-  let before relation target =
-    remove_variables vars_next (relation &&& rename_variables to_next target)
-  type result_counts = { winning : int; drawn : int }
-  type counts = { white : result_counts; black : result_counts }
-  type table = { white : B.t list; black : B.t list; counts : counts;
-                 white_transition : B.t; black_transition : B.t }
-  let count_results valid winning =
-    let winning_count = count (vars 0) winning in
-    { winning = winning_count; drawn = count (vars 0) valid - winning_count }
-  (* Les ensembles cumulés sont conservés uniquement pour les distances. *)
-  let solve ~keep_layers () =
-    let vw,_ = valid 0 King_rook.White and vb,check = valid 0 King_rook.Black in
-    let tw = transition King_rook.White and tb = transition King_rook.Black in
-    let has_black = before tb t in
-    let initial = vb &&& check &&& not' has_black in
-    let rec loop white black whites blacks =
-      let white' = white ||| (vw &&& before tw black) in
-      let black' = black ||| (vb &&& has_black &&& not' (before tb (not' white'))) in
-      if equals white white' && equals black black' then
-        let counts = {white = count_results vw white; black = count_results vb black} in
-        counts, List.rev whites, List.rev blacks, tw, tb
-      else if keep_layers then loop white' black' (white'::whites) (black'::blacks)
-      else loop white' black' [] []
-    in loop f initial (if keep_layers then [f] else []) (if keep_layers then [initial] else [])
-  let build () =
-    let counts, white, black, white_transition, black_transition = solve ~keep_layers:true () in
-    {white; black; counts; white_transition; black_transition}
-  let counts table = table.counts
-  let count_only () = let counts, _, _, _, _ = solve ~keep_layers:false () in counts
   let assignment p (bit,board) =
     if board <> 0 then invalid_arg "état suivant";
     let value = if bit < 6 then p.King_rook.white_king else if bit < 12 then p.black_king
@@ -139,57 +108,58 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
     (match p.rook with None -> true | Some sq -> inside sq) &&
     let states, _ = valid 0 p.turn in
     fetch (assignment p) states
-  let outcome table p =
-    if not (is_valid p) then invalid_arg "Position illégale";
-    let layers = match p.turn with King_rook.White -> table.white | King_rook.Black -> table.black in
-    let rec find i = function
-      | [] -> King_rook.Draw
-      | layer::rest -> if fetch (assignment p) layer then
-          King_rook.Mate_in (if p.turn = King_rook.White then 2*i-1 else 2*i)
-        else find (i+1) rest in
-    find 0 layers
-
-  let moves table p =
-    if not (is_valid p) then invalid_arg "Position illégale";
-    let relation = if p.turn = King_rook.White then table.white_transition else table.black_transition in
-    let state = all (List.map (fun var -> assertvar var (assignment p var)) (vars 0)) in
-    let successor = remove_variables (VarsSet.from_list (vars 0)) (state &&& relation) in
-    let to_current = VarsMap.from_list (List.init 19 (fun bit -> (bit,1),(bit,0))) in
-    let successor = rename_variables to_current successor in
-    let result = ref [] in
-    iter (fun bindings ->
+  module Game = struct
+    type bdd = B.t
+    type var = B.var
+    type position = King_rook.position
+    type move = King_rook.move
+    let variables = Encoding.variables
+    let black_in_check = snd (valid 0 King_rook.Black)
+    let valid color = fst (valid 0 (if color = Endgames.White then King_rook.White else King_rook.Black))
+    let active = present 0
+    let relations color = [transition (if color = Endgames.White then King_rook.White else King_rook.Black)]
+    let is_valid = is_valid
+    let turn p = if p.King_rook.turn = King_rook.White then Endgames.White else Endgames.Black
+    let assignment = assignment
+    let decode turn bindings =
       let bits = Array.make 19 false in
       List.iter (fun ((bit,_), value) -> bits.(bit) <- value) bindings;
-      let value offset =
-        let result = ref 0 in
-        for bit = 0 to 5 do if bits.(offset+bit) then result := !result lor (1 lsl bit) done;
-        !result in
-      let next = King_rook.{white_king=value 0; black_king=value 6;
-        rook=(if bits.(18) then None else Some (value 12));
-        turn=(if p.turn = White then Black else White)} in
+      let field offset =
+        let value = ref 0 in
+        for bit=0 to 5 do if bits.(offset+bit) then value := !value lor (1 lsl bit) done;
+        !value in
+      King_rook.{white_king=field 0; black_king=field 6;
+        rook=(if bits.(18) then None else Some (field 12));
+        turn=(if turn = Endgames.White then White else Black)}
+    let move p next =
       let piece, from_square, to_square =
-        if p.turn = King_rook.Black then "Roi noir", p.black_king, next.black_king
+        if p.King_rook.turn = King_rook.Black then "Roi noir", p.black_king, next.King_rook.black_king
         else if p.white_king <> next.white_king then "Roi blanc", p.white_king, next.white_king
         else "Tour blanche", Option.get p.rook, Option.get next.rook in
-      result := King_rook.{piece; from_square; to_square;
-        capture=(p.rook <> None && next.rook = None); position=next} :: !result
-    ) (vars 0) successor;
-    List.sort (fun a b ->
+      King_rook.{piece; from_square; to_square;
+        capture=(p.rook <> None && next.rook = None); position=next}
+    let destination m = m.King_rook.position
+    let compare_moves a b =
       let rank piece = if piece = "Tour blanche" then 1 else 0 in
       compare (rank a.King_rook.piece, a.from_square, a.to_square)
-              (rank b.King_rook.piece, b.from_square, b.to_square)) !result
-
-  let best_moves table p =
-    let candidates = moves table p in
-    match outcome table p with
-    | King_rook.Mate_in 0 -> []
-    | King_rook.Mate_in n -> List.filter (fun m -> outcome table m.King_rook.position = King_rook.Mate_in (n-1)) candidates
-    | King_rook.Draw -> List.filter (fun m -> outcome table m.King_rook.position = King_rook.Draw) candidates
-  let principal_variation table p =
-    let rec loop visited p acc =
-      if List.mem p visited then List.rev acc, true else
-      match best_moves table p with
-      | [] -> List.rev acc, false
-      | m::_ -> loop (p::visited) m.King_rook.position (m::acc)
-    in loop [] p []
+              (rank b.King_rook.piece, b.from_square, b.to_square)
+    let equal_positions = (=)
+  end
+  module Common = Endgames.Solver(B)(Game)
+  type result_counts = { winning : int; drawn : int }
+  type counts = { white : result_counts; black : result_counts }
+  type table = Common.report
+  let before = Common.before
+  let build () = Common.build ()
+  let convert_counts (ww,wd,bw,bd) =
+    {white={winning=ww; drawn=Option.get wd}; black={winning=bw; drawn=Option.get bd}}
+  let counts table = convert_counts (Common.totals table)
+  let count_only () = convert_counts (Common.count_only ())
+  let outcome table p = match Common.outcome table p with
+    | Endgames.Mate_in n -> King_rook.Mate_in n
+    | Endgames.Draw -> King_rook.Draw
+    | Endgames.Unknown -> failwith "Classement complet attendu"
+  let moves = Common.moves
+  let best_moves table p = Option.get (Common.best_moves table p)
+  let principal_variation table p = Option.get (Common.principal_variation table p)
 end
