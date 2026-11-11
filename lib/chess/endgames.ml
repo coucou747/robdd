@@ -382,4 +382,46 @@ module Retrograde (B : Robdds.Intf.S) = struct
         else loop (iterations+1) w b
     in loop 0 white black
   let values report = function White -> report.white | Black -> report.black
+
+  type distance_layer = { winning : B.t; losing : B.t }
+  type distances = { white_layers : distance_layer array; black_layers : distance_layer array }
+  type distance_arc = { game : arc; layers : color -> int -> distance_layer }
+  let at_most distances color plies =
+    let layers=if color=White then distances.white_layers else distances.black_layers in
+    if plies<0 then {winning=f;losing=f} else layers.(min plies (Array.length layers-1))
+  let distances ~report ~internal ~exits () =
+    if not report.complete then invalid_arg "distances : classification incomplète";
+    let initial color={winning=f;losing=(values report color).mate} in
+    let covered color layer=
+      let target=values report color in
+      equals layer.winning target.win && equals layer.losing target.lose in
+    (* Chaque itération ajoute exactement un demi-coup, même sur un arc externe.
+       Une couche sans changement n'est pas une convergence : une destination
+       externe peut n'être connue qu'à un horizon plus lointain. *)
+    let step color horizon previous opponent =
+      let final=values report color and enemy=values report (other color) in
+      let external_wins=any (List.map (fun a ->
+        a.game.preimage color (a.layers (other color) (horizon-1)).losing) exits) in
+      let external_bad=any (List.map (fun a ->
+        let target=a.game.target (other color) in
+        a.game.preimage color (target.valid &&& not' (a.layers (other color) (horizon-1)).winning)) exits) in
+      let winning=previous.winning ||| (final.win &&& (external_wins ||| internal color opponent.losing)) in
+      let losing=previous.losing ||| (final.lose &&& not' external_bad &&&
+          not' (internal color (enemy.valid &&& not' opponent.winning))) in
+      {winning;losing} in
+    let rec loop horizon w b whites blacks=
+      if covered White w && covered Black b then
+        {white_layers=Array.of_list (List.rev whites);black_layers=Array.of_list (List.rev blacks)}
+      else
+        let next_w=step White horizon w b and next_b=step Black horizon b w in
+        loop (horizon+1) next_w next_b (next_w::whites) (next_b::blacks) in
+    let w=initial White and b=initial Black in
+    loop 1 w b [w] [b]
+  let distance distances color assignment =
+    let layers=if color=White then distances.white_layers else distances.black_layers in
+    let contains i=fetch assignment layers.(i).winning || fetch assignment layers.(i).losing in
+    let rec search lo hi=if lo=hi then lo else
+      let mid=(lo+hi)/2 in if contains mid then search lo mid else search (mid+1) hi in
+    let last=Array.length layers-1 in
+    if contains last then Some (search 0 last) else None
 end

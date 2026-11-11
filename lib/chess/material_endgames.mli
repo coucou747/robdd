@@ -6,6 +6,9 @@ open Endgames
 type material = (color * piece) list
 type position = { material : material; placement : int list; turn : color; en_passant : int option }
 type value = Win | Lose | Draw | Unknown
+type move = { color : color; piece : piece; from_square : int; to_square : int;
+              promotion : piece option; capture : (color * piece * int) option; position : position }
+val move : position -> position -> move
 val normalize : material -> material
 val material : ?color:color -> ?bishops:int -> ?knights:int -> ?rooks:int ->
   ?queens:int -> ?pawns:int -> unit -> material
@@ -46,31 +49,42 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) : sig
   }
   val transition : material -> material -> transition
   module Solver : module type of Endgames.Retrograde(B)
-  type table = { material : material; states : (module Assignment); report : Solver.report }
+  type table = { material : material; states : (module Assignment); report : Solver.report;
+                 mutable distances : Solver.distances option }
   val values : table -> color -> B.t classification
 
   (** Résout d'abord récursivement toutes les dépendances, puis ce matériel.
-      Les tables complètes sont mises en cache dans l'instance du foncteur. *)
-  val solve : ?on_material:(table -> unit) -> material -> table
+      Les tables complètes sont mises en cache dans l'instance du foncteur.
+      [distances] vaut faux par défaut : l'activer ajoute les couches minimax
+      en demi-coups à ce matériel et à toutes ses dépendances. *)
+  val solve : ?distances:bool -> ?on_material:(table -> unit) -> material -> table
 
   (** Ajoute les cinq matériels blancs de base (KR, KQ, KN, KB, KP), puis
       traite la fermeture des racines par rang croissant. KP vient après ses
       quatre espaces de promotion. *)
-  val solve_family : ?on_material:(table -> unit) -> material list -> table list
+  val solve_family : ?distances:bool -> ?on_material:(table -> unit) -> material list -> table list
 
   (** Résout toutes les combinaisons obtenues par captures/promotions à partir
       des effectifs blancs demandés, ainsi que les cinq matériels de base. *)
-  val solve_counts : ?on_material:(table -> unit) -> ?bishops:int -> ?knights:int ->
+  val solve_counts : ?distances:bool -> ?on_material:(table -> unit) -> ?bishops:int -> ?knights:int ->
     ?rooks:int -> ?queens:int -> ?pawns:int -> unit -> table list
 
-  val solve_up_to : ?on_material:(table -> unit) -> ?colors:color list ->
+  val solve_up_to : ?distances:bool -> ?on_material:(table -> unit) -> ?colors:color list ->
     max_pieces:int -> unit -> table list
 
   val lookup : material -> table option
   val is_valid : position -> bool
   val outcome : table -> position -> value
+
+  (** Distance minimax en demi-coups ; [None] pour une nulle. Nécessite
+      [solve ~distances:true]. Une table W/L/D en cache peut être enrichie. *)
+  val distance : table -> position -> int option
   val successors : position -> position list
 
-  (** Destinations optimales selon W/L/D ; aucune distance au mat n'est calculée. *)
+  (** Destinations optimales selon W/L/D, puis selon la distance si calculée. *)
   val best_moves : table -> position -> position list
+
+  (** Destinations successives et indicateur de répétition. Une position
+      décisive exige les distances pour garantir la progression vers le mat. *)
+  val principal_variation : table -> position -> position list * bool
 end

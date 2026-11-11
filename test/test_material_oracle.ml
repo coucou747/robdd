@@ -69,8 +69,45 @@ let ()=
         else if children<>[] && List.for_all (fun j -> result.(j)=M.Win) children then M.Lose else M.Unknown in
       if value<>M.Unknown then begin result.(i)<-value;changed:=true end) edges
   done;
-  List.iter (fun m -> ignore (G.solve m)) materials;
+  (* Horizons synchrones sur le graphe explicite complet : une capture vaut
+     elle aussi un demi-coup, sans frontière artificielle entre matériels. *)
+  let distances=Array.mapi (fun i _ -> if edges.(i)=[] && result.(i)=M.Lose then Some 0 else None) states in
+  let remaining ()=Array.exists Fun.id (Array.mapi (fun i _ ->
+    (result.(i)=M.Win || result.(i)=M.Lose) && distances.(i)=None) states) in
+  let horizon=ref 0 in
+  while remaining () do
+    incr horizon;
+    let previous=Array.copy distances in
+    Array.iteri (fun i children -> if previous.(i)=None then begin
+      let known j=Option.is_some previous.(j) in
+      let reached=if result.(i)=M.Win then List.exists (fun j -> result.(j)=M.Lose && known j) children
+        else result.(i)=M.Lose && children<>[] && List.for_all known children in
+      if reached then distances.(i)<-Some !horizon
+    end) edges
+  done;
+  List.iter (fun m ->
+    let table=G.solve m in
+    assert (table.distances=None);
+    let decisive=Array.find_opt (fun (p:M.position) -> p.material=m &&
+      let v=G.outcome table p in v=M.Win || v=M.Lose) states in
+    Option.iter (fun p -> assert (try ignore (G.principal_variation table p);false
+      with Invalid_argument _ -> true)) decisive;
+    let upgraded=G.solve ~distances:true m in
+    assert (upgraded==table && Option.is_some table.distances)) materials;
   Array.iteri (fun i (p:M.position) ->
     let expected=if result.(i)=M.Unknown then M.Draw else result.(i) in
     let actual=G.outcome (Option.get (G.lookup p.material)) p in
-    if actual<>expected then failwith (Printf.sprintf "oracle : position %d incorrecte" i)) states
+    if actual<>expected then failwith (Printf.sprintf "oracle : position %d incorrecte" i);
+    assert (G.distance (Option.get (G.lookup p.material)) p=distances.(i))) states;
+  (* Vérifier l'extraction sur des positions décisives avec captures possibles. *)
+  let checked=ref 0 in
+  Array.iteri (fun i p -> if !checked<12 && Option.fold ~none:false ~some:((<) 0) distances.(i) then begin
+    incr checked;
+    let table=Option.get (G.lookup p.M.material) in
+    let best=G.best_moves table p in
+    assert (best<>[]);
+    List.iter (fun next -> assert (G.distance (Option.get (G.lookup next.M.material)) next=
+      Option.map (fun n -> n-1) distances.(i))) best;
+    let line,repeated=G.principal_variation table p in
+    assert (not repeated && List.length line=Option.get distances.(i))
+  end) states

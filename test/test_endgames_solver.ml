@@ -111,3 +111,33 @@ end
 module Multi_plain=Multi(Robdds.Plain.Make)
 module Multi_c68=Multi(Robdds.C68.Make)
 let ()=Multi_plain.run ();Multi_c68.run ()
+
+(* Une frontière externe doit transmettre sa vraie distance, même si les
+   premières couches locales ne changent pas. *)
+module Distances(F:Factory)=struct
+  module B=F(Var)
+  module R=E.Retrograde(B)
+  let atom n=B.conj (List.init 4 (fun bit -> B.assertvar (bit,0) (n land (1 lsl bit)<>0)))
+  let any=function [] -> B.f | xs -> B.disj xs
+  let pre edges target=any (List.filter_map (fun (a,b) ->
+    if B.fetch (fun (bit,_) -> b land (1 lsl bit)<>0) target then Some (atom a) else None) edges)
+  let run ()=
+    let valid=any (List.init 10 atom) in
+    let target={E.valid=any (List.init 5 atom);mate=B.f;stalemate=atom 2;dead=B.f;
+      win=any [atom 1;atom 3];lose=any [atom 0;atom 4];draw=atom 2} in
+    let game=R.{target=(fun _ -> target);preimage=(fun _ -> pre [3,0;4,1;5,0;5,1;6,2;8,1;8,3;9,0;9,4])} in
+    let internal _=pre [1,0;2,1;7,7] in
+    let report=R.solve ~valid:(fun _ -> valid) ~in_check:(fun _ -> atom 0)
+      ~dead:(fun _ -> B.f) ~internal ~exits:[game] () in
+    let arc=R.{game;layers=(fun _ horizon ->
+      {winning=any [(if horizon>=3 then atom 1 else B.f);(if horizon>=9 then atom 3 else B.f)];
+       losing=any [(if horizon>=7 then atom 0 else B.f);(if horizon>=1 then atom 4 else B.f)]})} in
+    let distances=R.distances ~report ~internal ~exits:[arc] () in
+    List.iter (fun color ->
+      List.iter (fun (state,expected) ->
+        assert (R.distance distances color (fun (bit,_) -> state land (1 lsl bit)<>0)=expected))
+        [0,Some 0;1,Some 1;2,Some 2;3,Some 8;4,Some 4;5,Some 8;6,None;7,None;8,Some 10;9,Some 2]) [E.White;E.Black]
+end
+module Distances_plain=Distances(Robdds.Plain.Make)
+module Distances_c68=Distances(Robdds.C68.Make)
+let ()=Distances_plain.run ();Distances_c68.run ()

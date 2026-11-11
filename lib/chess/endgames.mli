@@ -148,4 +148,16 @@ module Retrograde (B : Robdds.Intf.S) : sig
     valid:(color -> B.t) -> in_check:(color -> B.t) -> dead:(color -> B.t) ->
     internal:(color -> B.t -> B.t) -> exits:arc list -> unit -> report
   val values : report -> color -> B.t classification
+
+  type distance_layer = { winning : B.t; losing : B.t }
+  type distances
+  type distance_arc = { game : arc; layers : color -> int -> distance_layer }
+
+  (** Deuxième passe optionnelle : distances minimax en demi-coups, y compris
+      après un changement d'espace. Les distances externes doivent être
+      complètes. Le mat vaut zéro ; les nulles n'ont pas de distance. *)
+  val distances : report:report -> internal:(color -> B.t -> B.t) ->
+    exits:distance_arc list -> unit -> distances
+  val at_most : distances -> color -> int -> distance_layer
+  val distance : distances -> color -> (B.var -> bool) -> int option
 end

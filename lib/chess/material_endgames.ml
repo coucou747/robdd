@@ -6,6 +6,21 @@ open Endgames
 type material = (color * piece) list
 type position = { material : material; placement : int list; turn : color; en_passant : int option }
 type value = Win | Lose | Draw | Unknown
+type move = { color : color; piece : piece; from_square : int; to_square : int;
+              promotion : piece option; capture : (color * piece * int) option; position : position }
+let move (source : position) (target : position) =
+  let entries p=List.map2 (fun (c,k) sq -> c,k,sq) p.material p.placement in
+  let before=entries source and after=entries target in
+  let removed=List.filter (fun entry -> not (List.mem entry after)) before in
+  let added=List.filter (fun entry -> not (List.mem entry before)) after in
+  let own=List.filter (fun (c,_,_) -> c=source.turn) removed in
+  let captured=List.filter (fun (c,_,_) -> c<>source.turn) removed in
+  match own,added,captured with
+  | [color,piece,from_square],[(c,next_piece,to_square)],([] | [_]) when color=c && target.turn<>source.turn ->
+      {color;piece;from_square;to_square;promotion=(if next_piece=piece then None else Some next_piece);
+       capture=(match captured with [] -> None | [victim] -> Some victim | _ -> assert false);position=target}
+  | _ -> invalid_arg "différence de positions incompatible avec un coup"
+
 let other = function White -> Black | Black -> White
 (* Les deux rois occupent toujours les premiers emplacements. Les autres
    pièces sont regroupées par couleur et type, indépendamment de leur case. *)
@@ -297,39 +312,50 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     let arc={target_material=D.material; relation=T.relation; before=T.before} in
     Hashtbl.add transitions (source,target) arc;arc
   module Solver=Endgames.Retrograde(B)
-  type table = { material : material; states : (module Assignment); report : Solver.report }
+  type table = { material : material; states : (module Assignment); report : Solver.report;
+                 mutable distances : Solver.distances option }
   let values table color=Solver.values table.report color
   let solved=Hashtbl.create 32
   (* Résoudre les descendants avant le point fixe courant. Chaque arc externe
      transporte leurs ensembles W/L/D dans les variables de la source grâce
      à sa préimage ; seuls les coups internes participent encore à l'itération. *)
-  let rec solve ?on_material input =
+  let rec solve ?(distances=false) ?on_material input =
     let material=normalize input in
-    match Hashtbl.find_opt solved material with Some table -> table | None ->
+    let cached=Hashtbl.find_opt solved material in
+    match cached with
+    | Some table when not distances || Option.is_some table.distances -> table
+    | _ ->
     let module S=(val space material : Assignment) in
-    let descendants=List.map (solve ?on_material) (dependencies material) in
+    let descendants=List.map (solve ~distances ?on_material) (dependencies material) in
     let inside=transition material material in
     let exits=List.map (fun target -> let arc=transition material target.material in
       {Solver.target=values target; preimage=arc.before}) descendants in
-    let report=Solver.solve ~valid:(S.valid Current) ~in_check:(S.in_check Current)
-        ~dead:S.dead ~internal:inside.before ~exits () in
-    let table={material;states=(module S);report} in
-    Hashtbl.add solved material table;
-    (* Seules les classifications descendantes sont nécessaires ensuite. *)
+    let table=match cached with Some table -> table | None ->
+      let report=Solver.solve ~valid:(S.valid Current) ~in_check:(S.in_check Current)
+          ~dead:S.dead ~internal:inside.before ~exits () in
+      let table={material;states=(module S);report;distances=None} in
+      Hashtbl.add solved material table;table in
+    if distances then begin
+      let exits=List.map2 (fun game target ->
+        {Solver.game; layers=Solver.at_most (Option.get target.distances)}) exits descendants in
+      table.distances <- Some (Solver.distances ~report:table.report ~internal:inside.before ~exits ())
+    end;
+    (* Les classifications et couches sont conservées, pas les relations. *)
     Hashtbl.filter_map_inplace (fun (source,_) arc -> if source=material then None else Some arc) transitions;
-    Option.iter (fun callback -> callback table) on_material;table
-  let solve_family ?on_material roots =
+    if Option.is_none cached then Option.iter (fun callback -> callback table) on_material;
+    table
+  let solve_family ?(distances=false) ?on_material roots =
     List.iter (fun m -> ignore (space m)) roots;
     (* Toutes les finales à une pièce sont initialisées, avec KP résolu après
        les quatre promotions. Puis les dépendances des matériels demandés. *)
     let bases=if C.max_pieces=2 then [material ()] else
       List.map (fun p -> normalize [White,King;Black,King;White,p]) [Rook;Queen;Knight;Bishop;Pawn] in
-    List.map (solve ?on_material) (closure (bases @ roots))
-  let solve_up_to ?on_material ?colors ~max_pieces () =
+    List.map (solve ~distances ?on_material) (closure (bases @ roots))
+  let solve_up_to ?(distances=false) ?on_material ?colors ~max_pieces () =
     if max_pieces > C.max_pieces then invalid_arg "matériels hors capacité";
-    List.map (solve ?on_material) (enumerate_materials ?colors ~max_pieces ())
-  let solve_counts ?on_material ?bishops ?knights ?rooks ?queens ?pawns () =
-    solve_family ?on_material [material ?bishops ?knights ?rooks ?queens ?pawns ()]
+    List.map (solve ~distances ?on_material) (enumerate_materials ?colors ~max_pieces ())
+  let solve_counts ?(distances=false) ?on_material ?bishops ?knights ?rooks ?queens ?pawns () =
+    solve_family ~distances ?on_material [material ?bishops ?knights ?rooks ?queens ?pawns ()]
   let lookup material=Hashtbl.find_opt solved (normalize material)
   let is_valid (p : position) =
     let module S=(val space p.material : Assignment) in
@@ -343,6 +369,12 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     let v=values table p.turn in
     if fetch (S.assignment p) v.win then Win else if fetch (S.assignment p) v.lose then Lose
     else if fetch (S.assignment p) v.draw then Draw else Unknown
+  let distance table p =
+    ignore (outcome table p);
+    let module S=(val table.states : Assignment) in
+    match table.distances with
+    | None -> invalid_arg "distances non calculées : utiliser solve ~distances:true"
+    | Some distances -> Solver.distance distances p.turn (S.assignment p)
   (* Fixer la source, projeter chaque relation sur son espace destination,
      puis ramener les variables Next vers Current pour décoder les positions.
      Les destinations peuvent appartenir à des matériels différents. *)
@@ -360,14 +392,35 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
       iter (fun bindings -> result := D.decode (other p.turn) bindings :: !result) (D.variables Current) states;
       !result) (p.material :: dependencies p.material)
     |> List.sort_uniq Stdlib.compare
-  (* Les valeurs sont relatives au joueur au trait : atteindre une perte de
-     l'adversaire est le meilleur choix, puis une nulle, puis un gain adverse.
-     Ce classement ne départage pas les coups par distance au mat. *)
+  (* Le perdant retarde le mat ; le gagnant le précipite. Les couches
+     globales permettent de sélectionner d-1 même après capture/promotion. *)
   let best_moves table p =
-    ignore (outcome table p);
+    let result=outcome table p in
+    let module S=(val table.states : Assignment) in
+    let v=values table p.turn in
+    if fetch (S.assignment p) B.(v.mate ||| v.stalemate ||| v.dead) then [] else
     let moves=successors p in
-    let score (next : position) = let target=Option.get (lookup next.material) in
-      match outcome target next with Lose -> 2 | Draw -> 1 | Win -> 0 | Unknown -> -1 in
-    let best=List.fold_left (fun acc next -> max acc (score next)) (-1) moves in
-    List.filter (fun next -> score next=best) moves
+    let child (next : position)=Option.get (lookup next.material) in
+    let suitable next=match result,outcome (child next) next with
+      | Win,Lose | Lose,Win | Draw,Draw -> true | _ -> false in
+    let moves=List.filter suitable moves in
+    match table.distances,result with
+    | Some _,(Win | Lose) ->
+        let remaining=Option.get (distance table p)-1 in
+        List.filter (fun next -> distance (child next) next=Some remaining) moves
+    | _ -> moves
+  let principal_variation table p =
+    let initial=outcome table p in
+    if table.distances=None && (initial=Win || initial=Lose) then
+      invalid_arg "ligne décisive : utiliser solve ~distances:true";
+    let visited=Hashtbl.create 64 in
+    let rec walk (p : position) reversed=
+      if Hashtbl.mem visited p then List.rev reversed,true else begin
+        Hashtbl.add visited p ();
+        let current=Option.get (lookup p.material) in
+        match best_moves current p with
+        | [] -> List.rev reversed,false
+        | next::_ -> walk next (next::reversed)
+      end in
+    walk p []
 end

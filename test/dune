@@ -139,3 +139,8 @@
 (test
  (name test_symbolic_space)
  (libraries robdds chess))
+
+(rule
+ (alias runtest)
+ (deps test_chess_solve.py ../bin/chessSolve.exe)
+ (action (run python3 %{dep:test_chess_solve.py} %{dep:../bin/chessSolve.exe})))

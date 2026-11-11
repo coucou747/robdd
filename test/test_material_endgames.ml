@@ -25,6 +25,10 @@ module Test(F:Factory)=struct
     let kings=M.material () in
     let kvk=G.solve kings in
     assert kvk.report.complete;
+    assert (kvk.distances=None);
+    let upgraded=G.solve ~distances:true kings in
+    assert (upgraded==kvk && Option.is_some kvk.distances);
+    assert (G.distance kvk (p White [])=None);
     assert (List.length (G.solve_up_to ~max_pieces:2 ())=1);
     assert (G.outcome kvk (p White [])=M.Draw);
     let v=G.values kvk White in
@@ -40,6 +44,8 @@ module Test(F:Factory)=struct
     let from_=p White [White,Rook,8;White,Rook,10] in
     let to_=p Black [White,Rook,10;White,Rook,48] in
     assert (legal from_ to_);
+    let changed=M.move from_ to_ in
+    assert (changed.from_square=8 && changed.to_square=48 && changed.capture=None);
     let bad={to_ with M.placement=[0;63;48;10]} in
     assert (not (valid bad));
     assert (legal (p ~wk:63 ~bk:9 Black [White,Rook,8;White,Rook,50])
@@ -61,6 +67,8 @@ module Test(F:Factory)=struct
     let ep=p ~en_passant:5 White [White,Pawn,36;Black,Pawn,37] in
     let after=p Black [White,Pawn,45] in
     assert (valid ep && legal ep after);
+    let changed=M.move ep after in
+    assert (changed.capture=Some (Black,Pawn,37) && changed.from_square=36 && changed.to_square=45);
     assert (not (legal {ep with M.en_passant=None} after));
     assert (legal ep (p ~wk:8 Black [White,Pawn,36;Black,Pawn,37]));
     assert (not (legal ep (p ~wk:8 ~en_passant:5 Black [White,Pawn,36;Black,Pawn,37])));

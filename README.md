@@ -316,7 +316,9 @@ est donnée en **demi-coups** jusqu'au mat ; un nul peut mener à la capture de 
 tour, au pat ou à une position répétée. Le calcul ne modélise pas les règles des
 50 et 75 coups.
 
-Le modèle symbolique `Chess.King_rook_symbolic` utilise C68 dans l'exécutable.
+Le modèle spécialisé `Chess.King_rook_symbolic` reste disponible pour les
+tests et les comparaisons de performances. Le CLI utilise désormais
+`Chess.Material_endgames` avec C68 (voir la section CLI générique ci-dessous).
 Chaque état comporte 19 bits : six par roi, six pour la tour et un bit indiquant
 sa capture. Les deux joueurs ont des ensembles distincts ; le trait n'occupe
 pas de bit. Le classement construit les préimages ROBDD jusqu'au point fixe :
@@ -329,7 +331,7 @@ décrit les cases et les mises à jour des bits. Pour les modèles avec pions ou
 roque, l'encodage fournit aussi les droits issus de l'historique et les mises à
 jour des coups spéciaux ; le foncteur vérifie leurs conditions de jeu.
 
-Le solveur affiche aussi le nombre total de positions légales gagnantes pour
+Le modèle spécialisé compte aussi les positions légales gagnantes pour
 les Blancs et nulles. Les états sont comptés séparément selon le trait et les
 positions où la tour est capturée sont incluses, avec sa case canonique. Un mat
 déjà présent compte parmi les positions gagnantes. Les états illégaux sont exclus.
@@ -464,7 +466,7 @@ lexicographique permet de résoudre les dépendances avant leur espace source.
 Les cycles restants sont classés nuls après convergence. Les relations de
 transition temporaires sont libérées après la classification du matériel.
 
-Exemple de construction, sans nouvel exécutable CLI :
+Exemple de construction du moteur générique :
 
 ```ocaml
 module Config = struct
@@ -487,7 +489,12 @@ avant lui. `solve_up_to ~max_pieces:N ()` énumère tous les matériels jusqu'à
 pièces, avec les deux couleurs par défaut. Pour un matériel mixte, fournir à
 `solve` une liste contenant exactement les deux rois et les autres pièces avec
 leurs couleurs. `outcome`, `successors` et `best_moves` fonctionnent aussi lors
-d'un changement d'espace ; le choix optimal porte sur W/L/D, sans distance au mat.
+d'un changement d'espace. Par défaut le choix optimal porte sur W/L/D.
+`solve ~distances:true` ajoute les distances minimax en demi-coups : le gagnant
+précipite le mat, le perdant le retarde, et une capture ou promotion ajoute un
+demi-coup à la distance de la table destination. Le mat vaut zéro et les nulles
+n'ont pas de distance. `distance` et `principal_variation` donnent accès à ces
+résultats ; les tables W/L/D déjà en cache peuvent être enrichies.
 
 Le domaine est explicitement **sans droits de roque**. La prise en passant est
 encodée par quatre bits lorsque les deux couleurs possèdent un pion ; les coups
@@ -554,3 +561,24 @@ de valeur, les égalités, la comparaison et le décodage des champs, à partir 
 listes de bits indépendantes de leur disposition. Les finales spécialisées et
 le modèle matériel générique utilisent ces deux briques sans changer leurs
 encodages respectifs.
+
+
+### CLI générique et distances au mat
+
+`chessSolve` utilise le modèle matériel générique avec C68 et les distances
+activées. L'ancienne option `--rook` reste disponible ; `--queen`, `--bishop`,
+`--knight` et `--pawn` désignent également des pièces blanches. Toutes sont
+répétables. Les options `--white-rook`, `--black-rook`, etc. permettent de
+préciser la couleur pour chacun de ces cinq types.
+
+```sh
+dune exec bin/chessSolve.exe -- --white-king c7 --black-king a8 --rook b1 --turn white
+dune exec bin/chessSolve.exe -- --white-king a1 --black-king c3 --black-pawn c2 --turn black
+```
+
+Le programme affiche le camp gagnant, le nombre de demi-coups, les meilleurs
+premiers coups et une ligne déterministe sous jeu optimal. La ligne traverse
+les captures et promotions vers les autres tables ; seuls les changements de
+pièces sont affichés. `--en-passant f6` représente un droit de prise en passant
+valide pour la position saisie. Les positions restent sans droits de roque.
+Les benchmarks gardent le calcul W/L/D seul, sans coût de stockage des couches.
