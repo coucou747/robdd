@@ -1,0 +1,373 @@
+open Endgames
+
+(* Le matériel décrit les types/couleurs, tandis que [placement] contient les
+   cases dans le même ordre. Le trait reste hors du ROBDD : chaque table
+   possède deux ensembles, un pour chaque joueur au trait. *)
+type material = (color * piece) list
+type position = { material : material; placement : int list; turn : color; en_passant : int option }
+type value = Win | Lose | Draw | Unknown
+let other = function White -> Black | Black -> White
+(* Les deux rois occupent toujours les premiers emplacements. Les autres
+   pièces sont regroupées par couleur et type, indépendamment de leur case. *)
+let key (color,piece) =
+  if piece = King then (0, (if color = White then 0 else 1),0)
+  else (1,(if color = White then 0 else 1),
+        (match piece with Bishop -> 0 | Knight -> 1 | Rook -> 2 | Queen -> 3 | Pawn -> 4 | King -> assert false))
+let compare_piece a b = compare (key a) (key b)
+let normalize material =
+  if List.length (List.filter ((=) (White,King)) material) <> 1 ||
+     List.length (List.filter ((=) (Black,King)) material) <> 1 then invalid_arg "deux rois requis";
+  List.sort compare_piece material
+let material ?(color=White) ?(bishops=0) ?(knights=0) ?(rooks=0) ?(queens=0) ?(pawns=0) () =
+  let extra = List.concat_map (fun (piece,n) ->
+    if n < 0 then invalid_arg "nombre de pièces négatif";
+    List.init n (fun _ -> color,piece)) [Bishop,bishops; Knight,knights; Rook,rooks; Queen,queens; Pawn,pawns] in
+  normalize ((White,King)::(Black,King)::extra)
+(* À l'intérieur d'un groupe de pièces identiques, trier les cases supprime
+   les permutations qui représenteraient plusieurs fois la même position. *)
+let position ?en_passant ~white_king ~black_king ~pieces ~turn () =
+  if List.exists (fun (_,p,_) -> p=King) pieces then invalid_arg "roi supplémentaire";
+  let entries = (White,King,white_king)::(Black,King,black_king)::pieces in
+  let entries = List.sort (fun (c,p,s) (d,q,t) ->
+    let cmp = compare_piece (c,p) (d,q) in if cmp=0 then Int.compare s t else cmp) entries in
+  {material=List.map (fun (c,p,_) -> c,p) entries; placement=List.map (fun (_,_,s) -> s) entries;
+   turn; en_passant}
+(* Une capture diminue le premier terme ; une promotion sans capture diminue
+   le second. Tout changement de matériel descend donc strictement ce rang. *)
+let rank material = List.length material, List.length (List.filter (fun (_,p) -> p=Pawn) material)
+let without index xs = List.filteri (fun i _ -> i <> index) xs
+let promotions = [Queen;Rook;Bishop;Knight]
+(* Sur-ensemble des matériels accessibles par un coup externe, y compris une
+   promotion avec capture. La géométrie décidera ensuite si l'arc est non vide. *)
+let dependencies input =
+  let input = normalize input in
+  let captures = List.mapi (fun i (_,p) -> if p=King then [] else [without i input]) input |> List.concat in
+  let promote = List.mapi (fun i (color,p) -> if p<>Pawn then [] else
+    List.concat_map (fun promoted ->
+      let changed = List.mapi (fun j item -> if i=j then color,promoted else item) input in
+      changed :: (List.mapi (fun j (c,q) ->
+        if c=color || q=King then [] else [without j changed]) input |> List.concat)) promotions) input |> List.concat in
+  List.sort_uniq Stdlib.compare (List.map normalize (captures @ promote))
+(* Dédupliquer les dépendances transitives puis les ranger avant leurs
+   utilisateurs. Les boucles de coups sans changement de matériel sont
+   traitées séparément par le point fixe local. *)
+let closure roots =
+  let seen = Hashtbl.create 32 in
+  let rec visit m = let m=normalize m in if not (Hashtbl.mem seen m) then begin
+    Hashtbl.add seen m (); List.iter visit (dependencies m)
+  end in
+  List.iter visit roots;
+  Hashtbl.to_seq_keys seen |> List.of_seq |> List.sort (fun a b ->
+    let c=compare (rank a) (rank b) in if c=0 then Stdlib.compare a b else c)
+
+let enumerate_materials ?(colors=[White;Black]) ~max_pieces () =
+  if max_pieces < 2 || max_pieces > 32 then invalid_arg "nombre maximal de pièces";
+  let types=List.concat_map (fun c -> List.map (fun p -> c,p)
+      [Bishop;Knight;Rook;Queen;Pawn]) (List.sort_uniq compare colors) in
+  let rec combinations remaining = function
+    | [] -> [[]]
+    | item::rest -> List.concat (List.init (remaining+1) (fun n ->
+        List.map (fun tail -> List.init n (fun _ -> item) @ tail) (combinations (remaining-n) rest))) in
+  combinations (max_pieces-2) types
+  |> List.map (fun extras -> normalize ((White,King)::(Black,King)::extras))
+  |> List.sort (fun a b -> let c=compare (rank a) (rank b) in if c=0 then Stdlib.compare a b else c)
+
+module type Config = sig val max_pieces : int val squares : Square.t list end
+(* Schéma commun à tous les matériels d'une instance : le bit [copy] alterne
+   l'état courant (0) et le suivant (1). Les indices C décroissent dans l'ordre
+   des variables OCaml, comme l'exige l'interface ROBDD. *)
+module Variables (C : Config) = struct
+  type t = int * int
+  let compare = Stdlib.compare
+  let equal = (=)
+  let pp f (bit,copy) = Format.fprintf f "%d:%d" bit copy
+  let index (bit,copy) =
+    let width=6*C.max_pieces+4 in
+    if bit < 0 || bit >= width || copy < 0 || copy > 1 then invalid_arg "variable matérielle";
+    2*width-1-2*bit-copy
+end
+module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
+  open B
+  module Fields = Binary_fields.Make(B)
+  module Symbolic = Symbolic_space.Make(B)
+  let () =
+    if C.max_pieces < 2 || C.max_pieces > 32 then invalid_arg "capacité matérielle";
+    if List.sort_uniq compare C.squares <> List.sort compare C.squares ||
+       List.exists (fun (x,y) -> x<0 || x>7 || y<0 || y>7) C.squares then invalid_arg "cases du plateau"
+  let all = function [] -> t | xs -> conj xs
+  let any = function [] -> f | xs -> disj xs
+  let copy = function Current -> 0 | Next -> 1
+  let square (x,y) = x+8*y
+  (* Les six bits d'une case sont répartis entre les emplacements de pièces :
+     bit 0 de toutes les pièces, puis bit 1, etc. Les emplacements inutilisés
+     d'un petit matériel sont absents de sa liste de variables. *)
+  let bits slot board = List.init 6 (fun bit -> bit*C.max_pieces+slot,copy board)
+  let field slot board value = Fields.value (bits slot board) value
+  let same source target = Fields.equal (bits source Current) (bits target Next)
+  let ep_bits board = List.init 4 (fun bit -> 6*C.max_pieces+bit,copy board)
+  let ep board value = Fields.value (ep_bits board) value
+  module type Assignment = sig
+    include Endgames.Space with type bdd = B.t and type var = B.var
+    val material : material
+    val slots : (color * piece) array
+    val has_ep : bool
+    val on : board -> int -> int -> B.t
+    val ep : board -> int -> B.t
+    val in_check : board -> color -> B.t
+    val dead : color -> B.t
+    val assignment : position -> B.var -> bool
+    val decode : color -> (B.var * bool) list -> position
+  end
+  module Space (M : sig val material : material end) = struct
+    type bdd = B.t
+    type var = B.var
+    let material=normalize M.material
+    let () = if List.length material > C.max_pieces then invalid_arg "matériel hors capacité"
+    let slots=Array.of_list material
+    (* Une prise en passant exige un pion de chaque couleur. Si ce matériel
+       le permet, 0 signifie « aucun droit » et 1..8 désignent les fichiers a..h.
+       Le rang de la case de prise se déduit du joueur au trait. *)
+    let has_ep=List.mem (White,Pawn) material && List.mem (Black,Pawn) material
+    let ep board value = if has_ep then ep board value else if value=0 then t else f
+    let variables board =
+      List.concat (List.init 6 (fun bit -> List.init (Array.length slots) (fun slot -> bit*C.max_pieces+slot,copy board))) @
+      (if has_ep then ep_bits board else [])
+    let squares=C.squares
+    let positions=Array.init 2 (fun board -> Array.init (Array.length slots) (fun slot ->
+      Array.init 64 (field slot (if board=0 then Current else Next))))
+    let on board slot sq = positions.(copy board).(slot).(sq)
+    let at_cache=Hashtbl.create 256
+    let at board color piece sq =
+      match Hashtbl.find_opt at_cache (board,color,piece,sq) with Some result -> result | None ->
+      let result=any (Array.to_list (Array.mapi (fun i item ->
+        if item=(color,piece) then on board i (square sq) else f) slots)) in
+      Hashtbl.add at_cache (board,color,piece,sq) result;result
+    let occupancy=Array.init 2 (fun board -> Array.init 64 (fun sq ->
+      any (List.init (Array.length slots) (fun i -> positions.(board).(i).(sq)))))
+    let occupied board sq = occupancy.(copy board).(square sq)
+    let en_passant_right color (x,y) = if y=(if color=White then 5 else 2) then ep Current (x+1) else f
+    let castle_right _ _ = f
+    (* Réutiliser les attaques des règles communes pour tester les échecs.
+       Les callbacks de mise à jour sont désactivés ici : les transitions
+       effectives seront construites avec deux espaces dans [Transition]. *)
+    module Geometry = Endgames.Make(B)(struct
+      type bdd=B.t
+      type var=B.var
+      let variables=variables
+      let squares=squares
+      let at=at
+      let occupied=occupied
+      let frame _ _=f
+      let move _ _ _ _ _=f
+      let en_passant_right=en_passant_right
+      let en_passant _ _ _=f
+      let castle_right=castle_right
+      let castle _ _ _=f
+      let pawn_start_rank=function White -> 1 | Black -> 6
+      let promotion_rank=function White -> 7 | Black -> 0
+    end)
+    let checks=Array.init 2 (fun i ->
+      let board=if i=0 then Current else Next in
+      lazy (not' (Geometry.safe board White)),lazy (not' (Geometry.safe board Black)))
+    let in_check board color = let w,b=checks.(copy board) in Lazy.force (if color=White then w else b)
+    let less a b board = Fields.less (bits a board) (bits b board)
+    (* Contraintes de placement indépendantes du trait : cases du domaine,
+       absence de superposition, rangs des pions et ordre des pièces identiques. *)
+    let coherent board =
+      let inside=all (List.init (Array.length slots) (fun i -> any (List.map (fun sq -> on board i (square sq)) squares))) in
+      let pairs=List.concat (List.init (Array.length slots) (fun i ->
+        List.init i (fun j -> not' (Fields.equal (bits i board) (bits j board))))) in
+      let pawns=Array.to_list (Array.mapi (fun i (_,p) -> if p<>Pawn then t else
+        any (List.filter_map (fun ((_,y) as sq) -> if y=0 || y=7 then None else Some (on board i (square sq))) squares)) slots) in
+      let canonical=List.init (max 0 (Array.length slots-1)) (fun i ->
+        if slots.(i)=slots.(i+1) then less i (i+1) board else t) in
+      all (inside::pairs @ pawns @ canonical)
+    (* Le roi qui vient de jouer doit être à l'abri ; le roi au trait peut
+       être en échec. Un droit EP exige aussi le pion adverse après son double
+       pas, avec ses cases de départ et de passage désormais vides. *)
+    let valid_cache=Array.init 2 (fun i -> lazy (
+      let board=if i=0 then Current else Next in
+      let coherent=coherent board in
+      let one color =
+        let ep_valid=if not has_ep then t else
+          ep board 0 ||| any (List.init 8 (fun file ->
+            let last=other color in
+            let row,start,passed=if last=White then 3,1,2 else 4,6,5 in
+            ep board (file+1) &&& at board last Pawn (file,row) &&&
+            not' (occupied board (file,start)) &&& not' (occupied board (file,passed)))) in
+        coherent &&& not' (in_check board (other color)) &&& ep_valid in
+      one White,one Black))
+    let valid board color = let w,b=Lazy.force valid_cache.(copy board) in if color=White then w else b
+    (* Le théorème du matériel insuffisant vaut sur l'échiquier complet.
+       Sur un sous-plateau de test, laisser le point fixe décider : supprimer
+       des cases pourrait supprimer des échappatoires au roi. *)
+    let dead _ = match List.filter (fun (_,p) -> p<>King) material with
+      | [] -> t
+      | [_,Bishop] | [_,Knight] when List.length C.squares=64 -> t
+      | _ -> f
+    let assignment p (bit,board) =
+      if board<>0 then invalid_arg "affectation source attendue";
+      if bit >= 6*C.max_pieces then
+        let value=Option.fold ~none:0 ~some:((+) 1) p.en_passant in
+        Fields.bit value (bit-6*C.max_pieces)
+      else
+        let slot=bit mod C.max_pieces and digit=bit/C.max_pieces in
+        Fields.bit (List.nth p.placement slot) digit
+    let decode turn bindings =
+      let get=Fields.bindings bindings in
+      let placement=List.init (Array.length slots) (fun slot -> Fields.decode get (bits slot Current)) in
+      let ep_value=if has_ep then Fields.decode get (ep_bits Current) else 0 in
+      {material;placement;turn;en_passant=(if ep_value=0 then None else Some (ep_value-1))}
+
+  end
+  let spaces=Hashtbl.create 32
+  let space material =
+    let material=normalize material in
+    match Hashtbl.find_opt spaces material with Some s -> s | None ->
+      let module S=Space(struct let material=material end) in
+      let s=(module S : Assignment) in Hashtbl.add spaces material s;s
+
+  module Transition (S : Assignment) (D : Assignment) = struct
+    let equalities=Array.init (Array.length S.slots) (fun i -> Array.init (Array.length D.slots) (same i))
+    (* Les survivants gardent leur ordre ; seule la pièce déplacée doit être
+       réinsérée dans son groupe, éventuellement après une promotion. *)
+    let mappings mover captured promotion =
+      let entries=Array.to_list (Array.mapi (fun i (c,p) -> i,(c,(if i=mover then Option.value promotion ~default:p else p))) S.slots)
+        |> List.filter (fun (i,_) -> Some i <> captured) in
+      if normalize (List.map snd entries) <> D.material then [] else
+      let moving=List.assoc mover entries in
+      let destinations=List.init (Array.length D.slots) Fun.id |> List.filter (fun i -> D.slots.(i)=moving) in
+      List.map (fun target ->
+        let used=Hashtbl.create 8 in Hashtbl.add used target ();
+        List.map (fun (i,item) -> if i=mover then i,target else
+          let j=List.find (fun j -> not (Hashtbl.mem used j) && D.slots.(j)=item)
+              (List.init (Array.length D.slots) Fun.id) in
+          Hashtbl.add used j ();i,j) entries) destinations
+    (* Pour chaque déplacement/capture/promotion, mémoriser les égalités qui
+       immobilisent les survivants dans leurs nouveaux emplacements. Les cases
+       de départ et d'arrivée seront ajoutées pour chaque coup concret. *)
+    let templates=Hashtbl.create 32
+    let templates mover captured promotion =
+      match Hashtbl.find_opt templates (mover,captured,promotion) with Some t -> t | None ->
+      let result=List.map (fun mapping ->
+        let moved=List.assoc mover mapping in
+        let frame=all (List.filter_map (fun (i,j) -> if i=mover then None else Some equalities.(i).(j)) mapping) in
+        moved,frame) (mappings mover captured promotion) in
+      Hashtbl.add templates (mover,captured,promotion) result;result
+    let update_ep kind (_,fy) (x,y) =
+      D.ep Next (if D.has_ep && kind=Pawn && abs (y-fy)=2 then x+1 else 0)
+    (* Cette couche ne décrit que la correspondance entre les deux encodages.
+       [Endgames.Between] impose la géométrie, les obstacles et la sécurité du
+       roi. En passant, la victime se trouve à côté du pion, pas sur sa case
+       d'arrivée ; le droit EP suivant est créé par un double pas, sinon effacé. *)
+    let action color kind from_ dest promotion en_passant =
+      let destination=square dest in
+      any (Array.to_list (Array.mapi (fun mover item -> if item<>(color,kind) then f else
+        let victims=if en_passant then
+            Array.to_list (Array.mapi (fun j item -> if item=(other color,Pawn) then Some j else None) S.slots) |> List.filter_map Fun.id |> List.map Option.some
+          else None :: (Array.to_list (Array.mapi (fun j (c,p) ->
+            if c<>color && p<>King then Some j else None) S.slots) |> List.filter_map Fun.id |> List.map Option.some) in
+        let choices=List.map (fun victim ->
+          let capture=match victim with None -> not' (S.occupied Current dest)
+            | Some j -> let sq=if en_passant then let x,_=dest and _,y=from_ in square (x,y) else destination in
+                S.on Current j sq in
+          let updates=List.map (fun (j,frame) -> frame &&& D.on Next j destination) (templates mover victim promotion) in
+          capture &&& any updates) victims in
+        S.on Current mover (square from_) &&& any choices) S.slots)) &&& update_ep kind from_ dest
+    module Update = struct
+      type bdd=B.t
+      let frame color piece = if Array.exists ((=) (color,piece)) S.slots then t else f
+      let move color kind from_ dest promotion = action color kind from_ dest promotion false
+      let en_passant color from_ dest = action color Pawn from_ dest None true
+      let castle _ _ _=f
+    end
+    module Rules=Endgames.Between(B)(S)(D)(Update)
+    let relations=Array.init 2 (fun i -> lazy (Rules.transition (if i=0 then White else Black)))
+    let relation color=Lazy.force relations.(if color=White then 0 else 1)
+    let before color target = Rules.before (relation color) target
+  end
+  type transition = { target_material : material; relation : color -> B.t; before : color -> B.t -> B.t }
+  let transitions=Hashtbl.create 64
+  let transition source target =
+    let source=normalize source and target=normalize target in
+    match Hashtbl.find_opt transitions (source,target) with Some arc -> arc | None ->
+    let module S=(val space source : Assignment) in
+    let module D=(val space target : Assignment) in
+    let module T=Transition(S)(D) in
+    let arc={target_material=D.material; relation=T.relation; before=T.before} in
+    Hashtbl.add transitions (source,target) arc;arc
+  module Solver=Endgames.Retrograde(B)
+  type table = { material : material; states : (module Assignment); report : Solver.report }
+  let values table color=Solver.values table.report color
+  let solved=Hashtbl.create 32
+  (* Résoudre les descendants avant le point fixe courant. Chaque arc externe
+     transporte leurs ensembles W/L/D dans les variables de la source grâce
+     à sa préimage ; seuls les coups internes participent encore à l'itération. *)
+  let rec solve ?on_material input =
+    let material=normalize input in
+    match Hashtbl.find_opt solved material with Some table -> table | None ->
+    let module S=(val space material : Assignment) in
+    let descendants=List.map (solve ?on_material) (dependencies material) in
+    let inside=transition material material in
+    let exits=List.map (fun target -> let arc=transition material target.material in
+      {Solver.target=values target; preimage=arc.before}) descendants in
+    let report=Solver.solve ~valid:(S.valid Current) ~in_check:(S.in_check Current)
+        ~dead:S.dead ~internal:inside.before ~exits () in
+    let table={material;states=(module S);report} in
+    Hashtbl.add solved material table;
+    (* Seules les classifications descendantes sont nécessaires ensuite. *)
+    Hashtbl.filter_map_inplace (fun (source,_) arc -> if source=material then None else Some arc) transitions;
+    Option.iter (fun callback -> callback table) on_material;table
+  let solve_family ?on_material roots =
+    List.iter (fun m -> ignore (space m)) roots;
+    (* Toutes les finales à une pièce sont initialisées, avec KP résolu après
+       les quatre promotions. Puis les dépendances des matériels demandés. *)
+    let bases=if C.max_pieces=2 then [material ()] else
+      List.map (fun p -> normalize [White,King;Black,King;White,p]) [Rook;Queen;Knight;Bishop;Pawn] in
+    List.map (solve ?on_material) (closure (bases @ roots))
+  let solve_up_to ?on_material ?colors ~max_pieces () =
+    if max_pieces > C.max_pieces then invalid_arg "matériels hors capacité";
+    List.map (solve ?on_material) (enumerate_materials ?colors ~max_pieces ())
+  let solve_counts ?on_material ?bishops ?knights ?rooks ?queens ?pawns () =
+    solve_family ?on_material [material ?bishops ?knights ?rooks ?queens ?pawns ()]
+  let lookup material=Hashtbl.find_opt solved (normalize material)
+  let is_valid (p : position) =
+    let module S=(val space p.material : Assignment) in
+    p.material=S.material && List.length p.placement=List.length p.material &&
+    List.for_all (fun sq -> sq>=0 && sq<64) p.placement &&
+    Option.fold ~none:true ~some:(fun x -> x>=0 && x<=7 && S.has_ep) p.en_passant &&
+    fetch (S.assignment p) (S.valid Current p.turn)
+  let outcome table (p : position) =
+    if p.material<>table.material || not (is_valid p) then invalid_arg "position matérielle illégale";
+    let module S=(val table.states : Assignment) in
+    let v=values table p.turn in
+    if fetch (S.assignment p) v.win then Win else if fetch (S.assignment p) v.lose then Lose
+    else if fetch (S.assignment p) v.draw then Draw else Unknown
+  (* Fixer la source, projeter chaque relation sur son espace destination,
+     puis ramener les variables Next vers Current pour décoder les positions.
+     Les destinations peuvent appartenir à des matériels différents. *)
+  let successors (p : position) =
+    let module S=(val space p.material : Assignment) in
+    if not (is_valid p) then invalid_arg "position matérielle illégale";
+    let fixed=Symbolic.singleton (S.variables Current) (S.assignment p) in
+    List.concat_map (fun material ->
+      let module D=(val space material : Assignment) in
+      let projection=Symbolic.create ~source:(S.variables Current)
+          ~target:(D.variables Current) ~target_next:(D.variables Next) in
+      let arc=transition p.material material in
+      let states=Symbolic.after projection (arc.relation p.turn) fixed in
+      let result=ref [] in
+      iter (fun bindings -> result := D.decode (other p.turn) bindings :: !result) (D.variables Current) states;
+      !result) (p.material :: dependencies p.material)
+    |> List.sort_uniq Stdlib.compare
+  (* Les valeurs sont relatives au joueur au trait : atteindre une perte de
+     l'adversaire est le meilleur choix, puis une nulle, puis un gain adverse.
+     Ce classement ne départage pas les coups par distance au mat. *)
+  let best_moves table p =
+    ignore (outcome table p);
+    let moves=successors p in
+    let score (next : position) = let target=Option.get (lookup next.material) in
+      match outcome target next with Lose -> 2 | Draw -> 1 | Win -> 0 | Unknown -> -1 in
+    let best=List.fold_left (fun acc next -> max acc (score next)) (-1) moves in
+    List.filter (fun next -> score next=best) moves
+end

@@ -24,12 +24,13 @@ end
 
 module Make (B : Robdds.Intf.S with type var = Var.t) = struct
   open B
+  module Fields = Binary_fields.Make(B)
   let all = function [] -> t | xs -> conj xs
   let any = function [] -> f | xs -> disj xs
   let vars board = List.init 26 (fun bit -> bit,board)
-  let at board start square =
-    all (List.init 6 (fun bit -> assertvar (start+bit,board) (square land (1 lsl bit) <> 0)))
-  let eq_field start = all (List.init 6 (fun bit -> equal_var (start+bit,0) (start+bit,1)))
+  let field board start = List.init 6 (fun bit -> start+bit,board)
+  let at board start square = Fields.value (field board start) square
+  let eq_field start = Fields.equal (field 0 start) (field 1 start)
   let captured board cap = asserttrue (cap,board)
   let present board cap = not' (captured board cap)
   let active board = present board 18 &&& present board 25
@@ -134,7 +135,7 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
       else if bit = 18 then (if p.knight = None then 1 else 0),18
       else if bit < 25 then Option.value p.bishop ~default:0,19
       else (if p.bishop = None then 1 else 0),25 in
-    value land (1 lsl (bit-offset)) <> 0
+    Fields.bit value (bit-offset)
   let is_valid p =
     let inside s = s >= 0 && s < 64 in
     inside p.white_king && inside p.black_king &&
@@ -156,15 +157,11 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
     let turn p = color p.turn
     let assignment = assign
     let decode side bindings =
-      let bits = Array.make 26 false in
-      List.iter (fun ((bit,_),value) -> bits.(bit) <- value) bindings;
-      let field offset =
-        let value = ref 0 in
-        for bit=0 to 5 do if bits.(offset+bit) then value := !value lor (1 lsl bit) done;
-        !value in
-      {white_king=field 0; black_king=field 6;
-       knight=(if bits.(18) then None else Some (field 12));
-       bishop=(if bits.(25) then None else Some (field 19));
+      let get = Fields.bindings bindings in
+      let value offset = Fields.decode get (field 0 offset) in
+      {white_king=value 0; black_king=value 6;
+       knight=(if get (18,0) then None else Some (value 12));
+       bishop=(if get (25,0) then None else Some (value 19));
        turn=(if side = Endgames.White then White else Black)}
     let move p next =
       let piece, from_square, to_square =

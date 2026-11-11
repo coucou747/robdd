@@ -54,10 +54,12 @@ module Make (B : Robdds.Intf.S) (E : Encoding with type bdd = B.t and type var =
       if is_false attack then None else Some (source &&& attack)) pieces) E.squares)
   let safe board color =
     all (List.map (fun sq -> not' (E.at board color King sq &&& attacked board (other color) sq)) E.squares)
-  let before relation target =
-    let current = E.variables Current and next = E.variables Next in
-    let rename = VarsMap.from_list (List.combine current next) in
-    remove_variables (VarsSet.from_list next) (relation &&& rename_variables rename target)
+  module Symbolic = Symbolic_space.Make(B)
+  (* [Make] sert aussi à composer deux espaces différents dans [Between] ;
+     sa préimage à espace unique n'est alors pas utilisée. *)
+  let projection = lazy (Symbolic.create ~source:(E.variables Current)
+      ~target:(E.variables Current) ~target_next:(E.variables Next))
+  let before relation target = Symbolic.before (Lazy.force projection) relation target
   let transition ?(source=t) ?(target=t) ?(pieces=pieces) color =
     let dir = if color = White then 1 else -1 in
     let legal = target &&& safe Next color in
@@ -145,15 +147,11 @@ end
 module Solver (B : Robdds.Intf.S)
     (G : Game with type bdd = B.t and type var = B.var) = struct
   open B
-  let any = function [] -> f | xs -> disj xs
-  let all = function [] -> t | xs -> conj xs
-  let current = G.variables Current and next = G.variables Next
-  let remove_current = VarsSet.from_list current
-  let remove_next = VarsSet.from_list next
-  let to_next = VarsMap.from_list (List.combine current next)
-  let to_current = VarsMap.from_list (List.combine next current)
-  let before relation target = remove_variables remove_next (relation &&& rename_variables to_next target)
-  let before_any relations target = any (List.map (fun relation -> before relation target) relations)
+  module Symbolic = Symbolic_space.Make(B)
+  let current = G.variables Current
+  let projection = Symbolic.create ~source:current ~target:current ~target_next:(G.variables Next)
+  let before = Symbolic.before projection
+  let before_any = Symbolic.before_any projection
   type report = {
     complete : bool;
     white_layers : B.t list;
@@ -260,11 +258,8 @@ module Solver (B : Robdds.Intf.S)
     let next_turn = if turn = White then Black else White in
     let relations = if turn = White then r.white_relations else r.black_relations in
     let next_valid = if turn = White then r.black_valid else r.white_valid in
-    let state = all (List.map (fun var -> assertvar var (G.assignment p var)) current) in
-    let target = rename_variables to_next next_valid in
-    let successors = any (List.map (fun relation ->
-      remove_variables remove_current (state &&& relation &&& target)) relations) in
-    let successors = rename_variables to_current successors in
+    let state = Symbolic.singleton current (G.assignment p) in
+    let successors = Symbolic.after_any ~target:next_valid projection relations state in
     let result = ref [] in
     iter_positions next_turn (fun next -> result := G.move p next :: !result) successors;
     List.sort G.compare_moves !result
@@ -283,4 +278,108 @@ module Solver (B : Robdds.Intf.S)
       | Some [] -> Some (List.rev acc, false)
       | Some (m::_) -> loop (p::visited) (G.destination m) (m::acc)
     in loop [] p []
+end
+
+(** Deux espaces indépendants ; les ensembles cibles restent exprimés dans
+    leurs propres variables courantes jusqu'au calcul de leur préimage. *)
+module type Space = sig
+  type bdd
+  type var
+  val variables : board -> var list
+  val squares : Square.t list
+  val at : board -> color -> piece -> Square.t -> bdd
+  val occupied : board -> Square.t -> bdd
+  val valid : board -> color -> bdd
+  val en_passant_right : color -> Square.t -> bdd
+  val castle_right : color -> castle_side -> bdd
+end
+module type Updates = sig
+  type bdd
+  val frame : color -> piece -> bdd
+  val move : color -> piece -> Square.t -> Square.t -> piece option -> bdd
+  val en_passant : color -> Square.t -> Square.t -> bdd
+  val castle : color -> Square.t -> Square.t -> bdd
+end
+module Between (B : Robdds.Intf.S)
+    (Source : Space with type bdd = B.t and type var = B.var)
+    (Target : Space with type bdd = B.t and type var = B.var)
+    (Update : Updates with type bdd = B.t) = struct
+  let () =
+    if List.sort_uniq Stdlib.compare Source.squares <> List.sort_uniq Stdlib.compare Target.squares then
+      invalid_arg "espaces de plateaux différents"
+  module Encoding = struct
+    include Update
+    type var = B.var
+    let variables = function Current -> Source.variables Current | Next -> Target.variables Next
+    let squares = Source.squares
+    let at = function Current -> Source.at Current | Next -> Target.at Next
+    let occupied = function Current -> Source.occupied Current | Next -> Target.occupied Next
+    let en_passant_right = Source.en_passant_right
+    let castle_right = Source.castle_right
+    let pawn_start_rank = function White -> 1 | Black -> 6
+    let promotion_rank = function White -> 7 | Black -> 0
+  end
+  module Rules = Make(B)(Encoding)
+  module Symbolic = Symbolic_space.Make(B)
+  let projection = Symbolic.create ~source:(Source.variables Current)
+      ~target:(Target.variables Current) ~target_next:(Target.variables Next)
+  let before = Symbolic.before projection
+  let transition ?pieces color =
+    Rules.transition ?pieces ~source:(Source.valid Current color)
+      ~target:(Target.valid Next (if color = White then Black else White)) color
+end
+
+(** Valeurs relatives au joueur au trait. [draw] n'est le complément de W/L
+    que lorsque le point fixe est complet. *)
+type 'a classification = {
+  valid : 'a; mate : 'a; stalemate : 'a; dead : 'a;
+  win : 'a; lose : 'a; draw : 'a;
+}
+module Retrograde (B : Robdds.Intf.S) = struct
+  open B
+  type arc = { target : color -> B.t classification; preimage : color -> B.t -> B.t }
+  type report = { white : B.t classification; black : B.t classification;
+                  complete : bool; iterations : int }
+  let other = function White -> Black | Black -> White
+  let any = function [] -> f | xs -> disj xs
+  let solve ?max_iterations ?on_iteration ~valid ~in_check ~dead ~internal ~exits () =
+    (match max_iterations with Some n when n < 0 -> invalid_arg "max_iterations négatif" | _ -> ());
+    let prepare color =
+      let opponent = other color and domain = valid color in
+      let external_has = any (List.map (fun a -> a.preimage color (a.target opponent).valid) exits) in
+      let external_win = any (List.map (fun a -> a.preimage color (a.target opponent).lose) exits) in
+      let external_bad = any (List.map (fun a ->
+        let target = a.target opponent in a.preimage color (target.valid &&& not' target.win)) exits) in
+      let has_move = external_has ||| internal color (valid opponent) in
+      let mate = domain &&& in_check color &&& not' has_move in
+      let stalemate = domain &&& not' (in_check color) &&& not' has_move in
+      let dead = domain &&& dead color &&& not' (mate ||| stalemate) in
+      let active = domain &&& not' (mate ||| stalemate ||| dead) in
+      {valid=domain; mate; stalemate; dead; win=f; lose=mate; draw=stalemate ||| dead},
+      (active,has_move,external_win,external_bad)
+    in
+    let white,wp = prepare White and black,bp = prepare Black in
+    let step color (active,has_move,external_win,external_bad) old opponent =
+      let win = old.win ||| (active &&& (external_win ||| internal color opponent.lose)) in
+      let bad = internal color (opponent.valid &&& not' opponent.win) in
+      let lose = old.lose ||| (active &&& has_move &&& not' external_bad &&& not' bad) in
+      {old with win; lose}
+    in
+    let finish complete iterations white black =
+      let finish values =
+        if not (equals (values.win &&& values.lose) f) then failwith "partition W/L incohérente";
+        if complete then {values with draw=values.valid &&& not' (values.win ||| values.lose)} else values in
+      {white=finish white; black=finish black; complete; iterations}
+    in
+    let rec loop iterations white black =
+      if Option.fold ~none:false ~some:(fun limit -> iterations >= limit) max_iterations then
+        finish false iterations white black
+      else
+        let w = step White wp white black and b = step Black bp black white in
+        Option.iter (fun callback -> callback (iterations+1) w b) on_iteration;
+        if equals w.win white.win && equals w.lose white.lose &&
+           equals b.win black.win && equals b.lose black.lose then finish true (iterations+1) w b
+        else loop (iterations+1) w b
+    in loop 0 white black
+  let values report = function White -> report.white | Black -> report.black
 end

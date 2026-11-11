@@ -441,3 +441,116 @@ trait blanc :
 ```sh
 dune build @test-king-bishop-knight-full
 ```
+
+### Résolution entre espaces matériels
+
+`Chess.Material_endgames` construit un espace distinct pour chaque matériel.
+Il couvre deux rois et un nombre configurable de fous, cavaliers, tours, dames
+et pions, blancs ou noirs. Les pièces identiques sont ordonnées par case et
+renumérotées après chaque coup. Une capture retire réellement un champ de
+coordonnées ; une promotion remplace le type du pion dans le matériel cible.
+
+`Chess.Endgames.Between(B)(Source)(Target)(Updates)` applique les règles communes
+à deux modules d'affectation indépendants. Il impose la légalité aux deux
+extrémités et calcule les préimages en quantifiant les variables du **module
+cible**. Les deux espaces peuvent avoir des nombres de variables différents.
+Les règles de déplacement restent dans `Endgames.Make`.
+
+`Endgames.Retrograde` résout les gains, pertes et nulles du point de vue du
+joueur au trait, en combinant les transitions internes et les résultats déjà
+résolus des arcs externes. Les captures diminuent le nombre de pièces ; les
+promotions diminuent le nombre de pions à nombre de pièces constant. Cet ordre
+lexicographique permet de résoudre les dépendances avant leur espace source.
+Les cycles restants sont classés nuls après convergence. Les relations de
+transition temporaires sont libérées après la classification du matériel.
+
+Exemple de construction, sans nouvel exécutable CLI :
+
+```ocaml
+module Config = struct
+  let max_pieces = 4 (* les deux rois sont inclus *)
+  let squares = List.init 64 (fun s -> s mod 8, s / 8)
+end
+module V = Chess.Material_endgames.Variables(Config)
+module B = Robdds.C68.Make(V)
+module Finals = Chess.Material_endgames.Make(B)(Config)
+
+(* Les cinq finales de base sont résolues, puis la fermeture des combinaisons
+   demandées par captures et promotions. Les tables sont mises en cache. *)
+let tables = Finals.solve_counts ~bishops:1 ~knights:1 ()
+```
+
+`solve` traite un seul matériel et ses dépendances ; `solve_family` ajoute les
+cinq bases KR/KQ/KN/KB/KP, puis traite les matériels demandés par rang croissant.
+KP dépend des quatre promotions : les quatre autres bases sont donc calculées
+avant lui. `solve_up_to ~max_pieces:N ()` énumère tous les matériels jusqu'à N
+pièces, avec les deux couleurs par défaut. Pour un matériel mixte, fournir à
+`solve` une liste contenant exactement les deux rois et les autres pièces avec
+leurs couleurs. `outcome`, `successors` et `best_moves` fonctionnent aussi lors
+d'un changement d'espace ; le choix optimal porte sur W/L/D, sans distance au mat.
+
+Le domaine est explicitement **sans droits de roque**. La prise en passant est
+encodée par quatre bits lorsque les deux couleurs possèdent un pion ; les coups
+créent, consomment ou effacent ce droit. Les règles de répétition et des 50/75
+coups restent hors modèle. Les rois seuls et un unique fou ou cavalier sont
+initialisés comme matériels morts ; les autres nulles proviennent du point fixe.
+Le nombre de matériels et la taille des relations augmentent avec les effectifs :
+`solve_counts` limite la construction à la fermeture des combinaisons demandées.
+
+Les tests ordinaires couvrent les arcs, les quatre promotions avec et sans
+capture, la prise en passant et sa sécurité, la canonicalisation et un oracle
+explicite exhaustif sur 3 × 3. La vérification complète sur 8 × 8 des cinq bases,
+des comptes roi-tour et des successeurs comparés au générateur existant se lance
+séparément :
+
+```sh
+dune build @test-material-endgames-full --force
+```
+
+### Benchmark des tables génériques à trois pièces (C68)
+
+```sh
+FOURINAROW_BENCH=1 dune build @benchmark-material --force
+```
+
+La règle génère [bench/material.svg](bench/material.svg) et
+[bench/material.json](bench/material.json). Elle calcule les onze matériels
+jusqu'à trois pièces : KvK, puis KQvK, KRvK, KBvK, KNvK et KPvK, avec leurs
+cinq variantes de couleur opposée. Le backend est exclusivement C68.
+
+Le graphique affiche, pour chaque matériel, le temps propre de construction et
+les nombres de positions gagnantes, perdantes et nulles pour chaque trait.
+Les valeurs sont relatives au joueur au trait : une position perdante au trait
+noir dans KQvK est un gain blanc. Les pièces sont présentes dans leur table ;
+les rois seuls après capture sont comptés dans KvK.
+
+Les dépendances sont déjà résolues au début de chaque mesure. Le chronométrage
+inclut la construction de l'espace, des relations et du point fixe, et exclut
+le comptage, enregistré séparément dans le JSON. Les tables restent en mémoire
+pour les dépendances suivantes. Il s'agit d'une mesure unique par matériel,
+sans répétition ni règle des 50/75 coups.
+
+Chaque génération vérifie ses comptes avec
+[material_reference.json](bench/material_reference.json). Les valeurs dame/tour
+viennent du [recensement xegtb](https://github.com/farshim/xegtb). Pour le pion,
+le [compte publié des bitbases KPK](https://talkchess.com/forum3/viewtopic.php?start=10&t=51847)
+est donné pour les fichiers a–d, les deux traits réunis : 111 282 gains et
+54 394 nulles. Le benchmark multiplie ces nombres par deux pour a–h, sans
+présenter les comptes par trait comme des références externes. Les finales
+fou/cavalier sont entièrement nulles ; leurs domaines légaux sont obtenus par
+énumération indépendante des placements. Les couleurs sont également comparées
+par symétrie.
+
+`dune runtest` exécute le vrai programme C68 et vérifie les valeurs connues,
+les partitions, les deux couleurs, le collecteur et le contenu du SVG. Cette
+vérification ajoute le temps de génération des onze tables aux tests ordinaires.
+
+![Tables génériques à trois pièces avec C68](bench/material.svg)
+
+Les opérations de projection des finales sont partagées dans
+`Chess.Symbolic_space` : préimages, images, restriction à une position et
+renommage des variables source/cible. `Chess.Binary_fields` fournit les tests
+de valeur, les égalités, la comparaison et le décodage des champs, à partir de
+listes de bits indépendantes de leur disposition. Les finales spécialisées et
+le modèle matériel générique utilisent ces deux briques sans changer leurs
+encodages respectifs.

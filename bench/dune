@@ -85,3 +85,17 @@
  (mode promote)
  (deps king_bishop_knight_benchmark.py king_rook_benchmark.py rss_monitor.exe)
  (action (run python3 %{dep:king_bishop_knight_benchmark.py} %{exe:king_bishop_knight_worker.exe} %{dep:rss_monitor.exe} king_bishop_knight.json --svg king_bishop_knight.svg)))
+
+(executable
+ (name material_worker)
+ (modules material_worker)
+ (libraries robdds chess unix))
+
+(rule
+ (alias benchmark-material)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets material.json material.svg)
+ (mode promote)
+ (deps material_benchmark.py material_reference.json)
+ (action (run python3 %{dep:material_benchmark.py} %{exe:material_worker.exe} material.json --svg material.svg --reference %{dep:material_reference.json})))

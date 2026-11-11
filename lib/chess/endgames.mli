@@ -103,3 +103,49 @@ module Solver (B : Robdds.Intf.S)
   val best_moves : report -> G.position -> G.move list option
   val principal_variation : report -> G.position -> (G.move list * bool) option
 end
+
+(** Un espace matériel. Les copies Current/Next peuvent avoir un nombre de
+    variables différent de celui d'un autre espace. *)
+module type Space = sig
+  type bdd
+  type var
+  val variables : board -> var list
+  val squares : Square.t list
+  val at : board -> color -> piece -> Square.t -> bdd
+  val occupied : board -> Square.t -> bdd
+  val valid : board -> color -> bdd
+  val en_passant_right : color -> Square.t -> bdd
+  val castle_right : color -> castle_side -> bdd
+end
+module type Updates = sig
+  type bdd
+  val frame : color -> piece -> bdd
+  val move : color -> piece -> Square.t -> Square.t -> piece option -> bdd
+  val en_passant : color -> Square.t -> Square.t -> bdd
+  val castle : color -> Square.t -> Square.t -> bdd
+end
+module Between (B : Robdds.Intf.S)
+    (Source : Space with type bdd = B.t and type var = B.var)
+    (Target : Space with type bdd = B.t and type var = B.var)
+    (Update : Updates with type bdd = B.t) : sig
+  val before : B.t -> B.t -> B.t
+  val transition : ?pieces:piece list -> color -> B.t
+end
+
+type 'a classification = {
+  valid : 'a; mate : 'a; stalemate : 'a; dead : 'a;
+  win : 'a; lose : 'a; draw : 'a;
+}
+
+(** Point fixe à deux joueurs, y compris les victoires noires et les cycles.
+    Les classifications des arcs externes doivent être complètes. *)
+module Retrograde (B : Robdds.Intf.S) : sig
+  type arc = { target : color -> B.t classification; preimage : color -> B.t -> B.t }
+  type report = { white : B.t classification; black : B.t classification;
+                  complete : bool; iterations : int }
+  val solve : ?max_iterations:int ->
+    ?on_iteration:(int -> B.t classification -> B.t classification -> unit) ->
+    valid:(color -> B.t) -> in_check:(color -> B.t) -> dead:(color -> B.t) ->
+    internal:(color -> B.t -> B.t) -> exits:arc list -> unit -> report
+  val values : report -> color -> B.t classification
+end

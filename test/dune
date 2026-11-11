@@ -113,3 +113,29 @@
 (test
  (name test_c_canonical)
  (libraries robdds))
+
+(test
+ (name test_material_endgames)
+ (libraries robdds chess))
+
+(executable
+ (name test_material_endgames_full)
+ (modules test_material_endgames_full)
+ (libraries robdds chess))
+
+(rule
+ (alias test-material-endgames-full)
+ (action (run %{exe:test_material_endgames_full.exe})))
+
+(test
+ (name test_material_oracle)
+ (libraries robdds chess))
+
+(rule
+ (alias runtest)
+ (deps test_material_benchmark.py ../bench/material_benchmark.py ../bench/material_reference.json ../bench/material_worker.exe)
+ (action (run python3 %{dep:test_material_benchmark.py} %{dep:../bench/material_benchmark.py} %{dep:../bench/material_worker.exe} %{dep:../bench/material_reference.json})))
+
+(test
+ (name test_symbolic_space)
+ (libraries robdds chess))

@@ -81,3 +81,33 @@ module Plain = Test(Robdds.Plain.Make)
 module Table = Test(Robdds.Table.Make)
 module C68 = Test(Robdds.C68.Make)
 let () = Plain.run (); Table.run (); C68.run ()
+
+module Multi(F:Factory)=struct
+  module B=F(Var)
+  module R=E.Retrograde(B)
+  let atom board n=B.conj (List.init 3 (fun bit -> B.assertvar (bit,board) (n land (1 lsl bit) <> 0)))
+  let any=function [] -> B.f | xs -> B.disj xs
+  let domain=any (List.init 8 (atom 0))
+  let pre edges target=any (List.filter_map (fun (a,b) ->
+    if B.fetch (fun (bit,_) -> b land (1 lsl bit) <> 0) target then Some (atom 0 a) else None) edges)
+  let run ()=
+    let target_valid=any (List.init 3 (atom 0)) in
+    let target={E.valid=target_valid;mate=atom 0 0;stalemate=atom 0 2;dead=B.f;
+                lose=atom 0 0;win=atom 0 1;draw=atom 0 2} in
+    let exits=[R.{target=(fun _ -> target);preimage=(fun _ -> pre [4,2;5,0;6,1;7,1])}] in
+    let solve ?max_iterations ()=R.solve ?max_iterations ~valid:(fun _ -> domain)
+      ~in_check:(fun _ -> atom 0 0) ~dead:(fun _ -> B.f)
+      ~internal:(fun _ -> pre [1,0;2,1;3,3;7,3]) ~exits () in
+    assert (not (solve ~max_iterations:0 ()).complete);
+    let report=solve () in
+    assert report.complete;
+    List.iter (fun color ->
+      let v=R.values report color in
+      assert (B.equals v.win (any (List.map (atom 0) [1;5])));
+      assert (B.equals v.lose (any (List.map (atom 0) [0;2;6])));
+      assert (B.equals v.draw (any (List.map (atom 0) [3;4;7])));
+      assert (B.equals domain B.(v.win ||| v.lose ||| v.draw))) [E.White;E.Black]
+end
+module Multi_plain=Multi(Robdds.Plain.Make)
+module Multi_c68=Multi(Robdds.C68.Make)
+let ()=Multi_plain.run ();Multi_c68.run ()
