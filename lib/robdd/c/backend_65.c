@@ -22,6 +22,7 @@ static int children(const void *p, void **t, void **f) {
   retain(*t); retain(*f); return 1;
 }
 static void destroy(void *p) { if (p) release(p); }
+static int equal(const void *a, const void *b) { return robdd_eq((const struct robdd *)a, (const struct robdd *)b); }
 static struct robdd_key key(const void *p) {
   const struct robdd *r = p;
   struct robdd_key k = { r->i == table ? 0 : 1, 0, 0, 0 };
@@ -32,4 +33,4 @@ static void *negate(const void *a) { return not((struct robdd *)a); }
 static void *conjunction(const void *a, const void *b) { return and((struct robdd *)a, (struct robdd *)b); }
 static void *disjunction(const void *a, const void *b) { return or((struct robdd *)a, (struct robdd *)b); }
 static void *multi_conjunction(const void *const *values, size_t n) { return robdd_multi_and_fallback(&backend_65, values, n); }
-const struct robdd_backend backend_65 = { constant, node, top, children, destroy, key, negate, conjunction, disjunction, multi_conjunction };
+const struct robdd_backend backend_65 = { constant, node, top, children, destroy, key, equal, negate, conjunction, disjunction, multi_conjunction };

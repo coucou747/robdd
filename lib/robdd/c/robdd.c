@@ -39,6 +39,11 @@ static unsigned bucket(int var, const struct robdd *t, const struct robdd *f) {
   return (unsigned)((hash_pair_simple(t, f) ^ hash_mix_simple((uint64_t)(unsigned int)var)) % ROBDD_BUCKETS);
 }
 
+/* Les terminaux sont uniques, comme les nœuds vivants de la table. */
+static int robdd_eq(const struct robdd *a, const struct robdd *b) {
+  return a == b;
+}
+
 static void retain(struct robdd *a) {
   if (a->var >= 0) a->nref++;
 }
@@ -57,7 +62,7 @@ static void release(struct robdd *a) {
 static struct robdd *make(int var, struct robdd *t, struct robdd *f) {
   struct robdd *a;
   unsigned h;
-  if (t == f) { retain(t); return t; }
+  if (robdd_eq(t, f)) { retain(t); return t; }
   h = bucket(var, t, f);
   for (a = unique[h]; a; a = a->next) {
     if (a->var == var && a->iftrue == t && a->iffalse == f) {

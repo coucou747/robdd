@@ -96,7 +96,7 @@ static void retain(struct robdd *a){
 #define CACHE_SIZE_65 65537
 static struct robdd *node_cache[CACHE_SIZE_65];
 
-static int same_child(const struct robdd *a, const struct robdd *b) {
+static int robdd_eq(const struct robdd *a, const struct robdd *b) {
   return a == b || (a->i == table && b->i == table && a->r.table == b->r.table);
 }
 
@@ -130,7 +130,7 @@ static void remove_from_cache(struct robdd *a) {
 
 static struct robdd *make(int var, struct robdd *t, struct robdd *f){
   if (t == NULL || f == NULL) return NULL;
-  if (same_child(t, f)) { retain(t); return t; }
+  if (robdd_eq(t, f)) { retain(t); return t; }
   if (var < 6){
     assert (t->i == table && f->i == table);
     int n = 1 << var;
@@ -150,8 +150,8 @@ static struct robdd *make(int var, struct robdd *t, struct robdd *f){
     size_t h = node_hash(var, t, f);
     struct robdd *out;
     for (out = node_cache[h]; out != NULL; out = out->r.binary.cache_next) {
-      if (out->r.binary.var == var && same_child(out->r.binary.true, t) &&
-          same_child(out->r.binary.false, f)) {
+      if (out->r.binary.var == var && robdd_eq(out->r.binary.true, t) &&
+          robdd_eq(out->r.binary.false, f)) {
         retain(out);
         return out;
       }

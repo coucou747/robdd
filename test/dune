@@ -33,6 +33,7 @@
   (language c)
   (names count67_probe count68_probe)
   (include_dirs ../lib/robdd/c)
+  (extra_deps (glob_files ../lib/robdd/c/robdd*.c))
   (flags (:standard -std=gnu11 -fgnu89-inline -w))))
 
 (test
@@ -46,6 +47,7 @@
   (language c)
   (names c65_cache_probe)
   (include_dirs ../lib/robdd/c)
+  (extra_deps (glob_files ../lib/robdd/c/robdd*.c))
   (flags (:standard -std=gnu11 -w))))
 
 
@@ -55,6 +57,7 @@
   (language c)
   (names hash_simple_probe hash64_probe hash65_probe hash66_probe hash67_probe hash68_probe)
   (include_dirs ../lib/robdd/c)
+  (extra_deps (glob_files ../lib/robdd/c/robdd*.c))
   (flags (:standard -std=gnu11 -fgnu89-inline -w))))
 
 
@@ -105,4 +108,8 @@
 
 (test
  (name test_robdd_examples)
+ (libraries robdds))
+
+(test
+ (name test_c_canonical)
  (libraries robdds))

@@ -82,6 +82,11 @@ static robdd robdd_of_table(uint64_t t){
   return out;
 }
 
+static int robdd_eq(robdd a, robdd b){
+  return a.i == b.i &&
+    (a.i == table ? a.r.table == b.r.table : a.r.binary == b.r.binary);
+}
+
 static void retain(robdd a){
   if (a.i == binary) a.r.binary->nref ++;
 }
@@ -207,11 +212,7 @@ static robdd make(int var, robdd t, robdd f){
     assert (f.i == table || f.r.binary->var < var);
     assert (t.i == table || t.r.binary->var < var);
 
-    if (t.i == table && f.i == table && t.r.table == f.r.table) {
-      return t;
-    }
-
-    if (t.i == binary && f.i == binary && t.r.binary->uid == f.r.binary->uid){
+    if (robdd_eq(t, f)) {
       retain(t);
       return t;
     }

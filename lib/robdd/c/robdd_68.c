@@ -162,12 +162,10 @@ static inline robdd robdd_of_table(uint64_t t){
   return out;
 }
 
-static int robdd_eq(robdd a, robdd b){
+static inline int robdd_eq(robdd a, robdd b){
   return a.i == b.i &&
-    (
-     (a.i == table && b.r.table == a.r.table) ||
-     (a.i == binary && b.r.binary->uid == a.r.binary->uid)
-     );
+    (a.i == table ? a.r.table == b.r.table :
+     a.r.binary == b.r.binary && !!a.not == !!b.not);
 }
 
 static inline void retain(robdd a){
@@ -206,20 +204,6 @@ static uint64_t hash_node68(uint64_t a, uint64_t b, int var,
   uint64_t tags = ((uint64_t)(unsigned int)var << 3) |
                   ((uint64_t)!!a_binary << 2) | ((uint64_t)!!b_binary << 1) | !!a_not;
   return hash_pair68(a, b) ^ hash_mix68(tags);
-}
-
-static int findPtrInCache(robdd t){
-  int i;
-  for (i = 0; i < LENHASH; i++){
-    struct list *cache = tab_hash_make[i];
-    while(cache != NULL){
-      robdd c = cache->r;
-      cache = cache->next;
-      if (robdd_eq(t, c.r.binary->false)) return 1;
-      if (robdd_eq(t, c.r.binary->true)) return 1;
-    }
-  }
-  return 0;
 }
 
 static inline void remInCache(robdd t){
@@ -324,20 +308,10 @@ static inline robdd make(int var, robdd t, robdd f){
     assert (f.i == table || robdd_var(f.r.binary) < var);
     assert (t.i == table || robdd_var(t.r.binary) < var);
 
-    if (t.i == table && f.i == table &&
-        t.r.table == f.r.table
-        ){
+    if (robdd_eq(t, f)) {
       retain(t);
       return t;
-      }
-
-    if (t.i == binary && f.i == binary &&
-        t.r.binary->uid == f.r.binary->uid &&
-        t.not == f.not
-        ){
-      retain(t);
-      return t;
-      }
+    }
 
     int not_;
     if ((f.i == binary && f.not) || (f.i == table && f.r.table & 1)){
@@ -394,7 +368,6 @@ static inline void release(robdd a){
     if (refs == 0) abort();
     robdd_set_refcount(a.r.binary, refs - 1);
     if (refs == 1){
-      //      assert(findPtrInCache(a) == 0);
       #ifndef NOCACHE
       remInCache(a);
       #endif

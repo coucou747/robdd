@@ -23,23 +23,6 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
   let children = C_native.children
   let truth = C_native.truth
 
-  (* Compare les fonctions même lorsque leurs racines ne sont pas identiques. *)
-  let equal_raw a b =
-    let cache = Hashtbl.create 128 in
-    let rec equal a b =
-      if a = b then true else
-      let va = top a and vb = top b in
-      if va < 0 && vb < 0 then truth a = truth b else
-      match Hashtbl.find_opt cache (a, b) with
-      | Some result -> result
-      | None ->
-          let v = max va vb in
-          let at, af = if va = v then children a else a, a in
-          let bt, bf = if vb = v then children b else b, b in
-          let result = equal at bt && equal af bf in
-          Hashtbl.add cache (a, b) result; result
-    in equal a b
-
   let node var yes no =
     if yes = no then yes else C_native.node version var yes no
 
@@ -117,9 +100,8 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     | [] -> assert false
     | xs -> not' (conj (List.map not' xs))
 
-  let equals a b =
-    ignore (vars_union a.vars b.vars);
-    equal_raw a.root b.root
+  (* Var.index est injectif et cohérent avec l'ordre, selon IndexedVariable. *)
+  let equals a b = C_native.equal a.root b.root
 
   let fetch get bdd =
     let rec loop a =

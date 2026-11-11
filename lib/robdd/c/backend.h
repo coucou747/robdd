@@ -10,6 +10,8 @@ struct robdd_backend {
   int (*children)(const void *, void **, void **);
   void (*release)(void *);
   struct robdd_key (*key)(const void *);
+  /* Égalité des fonctions canoniques, cohérente avec la clé de hachage. */
+  int (*equal)(const void *, const void *);
   /* Chaque opérateur renvoie une référence appartenant à l'appelant. */
   void *(*negate)(const void *);
   void *(*conjunction)(const void *, const void *);

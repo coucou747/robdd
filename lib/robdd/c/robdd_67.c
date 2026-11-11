@@ -127,6 +127,12 @@ static inline robdd robdd_of_table(uint64_t t){
   return out;
 }
 
+static inline int robdd_eq(robdd a, robdd b){
+  return a.i == b.i &&
+    (a.i == table ? a.r.table == b.r.table :
+     a.r.binary == b.r.binary && !!a.not == !!b.not);
+}
+
 static inline void retain(robdd a){
   if (a.i == binary) a.r.binary->nref ++;
 }
@@ -264,20 +270,14 @@ static inline robdd make(int var, robdd t, robdd f){
     assert (f.i == table || f.r.binary->var < var);
     assert (t.i == table || t.r.binary->var < var);
 
-    if (t.i == table && f.i == table && t.r.table == f.r.table) {
+    if (robdd_eq(t, f)) {
+      retain(t);
       return t;
     }
 
-    if (t.i == binary && f.i == binary &&
-        t.r.binary->uid == f.r.binary->uid &&
-        t.not == f.not
-        ){
-      retain(t);
-      return t;
-      }
-
+    /* La branche fausse normalisée vaut zéro pour l’affectation tout à faux. */
     int not_;
-    if (f.i == binary && f.not){
+    if ((f.i == binary && f.not) || (f.i == table && (f.r.table & 1))){
       f = not(f);
       t = not(t);
       not_ = 1;

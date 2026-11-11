@@ -1,6 +1,7 @@
 type t
 external constant : int -> bool -> t = "caml_robdd_constant"
 external node : int -> int -> t -> t -> t = "caml_robdd_node"
+external equal : t -> t -> bool = "caml_robdd_equal"
 external top : t -> int = "caml_robdd_top"
 external truth : t -> bool = "caml_robdd_truth"
 external children : t -> t * t = "caml_robdd_children"

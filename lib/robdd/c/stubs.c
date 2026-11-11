@@ -142,6 +142,18 @@ CAMLprim value caml_robdd_node(value vv, value vi, value vt, value vf) {
   if (!Handle(out)->node) caml_raise_out_of_memory();
   CAMLreturn(out);
 }
+CAMLprim value caml_robdd_equal(value va, value vb) {
+  CAMLparam2(va, vb);
+  COUNT_EXTERNAL_CALL();
+  struct handle *a = Handle(va), *b = Handle(vb);
+  int result;
+  if (a->version != b->version) CAMLreturn(Val_false);
+  pthread_mutex_lock(&mutex);
+  result = a->backend->equal(a->node, b->node);
+  pthread_mutex_unlock(&mutex);
+  CAMLreturn(Val_bool(result));
+}
+
 CAMLprim value caml_robdd_top(value vv) {
   CAMLparam1(vv);
   COUNT_EXTERNAL_CALL();
