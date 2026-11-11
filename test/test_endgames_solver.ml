@@ -1,0 +1,83 @@
+(* Petit graphe résolu à la main : vérifie minimax, distances, cycles,
+   captures nulles et recherche bornée indépendamment d'un encodage d'échecs. *)
+module E = Chess.Endgames
+module Var = struct
+  type t = int * int
+  let compare = Stdlib.compare
+  let equal = (=)
+  let pp f (bit,board) = Format.fprintf f "%d:%d" bit board
+  let index (bit,board) = 7 - 2*bit - board
+end
+module type Factory = functor (V : Robdds.Intf.IndexedVariable) -> Robdds.Intf.S with type var = V.t
+module Test (F : Factory) = struct
+  module B = F(Var)
+  type position = { turn : E.color; state : int }
+  type move = position * position
+  let vars board = List.init 4 (fun bit -> bit,board)
+  let value board n = B.conj (List.init 4 (fun bit -> B.assertvar (bit,board) (n land (1 lsl bit) <> 0)))
+  let white = [1;3;5;7;8] and black = [0;2;4;6;9]
+  module G = struct
+    type bdd = B.t
+    type var = B.var
+    type nonrec position = position
+    type nonrec move = move
+    let variables = function E.Current -> vars 0 | E.Next -> vars 1
+    let valid turn = B.disj (List.map (value 0) (if turn = E.White then white else black))
+    let black_in_check = value 0 0
+    let active = B.not' (value 0 8)
+    let relations turn =
+      let edges = if turn = E.White then [1,0;3,2;5,4;5,0;7,6]
+        else [2,1;4,1;4,3;6,1;6,7;9,8] in
+      List.map (fun (a,b) -> B.((&&&) (value 0 a) (value 1 b))) edges
+    let is_valid p = List.mem p.state (if p.turn = E.White then white else black)
+    let turn p = p.turn
+    let assignment p (bit,board) = assert (board=0); p.state land (1 lsl bit) <> 0
+    let decode turn bindings =
+      let state = List.fold_left (fun acc ((bit,_),v) -> if v then acc lor (1 lsl bit) else acc) 0 bindings in
+      {turn;state}
+    let move p next = p,next
+    let destination = snd
+    let compare_moves = Stdlib.compare
+    let equal_positions = (=)
+  end
+  module S = E.Solver(B)(G)
+  let p turn state = {turn;state}
+  let dst = List.map (fun (_,next) -> next.state)
+  let run () =
+    let observed = ref [] in
+    let limited = S.build ~max_plies:3 ~on_layer:(fun layer -> observed := layer :: !observed) () in
+    assert (List.rev !observed = S.layer_counts limited);
+    assert (not (S.complete limited));
+    assert (S.outcome limited (p E.Black 0) = E.Mate_in 0);
+    assert (S.outcome limited (p E.White 1) = E.Mate_in 1);
+    assert (S.outcome limited (p E.Black 2) = E.Mate_in 2);
+    assert (S.outcome limited (p E.White 3) = E.Mate_in 3);
+    assert (S.outcome limited (p E.Black 4) = E.Unknown);
+    assert (S.best_moves limited (p E.Black 4) = None);
+    assert (S.exact_mates limited E.Black 4 = None);
+    assert (S.outcome limited (p E.Black 9) = E.Draw);
+    assert (dst (Option.get (S.best_moves limited (p E.Black 9))) = [8]);
+    let line, repeated = Option.get (S.principal_variation limited (p E.White 3)) in
+    assert (List.length line = 3 && not repeated);
+    let report = S.build () in
+    assert (S.complete report);
+    assert (S.totals report = (3, Some 2, 3, Some 2));
+    assert (S.count_only () = (3, Some 2, 3, Some 2));
+    assert (S.outcome report (p E.Black 4) = E.Mate_in 4);
+    assert (dst (Option.get (S.best_moves report (p E.Black 4))) = [3]);
+    assert (dst (Option.get (S.best_moves report (p E.White 5))) = [0]);
+    assert (S.outcome report (p E.White 7) = E.Draw);
+    assert (S.outcome report (p E.Black 6) = E.Draw);
+    let line, repeated = Option.get (S.principal_variation report (p E.White 7)) in
+    assert (List.length line = 2 && repeated);
+    let visited = ref [] in
+    S.iter_positions E.White (fun p -> visited := p.state :: !visited) (Option.get (S.exact_mates report E.White 1));
+    assert (List.sort Int.compare !visited = [1;5]);
+    assert (try ignore (S.build ~max_plies:(-1) ()); false with Invalid_argument _ -> true);
+    assert (try ignore (S.outcome report (p E.White 0)); false with Invalid_argument _ -> true);
+    assert (try ignore (S.moves report (p E.White 0)); false with Invalid_argument _ -> true)
+end
+module Plain = Test(Robdds.Plain.Make)
+module Table = Test(Robdds.Table.Make)
+module C68 = Test(Robdds.C68.Make)
+let () = Plain.run (); Table.run (); C68.run ()
