@@ -144,3 +144,7 @@
  (alias runtest)
  (deps test_chess_solve.py ../bin/chessSolve.exe)
  (action (run python3 %{dep:test_chess_solve.py} %{dep:../bin/chessSolve.exe})))
+
+(test
+ (name test_optimal_play)
+ (libraries robdds chess))

@@ -392,35 +392,27 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
       iter (fun bindings -> result := D.decode (other p.turn) bindings :: !result) (D.variables Current) states;
       !result) (p.material :: dependencies p.material)
     |> List.sort_uniq Stdlib.compare
-  (* Le perdant retarde le mat ; le gagnant le précipite. Les couches
-     globales permettent de sélectionner d-1 même après capture/promotion. *)
-  let best_moves table p =
-    let result=outcome table p in
+  (* L'adaptateur fournit les valeurs de la bonne table après chaque coup ;
+     la politique de sélection et le parcours sont indépendants des espaces. *)
+  let evaluate table p =
+    let result=match outcome table p with
+      | Win -> Optimal_play.Win | Lose -> Optimal_play.Lose
+      | Draw -> Optimal_play.Draw | Unknown -> Optimal_play.Unknown in
     let module S=(val table.states : Assignment) in
+    let remaining=Option.bind table.distances (fun distances -> Solver.distance distances p.turn (S.assignment p)) in
     let v=values table p.turn in
-    if fetch (S.assignment p) B.(v.mate ||| v.stalemate ||| v.dead) then [] else
-    let moves=successors p in
-    let child (next : position)=Option.get (lookup next.material) in
-    let suitable next=match result,outcome (child next) next with
-      | Win,Lose | Lose,Win | Draw,Draw -> true | _ -> false in
-    let moves=List.filter suitable moves in
-    match table.distances,result with
-    | Some _,(Win | Lose) ->
-        let remaining=Option.get (distance table p)-1 in
-        List.filter (fun next -> distance (child next) next=Some remaining) moves
-    | _ -> moves
+    let terminal=fetch (S.assignment p) B.(v.mate ||| v.stalemate ||| v.dead) in
+    Optimal_play.{result;distance=remaining;terminal}
+  let best_moves table p =
+    let evaluate_next (next : position)=evaluate (Option.get (lookup next.material)) next in
+    (* Valider également que la table explicite correspond à la source. *)
+    ignore (outcome table p);
+    Option.get (Optimal_play.best_moves ~evaluate:evaluate_next ~moves:successors ~destination:Fun.id p)
   let principal_variation table p =
     let initial=outcome table p in
     if table.distances=None && (initial=Win || initial=Lose) then
       invalid_arg "ligne décisive : utiliser solve ~distances:true";
-    let visited=Hashtbl.create 64 in
-    let rec walk (p : position) reversed=
-      if Hashtbl.mem visited p then List.rev reversed,true else begin
-        Hashtbl.add visited p ();
-        let current=Option.get (lookup p.material) in
-        match best_moves current p with
-        | [] -> List.rev reversed,false
-        | next::_ -> walk next (next::reversed)
-      end in
-    walk p []
+    let best (p : position)=Some (best_moves (Option.get (lookup p.material)) p) in
+    Option.get (Optimal_play.principal_variation ~visited:(Optimal_play.hashed_visited ())
+      ~best_moves:best ~destination:Fun.id p)
 end

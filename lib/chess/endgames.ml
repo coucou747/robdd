@@ -148,6 +148,7 @@ module Solver (B : Robdds.Intf.S)
     (G : Game with type bdd = B.t and type var = B.var) = struct
   open B
   module Symbolic = Symbolic_space.Make(B)
+  module Predecessors = Minimax_predecessors.Make(B)
   let current = G.variables Current
   let projection = Symbolic.create ~source:current ~target:current ~target_next:(G.variables Next)
   let before = Symbolic.before projection
@@ -194,7 +195,7 @@ module Solver (B : Robdds.Intf.S)
       notify White (2*index-1) white white';
       let whites' = if keep_layers then white'::whites else whites in
       if not (within (2*index)) then report false white' black whites' blacks else
-      let black' = black ||| (vb &&& has_black &&& not' (before_black (vw &&& not' white'))) in
+      let black' = black ||| (vb &&& has_black &&& not' (Predecessors.escaping ~before:before_black ~valid:vw ~winning:white')) in
       notify Black (2*index) black black';
       if equals white white' && equals black black' then report true white black whites blacks
       else loop (index+1) white' black' (black' &&& not' black) whites'
@@ -263,21 +264,19 @@ module Solver (B : Robdds.Intf.S)
     let result = ref [] in
     iter_positions next_turn (fun next -> result := G.move p next :: !result) successors;
     List.sort G.compare_moves !result
-  (* [None] signifie que le résultat de la position n'est pas encore connu. *)
-  let best_moves r p =
+  let evaluate r p =
     match outcome r p with
-    | Unknown -> None
-    | Mate_in 0 -> Some []
-    | Mate_in n -> Some (List.filter (fun m -> outcome r (G.destination m) = Mate_in (n-1)) (moves r p))
-    | Draw -> Some (List.filter (fun m -> outcome r (G.destination m) = Draw) (moves r p))
+    | Unknown -> Optimal_play.{result=Unknown;distance=None;terminal=false}
+    | Draw -> Optimal_play.{result=Draw;distance=None;terminal=false}
+    | Mate_in n ->
+        let result=if G.turn p=White then Optimal_play.Win else Optimal_play.Lose in
+        Optimal_play.{result;distance=Some n;terminal=(n=0)}
+  let best_moves r p =
+    Optimal_play.best_moves ~evaluate:(evaluate r) ~moves:(moves r) ~destination:G.destination p
   let principal_variation r p =
-    let rec loop visited p acc =
-      if List.exists (G.equal_positions p) visited then Some (List.rev acc, true) else
-      match best_moves r p with
-      | None -> None
-      | Some [] -> Some (List.rev acc, false)
-      | Some (m::_) -> loop (p::visited) (G.destination m) (m::acc)
-    in loop [] p []
+    Optimal_play.principal_variation ~visited:(Optimal_play.list_visited ~equal:G.equal_positions ())
+      ~best_moves:(best_moves r) ~destination:G.destination p
+
 end
 
 (** Deux espaces indépendants ; les ensembles cibles restent exprimés dans
@@ -337,6 +336,7 @@ type 'a classification = {
 }
 module Retrograde (B : Robdds.Intf.S) = struct
   open B
+  module Predecessors = Minimax_predecessors.Make(B)
   type arc = { target : color -> B.t classification; preimage : color -> B.t -> B.t }
   type report = { white : B.t classification; black : B.t classification;
                   complete : bool; iterations : int }
@@ -347,23 +347,26 @@ module Retrograde (B : Robdds.Intf.S) = struct
     let prepare color =
       let opponent = other color and domain = valid color in
       let external_has = any (List.map (fun a -> a.preimage color (a.target opponent).valid) exits) in
-      let external_win = any (List.map (fun a -> a.preimage color (a.target opponent).lose) exits) in
-      let external_bad = any (List.map (fun a ->
-        let target = a.target opponent in a.preimage color (target.valid &&& not' target.win)) exits) in
+      let external_moves = Predecessors.union (List.map (fun a ->
+        let target=a.target opponent in
+        Predecessors.of_target ~before:(a.preimage color) ~valid:target.valid
+          ~winning:target.win ~losing:target.lose) exits) in
       let has_move = external_has ||| internal color (valid opponent) in
       let mate = domain &&& in_check color &&& not' has_move in
       let stalemate = domain &&& not' (in_check color) &&& not' has_move in
       let dead = domain &&& dead color &&& not' (mate ||| stalemate) in
       let active = domain &&& not' (mate ||| stalemate ||| dead) in
       {valid=domain; mate; stalemate; dead; win=f; lose=mate; draw=stalemate ||| dead},
-      (active,has_move,external_win,external_bad)
+      (active,has_move,external_moves)
     in
     let white,wp = prepare White and black,bp = prepare Black in
-    let step color (active,has_move,external_win,external_bad) old opponent =
-      let win = old.win ||| (active &&& (external_win ||| internal color opponent.lose)) in
-      let bad = internal color (opponent.valid &&& not' opponent.win) in
-      let lose = old.lose ||| (active &&& has_move &&& not' external_bad &&& not' bad) in
-      {old with win; lose}
+    let step color (active,has_move,external_moves) old opponent =
+      let internal_moves=Predecessors.of_target ~before:(internal color) ~valid:opponent.valid
+          ~winning:opponent.win ~losing:opponent.lose in
+      let incoming=Predecessors.union [external_moves;internal_moves] in
+      let next=Predecessors.advance ~winning_domain:active ~losing_domain:(active &&& has_move)
+          {winning=old.win;losing=old.lose} incoming in
+      {old with win=next.winning;lose=next.losing}
     in
     let finish complete iterations white black =
       let finish values =
@@ -383,7 +386,7 @@ module Retrograde (B : Robdds.Intf.S) = struct
     in loop 0 white black
   let values report = function White -> report.white | Black -> report.black
 
-  type distance_layer = { winning : B.t; losing : B.t }
+  type distance_layer = Predecessors.values = { winning : B.t; losing : B.t }
   type distances = { white_layers : distance_layer array; black_layers : distance_layer array }
   type distance_arc = { game : arc; layers : color -> int -> distance_layer }
   let at_most distances color plies =
@@ -400,15 +403,14 @@ module Retrograde (B : Robdds.Intf.S) = struct
        externe peut n'être connue qu'à un horizon plus lointain. *)
     let step color horizon previous opponent =
       let final=values report color and enemy=values report (other color) in
-      let external_wins=any (List.map (fun a ->
-        a.game.preimage color (a.layers (other color) (horizon-1)).losing) exits) in
-      let external_bad=any (List.map (fun a ->
-        let target=a.game.target (other color) in
-        a.game.preimage color (target.valid &&& not' (a.layers (other color) (horizon-1)).winning)) exits) in
-      let winning=previous.winning ||| (final.win &&& (external_wins ||| internal color opponent.losing)) in
-      let losing=previous.losing ||| (final.lose &&& not' external_bad &&&
-          not' (internal color (enemy.valid &&& not' opponent.winning))) in
-      {winning;losing} in
+      let external_moves=List.map (fun a ->
+        let target=a.game.target (other color) and layer=a.layers (other color) (horizon-1) in
+        Predecessors.of_target ~before:(a.game.preimage color) ~valid:target.valid
+          ~winning:layer.winning ~losing:layer.losing) exits in
+      let internal_moves=Predecessors.of_target ~before:(internal color) ~valid:enemy.valid
+          ~winning:opponent.winning ~losing:opponent.losing in
+      Predecessors.advance ~winning_domain:final.win ~losing_domain:final.lose previous
+        (Predecessors.union (internal_moves::external_moves)) in
     let rec loop horizon w b whites blacks=
       if covered White w && covered Black b then
         {white_layers=Array.of_list (List.rev whites);black_layers=Array.of_list (List.rev blacks)}

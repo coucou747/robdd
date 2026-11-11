@@ -582,3 +582,11 @@ les captures et promotions vers les autres tables ; seuls les changements de
 pièces sont affichés. `--en-passant f6` représente un droit de prise en passant
 valide pour la position saisie. Les positions restent sans droits de roque.
 Les benchmarks gardent le calcul W/L/D seul, sans coût de stockage des couches.
+
+`Chess.Optimal_play` partage la sélection des coups et le parcours des lignes
+principales entre les finales spécialisées et le modèle matériel générique.
+L'ordre des coups reste défini par chaque modèle. `Chess.Minimax_predecessors`
+partage les prédécesseurs existentiels/universels et l'extension monotone des
+ensembles entre W/L/D et les horizons de distance. Les boucles gardent leurs
+critères d'arrêt respectifs : stabilisation des valeurs pour W/L/D, couverture
+des positions décisives pour les distances, même après des couches vides.
