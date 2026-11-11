@@ -3,9 +3,7 @@
 #ifdef B68_NOALLOC
 #define NOMALLOC
 #endif
-#define ROBDD_EMBEDDED
 #include "robdd_68.c"
-#undef ROBDD_EMBEDDED
 #include <limits.h>
 #include <stdint.h>
 #ifdef B68_NOALLOC

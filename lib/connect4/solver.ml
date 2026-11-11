@@ -141,7 +141,6 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
     Format.printf "Positions terminales (victoire ou nul) : %d\n%!"
       (count_solutions ended);
 
-(*  Format.printf "@[<v 2>digraph draw {@\n%a@]@\n}\n" pp draw ; *)
   let transition color =
     let coups = List.map (fun (x, y) ->
       let case0 = Case.make 0 color x y

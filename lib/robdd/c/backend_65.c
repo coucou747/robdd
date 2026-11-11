@@ -1,7 +1,5 @@
 #include "backend.h"
-#define ROBDD_EMBEDDED
 #include "robdd_65.c"
-#undef ROBDD_EMBEDDED
 extern const struct robdd_backend backend_65;
 
 static void *constant(int x) { return robdd_of_table(x ? UINT64_MAX : 0); }

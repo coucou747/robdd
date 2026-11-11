@@ -1,8 +1,6 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
-#define ROBDD_EMBEDDED
 #include "robdd_67.c"
-#undef ROBDD_EMBEDDED
 #include "count_positions_probe.h"
 
 CAMLprim value caml_test_count67_false_table(value unit) {

@@ -1,9 +1,7 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
-#define ROBDD_EMBEDDED
 #include "robdd_65.c"
-#undef ROBDD_EMBEDDED
 
 CAMLprim value caml_test_hash65(value unit) {
   CAMLparam1(unit);

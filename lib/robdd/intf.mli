@@ -36,7 +36,6 @@ module type S = sig
   val equal_var : var -> var -> t
   val equals : t -> t -> bool
   val fetch : (var -> bool) -> t -> bool
-  val pp : Format.formatter -> t -> unit
 
   (** [count] et [iter] prennent la liste, sans doublons, de toutes les
       variables du diagramme et éventuellement de variables supplémentaires. *)

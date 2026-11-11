@@ -149,44 +149,6 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
     | [] -> assert false
     | hd::tl -> List.fold_left (orc cache) hd tl
  
-  let pres_lien f t = match t.t with
-    | True -> Format.fprintf f "True"
-    | False -> Format.fprintf f "False"
-    | Tree (var, _, _) -> Var.pp f var
-
-  let pp_lien f t = Format.fprintf f "%d" t.id
-
-  let rec pp_vars cache f t =
-    if not(Hashtbl.mem cache t.id ) then
-      begin
-        Hashtbl.add cache t.id ();
-        match t.t with
-        | Tree (_, iftrue, iffalse) ->
-            Format.fprintf f "%a [label=\"%a\"];@\n%a%a" pp_lien t pres_lien t
-              (pp_vars cache) iftrue
-                  (pp_vars cache) iffalse
-        | _ -> Format.fprintf f "%a [label=\"%a\"];@\n" pp_lien t pres_lien t
-      end
-        
-  let rec pp_links cache f t =
-    if not(Hashtbl.mem cache t.id ) then
-      begin
-        Hashtbl.add cache t.id ();
-        match t.t with
-        | Tree (_, iftrue, iffalse) ->
-            Format.fprintf f "%a -> %a [arrowhead=box];@\n%a -> %a [arrowhead=obox];@\n%a%a"
-              pp_lien t pp_lien iftrue
-                  pp_lien t pp_lien iffalse
-                      (pp_links cache) iftrue
-                          (pp_links cache) iffalse
-        | _ -> ()
-      end
-
-  let pp f t =
-    let cachevars = Hashtbl.create hashtbl_size in
-    let cachelinks = Hashtbl.create hashtbl_size in
-    Format.fprintf f "%a%a" (pp_vars cachevars) t (pp_links cachelinks) t
-
   let rename_variables map l =
     let cache = Hashtbl.create hashtbl_size in
     let rec transform l = match l.t with

@@ -1,9 +1,7 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
-#define ROBDD_EMBEDDED
 #include "robdd_66.c"
-#undef ROBDD_EMBEDDED
 
 static int distinct(const uint64_t *values, int count) {
   int i, j, unique = 0;

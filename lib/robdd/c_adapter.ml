@@ -232,22 +232,4 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       end
     in loop bdd.root
 
-  let pp formatter bdd =
-    let ids = Hashtbl.create 128 in
-    let rec emit a =
-      match Hashtbl.find_opt ids a with
-      | Some id -> id
-      | None ->
-          let id = Hashtbl.length ids in
-          Hashtbl.add ids a id;
-          let v = top a in
-          if v < 0 then Format.fprintf formatter "%d [label=\"%b\"];@\n" id (truth a)
-          else begin
-            Format.fprintf formatter "%d [label=\"%a\"];@\n" id Var.pp (IntMap.find v bdd.vars);
-            let yes, no = children a in
-            let yi = emit yes and ni = emit no in
-            Format.fprintf formatter "%d -> %d [arrowhead=box];@\n%d -> %d [arrowhead=obox];@\n" id yi id ni
-          end;
-          id
-    in ignore (emit bdd.root)
 end

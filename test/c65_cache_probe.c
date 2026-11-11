@@ -1,9 +1,7 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
-#define ROBDD_EMBEDDED
 #include "robdd_65.c"
-#undef ROBDD_EMBEDDED
 
 static void check(int condition, const char *message) {
   if (!condition) caml_failwith(message);

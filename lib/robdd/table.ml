@@ -121,7 +121,6 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
               index rest (bit lsl 1) (if get v then result lor bit else result)
         in table_bit table (index vars 1 0)
 
-  let pp formatter bdd = Core.pp formatter (to_core bdd)
   let count vars bdd = Core.count vars (to_core bdd)
   let iter fn vars bdd = Core.iter fn vars (to_core bdd)
   let rename_variables map bdd = of_core (Core.rename_variables map (to_core bdd))
