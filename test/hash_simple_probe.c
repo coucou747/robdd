@@ -1,7 +1,7 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
-#include "hash_test_simple_src.h"
+#include "robdd.c"
 
 CAMLprim value caml_test_hash_simple(value unit) {
   CAMLparam1(unit);

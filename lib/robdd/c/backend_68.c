@@ -1,35 +1,13 @@
 #include "backend.h"
+/* Les deux variantes compilent la même implémentation avec un allocateur différent. */
 #ifdef B68_NOALLOC
 #define NOMALLOC
-#include "prefix_68_noalloc.h"
-#define b68_and b68n_and
-#define b68_false b68n_false
-#define b68_make b68n_make
-#define b68_multi_and b68n_multi_and
-#define b68_not b68n_not
-#define b68_or b68n_or
-#define b68_release b68n_release
-#define b68_retain b68n_retain
-#define b68_robdd_of_table b68n_robdd_of_table
-#define b68_true b68n_true
-#else
-#include "prefix_68.h"
 #endif
-#include "robdd_68_src.h"
-#include "unprefix_68.h"
+#define ROBDD_EMBEDDED
+#include "robdd_68.c"
+#undef ROBDD_EMBEDDED
 #include <limits.h>
 #include <stdint.h>
-#ifdef B68_NOALLOC
-extern void b68n_and_create_caches(void);
-extern void b68n_and_remove_caches(void);
-#define B68_CACHE_SCOPE_BEGIN b68n_and_create_caches
-#define B68_CACHE_SCOPE_END b68n_and_remove_caches
-#else
-extern void b68_and_create_caches(void);
-extern void b68_and_remove_caches(void);
-#define B68_CACHE_SCOPE_BEGIN b68_and_create_caches
-#define B68_CACHE_SCOPE_END b68_and_remove_caches
-#endif
 #ifdef B68_NOALLOC
 extern const struct robdd_backend backend_68_noalloc;
 void backend_68_noalloc_cache_profile_reset(void) {
@@ -81,11 +59,11 @@ void backend_68_cache_profile_snapshot(uint64_t *out) {
 #endif
 
 static void *constant(int x) {
-  robdd *r = malloc(sizeof *r); if (r) *r = b68_robdd_of_table(x ? UINT64_MAX : 0); return r;
+  robdd *r = malloc(sizeof *r); if (r) *r = robdd_of_table(x ? UINT64_MAX : 0); return r;
 }
 static void *node(int v, const void *t, const void *f) {
   if (v < 0 || v > UINT8_MAX) return NULL;
-  robdd *r = malloc(sizeof *r); if (r) *r = b68_make(v, *(const robdd *)t, *(const robdd *)f); return r;
+  robdd *r = malloc(sizeof *r); if (r) *r = make(v, *(const robdd *)t, *(const robdd *)f); return r;
 }
 static int top(const void *p) {
   const robdd *r = p;
@@ -97,40 +75,40 @@ static int children(const void *p, void **t, void **f) {
   if (!a || !b) { free(a); free(b); *t = *f = NULL; return 0; }
   if (r->i == table) {
     int v = table_top(r->r.table);
-    *a = b68_robdd_of_table(table_branch(r->r.table, v, 1));
-    *b = b68_robdd_of_table(table_branch(r->r.table, v, 0));
+    *a = robdd_of_table(table_branch(r->r.table, v, 1));
+    *b = robdd_of_table(table_branch(r->r.table, v, 0));
   } else {
-    *a = r->r.binary->b68_true; *b = r->r.binary->b68_false;
-    if (r->b68_not) { *a = b68_not(*a); *b = b68_not(*b); }
-    b68_retain(*a); b68_retain(*b);
+    *a = r->r.binary->true; *b = r->r.binary->false;
+    if (r->not) { *a = not(*a); *b = not(*b); }
+    retain(*a); retain(*b);
   }
   *t = a; *f = b; return 1;
 }
-static void destroy(void *p) { if (p) { b68_release(*(robdd *)p); free(p); } }
+static void destroy(void *p) { if (p) { release(*(robdd *)p); free(p); } }
 static struct robdd_key key(const void *p) {
   const robdd *r = p;
   struct robdd_key k = { r->i == table ? 0 : 1, 0, 0, 0 };
   if (r->i == table) k.bits = r->r.table;
-  else { k.pointer = (uintptr_t)r->r.binary; k.negated = !!r->b68_not; }
+  else { k.pointer = (uintptr_t)r->r.binary; k.negated = !!r->not; }
   return k;
 }
 static void init_terminals(void) {
-  b68_true = b68_robdd_of_table(UINT64_MAX);
-  b68_false = b68_robdd_of_table(0);
+  true = robdd_of_table(UINT64_MAX);
+  false = robdd_of_table(0);
 }
 static void *negate(const void *a) {
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = b68_not(*(const robdd *)a); b68_retain(*r); }
+  if (r) { init_terminals(); *r = not(*(const robdd *)a); retain(*r); }
   return r;
 }
 static void *conjunction(const void *a, const void *b) {
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = b68_and(*(const robdd *)a, *(const robdd *)b); }
+  if (r) { init_terminals(); *r = and(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
 static void *disjunction(const void *a, const void *b) {
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = b68_or(*(const robdd *)a, *(const robdd *)b); }
+  if (r) { init_terminals(); *r = or(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
 static void *multi_conjunction(const void *const *values, size_t n) {
@@ -142,10 +120,10 @@ static void *multi_conjunction(const void *const *values, size_t n) {
   if (!args) return NULL;
   for (i = 0; i < n; ++i) args[i] = *(const robdd *)values[i];
   init_terminals();
-  result = b68_multi_and(args, (int)n);
+  result = multi_and(args, (int)n);
   free(args);
   robdd *out = malloc(sizeof(*out));
-  if (!out) { b68_release(result); return NULL; }
+  if (!out) { release(result); return NULL; }
   *out = result;
   return out;
 }
@@ -193,7 +171,7 @@ struct transform_context {
 static struct transform_key transform_key_of(robdd value) {
   struct transform_key key;
   key.kind = value.i == table ? 0 : 1;
-  key.negated = value.i == table ? 0 : !!value.b68_not;
+  key.negated = value.i == table ? 0 : !!value.not;
   key.identity = value.i == table ? value.r.table : (uint64_t)value.r.binary->uid;
   return key;
 }
@@ -295,7 +273,7 @@ static int memo_insert(struct transform_memo *memo, struct transform_key key, ro
   if (!entry) return 0;
   entry->key = key;
   entry->value = value;
-  b68_retain(value);
+  retain(value);
   entry->next = memo->buckets[bucket];
   memo->buckets[bucket] = entry;
   ++memo->size;
@@ -343,14 +321,14 @@ static int support_add(struct transform_context *ctx, int var) {
 static void logical_children(robdd value, robdd *yes, robdd *no) {
   if (value.i == table) {
     int var = table_top(value.r.table);
-    *yes = b68_robdd_of_table(table_branch(value.r.table, var, 1));
-    *no = b68_robdd_of_table(table_branch(value.r.table, var, 0));
+    *yes = robdd_of_table(table_branch(value.r.table, var, 1));
+    *no = robdd_of_table(table_branch(value.r.table, var, 0));
   } else {
-    *yes = value.r.binary->b68_true;
-    *no = value.r.binary->b68_false;
-    if (value.b68_not) {
-      *yes = b68_not(*yes);
-      *no = b68_not(*no);
+    *yes = value.r.binary->true;
+    *no = value.r.binary->false;
+    if (value.not) {
+      *yes = not(*yes);
+      *no = not(*no);
     }
   }
 }
@@ -396,31 +374,31 @@ static robdd transform_node(struct transform_context *ctx, robdd value) {
   if (value.i == table) var = table_top(value.r.table);
   else var = robdd_var(value.r.binary);
   if (var < 0) {
-    b68_retain(value);
+    retain(value);
     return value;
   }
   key = transform_key_of(value);
   cached = memo_find(&ctx->memo, key);
   if (cached) {
-    b68_retain(cached->value);
+    retain(cached->value);
     return cached->value;
   }
   logical_children(value, &yes, &no);
   yes = transform_node(ctx, yes);
   if (ctx->failed) return (robdd){0};
   no = transform_node(ctx, no);
-  if (ctx->failed) { b68_release(yes); return (robdd){0}; }
+  if (ctx->failed) { release(yes); return (robdd){0}; }
   if (ctx->remove_mode && contains_index(ctx->remove_indices, ctx->remove_count, var)) {
     int previous_context = and_cache_context_remove68;
     and_cache_context_remove68 = 1;
-    out = b68_or(yes, no);
+    out = or(yes, no);
     and_cache_context_remove68 = previous_context;
   } else
-    out = b68_make(ctx->remove_mode ? var : mapped_index(ctx, var), yes, no);
-  b68_release(yes);
-  b68_release(no);
+    out = make(ctx->remove_mode ? var : mapped_index(ctx, var), yes, no);
+  release(yes);
+  release(no);
   if (!memo_insert(&ctx->memo, key, out)) {
-    b68_release(out);
+    release(out);
     ctx->failed = 1;
     return (robdd){0};
   }
@@ -437,7 +415,7 @@ static void transform_context_clear(struct transform_context *ctx) {
     struct memo_entry *entry = ctx->memo.buckets[i];
     while (entry) {
       struct memo_entry *next = entry->next;
-      b68_release(entry->value);
+      release(entry->value);
       free(entry);
       entry = next;
     }
@@ -452,7 +430,7 @@ static void *remove_variables_native(const void *root, const int *indices, size_
   robdd *boxed;
   int previous_context = and_cache_context_remove68;
   and_cache_context_remove68 = 1;
-  B68_CACHE_SCOPE_BEGIN();
+  and_create_caches();
   ctx.remove_mode = 1;
   ctx.remove_indices = indices;
   ctx.remove_count = count;
@@ -460,19 +438,19 @@ static void *remove_variables_native(const void *root, const int *indices, size_
   result = transform_node(&ctx, *(const robdd *)root);
   transform_context_clear(&ctx);
   if (ctx.failed) {
-    B68_CACHE_SCOPE_END();
+    and_remove_caches();
     and_cache_context_remove68 = previous_context;
     return NULL;
   }
   boxed = malloc(sizeof(*boxed));
   if (!boxed) {
-    b68_release(result);
-    B68_CACHE_SCOPE_END();
+    release(result);
+    and_remove_caches();
     and_cache_context_remove68 = previous_context;
     return NULL;
   }
   *boxed = result;
-  B68_CACHE_SCOPE_END();
+  and_remove_caches();
   and_cache_context_remove68 = previous_context;
   return boxed;
 }
@@ -510,7 +488,7 @@ static int rename_variables_native(const void *root, const int *from, const int 
   }
   boxed = malloc(sizeof(*boxed));
   if (!boxed) {
-    b68_release(result);
+    release(result);
     transform_context_clear(&ctx);
     free(ctx.support);
     return 1;

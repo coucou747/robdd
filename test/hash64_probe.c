@@ -1,9 +1,9 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
-#include "prefix_64.h"
-#include "hash_test_64_src.h"
-#include "unprefix_64.h"
+#define ROBDD_EMBEDDED
+#include "robdd_64.c"
+#undef ROBDD_EMBEDDED
 
 static int distinct(const uint64_t *values, int count) {
   int i, j, unique = 0;
@@ -19,8 +19,8 @@ CAMLprim value caml_test_hash64(value unit) {
   uint64_t fixed_zero[128], diagonal[128];
   int i;
   for (i = 0; i < 128; i++) {
-    fixed_zero[i] = b64_hash_(0, (uint64_t)i, 6) % LENHASH;
-    diagonal[i] = b64_hash_((uint64_t)i, (uint64_t)i, 1) % LENCACHEAND;
+    fixed_zero[i] = hash_(0, (uint64_t)i, 6) % LENHASH;
+    diagonal[i] = hash_((uint64_t)i, (uint64_t)i, 1) % LENCACHEAND;
   }
   if (distinct(fixed_zero, 128) < 115)
     caml_failwith("64 : collisions excessives quand la première branche est nulle");

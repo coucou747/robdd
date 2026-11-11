@@ -1,15 +1,15 @@
 #include "backend.h"
 #include <limits.h>
-#include "prefix_67.h"
-#include "robdd_67_src.h"
-#include "unprefix_67.h"
+#define ROBDD_EMBEDDED
+#include "robdd_67.c"
+#undef ROBDD_EMBEDDED
 extern const struct robdd_backend backend_67;
 
 static void *constant(int x) {
-  robdd *r = malloc(sizeof *r); if (r) *r = b67_robdd_of_table(x ? UINT64_MAX : 0); return r;
+  robdd *r = malloc(sizeof *r); if (r) *r = robdd_of_table(x ? UINT64_MAX : 0); return r;
 }
 static void *node(int v, const void *t, const void *f) {
-  robdd *r = malloc(sizeof *r); if (r) *r = b67_make(v, *(const robdd *)t, *(const robdd *)f); return r;
+  robdd *r = malloc(sizeof *r); if (r) *r = make(v, *(const robdd *)t, *(const robdd *)f); return r;
 }
 static int top(const void *p) {
   const robdd *r = p;
@@ -21,40 +21,40 @@ static int children(const void *p, void **t, void **f) {
   if (!a || !b) { free(a); free(b); *t = *f = NULL; return 0; }
   if (r->i == table) {
     int v = table_top(r->r.table);
-    *a = b67_robdd_of_table(table_branch(r->r.table, v, 1));
-    *b = b67_robdd_of_table(table_branch(r->r.table, v, 0));
+    *a = robdd_of_table(table_branch(r->r.table, v, 1));
+    *b = robdd_of_table(table_branch(r->r.table, v, 0));
   } else {
-    *a = r->r.binary->b67_true; *b = r->r.binary->b67_false;
-    if (r->b67_not) { *a = b67_not(*a); *b = b67_not(*b); }
-    b67_retain(*a); b67_retain(*b);
+    *a = r->r.binary->true; *b = r->r.binary->false;
+    if (r->not) { *a = not(*a); *b = not(*b); }
+    retain(*a); retain(*b);
   }
   *t = a; *f = b; return 1;
 }
-static void destroy(void *p) { if (p) { b67_release(*(robdd *)p); free(p); } }
+static void destroy(void *p) { if (p) { release(*(robdd *)p); free(p); } }
 static struct robdd_key key(const void *p) {
   const robdd *r = p;
   struct robdd_key k = { r->i == table ? 0 : 1, 0, 0, 0 };
   if (r->i == table) k.bits = r->r.table;
-  else { k.pointer = (uintptr_t)r->r.binary; k.negated = !!r->b67_not; }
+  else { k.pointer = (uintptr_t)r->r.binary; k.negated = !!r->not; }
   return k;
 }
 static void init_terminals(void) {
-  b67_true = b67_robdd_of_table(UINT64_MAX);
-  b67_false = b67_robdd_of_table(0);
+  true = robdd_of_table(UINT64_MAX);
+  false = robdd_of_table(0);
 }
 static void *negate(const void *a) {
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = b67_not(*(const robdd *)a); b67_retain(*r); }
+  if (r) { init_terminals(); *r = not(*(const robdd *)a); retain(*r); }
   return r;
 }
 static void *conjunction(const void *a, const void *b) {
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = b67_and(*(const robdd *)a, *(const robdd *)b); }
+  if (r) { init_terminals(); *r = and(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
 static void *disjunction(const void *a, const void *b) {
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = b67_or(*(const robdd *)a, *(const robdd *)b); }
+  if (r) { init_terminals(); *r = or(*(const robdd *)a, *(const robdd *)b); }
   return r;
 }
 static void *multi_conjunction(const void *const *values, size_t n) {
@@ -66,10 +66,10 @@ static void *multi_conjunction(const void *const *values, size_t n) {
   args = malloc(n * sizeof(*args));
   if (!args) return NULL;
   for (i = 0; i < n; ++i) args[i] = *(const robdd *)values[i];
-  result = b67_and_tab(args, (int)n);
+  result = and_tab(args, (int)n);
   free(args);
   robdd *out = malloc(sizeof(*out));
-  if (!out) { b67_release(result); return NULL; }
+  if (!out) { release(result); return NULL; }
   *out = result;
   return out;
 }

@@ -1,5 +1,5 @@
 #include "backend.h"
-#include "robdd_src.h"
+#include "robdd.c"
 extern const struct robdd_backend backend_simple;
 static void *constant(int x) { return x ? &terminal_true : &terminal_false; }
 static void *node(int v, const void *t, const void *f) { return make(v, (struct robdd *)t, (struct robdd *)f); }

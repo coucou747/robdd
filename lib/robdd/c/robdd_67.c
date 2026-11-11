@@ -16,10 +16,10 @@
 #include <stdlib.h>
 #include <assert.h>
 
-uint64_t table_false = 0;
-uint64_t table_true = -1;
+static uint64_t table_false = 0;
+static uint64_t table_true = -1;
 
-inline void table_show(uint64_t a){
+static inline void table_show(uint64_t a){
   uint64_t n = 1L << 63;
   int i;
   for (i = 0; i < 64; i++){
@@ -28,7 +28,7 @@ inline void table_show(uint64_t a){
   }
 }
 
-inline uint64_t table_truevar(char v){
+static inline uint64_t table_truevar(char v){
   uint64_t n = 1 << v;
   uint64_t t = ((1L << n) - 1) << n;
   while (n < 64){
@@ -38,7 +38,7 @@ inline uint64_t table_truevar(char v){
   return t;
 }
 
-int table_count(uint64_t table){
+static int table_count(uint64_t table){
   int c = 0;
   while (table != 0){
     c = c + (table & 1);
@@ -47,15 +47,15 @@ int table_count(uint64_t table){
   return c;
 }
 
-inline uint64_t table_and(uint64_t a, uint64_t b){
+static inline uint64_t table_and(uint64_t a, uint64_t b){
   return a & b;
 }
 
-inline uint64_t table_or(uint64_t a, uint64_t b){
+static inline uint64_t table_or(uint64_t a, uint64_t b){
   return a | b;
 }
 
-inline uint64_t table_not(uint64_t a){
+static inline uint64_t table_not(uint64_t a){
   return ~ a;
 }
 
@@ -89,8 +89,8 @@ union robdd_s_list{
   struct robdd_s robdd;
   union robdd_s_list *next;
 };
-union robdd_s_list *free_robdds = NULL;
-struct robdd_s * malloc_robdd_s(){
+static union robdd_s_list *free_robdds = NULL;
+static struct robdd_s * malloc_robdd_s(){
   if (free_robdds == NULL){
     int n = 10000, i;
     union robdd_s_list *li = malloc(n * sizeof(union robdd_s_list));
@@ -105,7 +105,7 @@ struct robdd_s * malloc_robdd_s(){
   return p;
 }
 
-void free_robdd_s(struct robdd_s *p){
+static void free_robdd_s(struct robdd_s *p){
   union robdd_s_list *a = (union robdd_s_list *)p;
   a->next = free_robdds;
   free_robdds = a;
@@ -113,10 +113,10 @@ void free_robdd_s(struct robdd_s *p){
 
 #else
 
-void free_robdd_s(struct robdd_s *p){
+static void free_robdd_s(struct robdd_s *p){
   free(p);
 }
-struct robdd_s * malloc_robdd_s(){
+static struct robdd_s * malloc_robdd_s(){
   return malloc(sizeof(struct robdd_s));
 }
 
@@ -124,11 +124,11 @@ struct robdd_s * malloc_robdd_s(){
 
 typedef struct robdd_i robdd;
 
-int global_uid = 0;
+static int global_uid = 0;
 
-robdd true, false;
+static robdd true, false;
 
-inline robdd robdd_of_table(uint64_t t){
+static inline robdd robdd_of_table(uint64_t t){
   robdd out;
   out.r.table = t;
   out.i = table;
@@ -136,7 +136,7 @@ inline robdd robdd_of_table(uint64_t t){
   return out;
 }
 
-inline void retain(robdd a){
+static inline void retain(robdd a){
   if (a.i == binary) a.r.binary->nref ++;
 }
 
@@ -145,7 +145,7 @@ struct list {
   struct list *next;
 };
 
-struct list ** tab_hash_make = NULL;
+static struct list ** tab_hash_make = NULL;
 
 #define LENHASH 100000
 
@@ -170,7 +170,7 @@ static uint64_t hash_node67(uint64_t a, uint64_t b, int var,
   return hash_pair67(a, b) ^ hash_mix67(tags);
 }
 
-inline void remInCache(robdd t){
+static inline void remInCache(robdd t){
 
   uint64_t hasht = t.r.binary->true.i == table ?
         t.r.binary->true.r.table : t.r.binary->true.r.binary->uid;
@@ -204,7 +204,7 @@ inline void remInCache(robdd t){
   //assert(0);
 }
 
-inline int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int var){
+static inline int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int var){
   if (tab_hash_make == NULL){
     tab_hash_make = calloc(LENHASH, sizeof(struct list **));
   }
@@ -254,9 +254,9 @@ inline int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int va
   return 0;
 }
 
-robdd not(robdd r);
+static robdd not(robdd r);
 
-inline robdd make(int var, robdd t, robdd f){
+static inline robdd make(int var, robdd t, robdd f){
   if (var < 6){
     assert (t.i == table && f.i == table);
     int n = 1 << var;
@@ -321,7 +321,7 @@ inline robdd make(int var, robdd t, robdd f){
   }
 }
 
-inline void release(robdd a){
+static inline void release(robdd a){
   if (a.i == binary){
     a.r.binary->nref --;
     if (a.r.binary->nref == 0){
@@ -336,11 +336,11 @@ inline void release(robdd a){
   }
 }
 
-inline robdd make_true(int var){
+static inline robdd make_true(int var){
   return make(var, true, false);
 }
 
-inline robdd make_false(int var){
+static inline robdd make_false(int var){
   return make(var, false, true);
 }
 
@@ -354,7 +354,7 @@ struct list3 {
 #define LENCACHEAND 1000
 #endif
 
-struct list3 **and_binary_table, **and_binary_binary;
+static struct list3 **and_binary_table, **and_binary_binary;
 
 static unsigned long long profile_and67, profile_cache_hit67, profile_cache_miss67;
 static time_t profile_last67;
@@ -379,7 +379,7 @@ static void profile_tick67(int hit) {
   }
 }
 
-inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
+static inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
   if (cache == and_binary_binary && a > b) return findInCacheAnd(out, b, a, cache);
   int hash = hash_pair67(a, b) % LENCACHEAND;
   struct list3 *li = cache[hash];
@@ -418,7 +418,7 @@ static uint64_t and_key(robdd a) {
   return ((uint64_t)a.r.binary->uid << 1) | !!a.not;
 }
 
-inline robdd and_(robdd a, robdd b){
+static inline robdd and_(robdd a, robdd b){
   profile_tick67(-1);
   if (a.i == table){
     if (b.i == table){
@@ -512,7 +512,7 @@ inline robdd and_(robdd a, robdd b){
   }
 }
 
-void and_create_caches(){
+static void and_create_caches(){
   if (and_binary_binary == NULL){
     and_binary_binary = calloc(LENCACHEAND, sizeof(*and_binary_binary));
   }
@@ -521,7 +521,7 @@ void and_create_caches(){
   }
 }
 
-void and_remove_caches(){
+static void and_remove_caches(){
   int i;
   for (i= 0; i < LENCACHEAND; i++){
     if (and_binary_binary[i] != NULL){
@@ -556,7 +556,7 @@ void and_remove_caches(){
   //and_binary_table = NULL;
 }
 
-inline robdd and(robdd a, robdd b){
+static inline robdd and(robdd a, robdd b){
   /* Une opération sur deux tables n'a pas besoin du cache récursif. */
   if (a.i == table && b.i == table)
     return robdd_of_table(table_and(a.r.table, b.r.table));
@@ -570,7 +570,7 @@ inline robdd and(robdd a, robdd b){
   return out;
 }
 
-robdd and_tab_(robdd *tab, int n){
+static robdd and_tab_(robdd *tab, int n){
   if (n == 0) return true;
   if (n == 1) { retain(tab[0]); return tab[0]; }
   if (n == 2) return and_(tab[0], tab[1]);
@@ -582,7 +582,7 @@ robdd and_tab_(robdd *tab, int n){
   return out;
 }
 
-robdd and_tab(robdd *tab, int n){
+static robdd and_tab(robdd *tab, int n){
   and_create_caches();
 
 
@@ -608,7 +608,7 @@ robdd and_tab(robdd *tab, int n){
   return out;
 }
 
-inline robdd not(robdd a){
+static inline robdd not(robdd a){
   if (a.i == table){
     a.r.table = table_not(a.r.table);
   }else{
@@ -617,11 +617,11 @@ inline robdd not(robdd a){
   return a;
 }
 
-robdd or(robdd a, robdd b){
+static robdd or(robdd a, robdd b){
   return not(and(not(a), not(b)));
 }
 
-uint64_t count_positions(robdd a, int countTrue){
+static uint64_t count_positions(robdd a, int countTrue){
   if (a.i == table){
     return countTrue ? __builtin_popcountll(a.r.table) : 64 - __builtin_popcountll(a.r.table);
   }else{
@@ -637,7 +637,7 @@ uint64_t count_positions(robdd a, int countTrue){
   }
 }
 
-void internal_iter_table(uint64_t table, int bits, int var, void (*iter2)(char*), char *vars){
+static void internal_iter_table(uint64_t table, int bits, int var, void (*iter2)(char*), char *vars){
   if (table == 0) return;
   if (table == 1 && var == -1){
     iter2(vars);
@@ -651,7 +651,7 @@ void internal_iter_table(uint64_t table, int bits, int var, void (*iter2)(char*)
   internal_iter_table(table & masque, bits / 2, var - 1, iter2, vars);
 }
 
-void internal_iter(robdd a, void (*iter2)(char*), char *vars, int var, int not){
+static void internal_iter(robdd a, void (*iter2)(char*), char *vars, int var, int not){
   int vara = a.i == table ? 5 : a.r.binary->var;
   if (vara != var){
     vars[var] = 0;
@@ -669,7 +669,7 @@ void internal_iter(robdd a, void (*iter2)(char*), char *vars, int var, int not){
   }
 }
 
-void iter(robdd a, void (*iter2)(char*)){
+static void iter(robdd a, void (*iter2)(char*)){
   int var = a.i == table ? 5 : a.r.binary->var;
   printf("nvars = %d\n", var + 1);
   char *vars = malloc((var + 1) * sizeof(char));
@@ -681,7 +681,7 @@ void iter(robdd a, void (*iter2)(char*)){
 }
 
 
-void show_graphviz_name(robdd a){
+static void show_graphviz_name(robdd a){
  if (a.i == table){
    printf("\"");
    table_show(a.r.table);
@@ -690,7 +690,7 @@ void show_graphviz_name(robdd a){
  }
 }
 
-void show_graphviz(robdd a){
+static void show_graphviz(robdd a){
   if (a.i == binary){
     show_graphviz_name(a);
     printf(" -> ");
@@ -706,7 +706,7 @@ void show_graphviz(robdd a){
   }
 }
 
-robdd tour(int x, int y, int lim){
+static robdd tour(int x, int y, int lim){
   int ix, iy;
   int var = x * lim + y;
   robdd acc = make_true(var);
@@ -731,7 +731,7 @@ robdd tour(int x, int y, int lim){
   return acc;
 }
 
-robdd ntours(int n, int lim, int x, int y, robdd* cache){
+static robdd ntours(int n, int lim, int x, int y, robdd* cache){
 
   if (x == lim) return ntours(n, lim, 0, y + 1, cache);
   if (y == lim) return n == 0 ? true : false;
@@ -767,7 +767,7 @@ robdd ntours(int n, int lim, int x, int y, robdd* cache){
   return out;
 }
 
-robdd ntours_opt(int lim){
+static robdd ntours_opt(int lim){
   int x, y;
   robdd *accs = malloc(sizeof(robdd) * lim);
   for (x = 0; x < lim; x ++){
@@ -789,9 +789,9 @@ robdd ntours_opt(int lim){
   return out;
 }
 
-int ntours_counter = 0;
+static int ntours_counter = 0;
 #define LIM 8
-void show_tours(char *c){
+static void show_tours(char *c){
   ntours_counter ++;
   int x, y;
   for (x = 0; x < LIM; x ++){
@@ -803,14 +803,14 @@ void show_tours(char *c){
   printf("\n");
 }
 
-void smalltest_show(char*c){
+static void smalltest_show(char*c){
   int i;
   for (i = 0; i < 8; i++){
     printf("%c", '0'+c[i]);
   }
   printf("\n");
 }
-void smalltest(){
+static void smalltest(){
   robdd r0, r1, r2, r3, r4, r5, r7;
   true = robdd_of_table(0xFFFFFFFFFFFFFFFFL);
   false = robdd_of_table(0);
@@ -837,6 +837,7 @@ void smalltest(){
   iter(result, smalltest_show);
 }
 
+#ifndef ROBDD_EMBEDDED
 int main(){
   true = robdd_of_table(0xFFFFFFFFFFFFFFFFL);
   false = robdd_of_table(0);
@@ -869,3 +870,5 @@ int main(){
   release(n3);
   return 0;
 }
+
+#endif /* ROBDD_EMBEDDED */

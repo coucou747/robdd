@@ -1,11 +1,4 @@
-(copy_files c/*.c)
-(copy_files c/*.h)
-(rule (targets robdd_src.h) (deps ../../robdd.c) (action (copy %{deps} %{targets})))
-(rule (targets robdd_64_src.h) (deps ../../robdd_64.c) (action (copy %{deps} %{targets})))
-(rule (targets robdd_65_src.h) (deps ../../robdd_65.c) (action (copy %{deps} %{targets})))
-(rule (targets robdd_66_src.h) (deps ../../robdd_66.c) (action (copy %{deps} %{targets})))
-(rule (targets robdd_67_src.h) (deps ../../robdd_67.c) (action (copy %{deps} %{targets})))
-(rule (targets robdd_68_src.h) (deps ../../robdd_68.c) (action (copy %{deps} %{targets})))
+(include_subdirs unqualified)
 
 (library
  (name robdds)
