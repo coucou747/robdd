@@ -205,13 +205,4 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       end else invalid_arg "iter : variable manquante"
     in loop 0 [] bdd.root
 
-  let count_nodes bdd =
-    let seen = Hashtbl.create 128 in
-    let rec loop a =
-      if top a < 0 || Hashtbl.mem seen a then 0 else begin
-        Hashtbl.add seen a ();
-        let yes, no = children a in 1 + loop yes + loop no
-      end
-    in loop bdd.root
-
 end

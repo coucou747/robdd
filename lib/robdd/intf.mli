@@ -57,7 +57,6 @@ module type S = sig
 
   (** Quantification existentielle des variables indiquées. *)
   val remove_variables : VarsSet.t -> t -> t
-  val count_nodes : t -> int
 end
 
 module type Implementation = functor (Var : Variable) -> S with type var = Var.t

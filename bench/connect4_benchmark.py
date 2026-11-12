@@ -49,6 +49,9 @@ def run_one(main, monitor, implementation, width, height, align, timeout, memory
         c_calls_line = next((line for line in stdout.splitlines()
                              if line.startswith("BENCH_C_CALLS_TOTAL ")), None)
         c_calls = int(c_calls_line.split()[1]) if c_calls_line else None
+        cache_line = next((line for line in stdout.splitlines()
+                           if line.startswith("BENCH_C68_CACHE ")), None)
+        and_cache = json.loads(cache_line.split(" ", 1)[1]) if cache_line else None
         if timed_out:
             status = "timeout"
         elif exit_code != 0:
@@ -61,6 +64,7 @@ def run_one(main, monitor, implementation, width, height, align, timeout, memory
         return {"implementation": implementation, "status": status,
                 "seconds": round(seconds, 4), "peak_rss_kib": rss_kib,
                 "winner": winner, "c_calls": c_calls, "exit_code": exit_code,
+                "and_cache": and_cache,
                 "stderr": stderr[-2000:] if status == "error" else None}
 
 

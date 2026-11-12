@@ -119,5 +119,15 @@ let () =
     else
       failwith "Le plateau initial n'appartient à aucun résultat du solveur"
   end;
-  if !report_c_stats then
-    Format.printf "BENCH_C_CALLS_TOTAL %d\n" (Robdds.C_stats.external_calls () - c_calls_before)
+  if !report_c_stats then begin
+    Format.printf "BENCH_C_CALLS_TOTAL %d\n" (Robdds.C_stats.external_calls () - c_calls_before);
+    let backend = match !implementation with
+      | "c68" -> Some Robdds.C_stats.C68
+      | "c68-noalloc" -> Some Robdds.C_stats.C68_noalloc
+      | _ -> None in
+    Option.iter (fun backend ->
+      let s = Robdds.C_stats.c68_cache_stats backend in
+      Format.printf "BENCH_C68_CACHE {\"new_size\":%Ld,\"old_size\":%Ld,\"hits_new\":%Ld,\"hits_old\":%Ld,\"misses\":%Ld,\"promotions\":%Ld,\"rotations\":%Ld,\"live_nodes\":%Ld}\n"
+        s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes
+    ) backend
+  end

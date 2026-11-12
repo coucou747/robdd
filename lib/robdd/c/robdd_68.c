@@ -5,7 +5,7 @@
   les indices décroissent vers les feuilles. Les références binaires ont un
   indicateur de négation, les tables sont inversées bit à bit. make normalise
   la branche false et partage les nœuds par hachage ; AND utilise des caches
-  temporaires. NOMALLOC active une liste de nœuds réutilisables.
+  persistants à deux générations. NOMALLOC active une liste de nœuds réutilisables.
 */
 
 #include <stdlib.h>
@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
+#include "khash.h"
 
 static uint64_t table_false = 0;
 static uint64_t table_true = -1;
@@ -77,7 +78,7 @@ struct robdd_i {
 struct robdd_s {
   /* nref occupe les 24 bits bas, var les 8 bits hauts. */
   uint32_t nref_var;
-  int uid;
+  uint32_t uid;
   struct robdd_i true;
   struct robdd_i false;
 };
@@ -119,6 +120,7 @@ static struct robdd_s * malloc_robdd_s(){
   if (free_robdds == NULL){
     int n = 100000, i;
     union robdd_s_list *li = malloc(n * sizeof(union robdd_s_list));
+    if (!li) return NULL;
     for (i = 0; i < n - 1; i++){
       li[i].next = li+1+i;
     }
@@ -149,7 +151,10 @@ static struct robdd_s * malloc_robdd_s(){
 
 typedef struct robdd_i robdd;
 
-static int global_uid = 0;
+/* Never recycled, including with NOMALLOC. Keep the compact 40-byte node. */
+static uint64_t global_uid = 0, live_nodes68;
+static int allocation_failed68;
+
 
 static robdd true, false;
 
@@ -176,14 +181,9 @@ static inline void retain(robdd a){
   }
 }
 
-struct list {
-  robdd r;
-  struct list *next;
-};
-
-static struct list ** tab_hash_make = NULL;
-
+/* Historical bucket counts retained for the hash distribution probes. */
 #define LENHASH 100000
+#define LENCACHEAND 10000
 
 /* Les composantes sont mélangées séparément : notamment, les couples (a,a)
    ne doivent pas tous aboutir dans le même compartiment. */
@@ -206,87 +206,23 @@ static uint64_t hash_node68(uint64_t a, uint64_t b, int var,
   return hash_pair68(a, b) ^ hash_mix68(tags);
 }
 
-static inline void remInCache(robdd t){
-  uint64_t hasht = t.r.binary->true.i == table ?
-        t.r.binary->true.r.table : t.r.binary->true.r.binary->uid;
-  uint64_t hashf = t.r.binary->false.i == table ?
-        t.r.binary->false.r.table : t.r.binary->false.r.binary->uid;
-  int var = robdd_var(t.r.binary);
-  uint64_t hash = hash_node68(hasht, hashf, var,
-                                 t.r.binary->true.i == binary,
-                                 t.r.binary->false.i == binary,
-                                 t.r.binary->true.i == binary && t.r.binary->true.not);
-  int index = hash % LENHASH;
-  struct list *cache = tab_hash_make[index];
-  struct list *prev = NULL;
-  while(cache != NULL){
-    robdd c = cache->r;
-    if (c.r.binary == NULL){
-      return;
-    }
-    if (c.r.binary->uid == t.r.binary->uid){
-      if (prev == NULL){
-        tab_hash_make[index] = cache->next;
-      }else{
-        prev->next = cache->next;
-      }
-      free(cache);
-      return;
-    }
-    prev = cache;
-    cache = cache->next;
-  }
+static uint64_t node_hash68(struct robdd_s *n) {
+  robdd t = n->true, f = n->false;
+  return hash_node68(t.i == table ? t.r.table : t.r.binary->uid,
+                     f.i == table ? f.r.table : f.r.binary->uid,
+                     robdd_var(n), t.i == binary, f.i == binary, t.not);
 }
+static int node_equal68(struct robdd_s *a, struct robdd_s *b) {
+  return robdd_var(a) == robdd_var(b) &&
+         robdd_eq(a->true, b->true) && robdd_eq(a->false, b->false);
+}
+KHASH_INIT(unique68, struct robdd_s *, char, 0, node_hash68, node_equal68)
+static khash_t(unique68) *tab_hash_make;
 
-static inline int findInCache(robdd *out, struct list** cache, robdd t, robdd f, int var){
-
-  assert(f.not == 0);
-  assert(f.i == table || !f.not);
-
-  if (tab_hash_make == NULL){
-    tab_hash_make = calloc(LENHASH, sizeof(struct list **));
-  }
-  uint64_t hasht = t.i == table ? t.r.table : t.r.binary->uid;
-  uint64_t hashf = f.i == table ? f.r.table : f.r.binary->uid;
-
-  uint64_t tnot = t.i == table ? 0 : t.not;
-
-  uint64_t hash = hash_node68(hasht, hashf, var, t.i == binary, f.i == binary, tnot != 0);
-  int index = hash % LENHASH;
-  //printf("index=%d\n", index);
-  (*cache) = tab_hash_make[index];
-  struct list *cache2 = *cache;
-  while(cache2 != NULL){
-    robdd c = cache2->r;
-    //printf("c.uid=%d\n", c.r.binary->uid);
-    if (robdd_var(c.r.binary) == var){
-      uint64_t hasht2 = c.r.binary->true.i == table ?
-        c.r.binary->true.r.table : c.r.binary->true.r.binary->uid;
-      uint64_t hashf2 = c.r.binary->false.i == table ?
-        c.r.binary->false.r.table : c.r.binary->false.r.binary->uid;
-
-      uint64_t tnot2 = c.r.binary->true.i == table ?
-        0 : c.r.binary->true.not;
-
-      if (c.r.binary->true.i == t.i && c.r.binary->false.i == f.i &&
-          hasht == hasht2 && hashf == hashf2 && tnot == tnot2){
-        (*out) = c;
-        return 1;
-      }
-    }
-    (*cache) = cache2;
-    cache2 = (*cache)->next;
-  }
-  if (*cache == NULL){
-    (*cache) = malloc(sizeof(struct list));
-    tab_hash_make[index] = *cache;
-    (*cache)->next = NULL;
-  }else{
-    (*cache)->next = malloc(sizeof(struct list));
-    (*cache) = (*cache)->next;
-    (*cache)->next = NULL;
-  }
-  return 0;
+static inline void remInCache(robdd t) {
+  khiter_t k = kh_get(unique68, tab_hash_make, t.r.binary);
+  assert(k != kh_end(tab_hash_make));
+  kh_del(unique68, tab_hash_make, k);
 }
 
 static robdd not(robdd r);
@@ -322,42 +258,42 @@ static inline robdd make(int var, robdd t, robdd f){
       not_ = 0;
     }
 
-    robdd out;
-    out.flags = 0;
-    #ifndef NOCACHE
-    struct list *cache = NULL;
-    if (findInCache(&out, &cache, t, f, var)){
+    if (allocation_failed68) return robdd_of_table(0);
+    struct robdd_s candidate;
+    robdd_set_header(&candidate, var, 0);
+    candidate.true = t;
+    candidate.false = f;
+    if (!tab_hash_make) tab_hash_make = kh_init(unique68);
+    if (!tab_hash_make) { allocation_failed68 = 1; return robdd_of_table(0); }
+    khiter_t k = kh_get(unique68, tab_hash_make, &candidate);
+    robdd out = {.flags = 0};
+    out.i = binary;
+    out.not = not_;
+    if (k != kh_end(tab_hash_make)) {
+      out.r.binary = kh_key(tab_hash_make, k);
       retain(out);
-      assert(out.i == binary);
-      assert(robdd_var(out.r.binary) == var);
-
-      assert(f.i == out.r.binary->false.i);
-      assert(t.i == out.r.binary->true.i);
-
-      assert(f.i == table || out.r.binary->false.r.binary->uid == f.r.binary->uid);
-      assert(t.i == table || out.r.binary->true.r.binary->uid == t.r.binary->uid);
-
-      assert(f.i == binary || out.r.binary->false.r.table == f.r.table);
-      assert(t.i == binary || out.r.binary->true.r.table == t.r.table);
-
-      out.not = not_;
       return out;
     }
-    #endif
-    out.r.binary = malloc_robdd_s(); //malloc(sizeof(struct robdd_s));
-    out.i = binary;
-    if (var < 0 || var > UINT8_MAX) abort();
-    out.r.binary->uid = global_uid;
-    robdd_set_header(out.r.binary, var, 1);
-    out.not = not_;
-    out.r.binary->true = t;
-    out.r.binary->false = f;
+    if (global_uid > UINT32_MAX) {
+      allocation_failed68 = 1;
+      return robdd_of_table(0);
+    }
+    out.r.binary = malloc_robdd_s();
+    if (!out.r.binary) { allocation_failed68 = 1; return robdd_of_table(0); }
+    *out.r.binary = candidate;
+    out.r.binary->uid = (uint32_t)global_uid++;
+    robdd_set_refcount(out.r.binary, 1);
+    int added;
+    k = kh_put(unique68, tab_hash_make, out.r.binary, &added);
+    if (added < 0) {
+      free_robdd_s(out.r.binary);
+      allocation_failed68 = 1;
+      return robdd_of_table(0);
+    }
+    assert(added > 0);
     retain(t);
     retain(f);
-    global_uid ++;
-    #ifndef NOCACHE
-    cache->r = out;
-    #endif
+    ++live_nodes68;
     return out;
   }
 }
@@ -368,9 +304,8 @@ static inline void release(robdd a){
     if (refs == 0) abort();
     robdd_set_refcount(a.r.binary, refs - 1);
     if (refs == 1){
-      #ifndef NOCACHE
       remInCache(a);
-      #endif
+      --live_nodes68;
       release(a.r.binary->true);
       release(a.r.binary->false);
       free_robdd_s(a.r.binary);
@@ -387,17 +322,86 @@ static inline robdd make_false(int var){
   return make(var, false, true);
 }
 
-struct list3 {
-  uint64_t a, b;
-  robdd c;
-  struct list3 *next;
-};
-
-#ifndef LENCACHEAND
-#define LENCACHEAND 10000
-#endif
-
-static struct list3 **and_binary_table, **and_binary_binary;
+struct operand_key68 { uint64_t identity; unsigned char kind, negated; };
+static struct operand_key68 operand_key68(robdd a) {
+  return (struct operand_key68){a.i == table ? a.r.table : a.r.binary->uid,
+                              a.i, a.i == binary && a.not};
+}
+static int operand_equal68(struct operand_key68 a, struct operand_key68 b) {
+  return a.identity == b.identity && a.kind == b.kind && a.negated == b.negated;
+}
+static uint64_t operand_hash68(struct operand_key68 a) {
+  return hash_pair68(a.identity, (unsigned)a.kind * 2 + a.negated);
+}
+struct and_key68 { struct operand_key68 a, b; };
+static struct and_key68 and_key68(robdd a, robdd b) {
+  struct and_key68 k = {operand_key68(a), operand_key68(b)};
+  if (k.a.kind > k.b.kind || (k.a.kind == k.b.kind &&
+      (k.a.identity > k.b.identity || (k.a.identity == k.b.identity && k.a.negated > k.b.negated)))) {
+    struct operand_key68 tmp = k.a; k.a = k.b; k.b = tmp;
+  }
+  return k;
+}
+static uint64_t and_hash68(struct and_key68 k) {
+  return hash_pair68(operand_hash68(k.a), operand_hash68(k.b));
+}
+static int and_equal68(struct and_key68 a, struct and_key68 b) {
+  return operand_equal68(a.a, b.a) && operand_equal68(a.b, b.b);
+}
+KHASH_INIT(and68, struct and_key68, robdd, 1, and_hash68, and_equal68)
+static khash_t(and68) *and_new68, *and_old68;
+static size_t and_limit68 = 500000;
+static int and_configured68;
+static uint64_t hits_new68, hits_old68, misses68, promotions68, rotations68;
+/* khash uses 32-bit capacities rounded to powers of two. Leave room for
+   its 0.77 load factor and for every allocation size on this architecture. */
+#define AND_MAX_LIMIT68 ((size_t)((UINT32_C(1) << 30) / sizeof(struct and_key68)))
+static int and_configure68(void) {
+  if (and_configured68) return and_configured68 > 0;
+  const char *s = getenv("ROBDD_C68_AND_CACHE_LIMIT");
+  size_t n = 0;
+  if (s) {
+    if (!*s) goto invalid;
+    for (; *s; ++s) {
+      if (*s < '0' || *s > '9' || n > (AND_MAX_LIMIT68 - (*s - '0')) / 10) goto invalid;
+      n = n * 10 + (*s - '0');
+    }
+    if (!n || n > AND_MAX_LIMIT68) goto invalid;
+    and_limit68 = n;
+  }
+  and_configured68 = 1;
+  return 1;
+invalid:
+  and_configured68 = -1;
+  return 0;
+}
+static void and_destroy_generation68(khash_t(and68) *h) {
+  if (!h) return;
+  for (khiter_t k = kh_begin(h); k != kh_end(h); ++k)
+    if (kh_exist(h, k)) release(kh_value(h, k));
+  kh_destroy(and68, h);
+}
+static void and_clear68(void) {
+  and_destroy_generation68(and_old68); and_old68 = NULL;
+  and_destroy_generation68(and_new68); and_new68 = NULL;
+}
+static void and_prepare68(void) {
+  if (and_new68 && kh_size(and_new68) >= and_limit68) {
+    and_destroy_generation68(and_old68);
+    and_old68 = and_new68;
+    and_new68 = NULL;
+    ++rotations68;
+  }
+  if (!and_new68) and_new68 = kh_init(and68);
+}
+static void and_insert68(struct and_key68 key, robdd result) {
+  if (allocation_failed68) return;
+  and_prepare68();
+  if (!and_new68) return;
+  int added;
+  khiter_t k = kh_put(and68, and_new68, key, &added);
+  if (added > 0) { retain(result); kh_value(and_new68, k) = result; }
+}
 
 struct and_cache_profile {
   uint64_t create_calls, create_nanoseconds;
@@ -447,198 +451,65 @@ static void profile_tick68(int multi, int hit) {
   }
 }
 
-static inline int findInCacheAnd_body68(robdd **out, uint64_t a, uint64_t b,
-                                        struct list3 **cache){
-  uint64_t probes = 0;
-  if (cache == and_binary_binary && a > b) {
-    uint64_t tmp = a;
-    a = b;
-    b = tmp;
-  }
-  int hash = hash_pair68(a, b) % LENCACHEAND;
-  struct list3 *li = cache[hash];
-  struct list3 *prev = NULL;
-  while (li != NULL){
-    if (and_function_profile_enabled68) probes++;
-    if (li->a == a && li->b == b){
-      if (and_function_profile_enabled68) {
-        and_cache_profile68.find_probes += probes;
-        if (probes > and_cache_profile68.find_max_probes)
-          and_cache_profile68.find_max_probes = probes;
-      }
-      profile_tick68(0, 1);
-      (*out) = &li->c;
-      return 1;
-    }
-    prev = li;
-    li = li->next;
-  }
+/* Return an owned copy. No bucket pointer survives recursion or rotation. */
+static int findInCacheAnd(robdd *out, struct and_key68 key) {
+  uint64_t started = and_function_profile_enabled68 ? profile_now_nanoseconds68() : 0;
+  khiter_t k;
+  int found = 0;
+  if (and_new68 && (k = kh_get(and68, and_new68, key)) != kh_end(and_new68)) {
+    *out = kh_value(and_new68, k); retain(*out); ++hits_new68; found = 1;
+  } else if (and_old68 && (k = kh_get(and68, and_old68, key)) != kh_end(and_old68)) {
+    *out = kh_value(and_old68, k);
+    retain(*out); /* caller survives destruction of either generation */
+    kh_del(and68, and_old68, k);
+    ++hits_old68; ++promotions68;
+    and_insert68(key, *out);
+    release(*out); /* drop the removed entry's reference */
+    found = 1;
+  } else ++misses68;
+  profile_tick68(0, found);
   if (and_function_profile_enabled68) {
-    and_cache_profile68.find_misses++;
-    and_cache_profile68.find_probes += probes;
-    if (probes > and_cache_profile68.find_max_probes)
-      and_cache_profile68.find_max_probes = probes;
+    uint64_t elapsed = profile_now_nanoseconds68() - started;
+    ++and_cache_profile68.find_calls;
+    and_cache_profile68.find_nanoseconds += elapsed;
+    and_cache_profile68.find_misses += !found;
+    if (and_profile_top68) and_profile_top68->child_find_nanoseconds += elapsed;
   }
-  li = prev;
-  profile_tick68(0, 0);
-  if (prev == NULL){
-    li = malloc(sizeof(struct list3));
-    cache[hash] = li;
-    li->next = NULL;
-    li->a = a;
-    li->b = b;
-    (*out) = &li->c;
-  }else{
-    li->next = malloc(sizeof(struct list3));
-    li = li->next;
-    li->next = NULL;
-    li->a = a;
-    li->b = b;
-    (*out) = &li->c;
-  }
-  return 0;
-}
-
-static inline int findInCacheAnd(robdd **out, uint64_t a, uint64_t b, struct list3 **cache){
-  uint64_t started, elapsed;
-  int result;
-  if (!and_function_profile_enabled68)
-    return findInCacheAnd_body68(out, a, b, cache);
-  started = profile_now_nanoseconds68();
-  result = findInCacheAnd_body68(out, a, b, cache);
-  elapsed = profile_now_nanoseconds68() - started;
-  and_cache_profile68.find_calls++;
-  and_cache_profile68.find_nanoseconds += elapsed;
-  if (and_profile_top68)
-    and_profile_top68->child_find_nanoseconds += elapsed;
-  return result;
-}
-
-
-static inline uint64_t id(robdd a){
-  if (a.i == binary){
-    uint64_t t = a.r.binary->uid;
-    return (t << 1L) | a.not;
-  }else
-    return a.r.table;
+  return found;
 }
 
 static inline robdd and_(robdd a, robdd b);
 
-static inline robdd and_body68(robdd a, robdd b){
-  if (a.i == table){
-    if (b.i == table){
-      return robdd_of_table(table_and(a.r.table, b.r.table));
-    }else{
-      return and_(b, a);
-    }
-  }else{
-
-    if (b.i == table){
-
-      if (b.r.table == true.r.table){
-        retain(a);
-        return a;
-      }
-      if (b.r.table == false.r.table) return false;
-      robdd *out = NULL;
-      if (findInCacheAnd( &out, id(a), id(b), and_binary_table)){
-        retain(*out);
-        return (*out);
-      }
-
-      robdd ta = a.r.binary->true;
-      robdd fa = a.r.binary->false;
-
-      if (a.not){
-        ta = not(ta);
-        fa = not(fa);
-      }
-
-      robdd t = and_(ta, b);
-      robdd f = and_(fa, b);
-      (*out) = make(robdd_var(a.r.binary), t, f);
-      retain(*out);
-      release(t);
-      release(f);
-      return (*out);
-    }else{
-
-      if (a.r.binary->uid == b.r.binary->uid){  // si on a (A &&& A)
-        if ( a.not == b.not ){
-          retain(a);
-          return a;
-        }else{
-          return false; // si on a (A &&& non A)
-        }
-      }
-
-      if (robdd_var(a.r.binary) == robdd_var(b.r.binary)){
-
-        robdd *out = NULL;
-        if (findInCacheAnd( &out,
-                            id(a),
-                            id(b),
-                            and_binary_binary)){
-          retain(*out);
-
-          assert(out->i == table || robdd_var(out->r.binary) <= robdd_var(a.r.binary));
-
-          return (*out);
-        }
-
-        robdd ta = a.r.binary->true;
-        robdd tb = b.r.binary->true;
-        robdd fa = a.r.binary->false;
-        robdd fb = b.r.binary->false;
-
-        if (a.not){
-          ta = not(ta);
-          fa = not(fa);
-        }
-        if (b.not){
-          tb = not(tb);
-          fb = not(fb);
-        }
-
-        robdd t = and_(ta, tb);
-        robdd f = and_(fa, fb);
-
-        (*out) = make(robdd_var(a.r.binary), t, f);
-        release(t);
-        release(f);
-        retain(*out);
-        return (*out);
-      }else if (robdd_var(a.r.binary) > robdd_var(b.r.binary)){
-        robdd *out = NULL;
-        if (findInCacheAnd( &out,
-                            id(a),
-                            id(b),
-                            and_binary_binary)){
-          retain(*out);
-          return (*out);
-          }
-
-        robdd ta = a.r.binary->true;
-        robdd fa = a.r.binary->false;
-
-        if (a.not){
-          ta = not(ta);
-          fa = not(fa);
-        }
-
-        robdd t = and_(ta, b);
-        robdd f = and_(fa, b);
-        (*out) = make(robdd_var(a.r.binary), t, f);
-        release(t);
-        release(f);
-        retain(*out);
-        return (*out);
-      }else{
-        return and_(b, a);
-      }
-    }
+static inline robdd and_body68(robdd a, robdd b) {
+  if (allocation_failed68) return robdd_of_table(0);
+  if (a.i == table && b.i == table) return robdd_of_table(a.r.table & b.r.table);
+  if ((a.i == table && !a.r.table) || (b.i == table && !b.r.table)) return false;
+  if (a.i == table && a.r.table == UINT64_MAX) { retain(b); return b; }
+  if (b.i == table && b.r.table == UINT64_MAX) { retain(a); return a; }
+  if (a.i == binary && b.i == binary && a.r.binary == b.r.binary) {
+    if (a.not != b.not) return false;
+    retain(a); return a;
   }
+  struct and_key68 key = and_key68(a, b);
+  robdd out;
+  if (findInCacheAnd(&out, key)) return out;
+  int va = a.i == table ? 5 : robdd_var(a.r.binary);
+  int vb = b.i == table ? 5 : robdd_var(b.r.binary);
+  int var = va > vb ? va : vb;
+  robdd ta = a, fa = a, tb = b, fb = b;
+  if (va == var) {
+    ta = a.r.binary->true; fa = a.r.binary->false;
+    if (a.not) { ta = not(ta); fa = not(fa); }
+  }
+  if (vb == var) {
+    tb = b.r.binary->true; fb = b.r.binary->false;
+    if (b.not) { tb = not(tb); fb = not(fb); }
+  }
+  robdd t = and_(ta, tb), f = and_(fa, fb);
+  out = make(var, t, f);
+  release(t); release(f);
+  and_insert68(key, out);
+  return out;
 }
 
 static inline robdd and_(robdd a, robdd b){
@@ -665,63 +536,21 @@ static inline robdd and_(robdd a, robdd b){
 /* Each backend includes this file in its own translation unit. */
 static int created_and_cache = 0;
 
-static void and_create_caches(){
-  created_and_cache ++;
-  if (created_and_cache != 1) return;
+static void and_create_caches() {
+  if (created_and_cache++ != 0) return;
   uint64_t started = profile_now_nanoseconds68();
-  and_cache_profile68.create_calls++;
-  if (and_cache_context_remove68) and_cache_profile68.create_in_remove_calls++;
-  if (and_binary_binary == NULL){
-    and_binary_binary = calloc(LENCACHEAND, sizeof(*and_binary_binary));
-  }
-  if (and_binary_table == NULL){
-    and_binary_table = calloc(LENCACHEAND, sizeof(*and_binary_table));
-  }
+  ++and_cache_profile68.create_calls;
+  if (and_cache_context_remove68) ++and_cache_profile68.create_in_remove_calls;
+  if (!and_configure68()) allocation_failed68 = 1;
   uint64_t elapsed = profile_now_nanoseconds68() - started;
   and_cache_profile68.create_nanoseconds += elapsed;
-  if (and_cache_context_remove68)
-    and_cache_profile68.create_in_remove_nanoseconds += elapsed;
+  if (and_cache_context_remove68) and_cache_profile68.create_in_remove_nanoseconds += elapsed;
 }
-
-static void and_remove_caches(){
-  created_and_cache --;
-  if (created_and_cache != 0) return;
-  uint64_t started = profile_now_nanoseconds68();
-  and_cache_profile68.remove_calls++;
-  if (and_cache_context_remove68) and_cache_profile68.remove_in_remove_calls++;
-  int i;
-  for (i= 0; i < LENCACHEAND; i++){
-    if (and_binary_binary[i] != NULL){
-      struct list3 *p, *n;
-      p = and_binary_binary[i];
-      n = p->next;
-      while (p != NULL){
-        release(p->c);
-        free(p);
-        p = n;
-        if (n != NULL) n = n->next;
-      }
-      and_binary_binary[i] = NULL;
-    }
-  }
-  for (i = 0; i < LENCACHEAND; i++) {
-    struct list3 *p = and_binary_table[i];
-    while (p != NULL) {
-      struct list3 *next = p->next;
-      release(p->c);
-      free(p);
-      p = next;
-    }
-    and_binary_table[i] = NULL;
-  }
-  //free(and_binary_binary);
-  //and_binary_binary = NULL;
-  //free(and_binary_table);
-  //and_binary_table = NULL;
-  uint64_t elapsed = profile_now_nanoseconds68() - started;
-  and_cache_profile68.remove_nanoseconds += elapsed;
-  if (and_cache_context_remove68)
-    and_cache_profile68.remove_in_remove_nanoseconds += elapsed;
+static void and_remove_caches() {
+  assert(created_and_cache > 0);
+  if (--created_and_cache != 0) return;
+  ++and_cache_profile68.remove_calls;
+  if (and_cache_context_remove68) ++and_cache_profile68.remove_in_remove_calls;
 }
 
 static inline robdd and(robdd a, robdd b){
@@ -756,6 +585,7 @@ static robdd and_tab_(robdd *tab, int n, int* ntorelease, robdd * torelease){
 static robdd and_tab(robdd *tab, int n){
   robdd *torelease;
   torelease = calloc(n, sizeof(robdd) * 2);
+  if (!torelease && n) { allocation_failed68 = 1; return false; }
   int ntorelease = 0;
   and_create_caches();
   int i, j;
@@ -968,117 +798,108 @@ static robdd or(robdd a, robdd b){
   return not(and(not(a), not(b)));
 }
 
-/* Le cache est local à un appel : ses clés sont des pointeurs vers des nœuds
-   gardés vivants par la racine pendant tout le parcours. La polarité effective
-   est incluse dans la clé, car un nœud peut être compté vrai ou faux. */
-struct count_positions_entry68 {
-  const struct robdd_s *node;
-  uint64_t count;
-  unsigned char count_true;
+/* Local count cache: the root keeps all pointer keys alive. */
+struct count_key68 { const struct robdd_s *node; int count_true; };
+static uint64_t count_hash68(struct count_key68 k) {
+  return hash_pair68((uintptr_t)k.node, k.count_true);
+}
+static int count_equal68(struct count_key68 a, struct count_key68 b) {
+  return a.node == b.node && a.count_true == b.count_true;
+}
+KHASH_INIT(count68, struct count_key68, uint64_t, 1, count_hash68, count_equal68)
+struct count_positions_cache68 { khash_t(count68) *h; };
+static int count_positions_cache_find68(struct count_positions_cache68 *c,
+    const struct robdd_s *node, int count_true, uint64_t *out) {
+  if (!c->h) return 0;
+  khiter_t k = kh_get(count68, c->h, ((struct count_key68){node, count_true}));
+  if (k == kh_end(c->h)) return 0;
+  *out = kh_value(c->h, k); return 1;
+}
+static void count_positions_cache_insert68(struct count_positions_cache68 *c,
+    const struct robdd_s *node, int count_true, uint64_t count) {
+  if (!c->h) c->h = kh_init(count68);
+  if (!c->h) return;
+  int added;
+  khiter_t k = kh_put(count68, c->h, ((struct count_key68){node, count_true}), &added);
+  if (added >= 0) kh_value(c->h, k) = count;
+}
+
+/* An explicit domain can omit unused indices, including table variables.
+   levels[v] is the number of requested variables with index <= v. Extra
+   variables above 255 are allowed: they only multiply the final count. */
+struct count_domain68 {
+  size_t levels[256];
+  unsigned char present[256];
+  int missing;
 };
-
-struct count_positions_cache68 {
-  struct count_positions_entry68 *entries;
-  size_t capacity;
-  size_t size;
-};
-
-static size_t count_positions_hash68(const struct robdd_s *node, int count_true) {
-  uint64_t key = (uint64_t)(uintptr_t)node;
-  if (count_true) key ^= UINT64_C(0x9e3779b97f4a7c15);
-  return (size_t)hash_mix68(key);
-}
-
-static int count_positions_cache_resize68(struct count_positions_cache68 *cache,
-                                           size_t capacity) {
-  struct count_positions_entry68 *entries;
-  size_t i;
-  if (capacity < 128 || (capacity & (capacity - 1)) != 0 ||
-      capacity > SIZE_MAX / sizeof(*entries)) return 0;
-  entries = calloc(capacity, sizeof(*entries));
-  if (!entries) return 0;
-  for (i = 0; i < cache->capacity; ++i) {
-    struct count_positions_entry68 entry = cache->entries[i];
-    if (entry.node) {
-      size_t slot = count_positions_hash68(entry.node, entry.count_true) & (capacity - 1);
-      while (entries[slot].node) slot = (slot + 1) & (capacity - 1);
-      entries[slot] = entry;
-    }
-  }
-  free(cache->entries);
-  cache->entries = entries;
-  cache->capacity = capacity;
-  return 1;
-}
-
-static int count_positions_cache_find68(const struct count_positions_cache68 *cache,
-                                         const struct robdd_s *node, int count_true,
-                                         uint64_t *count) {
-  size_t slot, start;
-  if (!cache->capacity) return 0;
-  slot = count_positions_hash68(node, count_true) & (cache->capacity - 1);
-  start = slot;
-  while (cache->entries[slot].node) {
-    const struct count_positions_entry68 *entry = &cache->entries[slot];
-    if (entry->node == node && entry->count_true == (unsigned char)count_true) {
-      *count = entry->count;
-      return 1;
-    }
-    slot = (slot + 1) & (cache->capacity - 1);
-    if (slot == start) return 0;
-  }
-  return 0;
-}
-
-static void count_positions_cache_insert68(struct count_positions_cache68 *cache,
-                                            const struct robdd_s *node, int count_true,
-                                            uint64_t count) {
-  size_t slot;
-  if (!cache->capacity) {
-    if (!count_positions_cache_resize68(cache, 128)) return;
-  } else if (cache->size >= cache->capacity - cache->capacity / 4 &&
-             cache->capacity <= SIZE_MAX / 2) {
-    /* En cas d'échec d'allocation, la table existante reste valide et le
-       comptage continue sans mémoriser cette entrée. */
-    (void)count_positions_cache_resize68(cache, cache->capacity * 2);
-  }
-  if (cache->size == cache->capacity) return;
-  slot = count_positions_hash68(node, count_true) & (cache->capacity - 1);
-  while (cache->entries[slot].node) slot = (slot + 1) & (cache->capacity - 1);
-  cache->entries[slot].node = node;
-  cache->entries[slot].count_true = (unsigned char)count_true;
-  cache->entries[slot].count = count;
-  ++cache->size;
+static uint64_t count_shift68(uint64_t value, size_t shift) {
+  return shift >= 64 ? 0 : value << shift;
 }
 
 static uint64_t count_positions_cached68(robdd a, int countTrue,
-                                          struct count_positions_cache68 *cache) {
-  if (a.i == table){
-    return countTrue ? __builtin_popcountll(a.r.table) : 64 - __builtin_popcountll(a.r.table);
-  }else{
-    if (a.not) {
-      countTrue = !countTrue;
+    struct count_positions_cache68 *cache, struct count_domain68 *domain) {
+  if (domain && domain->missing) return 0;
+  if (a.i == table) {
+    if (domain) {
+      for (int v = 0; v < 6; ++v) {
+        unsigned shift = 1u << v;
+        uint64_t mask = UINT64_MAX / ((UINT64_C(1) << shift) + 1);
+        if (!domain->present[v] && ((a.r.table ^ (a.r.table >> shift)) & mask)) {
+          domain->missing = 1;
+          return 0;
+        }
+      }
     }
-    uint64_t cached;
-    if (count_positions_cache_find68(cache, a.r.binary, countTrue, &cached))
-      return cached;
-    uint64_t t = count_positions_cached68(a.r.binary->true, countTrue, cache);
-    uint64_t f = count_positions_cached68(a.r.binary->false, countTrue, cache);
-    int var = robdd_var(a.r.binary);
-    int vt = a.r.binary->true.i == table ? 5 : robdd_var(a.r.binary->true.r.binary);
-    int vf = a.r.binary->false.i == table ? 5 : robdd_var(a.r.binary->false.r.binary);
-    t = t << (var - vt - 1);
-    f = f << (var - vf - 1);
-    assert(var > vt && var > vf);
-    cached = t + f;
-    count_positions_cache_insert68(cache, a.r.binary, countTrue, cached);
-    return cached;
+    uint64_t count = countTrue ? __builtin_popcountll(a.r.table) :
+                                64 - __builtin_popcountll(a.r.table);
+    /* Every omitted independent table variable doubles the raw popcount. */
+    return domain ? count >> (6 - domain->levels[5]) : count;
   }
+  int var = robdd_var(a.r.binary);
+  if (domain && !domain->present[var]) { domain->missing = 1; return 0; }
+  if (a.not) countTrue = !countTrue;
+  uint64_t cached;
+  if (count_positions_cache_find68(cache, a.r.binary, countTrue, &cached))
+    return cached;
+  uint64_t t = count_positions_cached68(a.r.binary->true, countTrue, cache, domain);
+  uint64_t f = count_positions_cached68(a.r.binary->false, countTrue, cache, domain);
+  if (domain && domain->missing) return 0;
+  int vt = a.r.binary->true.i == table ? 5 : robdd_var(a.r.binary->true.r.binary);
+  int vf = a.r.binary->false.i == table ? 5 : robdd_var(a.r.binary->false.r.binary);
+  assert(var > vt && var > vf);
+  size_t level = domain ? domain->levels[var] : (size_t)var + 1;
+  size_t lt = domain ? domain->levels[vt] : (size_t)vt + 1;
+  size_t lf = domain ? domain->levels[vf] : (size_t)vf + 1;
+  cached = count_shift68(t, level - lt - 1) + count_shift68(f, level - lf - 1);
+  count_positions_cache_insert68(cache, a.r.binary, countTrue, cached);
+  return cached;
 }
 
-static uint64_t count_positions(robdd a, int countTrue){
+static uint64_t count_positions(robdd a, int countTrue) {
   struct count_positions_cache68 cache = {0};
-  uint64_t count = count_positions_cached68(a, countTrue, &cache);
-  free(cache.entries);
+  uint64_t count = count_positions_cached68(a, countTrue, &cache, NULL);
+  kh_destroy(count68, cache.h);
   return count;
+}
+
+/* Returns false only if a supported variable is absent from the domain.
+   khash allocation failures simply skip optional memoization. */
+static int count_positions_domain68(robdd a, const int *vars, size_t nvars,
+                                   uint64_t *out) {
+  struct count_domain68 domain = {0};
+  size_t remaining = nvars;
+  for (int v = 0; v < 256; ++v) {
+    if (remaining && vars[remaining - 1] == v) {
+      domain.present[v] = 1;
+      --remaining;
+    }
+    domain.levels[v] = nvars - remaining;
+  }
+  struct count_positions_cache68 cache = {0};
+  uint64_t count = count_positions_cached68(a, 1, &cache, &domain);
+  kh_destroy(count68, cache.h);
+  if (domain.missing) return 0;
+  int top = a.i == table ? 5 : robdd_var(a.r.binary);
+  *out = count_shift68(count, nvars - domain.levels[top]);
+  return 1;
 }

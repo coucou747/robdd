@@ -33,7 +33,7 @@
   (language c)
   (names count67_probe count68_probe)
   (include_dirs ../lib/robdd/c)
-  (extra_deps (glob_files ../lib/robdd/c/robdd*.c))
+  (extra_deps (glob_files ../lib/robdd/c/robdd*.c) ../lib/robdd/c/khash.h)
   (flags (:standard -std=gnu11 -fgnu89-inline -w))))
 
 (test
@@ -47,7 +47,7 @@
   (language c)
   (names c65_cache_probe)
   (include_dirs ../lib/robdd/c)
-  (extra_deps (glob_files ../lib/robdd/c/robdd*.c))
+  (extra_deps (glob_files ../lib/robdd/c/robdd*.c) ../lib/robdd/c/khash.h)
   (flags (:standard -std=gnu11 -w))))
 
 
@@ -57,7 +57,7 @@
   (language c)
   (names hash_simple_probe hash64_probe hash65_probe hash66_probe hash67_probe hash68_probe)
   (include_dirs ../lib/robdd/c)
-  (extra_deps (glob_files ../lib/robdd/c/robdd*.c))
+  (extra_deps (glob_files ../lib/robdd/c/robdd*.c) ../lib/robdd/c/khash.h)
   (flags (:standard -std=gnu11 -fgnu89-inline -w))))
 
 
@@ -148,3 +148,16 @@
 (test
  (name test_optimal_play)
  (libraries robdds chess))
+
+(test
+ (name test_c68_cache_internal)
+ (foreign_stubs
+  (language c)
+  (names c68_cache_probe c68_noalloc_cache_probe)
+  (include_dirs ../lib/robdd/c)
+  (extra_deps ../lib/robdd/c/robdd_68.c ../lib/robdd/c/backend_68.c ../lib/robdd/c/khash.h)
+  (flags (:standard -std=gnu11 -w))))
+
+(test
+ (name test_c68_cache)
+ (libraries robdds))

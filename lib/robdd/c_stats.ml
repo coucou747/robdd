@@ -24,3 +24,19 @@ let c68_profile_snapshot = C_native.c68_profile_snapshot
 let ocaml_remove_profile_reset = Complemented_core.remove_profile_reset
 let ocaml_remove_profile_stop = Complemented_core.remove_profile_stop
 let ocaml_remove_profile_snapshot = Complemented_core.remove_profile_snapshot
+
+(** Le cache AND persiste entre les opérations ; les scopes du profil historique
+    ne correspondent plus à des vidages. Les compteurs ci-dessous sont cumulatifs. *)
+type c68_backend = C68 | C68_noalloc
+type c68_cache_stats = {
+  new_size : int64; old_size : int64;
+  hits_new : int64; hits_old : int64; misses : int64;
+  promotions : int64; rotations : int64; live_nodes : int64;
+}
+
+(** Vide les deux générations sous le verrou natif, sans invalider les racines. *)
+let c68_cache_clear backend = C_native.c68_cache_clear (backend = C68_noalloc)
+let c68_cache_stats backend =
+  let a = C_native.c68_cache_stats (backend = C68_noalloc) in
+  { new_size = a.(0); old_size = a.(1); hits_new = a.(2); hits_old = a.(3);
+    misses = a.(4); promotions = a.(5); rotations = a.(6); live_nodes = a.(7) }

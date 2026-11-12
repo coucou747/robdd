@@ -61,6 +61,58 @@ class TablesTest(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 benchmark.validate(rows, self.reference)
 
+    def test_two_piece_worker_and_invalid_arguments(self):
+        worker = str(Path(WORKER).resolve())
+        result = subprocess.run([worker, '--max-pieces', '2'], check=True,
+                                capture_output=True, text=True, timeout=30)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        benchmark.validate(rows, self.reference, 2)
+        self.assertEqual([r['name'] for r in rows], ['KvK'])
+        for invalid in ('1', '21', 'x'):
+            result = subprocess.run([worker, '--max-pieces', invalid], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_four_piece_collector_and_validation(self):
+        existing = {r['name']: r for r in self.rows}
+        rows = []
+        for name in sorted(benchmark.expected_materials(4)):
+            if name in existing:
+                rows.append(existing[name])
+            else:
+                # Fixtures for the collector, not externally verified chess counts.
+                counts = dict(valid=10, win=0, lose=0, draw=10, mate=0, stalemate=0)
+                rows.append(dict(name=name, piece='multiple', piece_color='mixed',
+                                 generation_seconds=0.01, count_seconds=0.001,
+                                 iterations=1, white=counts.copy(), black=counts.copy()))
+        self.assertEqual(len(rows), 66)
+        self.assertIn('KBBvK', {r['name'] for r in rows})
+        self.assertIn('KBvKQ', {r['name'] for r in rows})
+        benchmark.validate(rows, self.reference, 4)
+        bad = copy.deepcopy(rows)
+        next(r for r in bad if r['name'] == 'KBvKQ')['white']['valid'] += 1
+        with self.assertRaises(ValueError):
+            benchmark.validate(bad, self.reference, 4)
+        with self.assertRaises(ValueError):
+            benchmark.validate(rows[:-1], self.reference, 4)
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            worker = directory / 'worker'
+            worker.write_text('#!' + sys.executable + '\nimport sys\n'
+                              'assert sys.argv[1:] == ["--max-pieces", "4"]\n'
+                              'print(' + repr('\n'.join(json.dumps(r) for r in rows)) + ')\n')
+            worker.chmod(0o755)
+            output, svg = directory / 'tables.json', directory / 'tables.svg'
+            subprocess.run([sys.executable, SCRIPT, str(worker), str(output),
+                            '--max-pieces', '4', '--reference', REFERENCE], check=True)
+            data = json.loads(output.read_text())
+            self.assertEqual(data['metadata']['max_pieces'], 4)
+            self.assertEqual(len(data['results']), 66)
+            self.assertIn('4 pièces', ' '.join(ET.parse(svg).getroot().itertext()))
+            rendered = directory / 'rendered.svg'
+            subprocess.run([sys.executable, SCRIPT, '--render', str(output), str(rendered),
+                            '--reference', REFERENCE], check=True)
+            self.assertEqual(svg.read_text(), rendered.read_text())
+
     def test_cli_and_svg(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)

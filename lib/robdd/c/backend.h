@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 struct robdd_key { int kind; uintptr_t pointer; uint64_t bits; int negated; };
+enum robdd_count_status { COUNT_OK, COUNT_MISSING_VARIABLE, COUNT_OUT_OF_MEMORY };
 struct robdd_backend {
   void *(*constant)(int);
   void *(*node)(int, const void *, const void *);
@@ -23,6 +24,9 @@ struct robdd_backend {
   /* Renvoie le support original trié, utile pour reconstruire les métadonnées OCaml. */
   int (*rename_variables)(const void *, const int *, const int *, size_t,
                           void **, int **, size_t *);
+  /* Comptage spécialisé optionnel, sans boîtes temporaires pour les enfants.
+     Même contrat de variables et d'arithmétique que robdd_count. */
+  enum robdd_count_status (*count)(const void *, const int *, size_t, uintptr_t *);
 };
 static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
                                        const void *const *values, size_t length) {
@@ -42,7 +46,6 @@ static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
 }
 /* Compte les affectations sur des indices strictement décroissants. Les
    résultats suivent l'arithmétique modulaire des entiers OCaml. */
-enum robdd_count_status { COUNT_OK, COUNT_MISSING_VARIABLE, COUNT_OUT_OF_MEMORY };
 enum robdd_count_status robdd_count(const struct robdd_backend *, const void *,
                                     const int *, size_t, uintptr_t *);
 /* Les six variables de poids faible sont encodées dans la table. */

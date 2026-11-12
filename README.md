@@ -288,6 +288,14 @@ systématiquement les recherches dans un même compartiment. La table des nœuds
 de `66` utilise 100 003 compartiments. Le cache de nœuds de `65` partage les
 résultats construits, mais ne mémorise pas les appels récursifs à `NAND`.
 
+C68 et C68-noalloc utilisent désormais khash 0.2.8 et un cache AND persistant
+à deux générations de 500 000 entrées chacune. Le seuil se configure au démarrage
+avec `ROBDD_C68_AND_CACHE_LIMIT`. Les diagnostics et le vidage explicite sont
+exposés par `C_stats.c68_cache_stats` et `C_stats.c68_cache_clear` ; voir les
+[détails de gestion des références](lib/robdd/c/README.md) et la
+[comparaison avant/après](bench/c68_comparison.md), qui distingue cache froid et
+réutilisation à chaud. Le seuil borne les entrées du cache, pas le graphe retenu.
+
 Les résultats C incluent les passages par la couche OCaml, notamment la gestion
 des variables. Les opérations `ET`, `OU`, `NON` et le parcours de comptage sont
 calculés côté C ; OCaml prépare la liste des indices pour ce dernier.
@@ -298,8 +306,9 @@ seule optimisation.
 Les implémentations ne combinent pas toutes les listes de contraintes de la
 même manière : les versions OCaml classique et à liens complémentés les trient
 et partagent un cache pendant la conjonction ; la version OCaml à tables et les
-adaptateurs C les combinent dans l'ordre fourni, avec un cache séparé pour chaque
-opération. L'ordre des opérations et le partage du cache peuvent fortement
+adaptateurs C les combinent dans l'ordre fourni. C68 et C68-noalloc partagent
+leur cache AND entre opérations ; les autres backends C conservent leurs scopes
+de cache historiques. L'ordre des opérations et le partage du cache peuvent fortement
 modifier le coût de construction, notamment pour les cavaliers. Ces graphiques
 comparent donc les implémentations complètes, pas seulement leurs représentations.
 
@@ -514,16 +523,30 @@ séparément :
 dune build @test-material-endgames-full --force
 ```
 
-### Benchmark des tables génériques à trois pièces (C68)
+### Benchmark des tables génériques (C68)
 
 ```sh
-FOURINAROW_BENCH=1 dune build @benchmark-material --force
+./chesstables.sh --max-pieces 3
+# Forme courte, pour toutes les finales jusqu’à quatre pièces :
+./chesstables.sh 4
 ```
 
-La règle génère [bench/material.svg](bench/material.svg) et
-[bench/material.json](bench/material.json). Elle calcule les onze matériels
-jusqu'à trois pièces : KvK, puis KQvK, KRvK, KBvK, KNvK et KPvK, avec leurs
-cinq variantes de couleur opposée. Le backend est exclusivement C68.
+Le script compile le solveur C68 en mode release, puis génère
+[bench/material.svg](bench/material.svg) et [bench/material.json](bench/material.json).
+Le nombre maximal inclut les deux rois et vaut 3 par défaut : 2 produit KvK seul,
+3 produit onze matériels et 4 en produit 66. Toutes les combinaisons de types
+et de couleurs jusqu’à ce maximum sont incluses. C68 accepte ici de 2 à 20
+pièces selon sa capacité d’indices ; le coût du calcul croît fortement avec ce
+nombre. Le script n’impose pas de délai par défaut ; `--timeout 3600` permet
+de le limiter à une heure. `./chesstables.sh --help` décrit les options.
+
+![Tables génériques de finales avec C68](bench/material.svg)
+
+La règle Dune reste disponible (trois pièces par défaut) :
+
+```sh
+FOURINAROW_BENCH=1 CHESS_MAX_PIECES=3 dune build @benchmark-material --force
+```
 
 Le graphique affiche, pour chaque matériel, le temps propre de construction et
 les nombres de positions gagnantes, perdantes et nulles pour chaque trait.
@@ -537,8 +560,9 @@ le comptage, enregistré séparément dans le JSON. Les tables restent en mémoi
 pour les dépendances suivantes. Il s'agit d'une mesure unique par matériel,
 sans répétition ni règle des 50/75 coups.
 
-Chaque génération vérifie ses comptes avec
-[material_reference.json](bench/material_reference.json). Les valeurs dame/tour
+Chaque génération vérifie les partitions et la symétrie des couleurs de tous
+les matériels. Pour les finales jusqu’à trois pièces, elle vérifie aussi les
+comptes connus avec [material_reference.json](bench/material_reference.json). Les valeurs dame/tour
 viennent du [recensement xegtb](https://github.com/farshim/xegtb). Pour le pion,
 le [compte publié des bitbases KPK](https://talkchess.com/forum3/viewtopic.php?start=10&t=51847)
 est donné pour les fichiers a–d, les deux traits réunis : 111 282 gains et
@@ -552,7 +576,6 @@ par symétrie.
 les partitions, les deux couleurs, le collecteur et le contenu du SVG. Cette
 vérification ajoute le temps de génération des onze tables aux tests ordinaires.
 
-![Tables génériques à trois pièces avec C68](bench/material.svg)
 
 Les opérations de projection des finales sont partagées dans
 `Chess.Symbolic_space` : préimages, images, restriction à une position et

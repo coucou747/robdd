@@ -56,12 +56,34 @@ void backend_68_cache_profile_snapshot(uint64_t *out) {
 }
 #endif
 
+#ifdef B68_NOALLOC
+#define CACHE_CONFIG68 backend_68_noalloc_cache_config
+#define CACHE_STATS68 backend_68_noalloc_cache_stats
+#define CACHE_CLEAR68 backend_68_noalloc_cache_clear
+#else
+#define CACHE_CONFIG68 backend_68_cache_config
+#define CACHE_STATS68 backend_68_cache_stats
+#define CACHE_CLEAR68 backend_68_cache_clear
+#endif
+int CACHE_CONFIG68(void) { return and_configure68(); }
+void CACHE_CLEAR68(void) { assert(created_and_cache == 0); and_clear68(); }
+void CACHE_STATS68(uint64_t *out) {
+  out[0] = and_new68 ? kh_size(and_new68) : 0;
+  out[1] = and_old68 ? kh_size(and_old68) : 0;
+  out[2] = hits_new68; out[3] = hits_old68; out[4] = misses68;
+  out[5] = promotions68; out[6] = rotations68; out[7] = live_nodes68;
+}
+
 static void *constant(int x) {
   robdd *r = malloc(sizeof *r); if (r) *r = robdd_of_table(x ? UINT64_MAX : 0); return r;
 }
 static void *node(int v, const void *t, const void *f) {
+  allocation_failed68 = 0;
   if (v < 0 || v > UINT8_MAX) return NULL;
-  robdd *r = malloc(sizeof *r); if (r) *r = make(v, *(const robdd *)t, *(const robdd *)f); return r;
+  robdd *r = malloc(sizeof *r); if (r) {
+    *r = make(v, *(const robdd *)t, *(const robdd *)f);
+    if (allocation_failed68) { release(*r); free(r); return NULL; }
+  } return r;
 }
 static int top(const void *p) {
   const robdd *r = p;
@@ -101,13 +123,17 @@ static void *negate(const void *a) {
   return r;
 }
 static void *conjunction(const void *a, const void *b) {
+  allocation_failed68 = 0;
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = and(*(const robdd *)a, *(const robdd *)b); }
+  if (r) { init_terminals(); *r = and(*(const robdd *)a, *(const robdd *)b);
+    if (allocation_failed68) { release(*r); free(r); return NULL; } }
   return r;
 }
 static void *disjunction(const void *a, const void *b) {
+  allocation_failed68 = 0;
   robdd *r = malloc(sizeof *r);
-  if (r) { init_terminals(); *r = or(*(const robdd *)a, *(const robdd *)b); }
+  if (r) { init_terminals(); *r = or(*(const robdd *)a, *(const robdd *)b);
+    if (allocation_failed68) { release(*r); free(r); return NULL; } }
   return r;
 }
 static void *multi_conjunction(const void *const *values, size_t n) {
@@ -119,8 +145,10 @@ static void *multi_conjunction(const void *const *values, size_t n) {
   if (!args) return NULL;
   for (i = 0; i < n; ++i) args[i] = *(const robdd *)values[i];
   init_terminals();
+  allocation_failed68 = 0;
   result = multi_and(args, (int)n);
   free(args);
+  if (allocation_failed68) { release(result); return NULL; }
   robdd *out = malloc(sizeof(*out));
   if (!out) { release(result); return NULL; }
   *out = result;
@@ -132,26 +160,23 @@ struct transform_key {
   int kind, negated;
 };
 
-struct key_entry {
-  struct transform_key key;
-  struct key_entry *next;
-};
+static uint64_t transform_hash(struct transform_key key) {
+  uint64_t x = key.identity ^ ((uint64_t)(unsigned)key.kind << 61) ^
+               ((uint64_t)(unsigned)key.negated << 60);
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
 
-struct key_set {
-  struct key_entry **buckets;
-  size_t capacity, size;
-};
+static int transform_key_equal(struct transform_key a, struct transform_key b) {
+  return a.kind == b.kind && a.negated == b.negated && a.identity == b.identity;
+}
 
-struct memo_entry {
-  struct transform_key key;
-  robdd value;
-  struct memo_entry *next;
-};
-
-struct transform_memo {
-  struct memo_entry **buckets;
-  size_t capacity, size;
-};
+KHASH_INIT(seen68, struct transform_key, char, 0, transform_hash, transform_key_equal)
+KHASH_INIT(memo68, struct transform_key, robdd, 1, transform_hash, transform_key_equal)
+struct key_set { khash_t(seen68) *h; };
+struct transform_memo { khash_t(memo68) *h; };
 
 struct transform_context {
   int remove_mode;
@@ -175,108 +200,27 @@ static struct transform_key transform_key_of(robdd value) {
   return key;
 }
 
-static uint64_t transform_hash(struct transform_key key) {
-  uint64_t x = key.identity ^ ((uint64_t)(unsigned)key.kind << 61) ^
-               ((uint64_t)(unsigned)key.negated << 60);
-  x += UINT64_C(0x9e3779b97f4a7c15);
-  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
-  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
-  return x ^ (x >> 31);
-}
-
-static int transform_key_equal(struct transform_key a, struct transform_key b) {
-  return a.kind == b.kind && a.negated == b.negated && a.identity == b.identity;
-}
-
-static int resize_key_set(struct key_set *set) {
-  size_t old_capacity = set->capacity, new_capacity = old_capacity ? old_capacity * 2 : 1024;
-  struct key_entry **buckets;
-  size_t i;
-  if (new_capacity < old_capacity || new_capacity > SIZE_MAX / sizeof(*buckets)) return 0;
-  buckets = calloc(new_capacity, sizeof(*buckets));
-  if (!buckets) return 0;
-  for (i = 0; i < old_capacity; ++i) {
-    struct key_entry *entry = set->buckets[i];
-    while (entry) {
-      struct key_entry *next = entry->next;
-      size_t bucket = (size_t)transform_hash(entry->key) & (new_capacity - 1);
-      entry->next = buckets[bucket];
-      buckets[bucket] = entry;
-      entry = next;
-    }
-  }
-  free(set->buckets);
-  set->buckets = buckets;
-  set->capacity = new_capacity;
-  return 1;
-}
-
 /* -1 allocation failure, 0 already present, 1 inserted. */
 static int key_set_insert(struct key_set *set, struct transform_key key) {
-  size_t bucket;
-  struct key_entry *entry;
-  if (!set->capacity || set->size >= set->capacity - set->capacity / 4)
-    if (!resize_key_set(set)) return -1;
-  bucket = (size_t)transform_hash(key) & (set->capacity - 1);
-  for (entry = set->buckets[bucket]; entry; entry = entry->next)
-    if (transform_key_equal(entry->key, key)) return 0;
-  entry = malloc(sizeof(*entry));
-  if (!entry) return -1;
-  entry->key = key;
-  entry->next = set->buckets[bucket];
-  set->buckets[bucket] = entry;
-  ++set->size;
+  if (!set->h) set->h = kh_init(seen68);
+  if (!set->h) return -1;
+  int added;
+  kh_put(seen68, set->h, key, &added);
+  return added < 0 ? -1 : added != 0;
+}
+static int memo_find(struct transform_memo *memo, struct transform_key key, robdd *out) {
+  if (!memo->h) return 0;
+  khiter_t k = kh_get(memo68, memo->h, key);
+  if (k == kh_end(memo->h)) return 0;
+  *out = kh_value(memo->h, k);
   return 1;
 }
-
-static int resize_transform_memo(struct transform_memo *memo) {
-  size_t old_capacity = memo->capacity, new_capacity = old_capacity ? old_capacity * 2 : 1024;
-  struct memo_entry **buckets;
-  size_t i;
-  if (new_capacity < old_capacity || new_capacity > SIZE_MAX / sizeof(*buckets)) return 0;
-  buckets = calloc(new_capacity, sizeof(*buckets));
-  if (!buckets) return 0;
-  for (i = 0; i < old_capacity; ++i) {
-    struct memo_entry *entry = memo->buckets[i];
-    while (entry) {
-      struct memo_entry *next = entry->next;
-      size_t bucket = (size_t)transform_hash(entry->key) & (new_capacity - 1);
-      entry->next = buckets[bucket];
-      buckets[bucket] = entry;
-      entry = next;
-    }
-  }
-  free(memo->buckets);
-  memo->buckets = buckets;
-  memo->capacity = new_capacity;
-  return 1;
-}
-
-static struct memo_entry *memo_find(struct transform_memo *memo, struct transform_key key) {
-  size_t bucket;
-  struct memo_entry *entry;
-  if (!memo->capacity) return NULL;
-  bucket = (size_t)transform_hash(key) & (memo->capacity - 1);
-  for (entry = memo->buckets[bucket]; entry; entry = entry->next)
-    if (transform_key_equal(entry->key, key)) return entry;
-  return NULL;
-}
-
-static int memo_insert(struct transform_memo *memo, struct transform_key key, robdd value) {
-  size_t bucket;
-  struct memo_entry *entry;
-  if (!memo->capacity || memo->size >= memo->capacity - memo->capacity / 4)
-    if (!resize_transform_memo(memo)) return 0;
-  bucket = (size_t)transform_hash(key) & (memo->capacity - 1);
-  entry = malloc(sizeof(*entry));
-  if (!entry) return 0;
-  entry->key = key;
-  entry->value = value;
-  retain(value);
-  entry->next = memo->buckets[bucket];
-  memo->buckets[bucket] = entry;
-  ++memo->size;
-  return 1;
+static void memo_insert(struct transform_memo *memo, struct transform_key key, robdd value) {
+  if (!memo->h) memo->h = kh_init(memo68);
+  if (!memo->h) return;
+  int added;
+  khiter_t k = kh_put(memo68, memo->h, key, &added);
+  if (added > 0) { kh_value(memo->h, k) = value; retain(value); }
 }
 
 static int contains_index(const int *indices, size_t count, int value) {
@@ -341,7 +285,8 @@ static int collect_support(struct transform_context *ctx, robdd value) {
   if (var < 0) return 1;
   key = transform_key_of(value);
   inserted = key_set_insert(&ctx->seen, key);
-  if (inserted < 0 || !support_add(ctx, var)) return 0;
+  /* The visited set is optional: on allocation failure, visit again. */
+  if (!support_add(ctx, var)) return 0;
   if (!inserted) return 1;
   logical_children(value, &yes, &no);
   return collect_support(ctx, yes) && collect_support(ctx, no);
@@ -366,10 +311,10 @@ static int rename_order_valid(const struct transform_context *ctx) {
 
 static robdd transform_node(struct transform_context *ctx, robdd value) {
   struct transform_key key;
-  struct memo_entry *cached;
+  robdd cached;
   int var;
   robdd yes, no, out;
-  if (ctx->failed) return (robdd){0};
+  if (ctx->failed) return robdd_of_table(0);
   if (value.i == table) var = table_top(value.r.table);
   else var = robdd_var(value.r.binary);
   if (var < 0) {
@@ -377,16 +322,15 @@ static robdd transform_node(struct transform_context *ctx, robdd value) {
     return value;
   }
   key = transform_key_of(value);
-  cached = memo_find(&ctx->memo, key);
-  if (cached) {
-    retain(cached->value);
-    return cached->value;
+  if (memo_find(&ctx->memo, key, &cached)) {
+    retain(cached);
+    return cached;
   }
   logical_children(value, &yes, &no);
   yes = transform_node(ctx, yes);
-  if (ctx->failed) return (robdd){0};
+  if (ctx->failed) return robdd_of_table(0);
   no = transform_node(ctx, no);
-  if (ctx->failed) { release(yes); return (robdd){0}; }
+  if (ctx->failed) { release(yes); return robdd_of_table(0); }
   if (ctx->remove_mode && contains_index(ctx->remove_indices, ctx->remove_count, var)) {
     int previous_context = and_cache_context_remove68;
     and_cache_context_remove68 = 1;
@@ -396,34 +340,26 @@ static robdd transform_node(struct transform_context *ctx, robdd value) {
     out = make(ctx->remove_mode ? var : mapped_index(ctx, var), yes, no);
   release(yes);
   release(no);
-  if (!memo_insert(&ctx->memo, key, out)) {
+  if (allocation_failed68) {
     release(out);
     ctx->failed = 1;
-    return (robdd){0};
+    return robdd_of_table(0);
   }
+  memo_insert(&ctx->memo, key, out);
   return out;
 }
 
 static void transform_context_clear(struct transform_context *ctx) {
-  size_t i;
-  for (i = 0; i < ctx->seen.capacity; ++i) {
-    struct key_entry *entry = ctx->seen.buckets[i];
-    while (entry) { struct key_entry *next = entry->next; free(entry); entry = next; }
+  kh_destroy(seen68, ctx->seen.h);
+  if (ctx->memo.h) {
+    for (khiter_t k = kh_begin(ctx->memo.h); k != kh_end(ctx->memo.h); ++k)
+      if (kh_exist(ctx->memo.h, k)) release(kh_value(ctx->memo.h, k));
+    kh_destroy(memo68, ctx->memo.h);
   }
-  for (i = 0; i < ctx->memo.capacity; ++i) {
-    struct memo_entry *entry = ctx->memo.buckets[i];
-    while (entry) {
-      struct memo_entry *next = entry->next;
-      release(entry->value);
-      free(entry);
-      entry = next;
-    }
-  }
-  free(ctx->seen.buckets);
-  free(ctx->memo.buckets);
 }
 
 static void *remove_variables_native(const void *root, const int *indices, size_t count) {
+  allocation_failed68 = 0;
   struct transform_context ctx = {0};
   robdd result;
   robdd *boxed;
@@ -436,7 +372,7 @@ static void *remove_variables_native(const void *root, const int *indices, size_
   init_terminals();
   result = transform_node(&ctx, *(const robdd *)root);
   transform_context_clear(&ctx);
-  if (ctx.failed) {
+  if (ctx.failed || allocation_failed68) {
     and_remove_caches();
     and_cache_context_remove68 = previous_context;
     return NULL;
@@ -457,6 +393,7 @@ static void *remove_variables_native(const void *root, const int *indices, size_
 static int rename_variables_native(const void *root, const int *from, const int *to,
                                    size_t count, void **out, int **support,
                                    size_t *support_count) {
+  allocation_failed68 = 0;
   struct transform_context ctx = {0};
   robdd result;
   robdd *boxed;
@@ -480,7 +417,7 @@ static int rename_variables_native(const void *root, const int *from, const int 
     return 2;
   }
   result = transform_node(&ctx, *(const robdd *)root);
-  if (ctx.failed) {
+  if (ctx.failed || allocation_failed68) {
     transform_context_clear(&ctx);
     free(ctx.support);
     return 1;
@@ -501,11 +438,20 @@ static int rename_variables_native(const void *root, const int *from, const int 
   return 0;
 }
 
+static enum robdd_count_status count_native(const void *root, const int *vars,
+                                            size_t nvars, uintptr_t *out) {
+  uint64_t count;
+  if (!count_positions_domain68(*(const robdd *)root, vars, nvars, &count))
+    return COUNT_MISSING_VARIABLE;
+  *out = (uintptr_t)count;
+  return COUNT_OK;
+}
+
 #ifdef B68_NOALLOC
 const struct robdd_backend backend_68_noalloc = {
 #else
 const struct robdd_backend backend_68 = {
 #endif
   constant, node, top, children, destroy, key, equal, negate, conjunction,
-  disjunction, multi_conjunction, remove_variables_native, rename_variables_native
+  disjunction, multi_conjunction, remove_variables_native, rename_variables_native, count_native
 };

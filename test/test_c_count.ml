@@ -32,6 +32,24 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       Gc.full_major ();
       assert (count vars bdd = !expected)
     ) formulas;
+    (* Toutes les sélections des six variables de table, avec un oracle
+       exhaustif et vérification des variables absentes. *)
+    for selected = 0 to 63 do
+      let low = List.init 6 (fun i -> 122 + i)
+        |> List.filteri (fun i _ -> selected land (1 lsl i) <> 0) in
+      let formula = match low with
+        | [] -> t
+        | head :: tail -> List.fold_left (fun acc v ->
+            (acc &&& not' (asserttrue v)) ||| (not' acc &&& asserttrue v))
+            (asserttrue head) tail in
+      let expected = if low = [] then 1 else 1 lsl (List.length low - 1) in
+      assert (count low formula = expected);
+      assert (count low (not' formula) = (1 lsl List.length low) - expected);
+      assert (count (0 :: low) formula = 2 * expected);
+      (match low with
+       | [] -> ()
+       | _ :: rest -> assert (try ignore (count rest formula); false with Invalid_argument _ -> true))
+    done;
     assert (count [] t = 1 && count [] f = 0);
     assert (count [0; 2; 60] (asserttrue 2) = 4);
     assert (try ignore (count [0] (x ||| z)); false with Invalid_argument _ -> true);
@@ -51,6 +69,7 @@ module C65 = Make (Robdds.C65.Make (Var))
 module C66 = Make (Robdds.C66.Make (Var))
 module C67 = Make (Robdds.C67.Make (Var))
 module C68 = Make (Robdds.C68.Make (Var))
+module C68_noalloc = Make (Robdds.C68_noalloc.Make (Var))
 
 let () =
-  Simple.run (); C64.run (); C65.run (); C66.run (); C67.run (); C68.run ()
+  Simple.run (); C64.run (); C65.run (); C66.run (); C67.run (); C68.run (); C68_noalloc.run ()

@@ -11,6 +11,8 @@
 #include "backend.h"
 
 extern const struct robdd_backend backend_simple, backend_64, backend_65, backend_66, backend_67, backend_68, backend_68_noalloc;
+extern int backend_68_cache_config(void);
+extern int backend_68_noalloc_cache_config(void);
 extern void backend_68_cache_profile_reset(void);
 extern void backend_68_cache_profile_snapshot(uint64_t *out);
 static const struct robdd_backend *backends[] = {
@@ -114,6 +116,12 @@ CAMLprim value caml_robdd_constant(value vv, value vb) {
   if (version < 0 || version >= 7) caml_invalid_argument("ROBDD C : version inconnue");
   out = empty_handle(version);
   pthread_mutex_lock(&mutex);
+  int configured = version == 5 ? backend_68_cache_config() :
+                   version == 6 ? backend_68_noalloc_cache_config() : 1;
+  if (!configured) {
+    pthread_mutex_unlock(&mutex);
+    caml_invalid_argument("ROBDD_C68_AND_CACHE_LIMIT : entier positif hors capacité ou mal formé");
+  }
   uint64_t started = profile_start(version, C68_CONSTANT);
   Handle(out)->node = backends[version]->constant(Bool_val(vb));
   profile_end(C68_CONSTANT, started);
@@ -222,7 +230,10 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {
      parcours ; aucune allocation OCaml ni exception sous ce verrou. */
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(Handle(vv)->version, C68_COUNT);
-  status = robdd_count(Handle(vv)->backend, Handle(vv)->node, vars, n, &result);
+  const struct robdd_backend *backend = Handle(vv)->backend;
+  status = backend->count
+    ? backend->count(Handle(vv)->node, vars, n, &result)
+    : robdd_count(backend, Handle(vv)->node, vars, n, &result);
   profile_end(C68_COUNT, started);
   pthread_mutex_unlock(&mutex);
   free(vars);
@@ -456,6 +467,34 @@ CAMLprim value caml_robdd_c68_profile_snapshot(value unit) {
   snapshot[2 * C68_FIND_CACHE_AND_MISSES + 1] = 0;
   out = caml_alloc(C68_PROFILE_OPERATIONS * 2, 0);
   for (i = 0; i < C68_PROFILE_OPERATIONS * 2; ++i) {
+    item = caml_copy_int64((int64_t)snapshot[i]);
+    Store_field(out, i, item);
+  }
+  CAMLreturn(out);
+}
+
+extern void backend_68_cache_clear(void);
+extern void backend_68_noalloc_cache_clear(void);
+extern void backend_68_cache_stats(uint64_t *out);
+extern void backend_68_noalloc_cache_stats(uint64_t *out);
+
+CAMLprim value caml_robdd_c68_cache_clear(value noalloc) {
+  CAMLparam1(noalloc);
+  pthread_mutex_lock(&mutex);
+  if (Bool_val(noalloc)) backend_68_noalloc_cache_clear();
+  else backend_68_cache_clear();
+  pthread_mutex_unlock(&mutex);
+  CAMLreturn(Val_unit);
+}
+CAMLprim value caml_robdd_c68_cache_stats(value noalloc) {
+  CAMLparam1(noalloc); CAMLlocal2(out, item);
+  uint64_t snapshot[8];
+  pthread_mutex_lock(&mutex);
+  if (Bool_val(noalloc)) backend_68_noalloc_cache_stats(snapshot);
+  else backend_68_cache_stats(snapshot);
+  pthread_mutex_unlock(&mutex);
+  out = caml_alloc(8, 0);
+  for (int i = 0; i < 8; ++i) {
     item = caml_copy_int64((int64_t)snapshot[i]);
     Store_field(out, i, item);
   }

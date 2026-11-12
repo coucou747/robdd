@@ -98,4 +98,14 @@
  (targets material.json material.svg)
  (mode promote)
  (deps material_benchmark.py material_reference.json)
- (action (run python3 %{dep:material_benchmark.py} %{exe:material_worker.exe} material.json --svg material.svg --reference %{dep:material_reference.json})))
+ (action (run python3 %{dep:material_benchmark.py} %{exe:material_worker.exe} material.json --svg material.svg --reference %{dep:material_reference.json} --max-pieces %{env:CHESS_MAX_PIECES=3})))
+
+(rule
+ (target c68_cache_benchmark.exe)
+ (deps c68_cache_benchmark.c ../lib/robdd/c/robdd_68.c ../lib/robdd/c/khash.h)
+ (action (run cc -std=gnu11 -O3 -I ../lib/robdd/c %{dep:c68_cache_benchmark.c} -o %{target})))
+
+(rule
+ (target c68_noalloc_cache_benchmark.exe)
+ (deps c68_cache_benchmark.c ../lib/robdd/c/robdd_68.c ../lib/robdd/c/khash.h)
+ (action (run cc -std=gnu11 -O3 -DNOMALLOC -I ../lib/robdd/c %{dep:c68_cache_benchmark.c} -o %{target})))
