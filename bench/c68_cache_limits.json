@@ -1,0 +1,485 @@
+{
+  "date_utc": "2026-11-11T21:44:03+00:00",
+  "default_limit_per_generation": 500000,
+  "profiling": false,
+  "samples_per_configuration": 1,
+  "notes": "Single runs; the 100000-entry runs partly overlapped the material benchmark. Treat small timing differences as inconclusive. Each child starts with empty caches.",
+  "connect4": {
+    "100000": {
+      "metadata": {
+        "problem_label": "Puissance 4 5×4 · alignement 4 · gravité",
+        "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
+        "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+        "ocaml": "5.4.1",
+        "timeout_seconds": 600,
+        "memory_limit_bytes": 10737418240,
+        "samples_per_implementation": 1
+      },
+      "configuration": {
+        "width": 5,
+        "height": 4,
+        "align": 4,
+        "gravity": true
+      },
+      "timeout_seconds": 600,
+      "memory_limit_bytes": 10737418240,
+      "results": [
+        {
+          "implementation": "c68",
+          "status": "ok",
+          "seconds": 27.3819,
+          "peak_rss_kib": 352452,
+          "winner": "le premier joueur peut forcer la victoire.",
+          "c_calls": 12648,
+          "exit_code": 0,
+          "and_cache": null,
+          "stderr": null
+        },
+        {
+          "implementation": "c68-noalloc",
+          "status": "ok",
+          "seconds": 25.7334,
+          "peak_rss_kib": 320148,
+          "winner": "le premier joueur peut forcer la victoire.",
+          "c_calls": 12648,
+          "exit_code": 0,
+          "and_cache": null,
+          "stderr": null
+        }
+      ]
+    },
+    "500000": {
+      "metadata": {
+        "problem_label": "Puissance 4 5×4 · alignement 4 · gravité",
+        "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
+        "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+        "ocaml": "5.4.1",
+        "timeout_seconds": 600,
+        "memory_limit_bytes": 10737418240,
+        "samples_per_implementation": 1
+      },
+      "configuration": {
+        "width": 5,
+        "height": 4,
+        "align": 4,
+        "gravity": true
+      },
+      "timeout_seconds": 600,
+      "memory_limit_bytes": 10737418240,
+      "results": [
+        {
+          "implementation": "c68",
+          "status": "ok",
+          "seconds": 28.1686,
+          "peak_rss_kib": 443924,
+          "winner": "le premier joueur peut forcer la victoire.",
+          "c_calls": 12648,
+          "exit_code": 0,
+          "and_cache": null,
+          "stderr": null
+        },
+        {
+          "implementation": "c68-noalloc",
+          "status": "ok",
+          "seconds": 26.2078,
+          "peak_rss_kib": 407968,
+          "winner": "le premier joueur peut forcer la victoire.",
+          "c_calls": 12648,
+          "exit_code": 0,
+          "and_cache": null,
+          "stderr": null
+        }
+      ]
+    }
+  },
+  "material_500000": {
+    "metadata": {
+      "backend": "c68",
+      "date_utc": "2026-11-11T21:42:32+00:00",
+      "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+      "max_pieces": 3,
+      "samples_per_material": 1,
+      "timing": "Génération propre après résolution des dépendances ; comptage séparé.",
+      "reference_sources": {
+        "Q_R": "https://github.com/farshim/xegtb",
+        "P": "https://talkchess.com/forum3/viewtopic.php?start=10&t=51847"
+      }
+    },
+    "results": [
+      {
+        "name": "KvK",
+        "piece": "none",
+        "piece_color": "none",
+        "generation_seconds": 0.094768,
+        "count_seconds": 0.000118,
+        "iterations": 1,
+        "white": {
+          "valid": 3612,
+          "win": 0,
+          "lose": 0,
+          "draw": 3612,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "black": {
+          "valid": 3612,
+          "win": 0,
+          "lose": 0,
+          "draw": 3612,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "and_cache": {
+          "new_size": 48325,
+          "old_size": 0,
+          "hits_new": 17605,
+          "hits_old": 0,
+          "misses": 48325,
+          "promotions": 0,
+          "rotations": 0,
+          "live_nodes": 32494
+        }
+      },
+      {
+        "name": "KQvK",
+        "piece": "Q",
+        "piece_color": "white",
+        "generation_seconds": 5.282823,
+        "count_seconds": 0.001661,
+        "iterations": 21,
+        "white": {
+          "valid": 144508,
+          "win": 144508,
+          "lose": 0,
+          "draw": 0,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "black": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 200896,
+          "draw": 23048,
+          "mate": 364,
+          "stalemate": 872
+        },
+        "and_cache": {
+          "new_size": 45011,
+          "old_size": 492067,
+          "hits_new": 1638627,
+          "hits_old": 245673,
+          "misses": 3299338,
+          "promotions": 245673,
+          "rotations": 7,
+          "live_nodes": 594556
+        }
+      },
+      {
+        "name": "KRvK",
+        "piece": "R",
+        "piece_color": "white",
+        "generation_seconds": 3.063781,
+        "count_seconds": 0.000666,
+        "iterations": 33,
+        "white": {
+          "valid": 175168,
+          "win": 175168,
+          "lose": 0,
+          "draw": 0,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "black": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 201700,
+          "draw": 22244,
+          "mate": 216,
+          "stalemate": 68
+        },
+        "and_cache": {
+          "new_size": 470762,
+          "old_size": 461348,
+          "hits_new": 2695938,
+          "hits_old": 340254,
+          "misses": 5130508,
+          "promotions": 340254,
+          "rotations": 10,
+          "live_nodes": 499057
+        }
+      },
+      {
+        "name": "KBvK",
+        "piece": "B",
+        "piece_color": "white",
+        "generation_seconds": 0.861431,
+        "count_seconds": 0.000873,
+        "iterations": 1,
+        "white": {
+          "valid": 193284,
+          "win": 0,
+          "lose": 0,
+          "draw": 193284,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "black": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 0,
+          "draw": 223944,
+          "mate": 0,
+          "stalemate": 136
+        },
+        "and_cache": {
+          "new_size": 35499,
+          "old_size": 498147,
+          "hits_new": 2903563,
+          "hits_old": 347071,
+          "misses": 5688428,
+          "promotions": 347071,
+          "rotations": 12,
+          "live_nodes": 373464
+        }
+      },
+      {
+        "name": "KNvK",
+        "piece": "N",
+        "piece_color": "white",
+        "generation_seconds": 0.236813,
+        "count_seconds": 0.000443,
+        "iterations": 1,
+        "white": {
+          "valid": 205496,
+          "win": 0,
+          "lose": 0,
+          "draw": 205496,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "black": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 0,
+          "draw": 223944,
+          "mate": 0,
+          "stalemate": 40
+        },
+        "and_cache": {
+          "new_size": 121456,
+          "old_size": 489311,
+          "hits_new": 2936162,
+          "hits_old": 355907,
+          "misses": 5765549,
+          "promotions": 355907,
+          "rotations": 12,
+          "live_nodes": 414835
+        }
+      },
+      {
+        "name": "KvKQ",
+        "piece": "Q",
+        "piece_color": "black",
+        "generation_seconds": 4.753497,
+        "count_seconds": 0.001222,
+        "iterations": 21,
+        "white": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 200896,
+          "draw": 23048,
+          "mate": 364,
+          "stalemate": 872
+        },
+        "black": {
+          "valid": 144508,
+          "win": 144508,
+          "lose": 0,
+          "draw": 0,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "and_cache": {
+          "new_size": 235535,
+          "old_size": 467691,
+          "hits_new": 4402991,
+          "hits_old": 598780,
+          "misses": 8636755,
+          "promotions": 598780,
+          "rotations": 18,
+          "live_nodes": 948102
+        }
+      },
+      {
+        "name": "KvKR",
+        "piece": "R",
+        "piece_color": "black",
+        "generation_seconds": 3.050148,
+        "count_seconds": 0.000719,
+        "iterations": 33,
+        "white": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 201700,
+          "draw": 22244,
+          "mate": 216,
+          "stalemate": 68
+        },
+        "black": {
+          "valid": 175168,
+          "win": 175168,
+          "lose": 0,
+          "draw": 0,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "and_cache": {
+          "new_size": 120234,
+          "old_size": 481313,
+          "hits_new": 5442012,
+          "hits_old": 698405,
+          "misses": 10421829,
+          "promotions": 698405,
+          "rotations": 22,
+          "live_nodes": 492333
+        }
+      },
+      {
+        "name": "KvKB",
+        "piece": "B",
+        "piece_color": "black",
+        "generation_seconds": 1.008421,
+        "count_seconds": 0.000831,
+        "iterations": 1,
+        "white": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 0,
+          "draw": 223944,
+          "mate": 0,
+          "stalemate": 136
+        },
+        "black": {
+          "valid": 193284,
+          "win": 0,
+          "lose": 0,
+          "draw": 193284,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "and_cache": {
+          "new_size": 173640,
+          "old_size": 497228,
+          "hits_new": 5651426,
+          "hits_old": 701580,
+          "misses": 10972060,
+          "promotions": 701580,
+          "rotations": 23,
+          "live_nodes": 465780
+        }
+      },
+      {
+        "name": "KvKN",
+        "piece": "N",
+        "piece_color": "black",
+        "generation_seconds": 0.266529,
+        "count_seconds": 0.00049,
+        "iterations": 1,
+        "white": {
+          "valid": 223944,
+          "win": 0,
+          "lose": 0,
+          "draw": 223944,
+          "mate": 0,
+          "stalemate": 40
+        },
+        "black": {
+          "valid": 205496,
+          "win": 0,
+          "lose": 0,
+          "draw": 205496,
+          "mate": 0,
+          "stalemate": 0
+        },
+        "and_cache": {
+          "new_size": 253851,
+          "old_size": 487473,
+          "hits_new": 5682064,
+          "hits_old": 711335,
+          "misses": 11042516,
+          "promotions": 711335,
+          "rotations": 23,
+          "live_nodes": 505257
+        }
+      },
+      {
+        "name": "KPvK",
+        "piece": "P",
+        "piece_color": "white",
+        "generation_seconds": 1.832209,
+        "count_seconds": 0.002959,
+        "iterations": 39,
+        "white": {
+          "valid": 163328,
+          "win": 124960,
+          "lose": 0,
+          "draw": 38368,
+          "mate": 0,
+          "stalemate": 4
+        },
+        "black": {
+          "valid": 168024,
+          "win": 0,
+          "lose": 97604,
+          "draw": 70420,
+          "mate": 0,
+          "stalemate": 18
+        },
+        "and_cache": {
+          "new_size": 26934,
+          "old_size": 494913,
+          "hits_new": 6212177,
+          "hits_old": 724318,
+          "misses": 11802616,
+          "promotions": 724318,
+          "rotations": 25,
+          "live_nodes": 251865
+        }
+      },
+      {
+        "name": "KvKP",
+        "piece": "P",
+        "piece_color": "black",
+        "generation_seconds": 1.703743,
+        "count_seconds": 0.002167,
+        "iterations": 39,
+        "white": {
+          "valid": 168024,
+          "win": 0,
+          "lose": 97604,
+          "draw": 70420,
+          "mate": 0,
+          "stalemate": 18
+        },
+        "black": {
+          "valid": 163328,
+          "win": 124960,
+          "lose": 0,
+          "draw": 38368,
+          "mate": 0,
+          "stalemate": 4
+        },
+        "and_cache": {
+          "new_size": 396558,
+          "old_size": 491122,
+          "hits_new": 6776100,
+          "hits_old": 735416,
+          "misses": 12661142,
+          "promotions": 735416,
+          "rotations": 26,
+          "live_nodes": 482999
+        }
+      }
+    ]
+  }
+}
