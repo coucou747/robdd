@@ -27,6 +27,7 @@ struct robdd_backend {
   /* Comptage spécialisé optionnel, sans boîtes temporaires pour les enfants.
      Même contrat de variables et d'arithmétique que robdd_count. */
   enum robdd_count_status (*count)(const void *, const int *, size_t, uintptr_t *);
+  void *(*and_exists)(const void *, const void *, const int *, size_t);
 };
 static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
                                        const void *const *values, size_t length) {

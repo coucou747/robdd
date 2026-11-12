@@ -56,11 +56,112 @@ static void test_native_count68(void) {
   assert(live_nodes68 == 0);
 }
 
+static void test_and_exists68(void) {
+  and_exists_configured68 = 1;
+  and_exists_cache68.limit = 1;
+  robdd x = make(6, robdd_of_table(UINT64_C(0x53a58b792a13eac0)),
+                    robdd_of_table(UINT64_C(0x8ee177a5532c901b)));
+  robdd a = make(7, not(x), robdd_of_table(UINT64_C(0x123456789abcdef0)));
+  robdd b = make(7, robdd_of_table(UINT64_C(0xafa53a267ff080fe)), x);
+  for (unsigned mask = 0; mask < 256; ++mask) {
+    int vars[8], n = 0;
+    for (int v = 0; v < 8; ++v) if (mask & (1u << v)) vars[n++] = v;
+    setcachevars_andexists(vars, n);
+    robdd out = and_exists(a,b);
+    for (unsigned assignment = 0; assignment < 256; ++assignment) {
+      int expected = 0;
+      unsigned bits = mask;
+      do {
+        unsigned candidate = (assignment & ~mask) | bits;
+        expected |= evaluate68(a,candidate) & evaluate68(b,candidate);
+        if (!bits) break;
+        bits = (bits-1) & mask;
+      } while (!expected);
+      assert(evaluate68(out,assignment) == expected);
+    }
+    release(out);
+  }
+  assert(and_exists_cache68.rotations > 0);
+  int vars[] = {0};
+  setcachevars_andexists(vars,1);
+  robdd out = and_exists(a,b);
+  uint64_t changed = and_exists_vars_changes68;
+  int duplicate[] = {0,0};
+  setcachevars_andexists(duplicate,2);
+  assert(changed == and_exists_vars_changes68);
+  result_cache_insert68(&and_exists_cache68, and_key68(a,false), false);
+  uint64_t promoted = and_exists_cache68.promotions;
+  robdd same = and_exists(b,a);
+  assert(robdd_eq(out,same) && and_exists_cache68.promotions == promoted+1);
+  release(same);
+  khash_t(and68) *and_storage = and_new68;
+  size_t and_size = and_new68 ? kh_size(and_new68) : 0;
+  int other[] = {1};
+  setcachevars_andexists(other,1);
+  assert(!and_exists_cache68.new_generation && !and_exists_cache68.old_generation);
+  assert(and_new68 == and_storage && (!and_new68 || kh_size(and_new68) == and_size));
+  assert(changed+1 == and_exists_vars_changes68);
+  /* The previous result is still an owned, valid root. */
+  for (unsigned i=0;i<256;++i) (void)evaluate68(out,i);
+  release(out);
+  robdd joined = and(a,b);
+  void *expected_box = remove_variables_native(&joined, vars, 1);
+  assert(expected_box);
+  unsigned char expected_values[256];
+  for (unsigned i=0;i<256;++i) expected_values[i]=evaluate68(*(robdd *)expected_box,i);
+  destroy(expected_box); release(joined);
+  int failures=0;
+  for (int fault=0;fault<100;++fault) {
+    and_clear68(); result_cache_clear68(&and_exists_cache68);
+    fail_after68 = fault;
+    void *result = and_exists_native(&a,&b,vars,1);
+    fail_after68 = -1;
+    if (result) {
+      for (unsigned i=0;i<256;++i) assert(evaluate68(*(robdd *)result,i)==expected_values[i]);
+      destroy(result);
+    } else ++failures;
+    assert(created_and_cache == 0);
+  }
+  assert(failures >= 1); /* at least the result box */
+#ifndef NOMALLOC
+  assert(failures > 1); /* malloc of a native node must also fail */
+#else
+  /* A nonempty reserve does not call malloc for nodes. Force its refill. */
+  and_clear68(); result_cache_clear68(&and_exists_cache68);
+  union robdd_s_list *saved_free = free_robdds;
+  free_robdds = NULL;
+  fail_after68 = 1; /* result box succeeds, reserve allocation fails */
+  void *failed_refill = and_exists_native(&a,&b,vars,1);
+  fail_after68 = -1;
+  assert(!failed_refill && !free_robdds && created_and_cache == 0);
+  free_robdds = saved_free;
+#endif
+  allocation_failed68 = 0;
+  release(a); release(b); release(x);
+  and_clear68(); result_cache_clear68(&and_exists_cache68);
+  assert(live_nodes68 == 0);
+
+  /* Address reuse under NOMALLOC while cache keys outlive their operands. */
+  for (int i=1;i<300;++i) {
+    a=make(6,robdd_of_table((uint64_t)i<<1),false);
+    b=make(7,true,false);
+    setcachevars_andexists(vars,1);
+    out=and_exists(a,b);
+    robdd combined=and(a,b);
+    expected_box=remove_variables_native(&combined,vars,1);
+    assert(expected_box && robdd_eq(out,*(robdd *)expected_box));
+    release(out);destroy(expected_box);release(combined);release(a);release(b);
+  }
+  and_clear68(); result_cache_clear68(&and_exists_cache68);
+  assert(live_nodes68 == 0);
+}
+
 static void test_cache68(void) {
   init_terminals();
   and_configured68 = 1;
   and_limit68 = 2;
   test_native_count68();
+  test_and_exists68();
   for (int fault = 0; fault < 8; ++fault) {
     allocation_failed68 = 0;
     fail_after68 = fault;

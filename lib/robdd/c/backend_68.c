@@ -65,13 +65,26 @@ void backend_68_cache_profile_snapshot(uint64_t *out) {
 #define CACHE_STATS68 backend_68_cache_stats
 #define CACHE_CLEAR68 backend_68_cache_clear
 #endif
-int CACHE_CONFIG68(void) { return and_configure68(); }
-void CACHE_CLEAR68(void) { assert(created_and_cache == 0); and_clear68(); }
-void CACHE_STATS68(uint64_t *out) {
-  out[0] = and_new68 ? kh_size(and_new68) : 0;
-  out[1] = and_old68 ? kh_size(and_old68) : 0;
-  out[2] = hits_new68; out[3] = hits_old68; out[4] = misses68;
-  out[5] = promotions68; out[6] = rotations68; out[7] = live_nodes68;
+int CACHE_CONFIG68(void) {
+  if (!and_configure68()) return 0;
+  return and_exists_configure68() ? 1 : -1;
+}
+void CACHE_CLEAR68(void) { assert(created_and_cache == 0); and_clear68(); result_cache_clear68(&and_exists_cache68); }
+static void result_cache_stats68(const struct result_cache68 *c, uint64_t *out) {
+  out[0] = c->new_generation ? kh_size(c->new_generation) : 0;
+  out[1] = c->old_generation ? kh_size(c->old_generation) : 0;
+  out[2] = c->hits_new; out[3] = c->hits_old; out[4] = c->misses;
+  out[5] = c->promotions; out[6] = c->rotations; out[7] = live_nodes68;
+}
+void CACHE_STATS68(uint64_t *out) { result_cache_stats68(&and_cache68, out); }
+#ifdef B68_NOALLOC
+void backend_68_noalloc_and_exists_cache_stats(uint64_t *out)
+#else
+void backend_68_and_exists_cache_stats(uint64_t *out)
+#endif
+{
+  result_cache_stats68(&and_exists_cache68, out);
+  out[8] = and_exists_vars_changes68;
 }
 
 static void *constant(int x) {
@@ -438,6 +451,17 @@ static int rename_variables_native(const void *root, const int *from, const int 
   return 0;
 }
 
+static void *and_exists_native(const void *a, const void *b, const int *vars, size_t count) {
+  robdd *out = malloc(sizeof(*out));
+  if (!out) return NULL;
+  allocation_failed68 = 0;
+  init_terminals();
+  setcachevars_andexists(vars, count);
+  *out = and_exists(*(const robdd *)a, *(const robdd *)b);
+  if (allocation_failed68) { release(*out); free(out); return NULL; }
+  return out;
+}
+
 static enum robdd_count_status count_native(const void *root, const int *vars,
                                             size_t nvars, uintptr_t *out) {
   uint64_t count;
@@ -453,5 +477,5 @@ const struct robdd_backend backend_68_noalloc = {
 const struct robdd_backend backend_68 = {
 #endif
   constant, node, top, children, destroy, key, equal, negate, conjunction,
-  disjunction, multi_conjunction, remove_variables_native, rename_variables_native, count_native
+  disjunction, multi_conjunction, remove_variables_native, rename_variables_native, count_native, and_exists_native
 };

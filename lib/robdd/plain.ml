@@ -241,4 +241,6 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
             iter ((hd, false)::acc) tl t
           end
     in iter [] vars t
+  let and_exists vars a b = remove_variables vars (a &&& b)
+
 end

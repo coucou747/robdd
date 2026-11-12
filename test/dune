@@ -172,3 +172,7 @@
        ../bench/material_benchmark.py ../bench/rss_monitor.exe)
  (action (run python3 %{dep:test_material_order_benchmark.py}
    %{dep:../bench/material_order_benchmark.py} %{dep:../bench/rss_monitor.exe})))
+
+(test
+ (name test_and_exists)
+ (libraries robdds))

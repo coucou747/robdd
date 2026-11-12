@@ -57,6 +57,10 @@ module type S = sig
 
   (** Quantification existentielle des variables indiquées. *)
   val remove_variables : VarsSet.t -> t -> t
+
+  (** [and_exists vars a b] vaut [remove_variables vars (a &&& b)].
+      Les variables absentes sont sans effet ; l'ensemble vide donne AND. *)
+  val and_exists : VarsSet.t -> t -> t -> t
 end
 
 module type Implementation = functor (Var : Variable) -> S with type var = Var.t

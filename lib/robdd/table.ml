@@ -126,4 +126,6 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
   let rename_variables map bdd = of_core (Core.rename_variables map (to_core bdd))
   let remove_variables set bdd = of_core (Core.remove_variables set (to_core bdd))
   let count_nodes bdd = Core.count_nodes (to_core bdd)
+  let and_exists vars a b = remove_variables vars (a &&& b)
+
 end

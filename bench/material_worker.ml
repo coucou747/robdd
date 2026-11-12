@@ -46,9 +46,12 @@ let ()=
     let finished=Unix.gettimeofday () in
     let piece,piece_color=match List.filter (fun (_,p) -> p<>E.King) material with
       | [] -> "none","none" | [c,p] -> code p,color c | _ -> "multiple","mixed" in
-    let s=Robdds.C_stats.c68_cache_stats Robdds.C_stats.C68 in
-    let cache=Printf.sprintf "{\"new_size\":%Ld,\"old_size\":%Ld,\"hits_new\":%Ld,\"hits_old\":%Ld,\"misses\":%Ld,\"promotions\":%Ld,\"rotations\":%Ld,\"live_nodes\":%Ld}"
-      s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes in
-    Printf.printf "{\"name\":\"%s\",\"piece\":\"%s\",\"piece_color\":\"%s\",\"generation_seconds\":%.6f,\"count_seconds\":%.6f,\"iterations\":%d,\"white\":%s,\"black\":%s,\"and_cache\":%s}\n%!"
-      name piece piece_color (generated-.start) (finished-.generated) table.report.iterations white black cache
+    let cache_json (s : Robdds.C_stats.c68_cache_stats) =
+      Printf.sprintf "{\"new_size\":%Ld,\"old_size\":%Ld,\"hits_new\":%Ld,\"hits_old\":%Ld,\"misses\":%Ld,\"promotions\":%Ld,\"rotations\":%Ld,\"live_nodes\":%Ld}"
+        s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes in
+    let cache=cache_json (Robdds.C_stats.c68_cache_stats Robdds.C_stats.C68) in
+    let ae=Robdds.C_stats.c68_and_exists_cache_stats Robdds.C_stats.C68 in
+    let ae_cache=Printf.sprintf "{\"cache\":%s,\"variable_set_changes\":%Ld}" (cache_json ae.cache) ae.variable_set_changes in
+    Printf.printf "{\"name\":\"%s\",\"piece\":\"%s\",\"piece_color\":\"%s\",\"generation_seconds\":%.6f,\"count_seconds\":%.6f,\"iterations\":%d,\"white\":%s,\"black\":%s,\"and_cache\":%s,\"and_exists_cache\":%s}\n%!"
+      name piece piece_color (generated-.start) (finished-.generated) table.report.iterations white black cache ae_cache
   ) (M.enumerate_materials ~max_pieces:Config.max_pieces ())

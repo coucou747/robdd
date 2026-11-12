@@ -21,3 +21,6 @@ external c68_profile_reset : unit -> unit = "caml_robdd_c68_profile_reset"
 external c68_profile_snapshot : unit -> int64 array = "caml_robdd_c68_profile_snapshot"
 external c68_cache_clear : bool -> unit = "caml_robdd_c68_cache_clear"
 external c68_cache_stats : bool -> int64 array = "caml_robdd_c68_cache_stats"
+
+external and_exists : int -> t -> t -> int array -> t = "caml_robdd_and_exists"
+external c68_and_exists_cache_stats : bool -> int64 array = "caml_robdd_c68_and_exists_cache_stats"

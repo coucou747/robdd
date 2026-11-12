@@ -128,6 +128,10 @@ let () =
     Option.iter (fun backend ->
       let s = Robdds.C_stats.c68_cache_stats backend in
       Format.printf "BENCH_C68_CACHE {\"new_size\":%Ld,\"old_size\":%Ld,\"hits_new\":%Ld,\"hits_old\":%Ld,\"misses\":%Ld,\"promotions\":%Ld,\"rotations\":%Ld,\"live_nodes\":%Ld}\n"
-        s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes
+        s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes;
+      let ae = Robdds.C_stats.c68_and_exists_cache_stats backend in
+      let s = ae.cache in
+      Format.printf "BENCH_C68_ANDEXISTS_CACHE {\"cache\":{\"new_size\":%Ld,\"old_size\":%Ld,\"hits_new\":%Ld,\"hits_old\":%Ld,\"misses\":%Ld,\"promotions\":%Ld,\"rotations\":%Ld,\"live_nodes\":%Ld},\"variable_set_changes\":%Ld}\n"
+        s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes ae.variable_set_changes
     ) backend
   end

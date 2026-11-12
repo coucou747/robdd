@@ -17,14 +17,15 @@ module Make (B : Robdds.Intf.S) = struct
   (* Placer l'ensemble cible dans la copie Next puis éliminer cette copie :
      la préimage ne conserve que les variables source. *)
   let before space relation target =
-    remove_variables space.remove_target (relation &&& rename_variables space.to_next target)
+    and_exists space.remove_target relation (rename_variables space.to_next target)
   let before_any space relations target = any (List.map (fun relation -> before space relation target) relations)
   (* La projection inverse élimine la source, puis ramène les destinations
      dans leurs variables courantes pour les compter ou les décoder. *)
   let after_any ?(target=t) space relations source =
     let target=rename_variables space.to_next target in
+    let domain = source &&& target in
     let states=any (List.map (fun relation ->
-      remove_variables space.remove_source (source &&& relation &&& target)) relations) in
+      and_exists space.remove_source relation domain) relations) in
     rename_variables space.to_current states
   let after ?target space relation source = after_any ?target space [relation] source
 end

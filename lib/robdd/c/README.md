@@ -68,3 +68,31 @@ les variables supplémentaires, les variables manquantes et l'arithmétique
 modulaire des entiers OCaml. Les autres backends gardent `count.c`.
 Le parcours OCaml `count_nodes` a été retiré de `C_adapter` et de l'interface
 commune `Intf.S` ; il n'avait aucun appelant dans le dépôt.
+
+`and_exists vars a b` fusionne AND et quantification existentielle dans C68
+et C68-noalloc. Les autres backends calculent successivement les deux
+opérations. Le parcours C68 garde les variables non quantifiées avec `make`,
+réunit les branches quantifiées par OR et projette les bits des tables par
+opérations bit à bit. Les simplifications `true AND a` et `a AND a` conservent
+la quantification à effectuer.
+
+Le cache AndExists est indépendant du cache AND, mais partage son mécanisme
+khash à deux générations. `ROBDD_C68_ANDEXISTS_CACHE_LIMIT` fixe son seuil par
+génération (500 000 par défaut). Les deux caches peuvent donc conserver
+jusqu'à deux millions d'entrées au total avec les défauts actuels ; les graphes
+retenus ne sont pas bornés par ce nombre. Les valeurs nulles, mal formées et
+hors capacité sont rejetées au démarrage avec le nom du réglage concerné.
+
+`setcachevars_andexists` prépare un bitmap des indices 0 à 255, puis
+`and_exists` exploite ce contexte sous le verrou natif. Le cache persiste
+lorsque le bitmap est inchangé ; un changement libère ses deux générations.
+Les indices au-delà de 255, qui ne peuvent apparaître dans un nœud C68, sont
+sans effet. Les clés utilisent les mêmes identités non recyclées et polarités
+que AND. Toute entrée possède une référence sur son résultat ; les opérandes
+ne sont pas retenus. Une allocation manquée du cache continue sans mémorisation.
+
+`C_stats.c68_and_exists_cache_stats` renvoie `{ cache; variable_set_changes }`,
+où `cache` a le type des statistiques AND existantes. Les compteurs restent
+cumulatifs. `c68_cache_clear` vide désormais les deux caches sans invalider
+les racines ni changer l'ensemble quantifié courant. Le profil ajoute
+`and_exists` après les opérations existantes, dont les indices sont conservés.

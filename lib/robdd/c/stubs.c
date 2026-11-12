@@ -32,7 +32,7 @@ enum c68_profile_operation {
   C68_AND_CREATE_CACHES_IN_REMOVE, C68_AND_REMOVE_CACHES_IN_REMOVE,
   C68_AND_INTERNAL_INCLUSIVE, C68_AND_INTERNAL_EXCLUSIVE, C68_FIND_CACHE_AND,
   C68_FIND_CACHE_AND_PROBES, C68_FIND_CACHE_AND_MAX_PROBES,
-  C68_FIND_CACHE_AND_MISSES,
+  C68_FIND_CACHE_AND_MISSES, C68_AND_EXISTS,
   C68_PROFILE_OPERATIONS
 };
 struct c68_profile_stat { uint64_t calls, nanoseconds; };
@@ -118,9 +118,11 @@ CAMLprim value caml_robdd_constant(value vv, value vb) {
   pthread_mutex_lock(&mutex);
   int configured = version == 5 ? backend_68_cache_config() :
                    version == 6 ? backend_68_noalloc_cache_config() : 1;
-  if (!configured) {
+  if (configured != 1) {
     pthread_mutex_unlock(&mutex);
-    caml_invalid_argument("ROBDD_C68_AND_CACHE_LIMIT : entier positif hors capacité ou mal formé");
+    caml_invalid_argument(configured == 0
+      ? "ROBDD_C68_AND_CACHE_LIMIT : entier positif hors capacité ou mal formé"
+      : "ROBDD_C68_ANDEXISTS_CACHE_LIMIT : entier positif hors capacité ou mal formé");
   }
   uint64_t started = profile_start(version, C68_CONSTANT);
   Handle(out)->node = backends[version]->constant(Bool_val(vb));
@@ -495,6 +497,54 @@ CAMLprim value caml_robdd_c68_cache_stats(value noalloc) {
   pthread_mutex_unlock(&mutex);
   out = caml_alloc(8, 0);
   for (int i = 0; i < 8; ++i) {
+    item = caml_copy_int64((int64_t)snapshot[i]);
+    Store_field(out, i, item);
+  }
+  CAMLreturn(out);
+}
+
+CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) {
+  CAMLparam4(vv, va, vb, vvars); CAMLlocal1(out);
+  COUNT_EXTERNAL_CALL();
+  int version = Int_val(vv);
+  if (version < 0 || version >= 7 || Handle(va)->version != version ||
+      Handle(vb)->version != version || !backends[version]->and_exists)
+    caml_invalid_argument("ROBDD : AndExists natif indisponible ou opérandes incompatibles");
+  mlsize_t n = Wosize_val(vvars);
+  if (n > SIZE_MAX / sizeof(int)) caml_raise_out_of_memory();
+  out = empty_handle(version);
+  int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
+  if (n && !indices) caml_raise_out_of_memory();
+  for (mlsize_t i = 0; i < n; ++i) {
+    intnat index = Long_val(Field(vvars, i));
+    if (index < 0 || index > INT_MAX || (i && indices[i-1] >= index)) {
+      free(indices);
+      caml_invalid_argument("ROBDD : indices AndExists invalides");
+    }
+    indices[i] = (int)index;
+  }
+  pthread_mutex_lock(&mutex);
+  uint64_t started = profile_start(version, C68_AND_EXISTS);
+  Handle(out)->node = backends[version]->and_exists(Handle(va)->node, Handle(vb)->node, indices, n);
+  profile_end(C68_AND_EXISTS, started);
+  if (Handle(out)->node) ++live_handles;
+  pthread_mutex_unlock(&mutex);
+  free(indices);
+  if (!Handle(out)->node) caml_raise_out_of_memory();
+  CAMLreturn(out);
+}
+
+extern void backend_68_and_exists_cache_stats(uint64_t *out);
+extern void backend_68_noalloc_and_exists_cache_stats(uint64_t *out);
+CAMLprim value caml_robdd_c68_and_exists_cache_stats(value noalloc) {
+  CAMLparam1(noalloc); CAMLlocal2(out, item);
+  uint64_t snapshot[9];
+  pthread_mutex_lock(&mutex);
+  if (Bool_val(noalloc)) backend_68_noalloc_and_exists_cache_stats(snapshot);
+  else backend_68_and_exists_cache_stats(snapshot);
+  pthread_mutex_unlock(&mutex);
+  out = caml_alloc(9, 0);
+  for (int i = 0; i < 9; ++i) {
     item = caml_copy_int64((int64_t)snapshot[i]);
     Store_field(out, i, item);
   }

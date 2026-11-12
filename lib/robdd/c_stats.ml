@@ -16,7 +16,7 @@ let c68_profile_operations = [|
   "and_create_caches"; "and_remove_caches";
   "and_create_caches_in_remove_variables"; "and_remove_caches_in_remove_variables";
   "and_internal_inclusive"; "and_internal_exclusive"; "findInCacheAnd";
-  "findInCacheAnd_probes"; "findInCacheAnd_max_chain"; "findInCacheAnd_misses"
+  "findInCacheAnd_probes"; "findInCacheAnd_max_chain"; "findInCacheAnd_misses"; "and_exists"
 |]
 let c68_profile_reset = C_native.c68_profile_reset
 let c68_profile_snapshot = C_native.c68_profile_snapshot
@@ -34,9 +34,18 @@ type c68_cache_stats = {
   promotions : int64; rotations : int64; live_nodes : int64;
 }
 
-(** Vide les deux générations sous le verrou natif, sans invalider les racines. *)
+(** Vide les caches AND et AndExists sous le verrou natif, sans invalider les racines. *)
 let c68_cache_clear backend = C_native.c68_cache_clear (backend = C68_noalloc)
-let c68_cache_stats backend =
-  let a = C_native.c68_cache_stats (backend = C68_noalloc) in
+let cache_stats_of_array a =
   { new_size = a.(0); old_size = a.(1); hits_new = a.(2); hits_old = a.(3);
     misses = a.(4); promotions = a.(5); rotations = a.(6); live_nodes = a.(7) }
+let c68_cache_stats backend =
+  cache_stats_of_array (C_native.c68_cache_stats (backend = C68_noalloc))
+
+type c68_and_exists_stats = {
+  cache : c68_cache_stats;
+  variable_set_changes : int64;
+}
+let c68_and_exists_cache_stats backend =
+  let a = C_native.c68_and_exists_cache_stats (backend = C68_noalloc) in
+  { cache = cache_stats_of_array a; variable_set_changes = a.(8) }

@@ -179,6 +179,15 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     { bdd with root = transform bdd.root }
     end
 
+  let and_exists set a b =
+    if version = 5 || version = 6 then begin
+      let vars = vars_union a.vars b.vars in
+      (* Keep the complete set stable across operands with different supports. *)
+      let indices = VarsSet.elements set |> List.map index
+        |> List.sort_uniq Int.compare |> Array.of_list in
+      { vars; root = C_native.and_exists version a.root b.root indices }
+    end else remove_variables set (a &&& b)
+
   let count vars bdd =
     let sorted = List.sort Var.compare vars in
     let indices = Array.of_list (List.map index sorted) in

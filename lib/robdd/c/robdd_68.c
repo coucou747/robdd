@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
+#include <string.h>
 #include "khash.h"
 
 static uint64_t table_false = 0;
@@ -349,16 +350,29 @@ static int and_equal68(struct and_key68 a, struct and_key68 b) {
   return operand_equal68(a.a, b.a) && operand_equal68(a.b, b.b);
 }
 KHASH_INIT(and68, struct and_key68, robdd, 1, and_hash68, and_equal68)
-static khash_t(and68) *and_new68, *and_old68;
-static size_t and_limit68 = 500000;
-static int and_configured68;
-static uint64_t hits_new68, hits_old68, misses68, promotions68, rotations68;
-/* khash uses 32-bit capacities rounded to powers of two. Leave room for
-   its 0.77 load factor and for every allocation size on this architecture. */
+/* Both operations share generation ownership and rotation, but not entries. */
+struct result_cache68 {
+  khash_t(and68) *new_generation, *old_generation;
+  size_t limit;
+  uint64_t hits_new, hits_old, misses, promotions, rotations;
+};
+static struct result_cache68 and_cache68 = {.limit = 500000};
+static struct result_cache68 and_exists_cache68 = {.limit = 500000};
+/* Keep the historical probe/profile names for the AND cache. */
+#define and_new68 and_cache68.new_generation
+#define and_old68 and_cache68.old_generation
+#define and_limit68 and_cache68.limit
+#define hits_new68 and_cache68.hits_new
+#define hits_old68 and_cache68.hits_old
+#define misses68 and_cache68.misses
+#define promotions68 and_cache68.promotions
+#define rotations68 and_cache68.rotations
+static int and_configured68, and_exists_configured68;
 #define AND_MAX_LIMIT68 ((size_t)((UINT32_C(1) << 30) / sizeof(struct and_key68)))
-static int and_configure68(void) {
-  if (and_configured68) return and_configured68 > 0;
-  const char *s = getenv("ROBDD_C68_AND_CACHE_LIMIT");
+static int result_cache_configure68(struct result_cache68 *cache, int *configured,
+                                    const char *name) {
+  if (*configured) return *configured > 0;
+  const char *s = getenv(name);
   size_t n = 0;
   if (s) {
     if (!*s) goto invalid;
@@ -367,13 +381,20 @@ static int and_configure68(void) {
       n = n * 10 + (*s - '0');
     }
     if (!n || n > AND_MAX_LIMIT68) goto invalid;
-    and_limit68 = n;
+    cache->limit = n;
   }
-  and_configured68 = 1;
+  *configured = 1;
   return 1;
 invalid:
-  and_configured68 = -1;
+  *configured = -1;
   return 0;
+}
+static int and_configure68(void) {
+  return result_cache_configure68(&and_cache68, &and_configured68, "ROBDD_C68_AND_CACHE_LIMIT");
+}
+static int and_exists_configure68(void) {
+  return result_cache_configure68(&and_exists_cache68, &and_exists_configured68,
+                                 "ROBDD_C68_ANDEXISTS_CACHE_LIMIT");
 }
 static void and_destroy_generation68(khash_t(and68) *h) {
   if (!h) return;
@@ -381,26 +402,69 @@ static void and_destroy_generation68(khash_t(and68) *h) {
     if (kh_exist(h, k)) release(kh_value(h, k));
   kh_destroy(and68, h);
 }
-static void and_clear68(void) {
-  and_destroy_generation68(and_old68); and_old68 = NULL;
-  and_destroy_generation68(and_new68); and_new68 = NULL;
+static void result_cache_clear68(struct result_cache68 *cache) {
+  and_destroy_generation68(cache->old_generation); cache->old_generation = NULL;
+  and_destroy_generation68(cache->new_generation); cache->new_generation = NULL;
 }
-static void and_prepare68(void) {
-  if (and_new68 && kh_size(and_new68) >= and_limit68) {
-    and_destroy_generation68(and_old68);
-    and_old68 = and_new68;
-    and_new68 = NULL;
-    ++rotations68;
+static void and_clear68(void) { result_cache_clear68(&and_cache68); }
+static void result_cache_insert68(struct result_cache68 *cache, struct and_key68 key, robdd result) {
+  if (allocation_failed68) return;
+  if (cache->new_generation && kh_size(cache->new_generation) >= cache->limit) {
+    and_destroy_generation68(cache->old_generation);
+    cache->old_generation = cache->new_generation;
+    cache->new_generation = NULL;
+    ++cache->rotations;
   }
-  if (!and_new68) and_new68 = kh_init(and68);
+  if (!cache->new_generation) cache->new_generation = kh_init(and68);
+  if (!cache->new_generation) return;
+  int added;
+  khiter_t k = kh_put(and68, cache->new_generation, key, &added);
+  if (added > 0) { retain(result); kh_value(cache->new_generation, k) = result; }
 }
 static void and_insert68(struct and_key68 key, robdd result) {
-  if (allocation_failed68) return;
-  and_prepare68();
-  if (!and_new68) return;
-  int added;
-  khiter_t k = kh_put(and68, and_new68, key, &added);
-  if (added > 0) { retain(result); kh_value(and_new68, k) = result; }
+  result_cache_insert68(&and_cache68, key, result);
+}
+/* Return an owned copy, even when promotion destroys the old generation. */
+static int result_cache_find68(struct result_cache68 *cache, struct and_key68 key, robdd *out) {
+  khiter_t k;
+  if (cache->new_generation && (k = kh_get(and68, cache->new_generation, key)) != kh_end(cache->new_generation)) {
+    *out = kh_value(cache->new_generation, k); retain(*out); ++cache->hits_new;
+    return 1;
+  }
+  if (cache->old_generation && (k = kh_get(and68, cache->old_generation, key)) != kh_end(cache->old_generation)) {
+    *out = kh_value(cache->old_generation, k);
+    retain(*out);
+    kh_del(and68, cache->old_generation, k);
+    ++cache->hits_old; ++cache->promotions;
+    result_cache_insert68(cache, key, *out);
+    release(*out); /* the removed entry's reference */
+    return 1;
+  }
+  ++cache->misses;
+  return 0;
+}
+
+static unsigned char and_exists_vars68[32], and_exists_below68[256];
+static int and_exists_vars_ready68;
+static uint64_t and_exists_vars_changes68;
+static int and_exists_quantified68(int var) {
+  return (and_exists_vars68[var >> 3] >> (var & 7)) & 1;
+}
+static void setcachevars_andexists(const int *vars, size_t count) {
+  unsigned char selected[32] = {0};
+  for (size_t i = 0; i < count; ++i)
+    if (vars[i] >= 0 && vars[i] <= UINT8_MAX)
+      selected[vars[i] >> 3] |= (unsigned char)(1u << (vars[i] & 7));
+  if (and_exists_vars_ready68 && memcmp(selected, and_exists_vars68, sizeof(selected)) == 0) return;
+  result_cache_clear68(&and_exists_cache68);
+  memcpy(and_exists_vars68, selected, sizeof(selected));
+  int any = 0;
+  for (int var = 0; var < 256; ++var) {
+    any |= and_exists_quantified68(var);
+    and_exists_below68[var] = any;
+  }
+  and_exists_vars_ready68 = 1;
+  ++and_exists_vars_changes68;
 }
 
 struct and_cache_profile {
@@ -454,19 +518,7 @@ static void profile_tick68(int multi, int hit) {
 /* Return an owned copy. No bucket pointer survives recursion or rotation. */
 static int findInCacheAnd(robdd *out, struct and_key68 key) {
   uint64_t started = and_function_profile_enabled68 ? profile_now_nanoseconds68() : 0;
-  khiter_t k;
-  int found = 0;
-  if (and_new68 && (k = kh_get(and68, and_new68, key)) != kh_end(and_new68)) {
-    *out = kh_value(and_new68, k); retain(*out); ++hits_new68; found = 1;
-  } else if (and_old68 && (k = kh_get(and68, and_old68, key)) != kh_end(and_old68)) {
-    *out = kh_value(and_old68, k);
-    retain(*out); /* caller survives destruction of either generation */
-    kh_del(and68, and_old68, k);
-    ++hits_old68; ++promotions68;
-    and_insert68(key, *out);
-    release(*out); /* drop the removed entry's reference */
-    found = 1;
-  } else ++misses68;
+  int found = result_cache_find68(&and_cache68, key, out);
   profile_tick68(0, found);
   if (and_function_profile_enabled68) {
     uint64_t elapsed = profile_now_nanoseconds68() - started;
@@ -796,6 +848,54 @@ static inline robdd maxnvartrue(int* vars, int l, int n){
 
 static robdd or(robdd a, robdd b){
   return not(and(not(a), not(b)));
+}
+
+/* Quantify table bits by ORing co-factors, then repeating the merged half. */
+static uint64_t and_exists_table68(uint64_t value) {
+  for (int var = 0; var < 6; ++var) {
+    if (and_exists_quantified68(var)) {
+      unsigned shift = 1u << var;
+      uint64_t mask = UINT64_MAX / ((UINT64_C(1) << shift) + 1);
+      uint64_t merged = (value | (value >> shift)) & mask;
+      value = merged | (merged << shift);
+    }
+  }
+  return value;
+}
+static robdd and_exists_rec68(robdd a, robdd b) {
+  if (allocation_failed68) return false;
+  if ((a.i == table && !a.r.table) || (b.i == table && !b.r.table)) return false;
+  if (a.i == table && b.i == table) return robdd_of_table(and_exists_table68(a.r.table & b.r.table));
+  if (a.i == binary && b.i == binary && a.r.binary == b.r.binary && a.not != b.not) return false;
+  int va = a.i == table ? 5 : robdd_var(a.r.binary);
+  int vb = b.i == table ? 5 : robdd_var(b.r.binary);
+  int var = va > vb ? va : vb;
+  if (!and_exists_below68[var]) return and_(a, b);
+  struct and_key68 key = and_key68(a, b);
+  robdd out;
+  if (result_cache_find68(&and_exists_cache68, key, &out)) return out;
+  robdd ta = a, fa = a, tb = b, fb = b;
+  if (va == var) {
+    ta = a.r.binary->true; fa = a.r.binary->false;
+    if (a.not) { ta = not(ta); fa = not(fa); }
+  }
+  if (vb == var) {
+    tb = b.r.binary->true; fb = b.r.binary->false;
+    if (b.not) { tb = not(tb); fb = not(fb); }
+  }
+  robdd t = and_exists_rec68(ta, tb), f = and_exists_rec68(fa, fb);
+  out = and_exists_quantified68(var) ? or(t, f) : make(var, t, f);
+  release(t); release(f);
+  result_cache_insert68(&and_exists_cache68, key, out);
+  return out;
+}
+static robdd and_exists(robdd a, robdd b) {
+  assert(and_exists_vars_ready68);
+  and_create_caches();
+  if (!and_exists_configure68()) allocation_failed68 = 1;
+  robdd out = and_exists_rec68(a, b);
+  and_remove_caches();
+  return out;
 }
 
 /* Local count cache: the root keeps all pointer keys alive. */

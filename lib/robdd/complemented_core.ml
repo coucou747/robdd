@@ -303,5 +303,7 @@ module Make (Var : Intf.Variable) = struct
           end
     in iter t.not [] vars t.t
 
+  let and_exists vars a b = remove_variables vars (a &&& b)
+
 end
 

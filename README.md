@@ -296,6 +296,26 @@ exposés par `C_stats.c68_cache_stats` et `C_stats.c68_cache_clear` ; voir les
 [comparaison avant/après](bench/c68_comparison.md), qui distingue cache froid et
 réutilisation à chaud. Le seuil borne les entrées du cache, pas le graphe retenu.
 
+L'interface BDD propose aussi `and_exists vars a b`, équivalent à
+`remove_variables vars (a &&& b)`. C68 et C68-noalloc fusionnent les deux
+opérations dans un seul parcours ; les autres backends les enchaînent.
+Les projections des finales d'échecs et les images/préimages de Puissance 4
+utilisent cet opérateur. Son cache persistant possède deux générations
+indépendantes du cache AND, réglées avec `ROBDD_C68_ANDEXISTS_CACHE_LIMIT`
+(500 000 entrées chacune par défaut). Les diagnostics sont disponibles via
+`C_stats.c68_and_exists_cache_stats` ; `c68_cache_clear` vide les deux caches.
+
+La comparaison [AndExists avant/après](bench/and_exists_comparison.md) vérifie
+les mêmes classements et mesure temps et pic mémoire sur trois processus
+neufs par configuration.
+
+![AndExists avant/après](bench/and_exists_comparison.svg)
+
+Le détail actualisé des onze matériels à trois pièces est disponible dans
+[and_exists_material.json](bench/and_exists_material.json) et
+[and_exists_material.svg](bench/and_exists_material.svg). Le graphique matériel
+principal conserve la génération existante à quatre pièces.
+
 Les résultats C incluent les passages par la couche OCaml, notamment la gestion
 des variables. Les opérations `ET`, `OU`, `NON` et le parcours de comptage sont
 calculés côté C ; OCaml prépare la liste des indices pour ce dernier.

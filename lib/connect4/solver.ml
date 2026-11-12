@@ -176,11 +176,11 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   let before transition state =
     not' ended &&&
     rename_variables vars_rename_map1to0
-      (remove_variables vars_toremove0 (state &&& transition)) in
+      (and_exists vars_toremove0 state transition) in
   (* Image directe : renommer l'état courant en état suivant, joindre la
      transition, puis éliminer l'ancien état. *)
-  let after transition state = remove_variables vars_toremove1
-      ((rename_variables vars_rename_map0to1 state) &&& transition) in
+  let after transition state = and_exists vars_toremove1
+      (rename_variables vars_rename_map0to1 state) transition in
   let transition_whites = transition true
   and transition_blacks = transition false in
   if report_progress then
