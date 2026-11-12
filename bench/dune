@@ -109,3 +109,14 @@
  (target c68_noalloc_cache_benchmark.exe)
  (deps c68_cache_benchmark.c ../lib/robdd/c/robdd_68.c ../lib/robdd/c/khash.h)
  (action (run cc -std=gnu11 -O3 -DNOMALLOC -I ../lib/robdd/c %{dep:c68_cache_benchmark.c} -o %{target})))
+
+(rule
+ (alias benchmark-material-orders)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets material_orders.json material_orders.svg)
+ (mode promote)
+ (deps material_order_benchmark.py material_benchmark.py material_reference.json rss_monitor.exe)
+ (action (run python3 %{dep:material_order_benchmark.py} %{exe:material_worker.exe}
+   %{dep:rss_monitor.exe} material_orders.json --svg material_orders.svg
+   --reference %{dep:material_reference.json})))

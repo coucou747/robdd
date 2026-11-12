@@ -84,6 +84,7 @@ def validate(results, reference, max_pieces=3):
 def render(data, output):
     rows = data["results"]
     max_pieces = data["metadata"]["max_pieces"]
+    order = "copies séparées" if data["metadata"].get("variable_order") == "separated" else "copies entrelacées"
     height = 210 + 64 * len(rows)
     maximum = max((r["generation_seconds"] for r in rows), default=1) or 1
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="{height}" viewBox="0 0 1500 {height}" role="img" aria-labelledby="title desc">',
@@ -92,7 +93,7 @@ def render(data, output):
              '<rect width="100%" height="100%" fill="#f8fafc"/>',
              '<g font-family="sans-serif" fill="#0f172a">',
              f'<text x="24" y="36" font-size="25">Finales jusqu’à {max_pieces} pièces · ROBDD C68</text>',
-             f'<text x="24" y="62" font-size="13">{escape(data["metadata"]["date_utc"])} · {escape(data["metadata"]["platform"])}</text>',
+             f'<text x="24" y="62" font-size="13">{escape(data["metadata"]["date_utc"])} · {escape(data["metadata"]["platform"])} · {order}</text>',
              '<text x="24" y="88" font-size="13">Échiquier 8 × 8 · pièces présentes · sans réduction par symétrie · valeurs relatives au joueur au trait</text>',
              '<text x="24" y="120" font-size="14">Matériel</text>',
              '<text x="150" y="120" font-size="14">Génération propre (s)</text>',
@@ -126,6 +127,8 @@ def main():
     parser.add_argument('--svg')
     parser.add_argument('--max-pieces', type=max_pieces_argument, default=3,
                         help='Nombre maximal de pièces, deux rois inclus (défaut : 3)')
+    parser.add_argument('--variable-order', choices=('interleaved', 'separated'), default='interleaved',
+                        help='Ordre des copies : entrelacées (défaut) ou séparées')
     parser.add_argument('--timeout', type=float, help='Délai maximal en secondes (sans limite par défaut)')
     parser.add_argument('--reference', required=True)
     parser.add_argument('--render', nargs=2, metavar=('JSON', 'SVG'))
@@ -142,12 +145,13 @@ def main():
         return
     if not args.worker or not args.output:
         parser.error('WORKER et SORTIE.json requis')
-    process = subprocess.run([str(Path(args.worker).resolve()), "--max-pieces", str(args.max_pieces)],
+    process = subprocess.run([str(Path(args.worker).resolve()), "--max-pieces", str(args.max_pieces),
+                              "--variable-order", args.variable_order],
                              stdout=subprocess.PIPE, text=True, check=True, timeout=args.timeout)
     results = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
     validate(results, reference, args.max_pieces)
     data = {'metadata': {'backend': 'c68', 'date_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                         'platform': platform.platform(), 'max_pieces': args.max_pieces, 'samples_per_material': 1,
+                         'platform': platform.platform(), 'max_pieces': args.max_pieces, 'variable_order': args.variable_order, 'samples_per_material': 1,
                          'timing': 'Génération propre après résolution des dépendances ; comptage séparé.',
                          'reference_sources': reference['sources']}, 'results': results}
     Path(args.output).write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

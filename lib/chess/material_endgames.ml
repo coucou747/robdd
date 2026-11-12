@@ -88,19 +88,26 @@ let enumerate_materials ?(colors=[White;Black]) ~max_pieces () =
   |> List.sort (fun a b -> let c=compare (rank a) (rank b) in if c=0 then Stdlib.compare a b else c)
 
 module type Config = sig val max_pieces : int val squares : Square.t list end
-(* Schéma commun à tous les matériels d'une instance : le bit [copy] alterne
-   l'état courant (0) et le suivant (1). Les indices C décroissent dans l'ordre
-   des variables OCaml, comme l'exige l'interface ROBDD. *)
-module Variables (C : Config) = struct
+type variable_order = Interleaved | Boards_separated
+
+(* La permutation porte sur le rang, jamais sur l'identité logique (bit,copie).
+   compare et index utilisent le même rang, dans des sens opposés. L'ordre des
+   bits à l'intérieur de chaque copie reste inchangé pour les renommages. *)
+module Variables_with_order (C : Config) (O : sig val order : variable_order end) = struct
   type t = int * int
-  let compare = Stdlib.compare
+  let width = 6*C.max_pieces+4
+  let rank (bit,copy) = match O.order with
+    | Interleaved -> 2*bit+copy
+    | Boards_separated -> copy*width+bit
+  let compare a b = Int.compare (rank a) (rank b)
   let equal = (=)
   let pp f (bit,copy) = Format.fprintf f "%d:%d" bit copy
   let index (bit,copy) =
-    let width=6*C.max_pieces+4 in
     if bit < 0 || bit >= width || copy < 0 || copy > 1 then invalid_arg "variable matérielle";
-    2*width-1-2*bit-copy
+    2*width-1-rank (bit,copy)
 end
+module Variables (C : Config) =
+  Variables_with_order(C)(struct let order = Interleaved end)
 module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
   open B
   module Fields = Binary_fields.Make(B)

@@ -98,7 +98,7 @@ class TablesTest(unittest.TestCase):
             directory = Path(directory)
             worker = directory / 'worker'
             worker.write_text('#!' + sys.executable + '\nimport sys\n'
-                              'assert sys.argv[1:] == ["--max-pieces", "4"]\n'
+                              'assert sys.argv[1:] == ["--max-pieces", "4", "--variable-order", "interleaved"]\n'
                               'print(' + repr('\n'.join(json.dumps(r) for r in rows)) + ')\n')
             worker.chmod(0o755)
             output, svg = directory / 'tables.json', directory / 'tables.svg'
@@ -112,6 +112,21 @@ class TablesTest(unittest.TestCase):
             subprocess.run([sys.executable, SCRIPT, '--render', str(output), str(rendered),
                             '--reference', REFERENCE], check=True)
             self.assertEqual(svg.read_text(), rendered.read_text())
+
+    def test_separated_order_option(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            worker = directory / 'worker'
+            worker.write_text('#!' + sys.executable + '\nimport sys\n'
+                              'assert sys.argv[1:] == ["--max-pieces", "3", "--variable-order", "separated"]\n'
+                              'print(' + repr('\n'.join(json.dumps(r) for r in self.rows)) + ')\n')
+            worker.chmod(0o755)
+            output = directory / 'separated.json'
+            subprocess.run([sys.executable, SCRIPT, str(worker), str(output),
+                            '--variable-order', 'separated', '--reference', REFERENCE], check=True)
+            data = json.loads(output.read_text())
+            self.assertEqual(data['metadata']['variable_order'], 'separated')
+            self.assertIn('copies séparées', output.with_suffix('.svg').read_text())
 
     def test_cli_and_svg(self):
         with tempfile.TemporaryDirectory() as directory:

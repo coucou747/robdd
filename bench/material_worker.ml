@@ -1,9 +1,12 @@
 module E=Chess.Endgames
 module M=Chess.Material_endgames
 let max_pieces = ref 3
+let variable_order = ref "interleaved"
 let () =
   Arg.parse ["--max-pieces", Arg.Set_int max_pieces,
-             "Nombre maximal de pièces, deux rois inclus (2 à 20, défaut : 3)"]
+             "Nombre maximal de pièces, deux rois inclus (2 à 20, défaut : 3)";
+             "--variable-order", Arg.Symbol (["interleaved"; "separated"], (:=) variable_order),
+             "Ordre des copies : interleaved (défaut) ou separated"]
     (fun arg -> raise (Arg.Bad ("Argument inconnu : " ^ arg)))
     "material_worker --max-pieces N";
   if !max_pieces < 2 || !max_pieces > 20 then begin
@@ -14,7 +17,9 @@ module Config=struct
   let max_pieces = !max_pieces
   let squares=List.init 64 (fun s -> s mod 8,s/8)
 end
-module V=M.Variables(Config)
+module V=M.Variables_with_order(Config)(struct
+  let order = if !variable_order = "separated" then M.Boards_separated else M.Interleaved
+end)
 module B=Robdds.C68.Make(V)
 module G=M.Make(B)(Config)
 let code=function E.King -> "K" | E.Queen -> "Q" | E.Rook -> "R" | E.Bishop -> "B" | E.Knight -> "N" | E.Pawn -> "P"

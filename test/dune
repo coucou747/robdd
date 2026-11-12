@@ -161,3 +161,14 @@
 (test
  (name test_c68_cache)
  (libraries robdds))
+
+(test
+ (name test_material_order)
+ (libraries robdds chess))
+
+(rule
+ (alias runtest)
+ (deps test_material_order_benchmark.py ../bench/material_order_benchmark.py
+       ../bench/material_benchmark.py ../bench/rss_monitor.exe)
+ (action (run python3 %{dep:test_material_order_benchmark.py}
+   %{dep:../bench/material_order_benchmark.py} %{dep:../bench/rss_monitor.exe})))

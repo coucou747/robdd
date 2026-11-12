@@ -542,6 +542,47 @@ de le limiter à une heure. `./chesstables.sh --help` décrit les options.
 
 ![Tables génériques de finales avec C68](bench/material.svg)
 
+L'ordre des variables est également configurable :
+
+```sh
+./chesstables.sh 3 --variable-order interleaved  # ordre actuel
+./chesstables.sh 3 --variable-order separated    # courant, puis suivant
+```
+
+L'ordre actuel entrelace déjà les deux copies : `(bit0,courant)`,
+`(bit0,suivant)`, `(bit1,courant)`, `(bit1,suivant)`, etc. L'ordre `separated`
+place tous les bits courants avant tous les bits suivants. La disposition des
+bits et des pièces dans chaque échiquier reste identique. Le choix s'effectue
+à la construction du modèle, avec
+`Chess.Material_endgames.Variables_with_order` ; `compare` et les indices C
+suivent la même permutation. `Variables` conserve l'ordre entrelacé par défaut.
+
+Le benchmark comparatif utilise des processus neufs, C68, un cache de 500 000
+entrées par génération et les onze matériels jusqu'à trois pièces. Il vérifie
+les comptes connus et leur égalité entre les ordres ; il mesure les temps et
+le pic RSS, sans profilage. Les limites par processus sont de 600 s et 8 Gio
+d'espace virtuel ; les essais interrompus et leurs matériels terminés sont
+conservés dans le JSON.
+
+```sh
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-material-orders --force
+# Un seul essai par ordre :
+python3 bench/material_order_benchmark.py _build/default/bench/material_worker.exe \
+  _build/default/bench/rss_monitor.exe bench/material_orders.json \
+  --svg bench/material_orders.svg --reference bench/material_reference.json --samples 1
+```
+
+Sur un essai à trois pièces, l'ordre actuel termine les onze matériels en
+25,1 s (196 Mio au pic). L'ordre séparé atteint la limite de 600 s avec seulement
+KvK et KQvK terminés (857 Mio au pic). KQvK demande 6,11 s contre 371,65 s,
+avec les mêmes comptes. Le défaut reste donc entrelacé.
+
+![Comparaison des ordres des variables C68](bench/material_orders.svg)
+
+Les mesures et limites sont enregistrées dans
+[bench/material_orders.json](bench/material_orders.json) ; le protocole et les
+résultats sont détaillés dans [bench/material_orders.md](bench/material_orders.md).
+
 La règle Dune reste disponible (trois pièces par défaut) :
 
 ```sh
