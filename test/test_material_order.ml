@@ -10,10 +10,11 @@ module Check (O : sig val order : M.variable_order end) = struct
   module S = Chess.Symbolic_space.Make(B)
   module G = M.Make(B)(C)
   let run () =
+    let copies = Robdds.Quotient.copies Chess.Symetries.default_strategy in
     let width = 6*C.max_pieces+4 in
-    let variables = List.init (2*width) (fun i -> i/2, i mod 2)
+    let variables = List.init (copies*width) (fun i -> i/copies, i mod copies)
       |> List.sort V.compare in
-    List.iteri (fun rank v -> assert (V.index v = 2*width-1-rank)) variables;
+    List.iteri (fun rank v -> assert (V.index v = copies*width-1-rank)) variables;
     List.iter (fun v -> assert (V.equal v v && V.compare v v = 0)) variables;
     let source = [0,0; 1,0] and target = [0,1; 1,1] in
     let projection = S.create ~source ~target:source ~target_next:target in
@@ -42,9 +43,10 @@ module Default = M.Variables(C)
 module Interleaved = M.Variables_with_order(C)(struct let order = M.Interleaved end)
 module Separated = M.Variables_with_order(C)(struct let order = M.Boards_separated end)
 let () =
-  for bit = 0 to 21 do for copy = 0 to 1 do
+  let copies=Robdds.Quotient.copies Chess.Symetries.default_strategy in
+  for bit = 0 to 21 do for copy = 0 to copies-1 do
     assert (Default.index (bit,copy) = Interleaved.index (bit,copy));
-    assert (Default.index (bit,copy) = 43 - 2*bit - copy);
-    assert (Separated.index (bit,copy) = 43 - copy*22 - bit)
+    assert (Default.index (bit,copy) = copies*22-1 - copies*bit - copy);
+    assert (Separated.index (bit,copy) = copies*22-1 - copy*22 - bit)
   done done;
   A.run (); B.run ()

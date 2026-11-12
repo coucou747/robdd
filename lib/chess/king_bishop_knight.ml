@@ -4,7 +4,8 @@ type position = { white_king : int; black_king : int; knight : int option; bisho
 type outcome = Mate_in of int | Draw | Unknown
 type move = { piece : string; from_square : int; to_square : int; capture : string option; position : position }
 
-module Var = struct
+let default_strategy=Robdds.Quotient.Uncanonicalized
+module Var_with_copies(Copies:sig val copies:int end) = struct
   type t = int * int
   (* Les deux captures sont placées en tête, puis les bits homologues des
      quatre pièces sont entrelacés. Les deux copies suivent chaque bit. *)
@@ -18,11 +19,17 @@ module Var = struct
   let equal = (=)
   let pp fmt (bit, board) = Format.fprintf fmt "%d:%d" bit board
   let index (bit, board) =
-    if bit < 0 || bit >= 26 || board < 0 || board > 1 then invalid_arg "variable roi-fou-cavalier";
-    51 - 2*(rank bit) - board
+    if bit < 0 || bit >= 26 || board < 0 || board >= Copies.copies then invalid_arg "variable roi-fou-cavalier";
+    Copies.copies*26-1 - Copies.copies*(rank bit) - board
 end
 
-module Make (B : Robdds.Intf.S with type var = Var.t) = struct
+module Var=Var_with_copies(struct let copies=Robdds.Quotient.copies default_strategy end)
+module Make_with_options (B : Robdds.Intf.S with type var = int*int)
+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) = struct
+  let () = if (O.copies<>2 && O.copies<>3) ||
+    (O.strategy<>Robdds.Quotient.Uncanonicalized && O.copies<>3) then
+    invalid_arg "La canonisation nécessite trois copies (sinon deux ou trois)"
+
   open B
   module Fields = Binary_fields.Make(B)
   let all = function [] -> t | xs -> conj xs
@@ -30,25 +37,23 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
   let vars board = List.init 26 (fun bit -> bit,board)
   let field board start = List.init 6 (fun bit -> start+bit,board)
   let at board start square = Fields.value (field board start) square
-  let eq_field start = Fields.equal (field 0 start) (field 1 start)
+  let eq_field_at source target start = Fields.equal (field source start) (field target start)
   let captured board cap = asserttrue (cap,board)
   let present board cap = not' (captured board cap)
   let active board = present board 18 &&& present board 25
-  let same_knight = eq_field 12 &&& equal_var (18,0) (18,1)
-  let same_bishop = eq_field 19 &&& equal_var (25,0) (25,1)
-  module Encoding = struct
+  module Encoding_at(P:sig val current:int val next:int end) = struct
     type bdd = B.t
     type var = B.var
-    let board_index = function Endgames.Current -> 0 | Endgames.Next -> 1
+    let board_index = function Endgames.Current -> P.current | Endgames.Next -> P.next
     let variables board = vars (board_index board)
     let squares = List.init 64 (fun s -> s mod 8, s / 8)
     let square (x,y) = x + 8*y
     let offsets = [|0;6;12;19|]
-    let positions = Array.init 2 (fun board ->
+    let positions = Array.init O.copies (fun board ->
       Array.map (fun offset -> Array.init 64 (at board offset)) offsets)
-    let knights = Array.init 2 (fun board -> Array.init 64 (fun sq ->
+    let knights = Array.init O.copies (fun board -> Array.init 64 (fun sq ->
       present board 18 &&& positions.(board).(2).(sq)))
-    let bishops = Array.init 2 (fun board -> Array.init 64 (fun sq ->
+    let bishops = Array.init O.copies (fun board -> Array.init 64 (fun sq ->
       present board 25 &&& positions.(board).(3).(sq)))
     let at board color piece sq =
       let board = board_index board and sq = square sq in
@@ -58,30 +63,32 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
       | Endgames.White,Endgames.Knight -> knights.(board).(sq)
       | Endgames.White,Endgames.Bishop -> bishops.(board).(sq)
       | _ -> f
-    let occupancy = Array.init 2 (fun board -> Array.init 64 (fun sq ->
+    let occupancy = Array.init O.copies (fun board -> Array.init 64 (fun sq ->
       any [positions.(board).(0).(sq); positions.(board).(1).(sq); knights.(board).(sq); bishops.(board).(sq)]))
     let occupied board sq = occupancy.(board_index board).(square sq)
-    let wk_same = eq_field 0 and bk_same = eq_field 6
+    let same_knight=eq_field_at P.current P.next 12 &&& equal_var (18,P.current) (18,P.next)
+    let same_bishop=eq_field_at P.current P.next 19 &&& equal_var (25,P.current) (25,P.next)
+    let wk_same = eq_field_at P.current P.next 0 and bk_same = eq_field_at P.current P.next 6
     let frame color piece = match color,piece with
       | Endgames.White,Endgames.King -> bk_same &&& same_knight &&& same_bishop
-      | Endgames.White,Endgames.Knight -> wk_same &&& bk_same &&& same_bishop &&& equal_var (18,0) (18,1)
-      | Endgames.White,Endgames.Bishop -> wk_same &&& bk_same &&& same_knight &&& equal_var (25,0) (25,1)
+      | Endgames.White,Endgames.Knight -> wk_same &&& bk_same &&& same_bishop &&& equal_var (18,P.current) (18,P.next)
+      | Endgames.White,Endgames.Bishop -> wk_same &&& bk_same &&& same_knight &&& equal_var (25,P.current) (25,P.next)
       | Endgames.Black,Endgames.King -> wk_same
       | _ -> f
     let move color piece _ dest promotion =
       if promotion <> None then f else
       let dest = square dest in
       match color,piece with
-      | Endgames.White,Endgames.King -> positions.(1).(0).(dest)
-      | Endgames.White,Endgames.Knight -> positions.(1).(2).(dest)
-      | Endgames.White,Endgames.Bishop -> positions.(1).(3).(dest)
+      | Endgames.White,Endgames.King -> positions.(P.next).(0).(dest)
+      | Endgames.White,Endgames.Knight -> positions.(P.next).(2).(dest)
+      | Endgames.White,Endgames.Bishop -> positions.(P.next).(3).(dest)
       | Endgames.Black,Endgames.King ->
-          let takes_n = knights.(0).(dest) and takes_b = bishops.(0).(dest) in
+          let takes_n = knights.(P.current).(dest) and takes_b = bishops.(P.current).(dest) in
           let updates = any [
             not' takes_n &&& not' takes_b &&& same_knight &&& same_bishop;
-            takes_n &&& captured 1 18 &&& positions.(1).(2).(0) &&& same_bishop;
-            takes_b &&& captured 1 25 &&& positions.(1).(3).(0) &&& same_knight] in
-          positions.(1).(1).(dest) &&& updates
+            takes_n &&& captured P.next 18 &&& positions.(P.next).(2).(0) &&& same_bishop;
+            takes_b &&& captured P.next 25 &&& positions.(P.next).(3).(0) &&& same_knight] in
+          positions.(P.next).(1).(dest) &&& updates
       | _ -> f
     let en_passant_right _ _ = f
     let en_passant _ _ _ = f
@@ -90,6 +97,7 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
     let pawn_start_rank = function Endgames.White -> 1 | Endgames.Black -> 6
     let promotion_rank = function Endgames.White -> 7 | Endgames.Black -> 0
   end
+  module Encoding=Encoding_at(struct let current=0 let next=1 end)
   module Rules = Endgames.Make(B)(Encoding)
   let valid_raw board =
     let state = if board = 0 then Endgames.Current else Endgames.Next in
@@ -178,19 +186,36 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
       compare (rank a.piece, a.from_square, a.to_square) (rank b.piece, b.from_square, b.to_square)
     let equal_positions = (=)
   end
+  module Y=Symetries.Make(B)(Encoding)
+  module Q=Robdds.Quotient.Make(B)
+  let quotient=lazy (
+    let module InternalEncoding=Encoding_at(struct let current=2 let next=1 end) in
+    let module InternalRules=Endgames.Make(B)(InternalEncoding) in
+    let _,context=Y.create ~variables:vars ~domain:(Game.valid Endgames.White ||| Game.valid Endgames.Black) in
+    let arcs=Array.init 2 (fun i->let side=if i=0 then Endgames.White else Endgames.Black in
+      Q.arc O.strategy ~source:context ~target:context ~relation:(lazy (
+        InternalRules.transition ~source:(Q.rename vars 0 2 (Game.valid side &&& Game.active))
+          ~target:(Game.valid (if side=Endgames.White then Endgames.Black else Endgames.White)
+                   |> Q.rename vars 0 1) side))) in
+    context,arcs)
   module Common = Endgames.Solver(B)(Game)
+  let quotient_options () = if O.strategy=Robdds.Quotient.Uncanonicalized then None else
+    let context,arcs=Lazy.force quotient in
+    Some Common.{domain=context.canonical;expand=Q.expand context;
+      preimage=(fun color states->arcs.(if color=Endgames.White then 0 else 1).before states)}
   let before = Common.before
   type layer_count = { turn : turn; plies : int; positions : int }
   type report = Common.report
   let build ?max_plies ?on_layer () =
     let on_layer = Option.map (fun callback (layer : Endgames.layer_count) ->
       callback {turn=turn layer.turn; plies=layer.plies; positions=layer.positions}) on_layer in
-    Common.build ?max_plies ?on_layer ()
+    Common.build ?quotient:(quotient_options ()) ?max_plies ?on_layer ()
   let complete = Common.complete
   let outcome r p = match Common.outcome r p with
     | Endgames.Mate_in n -> Mate_in n | Endgames.Draw -> Draw | Endgames.Unknown -> Unknown
   let layer_counts r = List.map (fun (layer : Endgames.layer_count) ->
     {turn=turn layer.turn; plies=layer.plies; positions=layer.positions}) (Common.layer_counts r)
+  let canonical_exact_mates r side plies=Common.canonical_exact_mates r (color side) plies
   let exact_mates r side plies = Common.exact_mates r (color side) plies
   let draws r side = Common.draws r (color side)
   let known_draws r side = Common.known_draws r (color side)
@@ -200,3 +225,6 @@ module Make (B : Robdds.Intf.S with type var = Var.t) = struct
   let best_moves = Common.best_moves
   let principal_variation = Common.principal_variation
 end
+
+module Make(B:Robdds.Intf.S with type var=Var.t)=Make_with_options(B)(struct
+  let strategy=default_strategy let copies=Robdds.Quotient.copies strategy end)

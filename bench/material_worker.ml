@@ -2,11 +2,15 @@ module E=Chess.Endgames
 module M=Chess.Material_endgames
 let max_pieces = ref 3
 let variable_order = ref "interleaved"
+let canonicalization = ref "auto"
+let copies = ref 0
 let () =
   Arg.parse ["--max-pieces", Arg.Set_int max_pieces,
              "Nombre maximal de pièces, deux rois inclus (2 à 20, défaut : 3)";
              "--variable-order", Arg.Symbol (["interleaved"; "separated"], (:=) variable_order),
-             "Ordre des copies : interleaved (défaut) ou separated"]
+             "Ordre des copies : interleaved (défaut) ou separated";
+             "--canonicalization", Arg.Symbol ("auto"::Robdds.Quotient.strategies,(:=) canonicalization), "Stratégie canonique";
+             "--copies", Arg.Set_int copies, "Nombre de copies (2 ou 3 ; automatique par défaut)"]
     (fun arg -> raise (Arg.Bad ("Argument inconnu : " ^ arg)))
     "material_worker --max-pieces N";
   if !max_pieces < 2 || !max_pieces > 20 then begin
@@ -17,11 +21,18 @@ module Config=struct
   let max_pieces = !max_pieces
   let squares=List.init 64 (fun s -> s mod 8,s/8)
 end
-module V=M.Variables_with_order(Config)(struct
-  let order = if !variable_order = "separated" then M.Boards_separated else M.Interleaved
-end)
+module Options=struct
+  let strategy=if !canonicalization="auto" then Chess.Symetries.default_strategy else Robdds.Quotient.of_string !canonicalization
+  let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies
+  let order=if !variable_order="separated" then M.Boards_separated else M.Interleaved
+end
+let ()=if (Options.copies<>2 && Options.copies<>3) ||
+          (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) ||
+          Options.copies*(6*Config.max_pieces+4)>256 then
+  (prerr_endline "Configuration de copies incompatible avec C68";exit 2)
+module V=M.Variables_with_copies(Config)(Options)
 module B=Robdds.C68.Make(V)
-module G=M.Make(B)(Config)
+module G=M.Make_with_options(B)(Config)(Options)
 let code=function E.King -> "K" | E.Queen -> "Q" | E.Rook -> "R" | E.Bishop -> "B" | E.Knight -> "N" | E.Pawn -> "P"
 let color=function E.White -> "white" | E.Black -> "black"
 let ()=
@@ -44,6 +55,11 @@ let ()=
         valid win lose draw (count v.mate) (count v.stalemate) in
     let white=counts E.White and black=counts E.Black in
     let finished=Unix.gettimeofday () in
+    let group_size,relation_seconds,raw_transition_seconds,transition_seconds,expansion_seconds,canonical_valid =
+      if Options.strategy=Robdds.Quotient.Uncanonicalized then 1,0.,0.,0.,0.,count (G.values table E.White).valid else
+      let group,ctx=G.context material in
+      List.length group,ctx.stats.relation_seconds,ctx.stats.raw_transition_seconds,ctx.stats.transition_seconds,ctx.stats.expansion_seconds,
+      count (G.canonical_values table E.White).valid in
     let piece,piece_color=match List.filter (fun (_,p) -> p<>E.King) material with
       | [] -> "none","none" | [c,p] -> code p,color c | _ -> "multiple","mixed" in
     let cache_json (s : Robdds.C_stats.c68_cache_stats) =
@@ -52,6 +68,6 @@ let ()=
     let cache=cache_json (Robdds.C_stats.c68_cache_stats Robdds.C_stats.C68) in
     let ae=Robdds.C_stats.c68_and_exists_cache_stats Robdds.C_stats.C68 in
     let ae_cache=Printf.sprintf "{\"cache\":%s,\"variable_set_changes\":%Ld}" (cache_json ae.cache) ae.variable_set_changes in
-    Printf.printf "{\"name\":\"%s\",\"piece\":\"%s\",\"piece_color\":\"%s\",\"generation_seconds\":%.6f,\"count_seconds\":%.6f,\"iterations\":%d,\"white\":%s,\"black\":%s,\"and_cache\":%s,\"and_exists_cache\":%s}\n%!"
-      name piece piece_color (generated-.start) (finished-.generated) table.report.iterations white black cache ae_cache
+    Printf.printf "{\"name\":\"%s\",\"piece\":\"%s\",\"piece_color\":\"%s\",\"generation_seconds\":%.6f,\"count_seconds\":%.6f,\"iterations\":%d,\"white\":%s,\"black\":%s,\"and_cache\":%s,\"and_exists_cache\":%s,\"canonicalization\":\"%s\",\"copies\":%d,\"symmetry_group_size\":%d,\"canonical_valid_white\":%d,\"canonical_relation_seconds\":%.6f,\"raw_transition_seconds\":%.6f,\"canonical_transition_seconds\":%.6f,\"expansion_seconds\":%.6f}\n%!"
+      name piece piece_color (generated-.start) (finished-.generated) table.report.iterations white black cache ae_cache (Robdds.Quotient.to_string Options.strategy) Options.copies group_size canonical_valid relation_seconds raw_transition_seconds transition_seconds expansion_seconds
   ) (M.enumerate_materials ~max_pieces:Config.max_pieces ())

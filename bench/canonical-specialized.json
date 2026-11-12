@@ -1,0 +1,75 @@
+{
+  "timeout_seconds": 600,
+  "memory_limit_mib": 8192,
+  "candidates": [
+    "transition",
+    "filter",
+    "project"
+  ],
+  "selected_defaults": {
+    "rook": "transition",
+    "kbn": "none"
+  },
+  "runs": [
+    {
+      "model": "rook",
+      "strategy": "none",
+      "status": "ok",
+      "seconds": 5.178669171,
+      "peak_rss_kib": 291580,
+      "exit_code": 0,
+      "stdout": "{\"qualified\":true,\"white_win\":175168,\"black_win\":201700}\n",
+      "stderr": "Roi-tour none : construction…\n"
+    },
+    {
+      "model": "rook",
+      "strategy": "transition",
+      "status": "ok",
+      "seconds": 47.50335458,
+      "peak_rss_kib": 1325096,
+      "exit_code": 0,
+      "stdout": "{\"qualified\":true,\"white_win\":175168,\"black_win\":201700}\n",
+      "stderr": "Roi-tour transition : construction…\n"
+    },
+    {
+      "model": "kbn",
+      "strategy": "none",
+      "status": "ok",
+      "seconds": 314.504159819,
+      "peak_rss_kib": 1251360,
+      "exit_code": 0,
+      "stdout": "{\"qualified\":true,\"complete\":true}\n",
+      "stderr": "KBNK none : construction…\ncouche 0 : 464\ncouche 1 : 1840\ncouche 2 : 312\ncouche 3 : 1200\ncouche 4 : 296\ncouche 5 : 3216\ncouche 6 : 1792\ncouche 7 : 15960\ncouche 8 : 8064\ncouche 9 : 39752\ncouche 10 : 11184\ncouche 11 : 45192\ncouche 12 : 15144\ncouche 13 : 48396\ncouche 14 : 11860\ncouche 15 : 40408\ncouche 16 : 14588\ncouche 17 : 42720\ncouche 18 : 13936\ncouche 19 : 56240\ncouche 20 : 24968\ncouche 21 : 95208\ncouche 22 : 49324\ncouche 23 : 142084\ncouche 24 : 68520\ncouche 25 : 189592\ncouche 26 : 84852\ncouche 27 : 190296\ncouche 28 : 62924\ncouche 29 : 139684\ncouche 30 : 49912\ncouche 31 : 118004\ncouche 32 : 55312\ncouche 33 : 114200\ncouche 34 : 54704\ncouche 35 : 119780\ncouche 36 : 53968\ncouche 37 : 127480\ncouche 38 : 78824\ncouche 39 : 216552\ncouche 40 : 142764\ncouche 41 : 350136\ncouche 42 : 236304\ncouche 43 : 484868\ncouche 44 : 338024\ncouche 45 : 576832\ncouche 46 : 363400\ncouche 47 : 584456\ncouche 48 : 473768\ncouche 49 : 729040\ncouche 50 : 651668\ncouche 51 : 949808\ncouche 52 : 997800\ncouche 53 : 1278384\ncouche 54 : 1353824\ncouche 55 : 1531500\ncouche 56 : 1815448\ncouche 57 : 1434268\ncouche 58 : 2027508\ncouche 59 : 859400\ncouche 60 : 1484940\ncouche 61 : 261004\ncouche 62 : 553388\ncouche 63 : 33580\ncouche 64 : 85424\ncouche 65 : 1104\ncouche 66 : 2960\ncouche 67 : 0\ncouche 68 : 0\n"
+    },
+    {
+      "model": "kbn",
+      "strategy": "transition",
+      "status": "timeout",
+      "seconds": 600.114340889,
+      "peak_rss_kib": 4220952,
+      "exit_code": -9,
+      "stdout": "",
+      "stderr": "KBNK transition : construction…\n"
+    },
+    {
+      "model": "kbn",
+      "strategy": "filter",
+      "status": "timeout",
+      "seconds": 600.110547989,
+      "peak_rss_kib": 4149236,
+      "exit_code": -9,
+      "stdout": "",
+      "stderr": "KBNK filter : construction…\n"
+    },
+    {
+      "model": "kbn",
+      "strategy": "project",
+      "status": "timeout",
+      "seconds": 600.111230409,
+      "peak_rss_kib": 4149052,
+      "exit_code": -9,
+      "stdout": "",
+      "stderr": "KBNK project : construction…\n"
+    }
+  ]
+}

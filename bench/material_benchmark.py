@@ -129,6 +129,8 @@ def main():
                         help='Nombre maximal de pièces, deux rois inclus (défaut : 3)')
     parser.add_argument('--variable-order', choices=('interleaved', 'separated'), default='interleaved',
                         help='Ordre des copies : entrelacées (défaut) ou séparées')
+    parser.add_argument('--canonicalization', choices=('auto','none','transition','project','filter'),default='auto')
+    parser.add_argument('--copies',type=int,choices=(2,3))
     parser.add_argument('--timeout', type=float, help='Délai maximal en secondes (sans limite par défaut)')
     parser.add_argument('--reference', required=True)
     parser.add_argument('--render', nargs=2, metavar=('JSON', 'SVG'))
@@ -145,13 +147,17 @@ def main():
         return
     if not args.worker or not args.output:
         parser.error('WORKER et SORTIE.json requis')
-    process = subprocess.run([str(Path(args.worker).resolve()), "--max-pieces", str(args.max_pieces),
-                              "--variable-order", args.variable_order],
+    command=[str(Path(args.worker).resolve()), "--max-pieces", str(args.max_pieces), "--variable-order", args.variable_order]
+    if args.canonicalization!='auto':command+=['--canonicalization',args.canonicalization]
+    if args.copies is not None:command+=['--copies',str(args.copies)]
+    process = subprocess.run(command,
                              stdout=subprocess.PIPE, text=True, check=True, timeout=args.timeout)
     results = [json.loads(line) for line in process.stdout.splitlines() if line.strip()]
     validate(results, reference, args.max_pieces)
     data = {'metadata': {'backend': 'c68', 'date_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                         'platform': platform.platform(), 'max_pieces': args.max_pieces, 'variable_order': args.variable_order, 'samples_per_material': 1,
+                         'platform': platform.platform(), 'max_pieces': args.max_pieces, 'variable_order': args.variable_order,
+                         'canonicalization':results[0].get('canonicalization',args.canonicalization),
+                         'copies':results[0].get('copies',args.copies), 'samples_per_material': 1,
                          'timing': 'Génération propre après résolution des dépendances ; comptage séparé.',
                          'reference_sources': reference['sources']}, 'results': results}
     Path(args.output).write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

@@ -18,9 +18,12 @@ let describe m=
   Printf.sprintf "%s %s-%s%s%s" label (Square.square_name m.from_square)
     (Square.square_name m.to_square) promotion capture
 let ()=
+  let canonicalization=ref "auto" and copies=ref 0 in
   let wk=ref "" and bk=ref "" and turn=ref "" and ep=ref "" and pieces=ref [] in
   let add color piece sq=pieces := (color,piece,Square.square sq):: !pieces in
   let options=[
+    "--canonicalization",Arg.Symbol("auto"::Robdds.Quotient.strategies,(:=) canonicalization),"Stratégie canonique";
+    "--copies",Arg.Set_int copies,"Nombre de copies : 2 ou 3";
     "--white-king",Arg.Set_string wk,"Case du roi blanc";
     "--black-king",Arg.Set_string bk,"Case du roi noir";
     "--turn",Arg.Set_string turn,"Trait : white ou black";
@@ -42,11 +45,18 @@ let ()=
     let position=M.position ?en_passant ~white_king:(Square.square !wk)
         ~black_king:(Square.square !bk) ~pieces:!pieces ~turn () in
     let capacity=List.length position.material in
-    if capacity>20 then invalid_arg "C68 accepte ici au plus 20 pièces, rois compris";
+    let module Options=struct
+      let strategy=if !canonicalization="auto" then Chess.Symetries.default_strategy else Robdds.Quotient.of_string !canonicalization
+      let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies
+      let order=M.Interleaved
+    end in
+    if (Options.copies<>2 && Options.copies<>3) ||
+       (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) ||
+       Options.copies*(6*capacity+4)>256 then invalid_arg "capacité C68 dépassée pour ce nombre de copies";
     let module Config=struct let max_pieces=capacity let squares=List.init 64 (fun s -> s mod 8,s/8) end in
-    let module V=M.Variables(Config) in
+    let module V=M.Variables_with_copies(Config)(Options) in
     let module B=Robdds.C68.Make(V) in
-    let module Solver=M.Make(B)(Config) in
+    let module Solver=M.Make_with_options(B)(Config)(Options) in
     if not (Solver.is_valid position) then invalid_arg "Position illégale pour le trait indiqué";
     let table=Solver.solve ~distances:true position.material in
     let module S=(val table.states : Solver.Assignment) in

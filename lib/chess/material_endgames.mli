@@ -20,21 +20,24 @@ val closure : material list -> material list
 val enumerate_materials : ?colors:color list -> max_pieces:int -> unit -> material list
 
 (** [max_pieces] inclut les deux rois. Les six bits homologues des pièces sont
-    entrelacés, puis les deux copies de chaque bit. Quatre bits supplémentaires
+    entrelacés, puis les copies de chaque bit. Quatre bits supplémentaires
     d'éligibilité EP sont utilisés seulement si chaque couleur a un pion.
-    Pour C68, [2 * (6 * max_pieces + 4) <= 256] est nécessaire. Les cases peuvent
+    Pour C68, [copies * (6 * max_pieces + 4) <= 256] est nécessaire. Les cases peuvent
     décrire un sous-plateau fermé pour les tests ; les rangées restent celles
     de l'échiquier 8 × 8. *)
 module type Config = sig val max_pieces : int val squares : Square.t list end
 type variable_order = Interleaved | Boards_separated
-(** Choisit l'ordre des deux copies sans changer l'identité (bit,copie).
+(** Choisit l'ordre des copies sans changer l'identité (bit,copie).
     [Interleaved] alterne courant/suivant pour chaque bit ; [Boards_separated]
     place tous les bits courants avant tous les bits suivants. *)
+module Variables_with_copies(C:Config)(O:sig val order:variable_order val copies:int end)
+  : Robdds.Intf.IndexedVariable with type t=int*int
 module Variables_with_order (C : Config) (O : sig val order : variable_order end)
   : Robdds.Intf.IndexedVariable with type t = int * int
-(** Ordre historique : [Interleaved]. *)
+(* Ordre historique : [Interleaved]. *)
 module Variables (C : Config) : Robdds.Intf.IndexedVariable with type t = int * int
-module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) : sig
+module Make_with_options (B : Robdds.Intf.S with type var = int * int) (C : Config)
+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) : sig
   module type Assignment = sig
     include Endgames.Space with type bdd = B.t and type var = B.var
     val material : material
@@ -55,12 +58,21 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) : sig
     before : color -> B.t -> B.t;
   }
   val transition : material -> material -> transition
+  (* Préimage entre ensembles canoniques en copie 0 ; identité de convention
+      avec [transition.before] lorsque la canonisation est désactivée. *)
+  val canonical_before : material -> material -> color -> B.t -> B.t
   module Solver : module type of Endgames.Retrograde(B)
-  type table = { material : material; states : (module Assignment); report : Solver.report;
+  type table = { material : material; states : (module Assignment); report : Solver.report; canonical_report : Solver.report;
                  mutable distances : Solver.distances option }
   val values : table -> color -> B.t classification
+  val canonical_values : table -> color -> B.t classification
+  val canonical_at_most : table -> color -> int -> Solver.distance_layer
+  val at_most : table -> color -> int -> Solver.distance_layer
+  val context : material -> Symetries.transform list * Robdds.Quotient.Make(B).t
 
   (** Résout d'abord récursivement toutes les dépendances, puis ce matériel.
+      Les matériels échangés par rotation de 180° et permutation des couleurs
+      partagent le calcul : l'autre table est obtenue par conversion ROBDD.
       Les tables complètes sont mises en cache dans l'instance du foncteur.
       [distances] vaut faux par défaut : l'activer ajoute les couches minimax
       en demi-coups à ce matériel et à toutes ses dépendances. *)
@@ -95,3 +107,6 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) : sig
       décisive exige les distances pour garantir la progression vers le mat. *)
   val principal_variation : table -> position -> position list * bool
 end
+
+module Make(B:Robdds.Intf.S with type var=int*int)(C:Config) :
+  module type of Make_with_options(B)(C)(struct let strategy=Symetries.default_strategy let copies=Robdds.Quotient.copies strategy end)

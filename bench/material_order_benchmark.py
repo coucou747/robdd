@@ -24,7 +24,7 @@ def run_one(worker, monitor, order, timeout, memory_mib, cache_limit, reference)
     with tempfile.TemporaryFile() as out, tempfile.NamedTemporaryFile(prefix=f"material-order-{order}-", suffix=".log") as err:
         command = [str(Path(monitor).resolve()), '--exec', str(timeout), str(memory_mib * 1024**2),
                    str(out.fileno()), str(err.fileno()), str(Path(worker).resolve()),
-                   '--max-pieces', '3', '--variable-order', order]
+                   '--max-pieces', '3', '--variable-order', order, '--canonicalization', 'none', '--copies', '2']
         process = subprocess.Popen(command, env=env, pass_fds=(out.fileno(), err.fileno()),
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                    start_new_session=True)
@@ -123,7 +123,7 @@ def main():
         parser.error('Les limites et le nombre de mesures doivent être positifs')
     reference = json.loads(Path(args.reference).read_text())
     data = {'metadata': {'date_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                         'platform': platform.platform(), 'backend': 'c68', 'max_pieces': 3,
+                         'platform': platform.platform(), 'backend': 'c68', 'max_pieces': 3, 'canonicalization': 'none', 'copies': 2,
                          'cache_limit_per_generation': args.cache_limit, 'profiling': False,
                          'samples_requested': args.samples, 'timeout_seconds': args.timeout,
                          'memory_limit_mib': args.memory_mib,

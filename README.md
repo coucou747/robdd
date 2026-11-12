@@ -555,8 +555,8 @@ Le script compile le solveur C68 en mode release, puis génère
 [bench/material.svg](bench/material.svg) et [bench/material.json](bench/material.json).
 Le nombre maximal inclut les deux rois et vaut 3 par défaut : 2 produit KvK seul,
 3 produit onze matériels et 4 en produit 66. Toutes les combinaisons de types
-et de couleurs jusqu’à ce maximum sont incluses. C68 accepte ici de 2 à 20
-pièces selon sa capacité d’indices ; le coût du calcul croît fortement avec ce
+et de couleurs jusqu’à ce maximum sont incluses. C68 accepte ici jusqu’à 20
+pièces sans canonisation, ou 13 avec trois copies, selon sa capacité d’indices ; le coût du calcul croît fortement avec ce
 nombre. Le script n’impose pas de délai par défaut ; `--timeout 3600` permet
 de le limiter à une heure. `./chesstables.sh --help` décrit les options.
 
@@ -565,11 +565,11 @@ de le limiter à une heure. `./chesstables.sh --help` décrit les options.
 L'ordre des variables est également configurable :
 
 ```sh
-./chesstables.sh 3 --variable-order interleaved  # ordre actuel
-./chesstables.sh 3 --variable-order separated    # courant, puis suivant
+./chesstables.sh 3 --canonicalization none --variable-order interleaved
+./chesstables.sh 3 --canonicalization none --variable-order separated
 ```
 
-L'ordre actuel entrelace déjà les deux copies : `(bit0,courant)`,
+Sans canonisation, l'ordre entrelace déjà les deux copies : `(bit0,courant)`,
 `(bit0,suivant)`, `(bit1,courant)`, `(bit1,suivant)`, etc. L'ordre `separated`
 place tous les bits courants avant tous les bits suivants. La disposition des
 bits et des pièces dans chaque échiquier reste identique. Le choix s'effectue
@@ -674,3 +674,57 @@ partage les prédécesseurs existentiels/universels et l'extension monotone des
 ensembles entre W/L/D et les horizons de distance. Les boucles gardent leurs
 critères d'arrêt respectifs : stabilisation des valeurs pour W/L/D, couverture
 des positions décisives pour les distances, même après des couches vides.
+
+### Canonisation des échiquiers et de Puissance 4
+
+Les solveurs acceptent `--canonicalization none|transition|project|filter`
+(`auto` utilise le défaut du modèle). `transition` prépare la transition entre
+formes canoniques ; `project` développe les cibles, calcule leurs antécédents,
+puis les recanonise avec une relation C ; `filter` garde directement les
+antécédents satisfaisant `IsCanonical`. Ces projections utilisent `and_exists`.
+Les modes canoniques emploient trois copies, entrelacées par défaut :
+`(bit0,S1)`, `(bit0,S2)`, `(bit0,S3)`, puis le bit suivant.
+
+```sh
+dune exec bin/chessSolve.exe -- --white-king c7 --black-king a8 --rook b1 --turn white --canonicalization filter
+./chesstables.sh 3 --canonicalization transition
+dune exec bin/main.exe -- --width 5 --height 4 --align 4 --gravity --implementation c68 --canonicalization filter
+# Régénérer les deux comparaisons, trois processus neufs par configuration :
+./canonical-bench.sh
+```
+
+Le module générique `Chess.Symetries.Make(B)(Encoding)` construit les symétries
+sans dépendre de l'ordre des variables : D4 sans pion, identité et miroir des
+colonnes avec pions. Les couleurs et le trait sont conservés, la prise en
+passant est transformée et un droit de roque possible impose l'identité.
+Puissance 4 avec gravité utilise le miroir horizontal ; sans gravité, le
+rectangle permet quatre symétries et le carré huit.
+
+Les résultats publics restent physiques, y compris les distances et les coups.
+Le développement des orbites tient compte des stabilisateurs ; les comptes
+canoniques sont consultables séparément. C68 permet jusqu'à 13 pièces avec
+trois copies, contre 20 avec deux copies. `--copies 3 --canonicalization none`
+sert de contrôle pour isoler le coût du placement des variables.
+
+![Canonisation des onze finales jusqu’à trois pièces](bench/canonical-chess.svg)
+
+![Canonisation de Puissance 4 5 × 4 avec gravité](bench/canonical-connect4.svg)
+
+Le modèle matériel utilise `transition` par défaut : sur les onze finales,
+sa médiane est de 139 s, contre 168 s pour `filter` et 215 s pour `project`.
+La référence sans canonisation reste beaucoup plus rapide (12,6 s) et utilise
+moins de mémoire ; `--canonicalization none` permet de la conserver.
+
+Puissance 4 conserve `none` par défaut : chacune des trois variantes canoniques
+atteint la limite de 600 s sur le 5 × 4, contre 18,9 s pour la référence.
+Ces essais interrompus sont affichés comme tels dans le SVG. Roi-tour utilise
+également `transition` après sa qualification complète. Roi-fou-cavalier garde
+`none` : sa référence complète passe, mais les trois candidats canoniques
+atteignent 600 s. Les détails sont dans
+[canonical-specialized.json](bench/canonical-specialized.json).
+
+Le [protocole et les relations](bench/canonical.md) détaillent les variantes,
+les contrôles et la sélection des valeurs par défaut. Les données brutes sont
+[canonical-chess.json](bench/canonical-chess.json) et
+[canonical-connect4.json](bench/canonical-connect4.json). Le graphique
+`material.svg` à quatre pièces reste conservé.

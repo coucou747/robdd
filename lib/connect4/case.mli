@@ -8,3 +8,7 @@ val pp : Format.formatter -> t -> unit
 (** Numérotation dense des variables de deux états d'un plateau fixé. *)
 module Indexed (Size : sig val width : int val height : int end) :
   Robdds.Intf.IndexedVariable with type t = t
+
+val default_copies : int
+module Indexed_with_copies(Size:sig val width:int val height:int end)(Copies:sig val copies:int end)
+  : Robdds.Intf.IndexedVariable with type t=t

@@ -46,7 +46,7 @@ class OrderBenchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             worker = Path(directory) / 'worker'
             worker.write_text('#!' + sys.executable + '\nimport os, sys\n'
-                              'assert sys.argv[1:] == ["--max-pieces", "3", "--variable-order", "separated"]\n'
+                              'assert sys.argv[1:] == ["--max-pieces", "3", "--variable-order", "separated", "--canonicalization", "none", "--copies", "2"]\n'
                               'assert os.environ["ROBDD_C68_AND_CACHE_LIMIT"] == "7"\n'
                               'assert "ROBDD_PROFILE" not in os.environ\n'
                               'print(' + repr(json.dumps(row(1))) + ', flush=True)\n')

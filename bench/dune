@@ -120,3 +120,34 @@
  (action (run python3 %{dep:material_order_benchmark.py} %{exe:material_worker.exe}
    %{dep:rss_monitor.exe} material_orders.json --svg material_orders.svg
    --reference %{dep:material_reference.json})))
+
+(executable
+ (name canonical_special_worker)
+ (modules canonical_special_worker)
+ (libraries robdds chess))
+
+(rule
+ (alias benchmark-canonical-chess)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets canonical-chess.json canonical-chess.svg)
+ (mode promote)
+ (deps canonical_benchmark.py material_benchmark.py material_reference.json rss_monitor.exe)
+ (action (run python3 %{dep:canonical_benchmark.py} --game chess
+   --worker %{exe:material_worker.exe} --monitor %{dep:rss_monitor.exe}
+   --reference %{dep:material_reference.json} --output canonical-chess.json)))
+
+(rule
+ (alias benchmark-canonical-connect4)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets canonical-connect4.json canonical-connect4.svg)
+ (mode promote)
+ (deps canonical_benchmark.py material_benchmark.py rss_monitor.exe)
+ (action (run python3 %{dep:canonical_benchmark.py} --game connect4
+   --worker %{exe:../bin/main.exe} --monitor %{dep:rss_monitor.exe}
+   --output canonical-connect4.json)))
+
+(alias
+ (name benchmark-canonical)
+ (deps (alias benchmark-canonical-chess) (alias benchmark-canonical-connect4)))

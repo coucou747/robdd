@@ -72,6 +72,14 @@ class TablesTest(unittest.TestCase):
             result = subprocess.run([worker, '--max-pieces', invalid], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
 
+    def test_canonical_capacity_and_copy_validation(self):
+        worker = str(Path(WORKER).resolve())
+        for flags in (['--max-pieces','14','--canonicalization','transition'],
+                      ['--max-pieces','2','--canonicalization','filter','--copies','2'],
+                      ['--max-pieces','2','--copies','4']):
+            result = subprocess.run([worker,*flags],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,2,result.stderr)
+
     def test_four_piece_collector_and_validation(self):
         existing = {r['name']: r for r in self.rows}
         rows = []

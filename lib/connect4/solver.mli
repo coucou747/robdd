@@ -1,10 +1,13 @@
-module Make (B : Robdds.Intf.S with type var = Case.t) : sig
+module Make_with_options (B : Robdds.Intf.S with type var = Case.t)
+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) : sig
   type layer = B.t * B.t * B.t * B.t * B.t
   type perft_layer = { ply : int; positions : int; expansion_seconds : float }
   type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }
   type primitive_stat = { primitive : string; calls : int64; seconds : float }
   type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }
   type profile_report = { phases : profile_phase list }
+  type canonical_stats={relation_seconds:float;raw_transition_seconds:float;transition_seconds:float;
+                        expansion_seconds:float;canonical_domain_positions:int;group_size:int}
 
   (** [won gravity width height aligned] calcule les positions accessibles et
       leur classement. La recherche part du plateau vide, avec le premier
@@ -25,6 +28,8 @@ module Make (B : Robdds.Intf.S with type var = Case.t) : sig
       plateaux distincts, pas des séquences de coups. Les durées mesurent la
       génération des transitions, par pli, séparément de la construction du
       modèle de jeu. *)
+  val won_with_stats : bool -> int -> int -> int ->
+    (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t) * canonical_stats option
   val perft : bool -> int -> int -> int -> perft_report
 
   (** [profile gravity width height aligned] exécute le solveur complet et
@@ -33,3 +38,6 @@ module Make (B : Robdds.Intf.S with type var = Case.t) : sig
       dans les primitives du backend C68. *)
   val profile : bool -> int -> int -> int -> profile_report
 end
+
+module Make(B:Robdds.Intf.S with type var=Case.t) : module type of Make_with_options(B)(struct
+  let strategy=Canonical.default_strategy let copies=Robdds.Quotient.copies strategy end)

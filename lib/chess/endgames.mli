@@ -86,15 +86,18 @@ end
     et des 50/75 coups ne sont pas modélisées. *)
 module Solver (B : Robdds.Intf.S)
     (G : Game with type bdd = B.t and type var = B.var) : sig
+  type quotient = {domain:B.t;expand:B.t->B.t;preimage:color->B.t->B.t}
   type report
   val before : B.t -> B.t -> B.t
-  val build : ?max_plies:int -> ?on_layer:(layer_count -> unit) -> unit -> report
+  val build : ?quotient:quotient -> ?max_plies:int -> ?on_layer:(layer_count -> unit) -> unit -> report
   val complete : report -> bool
   val totals : ?active_only:bool -> report -> int * int option * int * int option
-  val count_only : unit -> int * int option * int * int option
+  val count_only : ?quotient:quotient -> unit -> int * int option * int * int option
   val outcome : report -> G.position -> outcome
   val layer_counts : report -> layer_count list
   val exact_mates : report -> color -> int -> B.t option
+  val canonical_exact_mates : report -> color -> int -> B.t option
+  val canonical_totals : ?active_only:bool -> report -> int * int option * int * int option
   val draws : report -> color -> B.t option
   val known_draws : report -> color -> B.t
   val iter_positions : color -> (G.position -> unit) -> B.t -> unit
@@ -156,8 +159,14 @@ module Retrograde (B : Robdds.Intf.S) : sig
   (** Deuxième passe optionnelle : distances minimax en demi-coups, y compris
       après un changement d'espace. Les distances externes doivent être
       complètes. Le mat vaut zéro ; les nulles n'ont pas de distance. *)
-  val distances : report:report -> internal:(color -> B.t -> B.t) ->
+  val distances : ?expand:(B.t -> B.t) -> report:report -> internal:(color -> B.t -> B.t) ->
     exits:distance_arc list -> unit -> distances
   val at_most : distances -> color -> int -> distance_layer
+  val canonical_at_most : distances -> color -> int -> distance_layer
+  (* Convertit les couches d'une table vers un autre codage d'états.
+      [map] transforme un ensemble physique source en ensemble physique cible;
+      [canonicalize] restreint ensuite cet ensemble aux représentants cibles. *)
+  val transform_distances : distances -> map:(B.t -> B.t) -> canonicalize:(B.t -> B.t) ->
+    expand:(B.t -> B.t) -> distances
   val distance : distances -> color -> (B.var -> bool) -> int option
 end

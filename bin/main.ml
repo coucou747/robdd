@@ -1,3 +1,5 @@
+let canonicalization=ref "auto"
+let copies=ref 0
 let width = ref 4
 let height = ref 4
 let aligned = ref 4
@@ -8,6 +10,8 @@ let perft = ref false
 let profile_c68 = ref false
 
 let options = [
+  "--canonicalization",Arg.Symbol("auto"::Robdds.Quotient.strategies,(:=) canonicalization),"Stratégie canonique";
+  "--copies",Arg.Set_int copies,"Nombre de copies (2 ou 3, automatique par défaut)";
   "--width", Arg.Set_int width, "Nombre de colonnes (défaut : 4)";
   "--height", Arg.Set_int height, "Nombre de lignes (défaut : 4)";
   "--align", Arg.Set_int aligned, "Nombre de pions à aligner (défaut : 4)";
@@ -35,12 +39,18 @@ let () =
     prerr_endline "L'option --profile nécessite --implementation c68 ou complemented";
     exit 2
   end;
+  let module Options=struct
+    let strategy=if !canonicalization="auto" then Connect4.Canonical.default_strategy else Robdds.Quotient.of_string !canonicalization
+    let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies
+  end in
+  if (Options.copies<>2 && Options.copies<>3) || (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) then
+    (prerr_endline "Copies incompatibles avec la canonisation";exit 2);
   let module B = (val (match !implementation with
     | "plain" -> (module Robdds.Plain.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "complemented" -> (module Robdds.Complemented.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "table" -> (module Robdds.Table.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | ("c" | "c64" | "c65" | "c66" | "c67" | "c68" | "c68-noalloc") as name ->
-        let module Indexed = Connect4.Case.Indexed (struct let width = !width let height = !height end) in
+        let module Indexed = Connect4.Case.Indexed_with_copies (struct let width = !width let height = !height end)(Options) in
         (match name with
         | "c" -> (module Robdds.C_simple.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c64" -> (module Robdds.C64.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
@@ -51,7 +61,7 @@ let () =
         | "c68-noalloc" -> (module Robdds.C68_noalloc.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | _ -> assert false)
     | _ -> assert false)) in
-  let module Solver = Connect4.Solver.Make (B) in
+  let module Solver = Connect4.Solver.Make_with_options (B)(Options) in
   let c_calls_before = Robdds.C_stats.external_calls () in
   if !profile_c68 then begin
     let report = Solver.profile !gravity !width !height !aligned in
@@ -94,7 +104,11 @@ let () =
     Format.printf "Temps cumulé d'expansion : %.3f s ; négamax non exécuté.\n"
       report.expansion_seconds
   end else begin
-    let _, allvars, layers, (won, lost, draw) = Solver.won !gravity !width !height !aligned in
+    let _, allvars, layers, (won, lost, draw),canonical_stats = Solver.won_with_stats !gravity !width !height !aligned in
+    if !report_c_stats then Option.iter(fun (s:Solver.canonical_stats)->
+      Format.printf "CANONICAL_STATS {\"relation_seconds\":%.6f,\"raw_transition_seconds\":%.6f,\"transition_seconds\":%.6f,\"expansion_seconds\":%.6f,\"canonical_domain_positions\":%d,\"group_size\":%d}\n"
+        s.relation_seconds s.raw_transition_seconds s.transition_seconds s.expansion_seconds s.canonical_domain_positions s.group_size
+    ) canonical_stats;
     Format.printf "Couches (affichées du pli le plus profond vers le pli 0) :\n";
     Format.printf "Pli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n";
     Format.printf "%5s %18s %20s %20s %14s\n"

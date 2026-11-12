@@ -93,22 +93,29 @@ type variable_order = Interleaved | Boards_separated
 (* La permutation porte sur le rang, jamais sur l'identité logique (bit,copie).
    compare et index utilisent le même rang, dans des sens opposés. L'ordre des
    bits à l'intérieur de chaque copie reste inchangé pour les renommages. *)
-module Variables_with_order (C : Config) (O : sig val order : variable_order end) = struct
+module Variables_with_copies (C : Config) (O : sig val order : variable_order val copies : int end) = struct
   type t = int * int
+  let ()=if O.copies<>2 && O.copies<>3 then invalid_arg "nombre de copies"
   let width = 6*C.max_pieces+4
   let rank (bit,copy) = match O.order with
-    | Interleaved -> 2*bit+copy
+    | Interleaved -> O.copies*bit+copy
     | Boards_separated -> copy*width+bit
   let compare a b = Int.compare (rank a) (rank b)
   let equal = (=)
   let pp f (bit,copy) = Format.fprintf f "%d:%d" bit copy
   let index (bit,copy) =
-    if bit < 0 || bit >= width || copy < 0 || copy > 1 then invalid_arg "variable matérielle";
-    2*width-1-rank (bit,copy)
+    if bit < 0 || bit >= width || copy < 0 || copy >= O.copies then invalid_arg "variable matérielle";
+    O.copies*width-1-rank (bit,copy)
 end
-module Variables (C : Config) =
-  Variables_with_order(C)(struct let order = Interleaved end)
-module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
+module Variables_with_order(C:Config)(O:sig val order:variable_order end) =
+  Variables_with_copies(C)(struct let order=O.order let copies=Robdds.Quotient.copies Symetries.default_strategy end)
+module Variables (C : Config) = Variables_with_order(C)(struct let order=Interleaved end)
+module Make_with_options (B : Robdds.Intf.S with type var = int * int) (C : Config)
+    (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) = struct
+  let () = if (O.copies<>2 && O.copies<>3) ||
+    (O.strategy<>Robdds.Quotient.Uncanonicalized && O.copies<>3) then
+    invalid_arg "La canonisation nécessite trois copies (sinon deux ou trois)"
+
   open B
   module Fields = Binary_fields.Make(B)
   module Symbolic = Symbolic_space.Make(B)
@@ -123,9 +130,6 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
   (* Les six bits d'une case sont répartis entre les emplacements de pièces :
      bit 0 de toutes les pièces, puis bit 1, etc. Les emplacements inutilisés
      d'un petit matériel sont absents de sa liste de variables. *)
-  let bits slot board = List.init 6 (fun bit -> bit*C.max_pieces+slot,copy board)
-  let field slot board value = Fields.value (bits slot board) value
-  let same source target = Fields.equal (bits source Current) (bits target Next)
   let ep_bits board = List.init 4 (fun bit -> 6*C.max_pieces+bit,copy board)
   let ep board value = Fields.value (ep_bits board) value
   module type Assignment = sig
@@ -140,7 +144,12 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     val assignment : position -> B.var -> bool
     val decode : color -> (B.var * bool) list -> position
   end
-  module Space (M : sig val material : material end) = struct
+  module Space_with_copies (P:sig val current:int val next:int end) (M : sig val material : material end) = struct
+    let copy=function Current->P.current | Next->P.next
+    let logical=function Current->0 | Next->1
+    let bits slot board=List.init 6 (fun bit->bit*C.max_pieces+slot,copy board)
+    let ep_bits board=List.init 4 (fun bit->6*C.max_pieces+bit,copy board)
+    let raw_ep board value=Fields.value (ep_bits board) value
     type bdd = B.t
     type var = B.var
     let material=normalize M.material
@@ -150,13 +159,13 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
        le permet, 0 signifie « aucun droit » et 1..8 désignent les fichiers a..h.
        Le rang de la case de prise se déduit du joueur au trait. *)
     let has_ep=List.mem (White,Pawn) material && List.mem (Black,Pawn) material
-    let ep board value = if has_ep then ep board value else if value=0 then t else f
+    let ep board value = if has_ep then raw_ep board value else if value=0 then t else f
     let variables board =
       List.concat (List.init 6 (fun bit -> List.init (Array.length slots) (fun slot -> bit*C.max_pieces+slot,copy board))) @
       (if has_ep then ep_bits board else [])
     let squares=C.squares
-    let positions=Array.init 2 (fun board -> Array.init (Array.length slots) (fun slot ->
-      Array.init 64 (field slot (if board=0 then Current else Next))))
+    let positions=Array.init O.copies (fun board -> Array.init (Array.length slots) (fun slot ->
+      Array.init 64 (fun value->Fields.value (List.init 6 (fun bit->bit*C.max_pieces+slot,board)) value)))
     let on board slot sq = positions.(copy board).(slot).(sq)
     let at_cache=Hashtbl.create 256
     let at board color piece sq =
@@ -164,7 +173,7 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
       let result=any (Array.to_list (Array.mapi (fun i item ->
         if item=(color,piece) then on board i (square sq) else f) slots)) in
       Hashtbl.add at_cache (board,color,piece,sq) result;result
-    let occupancy=Array.init 2 (fun board -> Array.init 64 (fun sq ->
+    let occupancy=Array.init O.copies (fun board -> Array.init 64 (fun sq ->
       any (List.init (Array.length slots) (fun i -> positions.(board).(i).(sq)))))
     let occupied board sq = occupancy.(copy board).(square sq)
     let en_passant_right color (x,y) = if y=(if color=White then 5 else 2) then ep Current (x+1) else f
@@ -191,7 +200,7 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     let checks=Array.init 2 (fun i ->
       let board=if i=0 then Current else Next in
       lazy (not' (Geometry.safe board White)),lazy (not' (Geometry.safe board Black)))
-    let in_check board color = let w,b=checks.(copy board) in Lazy.force (if color=White then w else b)
+    let in_check board color = let w,b=checks.(logical board) in Lazy.force (if color=White then w else b)
     let less a b board = Fields.less (bits a board) (bits b board)
     (* Contraintes de placement indépendantes du trait : cases du domaine,
        absence de superposition, rangs des pions et ordre des pièces identiques. *)
@@ -219,7 +228,7 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
             not' (occupied board (file,start)) &&& not' (occupied board (file,passed)))) in
         coherent &&& not' (in_check board (other color)) &&& ep_valid in
       one White,one Black))
-    let valid board color = let w,b=Lazy.force valid_cache.(copy board) in if color=White then w else b
+    let valid board color = let w,b=Lazy.force valid_cache.(logical board) in if color=White then w else b
     (* Le théorème du matériel insuffisant vaut sur l'échiquier complet.
        Sur un sous-plateau de test, laisser le point fixe décider : supprimer
        des cases pourrait supprimer des échappatoires au roi. *)
@@ -242,14 +251,20 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
       {material;placement;turn;en_passant=(if ep_value=0 then None else Some (ep_value-1))}
 
   end
+  module Space(M:sig val material:material end)=Space_with_copies(struct let current=0 let next=1 end)(M)
   let spaces=Hashtbl.create 32
-  let space material =
+  let space_at current next material =
     let material=normalize material in
-    match Hashtbl.find_opt spaces material with Some s -> s | None ->
-      let module S=Space(struct let material=material end) in
-      let s=(module S : Assignment) in Hashtbl.add spaces material s;s
+    let key=material,current,next in
+    match Hashtbl.find_opt spaces key with Some s->s | None->
+    let module S=Space_with_copies(struct let current=current let next=next end)(struct let material=material end) in
+    let s=(module S:Assignment) in Hashtbl.add spaces key s;s
+  let space material=space_at 0 1 material
 
-  module Transition (S : Assignment) (D : Assignment) = struct
+  module Transition_with_copies (P:sig val current:int val next:int end) (S : Assignment) (D : Assignment) = struct
+    let same source target=Fields.equal
+      (List.init 6 (fun bit->bit*C.max_pieces+source,P.current))
+      (List.init 6 (fun bit->bit*C.max_pieces+target,P.next))
     let equalities=Array.init (Array.length S.slots) (fun i -> Array.init (Array.length D.slots) (same i))
     (* Les survivants gardent leur ordre ; seule la pièce déplacée doit être
        réinsérée dans son groupe, éventuellement après une promotion. *)
@@ -315,14 +330,85 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     match Hashtbl.find_opt transitions (source,target) with Some arc -> arc | None ->
     let module S=(val space source : Assignment) in
     let module D=(val space target : Assignment) in
-    let module T=Transition(S)(D) in
+    let module T=Transition_with_copies(struct let current=0 let next=1 end)(S)(D) in
     let arc={target_material=D.material; relation=T.relation; before=T.before} in
     Hashtbl.add transitions (source,target) arc;arc
+  module Q=Robdds.Quotient.Make(B)
+  let contexts=Hashtbl.create 16
+  let context material = match Hashtbl.find_opt contexts material with
+    | Some value->value
+    | None->
+      let module S=(val space material:Assignment) in
+      let module E=struct
+        include S
+        let frame _ _=f let move _ _ _ _ _=f
+        let en_passant _ _ _=f let castle _ _ _=f
+        let pawn_start_rank=function White->1|Black->6
+        let promotion_rank=function White->7|Black->0
+      end in
+      let module Y=Symetries.Make(B)(E) in
+      let variables copy=List.map (fun (bit,_)->bit,copy) (S.variables Current) in
+      let group,c=Y.create ~variables ~domain:(S.valid Current White ||| S.valid Current Black) in
+      Hashtbl.add contexts material (group,c);group,c
+  let expand material states = if O.strategy=Robdds.Quotient.Uncanonicalized then states
+    else Q.expand (snd (context material)) states
+  let canonical_domain material states = if O.strategy=Robdds.Quotient.Uncanonicalized then states
+    else states &&& Q.is_canonical (snd (context material)) 0
+  let canonical_arcs=Hashtbl.create 32
+  let canonical_before source target =
+    if O.strategy=Robdds.Quotient.Uncanonicalized then (transition source target).before else
+    match Hashtbl.find_opt canonical_arcs (source,target) with Some f->f | None->
+    let module S=(val space_at 2 1 source:Assignment) in
+    let module D=(val space_at 2 1 target:Assignment) in
+    let module T=Transition_with_copies(struct let current=2 let next=1 end)(S)(D) in
+    let sg,sc=context source and tg,tc=context target in
+    (* An empty descendant has no orbit to preserve. Its conservative identity
+       group must not reject an otherwise valid capture/promotion family. *)
+    if not (equals tc.canonical f) && not (List.for_all (fun g->List.mem g tg) sg) then
+      invalid_arg "groupes incompatibles pour une capture/promotion";
+    let arcs=Array.init 2 (fun i->Q.arc O.strategy ~source:sc ~target:tc
+      ~relation:(lazy (T.relation (if i=0 then White else Black)))) in
+    let before color states=arcs.(if color=White then 0 else 1).before states in
+    Hashtbl.add canonical_arcs (source,target) before;before
   module Solver=Endgames.Retrograde(B)
-  type table = { material : material; states : (module Assignment); report : Solver.report;
+  type table = { material : material; states : (module Assignment); report : Solver.report; canonical_report : Solver.report;
                  mutable distances : Solver.distances option }
+  let canonical_values table color=Solver.values table.canonical_report color
+  let map_classification f (v:B.t classification) =
+    {valid=f v.valid;mate=f v.mate;stalemate=f v.stalemate;dead=f v.dead;win=f v.win;lose=f v.lose;draw=f v.draw}
   let values table color=Solver.values table.report color
+  let canonical_at_most table color plies=Solver.canonical_at_most (Option.get table.distances) color plies
+  let at_most table color plies=
+    let v=canonical_at_most table color plies in
+    {Solver.winning=expand table.material v.winning;losing=expand table.material v.losing}
   let solved=Hashtbl.create 32
+  let color_swap_material material = normalize (List.map (fun (color,piece)->other color,piece) material)
+  let mirrored_material material = Stdlib.compare material (color_swap_material material) > 0
+  (* Relation entre l'encodage source et l'encodage cible après rotation de
+     180 degrés et échange des couleurs. Le trait est hors ROBDD. *)
+  let color_swap_conversion source target =
+    let module S=(val space_at 0 1 source:Assignment) in
+    let module D=(val space_at 0 1 target:Assignment) in
+    let occurrences slots item =
+      let found=ref [] in
+      Array.iteri (fun i x->if x=item then found:=i::!found) slots;
+      List.rev !found in
+    let pairs=Array.to_list (Array.mapi (fun i item ->
+      let n=List.length (List.filteri (fun j x->j<i && x=item) (Array.to_list S.slots)) in
+      let target_item=(other (fst item),snd item) in
+      let target_slot=List.nth (occurrences D.slots target_item) n in
+      List.init 6 (fun bit -> ((bit*C.max_pieces+i,0),(bit*C.max_pieces+target_slot,1)))
+    ) S.slots) |> List.concat in
+    (* Les six bits de l'index 0..63 sont tous inversés par s -> 63-s. *)
+    let relation=all (List.map (fun (a,b)->not' (equal_var a b)) pairs) in
+    let relation=if S.has_ep then relation &&& any (List.init 9 (fun value ->
+      ep Current value &&& D.ep Next (if value=0 then 0 else 9-value))) else relation in
+    let target_variables=List.map (fun (bit,_) -> (bit,1),(bit,0)) (D.variables Current) in
+    let rename=B.VarsMap.from_list target_variables in
+    let map states =
+      let joined=and_exists (VarsSet.from_list (S.variables Current)) states relation in
+      rename_variables rename joined in
+    map
   (* Résoudre les descendants avant le point fixe courant. Chaque arc externe
      transporte leurs ensembles W/L/D dans les variables de la source grâce
      à sa préimage ; seuls les coups internes participent encore à l'itération. *)
@@ -332,25 +418,47 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     match cached with
     | Some table when not distances || Option.is_some table.distances -> table
     | _ ->
+    let mirror=color_swap_material material in
+    if mirror<>material && mirrored_material material then begin
+      let source=solve ~distances ?on_material mirror in
+      let map=color_swap_conversion mirror material in
+      let module D=(val space material:Assignment) in
+      let canonicalize states=canonical_domain material states in
+      let convert=map_classification map and convert_canonical=map_classification (fun x->canonicalize (map x)) in
+      let report={source.report with Solver.white=convert source.report.black;
+                                    black=convert source.report.white} in
+      let converted_distances=Option.map (fun d -> Solver.transform_distances d ~map ~canonicalize ~expand:(expand material)) source.distances in
+      let canonical_report={source.canonical_report with Solver.white=convert_canonical source.report.black;
+        black=convert_canonical source.report.white} in
+      let table={material;states=(module D);report;canonical_report;distances=converted_distances} in
+      Hashtbl.replace solved material table;
+      Option.iter (fun callback->callback table) on_material;
+      table
+    end else begin
     let module S=(val space material : Assignment) in
     let descendants=List.map (solve ~distances ?on_material) (dependencies material) in
-    let inside=transition material material in
-    let exits=List.map (fun target -> let arc=transition material target.material in
-      {Solver.target=values target; preimage=arc.before}) descendants in
+    let inside=canonical_before material material in
+    let exits=List.map (fun target ->
+      {Solver.target=canonical_values target; preimage=canonical_before material target.material}) descendants in
     let table=match cached with Some table -> table | None ->
-      let report=Solver.solve ~valid:(S.valid Current) ~in_check:(S.in_check Current)
-          ~dead:S.dead ~internal:inside.before ~exits () in
-      let table={material;states=(module S);report;distances=None} in
+      let report=Solver.solve ~valid:(fun color->canonical_domain material (S.valid Current color)) ~in_check:(S.in_check Current)
+          ~dead:S.dead ~internal:inside ~exits () in
+      let canonical_report=report in
+      let report={report with Solver.white=map_classification (expand material) report.white;
+                              black=map_classification (expand material) report.black} in
+      let table={material;states=(module S);report;canonical_report;distances=None} in
       Hashtbl.add solved material table;table in
     if distances then begin
       let exits=List.map2 (fun game target ->
-        {Solver.game; layers=Solver.at_most (Option.get target.distances)}) exits descendants in
-      table.distances <- Some (Solver.distances ~report:table.report ~internal:inside.before ~exits ())
+        {Solver.game; layers=Solver.canonical_at_most (Option.get target.distances)}) exits descendants in
+      table.distances <- Some (Solver.distances ~expand:(expand material) ~report:table.canonical_report ~internal:inside ~exits ())
     end;
     (* Les classifications et couches sont conservées, pas les relations. *)
     Hashtbl.filter_map_inplace (fun (source,_) arc -> if source=material then None else Some arc) transitions;
+    Hashtbl.filter_map_inplace (fun (source,_) arc -> if source=material then None else Some arc) canonical_arcs;
     if Option.is_none cached then Option.iter (fun callback -> callback table) on_material;
     table
+    end
   let solve_family ?(distances=false) ?on_material roots =
     List.iter (fun m -> ignore (space m)) roots;
     (* Toutes les finales à une pièce sont initialisées, avec KP résolu après
@@ -423,3 +531,6 @@ module Make (B : Robdds.Intf.S with type var = int * int) (C : Config) = struct
     Option.get (Optimal_play.principal_variation ~visited:(Optimal_play.hashed_visited ())
       ~best_moves:best ~destination:Fun.id p)
 end
+
+module Make(B:Robdds.Intf.S with type var=int*int)(C:Config)=
+  Make_with_options(B)(C)(struct let strategy=Symetries.default_strategy let copies=Robdds.Quotient.copies strategy end)

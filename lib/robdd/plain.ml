@@ -189,19 +189,6 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
           end
     in transform l
 
-  let count_nodes t =
-    let cache = Hashtbl.create hashtbl_size in
-    let rec transform t = match t.t with
-    | True | False -> 0
-    | Tree(_, iftrue, iffalse) ->
-        if Hashtbl.mem cache t.id
-        then 0
-        else begin
-          Hashtbl.add cache t.id 0;
-          1 + transform iftrue + transform iffalse
-        end
-    in transform t
-
   let count vars t =
     let cache = Hashtbl.create hashtbl_size in
     let vars = List.sort Var.compare vars in

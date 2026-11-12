@@ -176,3 +176,41 @@
 (test
  (name test_and_exists)
  (libraries robdds))
+
+(test
+ (name test_canonical)
+ (libraries robdds chess))
+
+(executable
+ (name test_canonical_games)
+ (modules test_canonical_games)
+ (libraries robdds chess connect4))
+
+(rule
+ (alias test-canonical-games)
+ (action (run %{exe:test_canonical_games.exe} --full)))
+
+(test
+ (name test_canonical_encoding)
+ (libraries robdds chess))
+
+(rule
+ (alias runtest)
+ (deps test_canonical_benchmark.py ../bench/canonical_benchmark.py ../bench/material_benchmark.py)
+ (action (run python3 %{dep:test_canonical_benchmark.py} %{dep:../bench/canonical_benchmark.py})))
+
+(rule
+ (alias runtest)
+ (action (run %{exe:test_canonical_games.exe})))
+
+(test
+ (name test_canonical_promotions)
+ (libraries robdds chess))
+
+(test
+ (name test_canonical_en_passant)
+ (libraries robdds chess))
+
+(test
+ (name test_canonical_empty)
+ (libraries robdds chess))

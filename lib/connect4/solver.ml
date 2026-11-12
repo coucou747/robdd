@@ -1,11 +1,18 @@
 let rec (--) a b = if a > b then [] else a :: ((a + 1) -- b)
 
-module Make (F : Robdds.Intf.S with type var = Case.t) = struct
+module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) = struct
+  let () = if (O.copies<>2 && O.copies<>3) ||
+    (O.strategy<>Robdds.Quotient.Uncanonicalized && O.copies<>3) then
+    invalid_arg "La canonisation nécessite trois copies (sinon deux ou trois)"
+
   type perft_layer = { ply : int; positions : int; expansion_seconds : float }
   type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }
   type primitive_stat = { primitive : string; calls : int64; seconds : float }
   type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }
   type profile_report = { phases : profile_phase list }
+  type canonical_stats={relation_seconds:float;raw_transition_seconds:float;transition_seconds:float;
+                        expansion_seconds:float;canonical_domain_positions:int;group_size:int}
 
   let profile_phase phase wall_seconds before after ocaml_before ocaml_after =
     let backend_primitives = Array.to_list (Array.mapi (fun i name -> {
@@ -95,7 +102,6 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
     else case_content |> conj
   in
   let coherent0 = coherent 0 in
-  let coherent1 = coherent 1 in
   if report_progress then
     Format.printf "Positions cohérentes sur le plateau courant : %d\n%!"
       (count_solutions coherent0);
@@ -141,22 +147,22 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
     Format.printf "Positions terminales (victoire ou nul) : %d\n%!"
       (count_solutions ended);
 
-  let transition color =
+  let transition_between after_board before_board color =
     let coups = List.map (fun (x, y) ->
-      let case0 = Case.make 0 color x y
-      and case1 = Case.make 1 color x y
-      and case0_o = Case.make 0 (not color) x y
-      and case1_o = Case.make 1 (not color) x y
+      let case0 = Case.make after_board color x y
+      and case1 = Case.make before_board color x y
+      and case0_o = Case.make after_board (not color) x y
+      and case1_o = Case.make before_board (not color) x y
       in (assertfalse case1) :: (asserttrue case0)
       :: (assertfalse case0_o) :: (assertfalse case1_o) ::
       List.flatten (List.map (fun (x', y') ->
         if x' = x && y' = y then [] else
-        let case0 = Case.make 0 color x' y'
-        and case1 = Case.make 1 color x' y'
-        and case0_o = Case.make 0 (not color) x' y'
-        and case1_o = Case.make 1 (not color) x' y'
+        let case0 = Case.make after_board color x' y'
+        and case1 = Case.make before_board color x' y'
+        and case0_o = Case.make after_board (not color) x' y'
+        and case1_o = Case.make before_board (not color) x' y'
         in [equal_var case0 case1; equal_var case0_o case1_o]) allcases) |> conj) allcases
-    in conj [coherent0; coherent1; disj coups]
+    in conj [coherent after_board; coherent before_board; disj coups]
   in
   let vars_toremove board = List.map (fun (x, y) ->
     [ Case.make board true x y;
@@ -173,16 +179,34 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   (* Préimage d'un ensemble de positions : joindre l'état courant à la
      transition, éliminer ses variables, puis renommer l'état suivant en état
      courant. [ended] empêche de jouer après une victoire ou un nul. *)
-  let before transition state =
+  let raw_before transition state =
     not' ended &&&
     rename_variables vars_rename_map1to0
       (and_exists vars_toremove0 state transition) in
   (* Image directe : renommer l'état courant en état suivant, joindre la
      transition, puis éliminer l'ancien état. *)
-  let after transition state = and_exists vars_toremove1
+  let raw_after transition state = and_exists vars_toremove1
       (rename_variables vars_rename_map0to1 state) transition in
-  let transition_whites = transition true
-  and transition_blacks = transition false in
+  let transition_whites = transition_between 0 1 true
+  and transition_blacks = transition_between 0 1 false in
+  let module Q=Robdds.Quotient.Make(F) in
+  let canonical=O.strategy<>Robdds.Quotient.Uncanonicalized in
+  let group_size,context=if not canonical then 1,None else
+    let module Y=Canonical.Make(F) in
+    let group_size,c=Y.create ~gravity ~width:sx ~height:sy ~variables:board_vars ~domain:coherent0 in
+    group_size,Some c in
+  let expand value=match context with None->value | Some c->Q.expand c value in
+  let restrict value=match context with None->value | Some c->value &&& Q.is_canonical c 0 in
+  let arcs=match context with None->None | Some c->Some (Array.init 2 (fun i->
+    Q.arc O.strategy ~source:c ~target:c ~relation:(lazy (
+      transition_between 1 2 (i=0) &&& rename_variables (vars_rename_map 0 2) (not' ended))))) in
+  let arc transition=match arcs with None->assert false | Some a->a.(if equals transition transition_whites then 0 else 1) in
+  let before transition state=match context with
+    | None->raw_before transition state
+    | Some _->restrict (not' ended &&& (arc transition).before state) in
+  let after transition state=match context with
+    | None->raw_after transition state
+    | Some _->(arc transition).after state in
   if report_progress then
     Format.printf "Transitions légales du premier joueur (état courant vers suivant) : %d\n%!"
       (count_transition_solutions transition_whites);
@@ -199,7 +223,7 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   let rec allstates ply current current_transition next_transition won_current won_other draw out =
       if report_progress then
         Printf.printf "Exploration du pli %d : %d positions non terminales\n%!"
-          ply (count_solutions current);
+          ply (count_solutions (expand current));
       let expansion_started = Unix.gettimeofday () in
       let next = after current_transition current in
       let next_and_won_current = next &&& won_current in
@@ -237,9 +261,9 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
               let states_lost = states &&& before transition nextlost in
               if report_progress then
                 Printf.printf "Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\n%!"
-                  (count_solutions allwon)
-                  (count_solutions alllost)
-                  (count_solutions alldraw);
+                  (count_solutions (expand allwon))
+                  (count_solutions (expand alllost))
+                  (count_solutions (expand alldraw));
               let states_lost = states_lost &&& not' (states_won ||| states_draw) in
               let states_draw = states_draw &&& not' states_won in
               (not rev,
@@ -252,7 +276,7 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   in
   (* La graine est bien la position vide, avec le premier joueur aux traits. *)
   let expansion_started = Unix.gettimeofday () in
-  let li = allstates 0 initial_board transition_whites transition_blacks won_whites won_blacks draw [(transition_whites, initial_board, f, f, f)]
+  let li = allstates 0 (restrict initial_board) transition_whites transition_blacks won_whites won_blacks draw [(transition_whites, initial_board, f, f, f)]
   in
   let expansion_seconds = Unix.gettimeofday () -. expansion_started in
   let expansion_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in
@@ -260,8 +284,8 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
   let last_ply = List.length li - 1 in
   let perft_layers = if compute_outcome then [] else List.mapi (fun row (_, states, won, lost, draw) ->
     let ply = last_ply - row in
-    let positions = count_solutions states + count_solutions won +
-                    count_solutions lost + count_solutions draw in
+    let positions = count_solutions (expand states) + count_solutions (expand won) +
+                    count_solutions (expand lost) + count_solutions (expand draw) in
     let expansion_seconds = match List.assoc_opt ply !layer_times with
       | Some seconds -> seconds
       | None -> 0.
@@ -283,22 +307,38 @@ module Make (F : Robdds.Intf.S with type var = Case.t) = struct
         expansion_stats negamax_stats expansion_ocaml_stats negamax_ocaml_stats
     ]
   } else { phases = [] } in
+  let li=List.map (fun (r,s,w,l,d)->r,expand s,expand w,expand l,expand d) li in
+  let w,l,d=outcomes in
+  let outcomes=expand w,expand l,expand d in
+  let canonical_stats=Option.map(fun c->
+    {relation_seconds=c.Q.stats.relation_seconds;raw_transition_seconds=c.stats.raw_transition_seconds;
+     transition_seconds=c.stats.transition_seconds;expansion_seconds=c.stats.expansion_seconds;
+     canonical_domain_positions=count_solutions c.canonical;group_size}) context in
   debug, allvars, li, outcomes,
-  { setup_seconds; expansion_seconds; layers = perft_layers }, profile_report
+  { setup_seconds; expansion_seconds; layers = perft_layers }, profile_report,canonical_stats
 
   let won gravity sx sy aligned =
-    let debug, vars, layers, outcomes, _, _ =
+    let debug, vars, layers, outcomes, _, _,_ =
       solve ~compute_outcome:true ~profile:false ~report_progress:true gravity sx sy aligned in
     debug, vars, layers, outcomes
 
+  let won_with_stats gravity sx sy aligned =
+    let debug,vars,layers,outcomes,_,_,stats=
+      solve ~compute_outcome:true ~profile:false ~report_progress:true gravity sx sy aligned in
+    debug,vars,layers,outcomes,stats
+
   let perft gravity sx sy aligned =
-    let _, _, _, _, report, _ =
+    let _, _, _, _, report, _,_ =
       solve ~compute_outcome:false ~profile:false ~report_progress:false gravity sx sy aligned in
     report
 
   let profile gravity sx sy aligned =
-    let _, _, _, _, _, report =
+    let _, _, _, _, _, report,_ =
       solve ~compute_outcome:true ~profile:true ~report_progress:true gravity sx sy aligned in
     report
 
 end
+
+module Make(F:Robdds.Intf.S with type var=Case.t)=Make_with_options(F)(struct
+  let strategy=Canonical.default_strategy let copies=Robdds.Quotient.copies strategy
+end)

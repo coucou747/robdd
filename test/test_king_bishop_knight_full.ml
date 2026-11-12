@@ -21,4 +21,6 @@ let () =
   ) expected;
   assert (S.totals ~present_only:true r = (10822184, Some 53320, 11188168, Some 2472416));
   assert (S.outcome r (pos "a1" "c1" "h6" "e1") = K.Mate_in 65);
+  (* Same winning position under a half turn, away from its representative. *)
+  assert (S.outcome r (pos "h8" "f8" "a3" "d8") = K.Mate_in 65);
   assert (S.outcome r (pos "h8" "e4" "d4" "f4") = K.Draw)

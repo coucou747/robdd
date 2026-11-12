@@ -153,6 +153,7 @@ module Solver (B : Robdds.Intf.S)
   let projection = Symbolic.create ~source:current ~target:current ~target_next:(G.variables Next)
   let before = Symbolic.before projection
   let before_any = Symbolic.before_any projection
+  type quotient = {domain:B.t;expand:B.t->B.t;preimage:color->B.t->B.t}
   type report = {
     complete : bool;
     white_layers : B.t list;
@@ -162,14 +163,22 @@ module Solver (B : Robdds.Intf.S)
     white_valid : B.t;
     black_valid : B.t;
     drawn_black : B.t;
-    white_relations : B.t list;
-    black_relations : B.t list;
+    white_relations : B.t list Lazy.t;
+    black_relations : B.t list Lazy.t;
+    expand:B.t->B.t;
+    canonical_white_layers:B.t list;
+    canonical_black_layers:B.t list;
+    canonical_white_won:B.t; canonical_black_won:B.t;
+    canonical_white_valid:B.t; canonical_black_valid:B.t;
   }
-  let calculate ?max_plies ?on_layer ~keep_layers () =
+  let calculate ?quotient ?max_plies ?on_layer ~keep_layers () =
     (match max_plies with Some n when n < 0 -> invalid_arg "max_plies négatif" | _ -> ());
-    let vw = G.valid White and vb = G.valid Black in
-    let tw = G.relations White and tb = G.relations Black in
-    let before_white = before_any tw and before_black = before_any tb in
+    let restrict s=match quotient with None->s | Some q->s &&& q.domain in
+    let expand s=match quotient with None->s | Some q->q.expand s in
+    let vw=restrict (G.valid White) and vb=restrict (G.valid Black) in
+    let tw,tb=match quotient with None->G.relations White,G.relations Black | Some _->[],[] in
+    let before_white,before_black=match quotient with
+      | None->before_any tw,before_any tb | Some q->q.preimage White,q.preimage Black in
     let has_black = before_black vw in
     let initial = vb &&& G.black_in_check &&& G.active &&& not' has_black in
     (* Dans un calcul borné, seules ces nulles sont prouvées immédiatement.
@@ -181,11 +190,15 @@ module Solver (B : Robdds.Intf.S)
           vb &&& (not' G.active ||| capture ||| (not' G.black_in_check &&& not' has_black)) in
     let notify turn plies previous layer = match on_layer with
       | None -> ()
-      | Some callback -> callback {turn; plies; positions=count current (layer &&& not' previous)} in
+      | Some callback -> callback {turn; plies; positions=count current (expand (layer &&& not' previous))} in
     let report complete white black whites blacks = {
-      complete; white_layers=List.rev whites; black_layers=List.rev blacks;
+      complete; canonical_white_layers=List.rev whites; canonical_black_layers=List.rev blacks;
+      canonical_white_won=white;canonical_black_won=black;canonical_white_valid=vw;canonical_black_valid=vb;
+      white_layers=List.rev whites; black_layers=List.rev blacks;expand;
       white_won=white; black_won=black; white_valid=vw; black_valid=vb;
-      drawn_black; white_relations=tw; black_relations=tb
+      drawn_black;
+      white_relations=lazy(if Option.is_none quotient then tw else G.relations White);
+      black_relations=lazy(if Option.is_none quotient then tb else G.relations Black)
     } in
     notify Black 0 f initial;
     let within n = match max_plies with None -> true | Some limit -> n <= limit in
@@ -201,14 +214,14 @@ module Solver (B : Robdds.Intf.S)
       else loop (index+1) white' black' (black' &&& not' black) whites'
           (if keep_layers then black'::blacks else blacks)
     in loop 1 f initial initial (if keep_layers then [f] else []) (if keep_layers then [initial] else [])
-  let build ?max_plies ?on_layer () = calculate ?max_plies ?on_layer ~keep_layers:true ()
+  let build ?quotient ?max_plies ?on_layer () = calculate ?quotient ?max_plies ?on_layer ~keep_layers:true ()
   let complete r = r.complete
   let totals ?(active_only=false) r =
     let domain valid = if active_only then valid &&& G.active else valid in
-    let ww = count current r.white_won and bw = count current r.black_won in
-    let wv = count current (domain r.white_valid) and bv = count current (domain r.black_valid) in
+    let ww = count current (r.expand r.white_won) and bw = count current (r.expand r.black_won) in
+    let wv = count current (r.expand (domain r.white_valid)) and bv = count current (r.expand (domain r.black_valid)) in
     ww, (if r.complete then Some (wv-ww) else None), bw, (if r.complete then Some (bv-bw) else None)
-  let count_only () = totals (calculate ~keep_layers:false ())
+  let count_only ?quotient () = totals (calculate ?quotient ~keep_layers:false ())
   let outcome r p =
     if not (G.is_valid p) then invalid_arg "Position illégale";
     let turn = G.turn p in
@@ -217,9 +230,9 @@ module Solver (B : Robdds.Intf.S)
     let rec find i = function
       | [] ->
           if r.complete || not (fetch assignment G.active) ||
-             (turn = Black && fetch assignment r.drawn_black) then Draw else Unknown
+             (turn = Black && fetch assignment (r.expand r.drawn_black)) then Draw else Unknown
       | layer::rest ->
-          if fetch assignment layer then Mate_in (if turn = White then 2*i-1 else 2*i)
+          if fetch assignment (r.expand layer) then Mate_in (if turn = White then 2*i-1 else 2*i)
           else find (i+1) rest in
     find 0 layers
   let layer_counts r =
@@ -227,7 +240,7 @@ module Solver (B : Robdds.Intf.S)
       let rec loop previous i = function
         | [] -> []
         | head::tail ->
-            let n = count current head in
+            let n = count current (r.expand head) in
             let rest = loop n (i+1) tail in
             if turn = White && i = 0 then rest else
             {turn; plies=(if turn = White then 2*i-1 else 2*i); positions=n-previous} :: rest in
@@ -243,22 +256,27 @@ module Solver (B : Robdds.Intf.S)
     | None -> if r.complete then Some f else None
     | Some layer ->
         let previous = if index = 0 then f else List.nth layers (index-1) in
-        Some (layer &&& not' previous)
+        Some (r.expand (layer &&& not' previous))
+  let canonical_exact_mates r turn plies =
+    exact_mates {r with expand=Fun.id;white_layers=r.canonical_white_layers;black_layers=r.canonical_black_layers} turn plies
+  let canonical_totals ?(active_only=false) r =
+    totals ~active_only {r with expand=Fun.id;white_valid=r.canonical_white_valid;black_valid=r.canonical_black_valid;
+                              white_won=r.canonical_white_won;black_won=r.canonical_black_won}
   let draws r turn =
     if not r.complete then None else
     let valid, won = if turn = White then r.white_valid,r.white_won else r.black_valid,r.black_won in
-    Some (valid &&& not' won)
+    Some (r.expand (valid &&& not' won))
   let known_draws r turn =
     match draws r turn with
     | Some all -> all
-    | None -> if turn = White then r.white_valid &&& not' G.active else r.drawn_black
+    | None -> r.expand (if turn = White then r.white_valid &&& not' G.active else r.drawn_black)
   let iter_positions turn fn states = iter (fun bindings -> fn (G.decode turn bindings)) current states
   let moves r p =
     if not (G.is_valid p) then invalid_arg "Position illégale";
     let turn = G.turn p in
     let next_turn = if turn = White then Black else White in
-    let relations = if turn = White then r.white_relations else r.black_relations in
-    let next_valid = if turn = White then r.black_valid else r.white_valid in
+    let relations = Lazy.force (if turn = White then r.white_relations else r.black_relations) in
+    let next_valid = r.expand (if turn = White then r.black_valid else r.white_valid) in
     let state = Symbolic.singleton current (G.assignment p) in
     let successors = Symbolic.after_any ~target:next_valid projection relations state in
     let result = ref [] in
@@ -387,12 +405,20 @@ module Retrograde (B : Robdds.Intf.S) = struct
   let values report = function White -> report.white | Black -> report.black
 
   type distance_layer = Predecessors.values = { winning : B.t; losing : B.t }
-  type distances = { white_layers : distance_layer array; black_layers : distance_layer array }
+  type distances = { white_layers : distance_layer array; black_layers : distance_layer array; expand:B.t->B.t }
   type distance_arc = { game : arc; layers : color -> int -> distance_layer }
-  let at_most distances color plies =
+  let canonical_at_most distances color plies =
     let layers=if color=White then distances.white_layers else distances.black_layers in
     if plies<0 then {winning=f;losing=f} else layers.(min plies (Array.length layers-1))
-  let distances ~report ~internal ~exits () =
+  let at_most distances color plies =
+    let v=canonical_at_most distances color plies in
+    {winning=distances.expand v.winning;losing=distances.expand v.losing}
+  let transform_distances source ~map ~canonicalize ~expand =
+    let convert layer = {winning=canonicalize (map (source.expand layer.winning));
+                         losing=canonicalize (map (source.expand layer.losing))} in
+    {white_layers=Array.map convert source.black_layers;
+     black_layers=Array.map convert source.white_layers;expand}
+  let distances ?(expand=Fun.id) ~report ~internal ~exits () =
     if not report.complete then invalid_arg "distances : classification incomplète";
     let initial color={winning=f;losing=(values report color).mate} in
     let covered color layer=
@@ -413,7 +439,7 @@ module Retrograde (B : Robdds.Intf.S) = struct
         (Predecessors.union (internal_moves::external_moves)) in
     let rec loop horizon w b whites blacks=
       if covered White w && covered Black b then
-        {white_layers=Array.of_list (List.rev whites);black_layers=Array.of_list (List.rev blacks)}
+        {white_layers=Array.of_list (List.rev whites);black_layers=Array.of_list (List.rev blacks);expand}
       else
         let next_w=step White horizon w b and next_b=step Black horizon b w in
         loop (horizon+1) next_w next_b (next_w::whites) (next_b::blacks) in
@@ -421,7 +447,7 @@ module Retrograde (B : Robdds.Intf.S) = struct
     loop 1 w b [w] [b]
   let distance distances color assignment =
     let layers=if color=White then distances.white_layers else distances.black_layers in
-    let contains i=fetch assignment layers.(i).winning || fetch assignment layers.(i).losing in
+    let contains i=fetch assignment (distances.expand layers.(i).winning) || fetch assignment (distances.expand layers.(i).losing) in
     let rec search lo hi=if lo=hi then lo else
       let mid=(lo+hi)/2 in if contains mid then search lo mid else search (mid+1) hi in
     let last=Array.length layers-1 in
