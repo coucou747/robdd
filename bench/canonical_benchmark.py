@@ -19,7 +19,7 @@ LABELS={'none2':'Sans canonisation · 2 copies','none3':'Sans canonisation · 3 
         'transition':'Transition canonique','project':'Projection puis C','filter':'Projection puis IsCanonical'}
 
 def run(args, key, strategy, copies):
-    flags=(['--max-pieces','3','--variable-order','interleaved'] if args.game=='chess' else
+    flags=(['--max-pieces','3','--variable-order',args.variable_order] if args.game=='chess' else
            ['--width','5','--height','4','--align','4','--gravity','--implementation','c68','--c-stats'])
     command=[str(Path(args.worker).resolve()),*flags,'--canonicalization',strategy,'--copies',str(copies)]
     env=dict(os.environ,ROBDD_C68_AND_CACHE_LIMIT='500000',ROBDD_C68_ANDEXISTS_CACHE_LIMIT='500000')
@@ -96,14 +96,17 @@ def render(data,path):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--game',choices=('chess','connect4'),required=True);p.add_argument('--worker',required=True)
+    p.add_argument('--variable-order',choices=('interleaved','separated','coordinates'),default='interleaved')
     p.add_argument('--monitor',required=True);p.add_argument('--output',required=True)
     p.add_argument('--reference',default='bench/material_reference.json');p.add_argument('--samples',type=int,default=3)
     p.add_argument('--timeout',type=int,default=600);p.add_argument('--memory-mib',type=int,default=8192)
     args=p.parse_args()
+    if args.game=='connect4' and args.variable_order!='interleaved':p.error('ordre paramétrable uniquement pour les échecs')
     if min(args.samples,args.timeout,args.memory_mib)<1:p.error('limites positives requises')
     data=dict(metadata=dict(game=args.game,date_utc=datetime.now(timezone.utc).isoformat(),platform=platform.platform(),
                             samples=args.samples,timeout_seconds=args.timeout,memory_limit_mib=args.memory_mib,
-                            and_cache_limit=500000,and_exists_cache_limit=500000,profiling=False),runs=[])
+                            and_cache_limit=500000,and_exists_cache_limit=500000,profiling=False,
+                            **({'variable_order':args.variable_order} if args.game=='chess' else {})),runs=[])
     failed=set();expected=None
     for sample in range(args.samples):
         for key,strategy,copies in CONFIGS if sample%2==0 else reversed(CONFIGS):

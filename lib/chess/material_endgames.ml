@@ -88,7 +88,7 @@ let enumerate_materials ?(colors=[White;Black]) ~max_pieces () =
   |> List.sort (fun a b -> let c=compare (rank a) (rank b) in if c=0 then Stdlib.compare a b else c)
 
 module type Config = sig val max_pieces : int val squares : Square.t list end
-type variable_order = Interleaved | Boards_separated
+type variable_order = Interleaved | Boards_separated | Coordinates_interleaved
 
 (* La permutation porte sur le rang, jamais sur l'identité logique (bit,copie).
    compare et index utilisent le même rang, dans des sens opposés. L'ordre des
@@ -97,9 +97,16 @@ module Variables_with_copies (C : Config) (O : sig val order : variable_order va
   type t = int * int
   let ()=if O.copies<>2 && O.copies<>3 then invalid_arg "nombre de copies"
   let width = 6*C.max_pieces+4
+  let coordinate_rank bit =
+    let square_bits=6*C.max_pieces in
+    if bit>=square_bits then bit else
+    let coordinate=bit/C.max_pieces and slot=bit mod C.max_pieces in
+    let transformed=match coordinate with 0->0 | 3->1 | 1->2 | 4->3 | 2->4 | 5->5 | _->assert false in
+    transformed*C.max_pieces+slot
   let rank (bit,copy) = match O.order with
     | Interleaved -> O.copies*bit+copy
     | Boards_separated -> copy*width+bit
+    | Coordinates_interleaved -> O.copies*coordinate_rank bit+copy
   let compare a b = Int.compare (rank a) (rank b)
   let equal = (=)
   let pp f (bit,copy) = Format.fprintf f "%d:%d" bit copy

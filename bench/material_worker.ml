@@ -7,8 +7,8 @@ let copies = ref 0
 let () =
   Arg.parse ["--max-pieces", Arg.Set_int max_pieces,
              "Nombre maximal de pièces, deux rois inclus (2 à 20, défaut : 3)";
-             "--variable-order", Arg.Symbol (["interleaved"; "separated"], (:=) variable_order),
-             "Ordre des copies : interleaved (défaut) ou separated";
+             "--variable-order", Arg.Symbol (["interleaved"; "separated"; "coordinates"], (:=) variable_order),
+             "Ordre des variables : interleaved (défaut), separated ou coordinates";
              "--canonicalization", Arg.Symbol ("auto"::Robdds.Quotient.strategies,(:=) canonicalization), "Stratégie canonique";
              "--copies", Arg.Set_int copies, "Nombre de copies (2 ou 3 ; automatique par défaut)"]
     (fun arg -> raise (Arg.Bad ("Argument inconnu : " ^ arg)))
@@ -24,7 +24,10 @@ end
 module Options=struct
   let strategy=if !canonicalization="auto" then Chess.Symetries.default_strategy else Robdds.Quotient.of_string !canonicalization
   let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies
-  let order=if !variable_order="separated" then M.Boards_separated else M.Interleaved
+  let order=match !variable_order with
+    | "separated" -> M.Boards_separated
+    | "coordinates" -> M.Coordinates_interleaved
+    | _ -> M.Interleaved
 end
 let ()=if (Options.copies<>2 && Options.copies<>3) ||
           (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) ||

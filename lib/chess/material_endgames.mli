@@ -26,10 +26,11 @@ val enumerate_materials : ?colors:color list -> max_pieces:int -> unit -> materi
     décrire un sous-plateau fermé pour les tests ; les rangées restent celles
     de l'échiquier 8 × 8. *)
 module type Config = sig val max_pieces : int val squares : Square.t list end
-type variable_order = Interleaved | Boards_separated
+type variable_order = Interleaved | Boards_separated | Coordinates_interleaved
 (** Choisit l'ordre des copies sans changer l'identité (bit,copie).
     [Interleaved] alterne courant/suivant pour chaque bit ; [Boards_separated]
-    place tous les bits courants avant tous les bits suivants. *)
+    place tous les bits courants avant tous les bits suivants ;
+    [Coordinates_interleaved] entrelace x et y à poids égal, puis les copies. *)
 module Variables_with_copies(C:Config)(O:sig val order:variable_order val copies:int end)
   : Robdds.Intf.IndexedVariable with type t=int*int
 module Variables_with_order (C : Config) (O : sig val order : variable_order end)

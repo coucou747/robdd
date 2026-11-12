@@ -138,6 +138,18 @@
    --reference %{dep:material_reference.json} --output canonical-chess.json)))
 
 (rule
+ (alias benchmark-canonical-chess-orders)
+ (locks benchmark-chess)
+ (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
+ (targets canonical-chess-orders.json canonical-chess-orders.svg)
+ (mode promote)
+ (deps canonical_order_pair.py canonical_order_benchmark.py canonical_benchmark.py material_benchmark.py material_reference.json canonical-chess.json rss_monitor.exe)
+ (action (run python3 %{dep:canonical_order_pair.py}
+   --worker %{exe:material_worker.exe} --monitor %{dep:rss_monitor.exe}
+   --reference %{dep:canonical-chess.json} --material-reference %{dep:material_reference.json}
+   --output canonical-chess-orders.json)))
+
+(rule
  (alias benchmark-canonical-connect4)
  (locks benchmark-chess)
  (enabled_if (= %{env:FOURINAROW_BENCH=0} 1))
@@ -150,4 +162,5 @@
 
 (alias
  (name benchmark-canonical)
- (deps (alias benchmark-canonical-chess) (alias benchmark-canonical-connect4)))
+ (deps (alias benchmark-canonical-chess) (alias benchmark-canonical-chess-orders)
+       (alias benchmark-canonical-connect4)))

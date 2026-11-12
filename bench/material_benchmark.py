@@ -84,7 +84,8 @@ def validate(results, reference, max_pieces=3):
 def render(data, output):
     rows = data["results"]
     max_pieces = data["metadata"]["max_pieces"]
-    order = "copies séparées" if data["metadata"].get("variable_order") == "separated" else "copies entrelacées"
+    order = {'separated': 'copies séparées', 'coordinates': 'coordonnées x/y entrelacées'}.get(
+        data["metadata"].get("variable_order"), 'copies entrelacées')
     height = 210 + 64 * len(rows)
     maximum = max((r["generation_seconds"] for r in rows), default=1) or 1
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="{height}" viewBox="0 0 1500 {height}" role="img" aria-labelledby="title desc">',
@@ -127,8 +128,8 @@ def main():
     parser.add_argument('--svg')
     parser.add_argument('--max-pieces', type=max_pieces_argument, default=3,
                         help='Nombre maximal de pièces, deux rois inclus (défaut : 3)')
-    parser.add_argument('--variable-order', choices=('interleaved', 'separated'), default='interleaved',
-                        help='Ordre des copies : entrelacées (défaut) ou séparées')
+    parser.add_argument('--variable-order', choices=('interleaved', 'separated', 'coordinates'), default='interleaved',
+                        help='Ordre : copies entrelacées (défaut), séparées ou bits x/y entrelacés')
     parser.add_argument('--canonicalization', choices=('auto','none','transition','project','filter'),default='auto')
     parser.add_argument('--copies',type=int,choices=(2,3))
     parser.add_argument('--timeout', type=float, help='Délai maximal en secondes (sans limite par défaut)')

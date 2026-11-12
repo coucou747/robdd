@@ -89,18 +89,62 @@ Onze matériels, deux rois inclus, trois répétitions complètes et vérifiées
 
 | Mode | Temps médian | Pic RSS médian |
 |---|---:|---:|
-| Sans quotient, 2 copies | 12.621 s | 279.3 Mio |
-| Sans quotient, 3 copies | 14.591 s | 287.3 Mio |
-| Transition canonique | 139.040 s | 383.7 Mio |
-| Projection puis C | 214.752 s | 375.8 Mio |
-| Projection puis IsCanonical | 167.993 s | 407.9 Mio |
+| Sans quotient, 2 copies | 7.790 s | 278.9 Mio |
+| Sans quotient, 3 copies | 9.391 s | 279.8 Mio |
+| Transition canonique | 75.788 s | 363.5 Mio |
+| Projection puis C | 127.499 s | 361.3 Mio |
+| Projection puis IsCanonical | 96.070 s | 406.4 Mio |
 
 Le défaut matériel retenu est `transition`, la plus rapide des méthodes
-canoniques qualifiées. Il reste environ onze fois plus lent que la référence
+canoniques qualifiées. Il reste environ dix fois plus lent que la référence
 sans quotient sur cette campagne. La préparation des relations de symétrie
-représente 91 s du premier essai de transition (139 s au total). Le gain en
+représente environ 49 s du temps médian entrelacé de transition (76 s au total).
+Le gain en
 nombre de représentants ne compense donc pas ce coût de construction ici.
 Les durées détaillées et la dispersion entre répétitions figurent dans le JSON.
+
+## Ordre des bits adapté aux symétries
+
+`coordinates` conserve les copies entrelacées, mais réordonne les six bits de
+chaque case de `x0,x1,x2,y0,y1,y2` vers `x0,y0,x1,y1,x2,y2`. Les rotations et
+réflexions de l'échiquier échangent ainsi des bits de même poids. Les bits de
+prise en passant restent à la fin. Cet ordre est sélectionné avec
+`--variable-order coordinates`; il ne change ni les identités des variables
+ni les positions calculées.
+
+Pour régénérer les deux ordres et le graphique :
+
+```sh
+dune build --profile release bench/material_worker.exe bench/rss_monitor.exe
+python3 bench/canonical_order_pair.py --samples 3
+```
+
+Le graphique complémentaire compare cet ordre à l'ordre entrelacé actuel sur
+les mêmes stratégies canoniques. Chaque configuration repart dans un processus
+neuf ; ses comptes sont contrôlés contre ceux de `canonical-chess.json`.
+L'ordre peut faciliter la relation de symétrie et rendre les transitions du jeu
+plus coûteuses : les deux mesures sont conservées dans le JSON.
+
+Trois processus neufs par ordre, avec le code actuel et onze matériels :
+
+| Stratégie | Entrelacé : temps / RSS | Coordonnées : temps / RSS |
+|---|---:|---:|
+| Sans canonisation, 3 copies | 9,391 s / 279,8 Mio | 20,297 s / 297,2 Mio |
+| Transition | 75,788 s / 363,5 Mio | 16,618 s / 275,6 Mio |
+| Project | 127,499 s / 361,3 Mio | 57,446 s / 298,1 Mio |
+| Filter | 96,070 s / 406,4 Mio | 47,582 s / 267,9 Mio |
+
+L'ordre coordonnées réduit le temps canonique d'un facteur 2,0 à 4,6 et le
+pic RSS de 17 à 34 %. Il ralentit toutefois le contrôle sans canonisation
+d'environ 2,2 fois ; l'entrelacement historique reste donc meilleur pour les
+transitions ordinaires. Les compteurs expliquent le gain canonique : le temps
+médian cumulé de préparation des relations passe d'environ 49–50 s à 2,2–2,7 s
+sur les trois stratégies. Les transitions brutes ne s'améliorent pas et
+prennent même un peu plus longtemps avec ce nouvel ordre. `transition` reste
+environ 1,8 fois plus lent que le calcul sans canonisation entrelacé ; le
+défaut du solveur n'est donc pas changé. Les résultats détaillés sont dans
+`canonical-chess-orders.json` et le graphique est dans
+`canonical-chess-orders.svg`.
 
 ## Résultats Puissance 4 mesurés
 

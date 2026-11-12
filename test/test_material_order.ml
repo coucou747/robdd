@@ -39,14 +39,23 @@ module Check (O : sig val order : M.variable_order end) = struct
 end
 module A = Check(struct let order = M.Interleaved end)
 module B = Check(struct let order = M.Boards_separated end)
+module COrder = Check(struct let order = M.Coordinates_interleaved end)
 module Default = M.Variables(C)
 module Interleaved = M.Variables_with_order(C)(struct let order = M.Interleaved end)
 module Separated = M.Variables_with_order(C)(struct let order = M.Boards_separated end)
+module Coordinates = M.Variables_with_order(C)(struct let order = M.Coordinates_interleaved end)
+let coordinate_rank bit =
+  let square_bits=6*C.max_pieces in
+  if bit>=square_bits then bit else
+  let coordinate=bit/ C.max_pieces and slot=bit mod C.max_pieces in
+  let transformed=match coordinate with 0->0 | 3->1 | 1->2 | 4->3 | 2->4 | 5->5 | _->assert false in
+  transformed*C.max_pieces+slot
 let () =
   let copies=Robdds.Quotient.copies Chess.Symetries.default_strategy in
   for bit = 0 to 21 do for copy = 0 to copies-1 do
     assert (Default.index (bit,copy) = Interleaved.index (bit,copy));
     assert (Default.index (bit,copy) = copies*22-1 - copies*bit - copy);
-    assert (Separated.index (bit,copy) = copies*22-1 - copy*22 - bit)
+    assert (Separated.index (bit,copy) = copies*22-1 - copy*22 - bit);
+    assert (Coordinates.index (bit,copy) = copies*22-1 - copies*coordinate_rank bit - copy)
   done done;
-  A.run (); B.run ()
+  A.run (); B.run (); COrder.run ()

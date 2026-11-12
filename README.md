@@ -708,12 +708,16 @@ sert de contrôle pour isoler le coût du placement des variables.
 
 ![Canonisation des onze finales jusqu’à trois pièces](bench/canonical-chess.svg)
 
+![Comparaison d'ordres de variables pour les symétries d'échecs](bench/canonical-chess-orders.svg)
+
 ![Canonisation de Puissance 4 5 × 4 avec gravité](bench/canonical-connect4.svg)
 
 Le modèle matériel utilise `transition` par défaut : sur les onze finales,
-sa médiane est de 139 s, contre 168 s pour `filter` et 215 s pour `project`.
-La référence sans canonisation reste beaucoup plus rapide (12,6 s) et utilise
-moins de mémoire ; `--canonicalization none` permet de la conserver.
+sa médiane entrelacée est de 75,8 s, contre 96,1 s pour `filter` et 127,5 s pour
+`project`. La référence sans canonisation prend 7,8 s et utilise moins de
+mémoire ; `--canonicalization none` permet de la conserver. Le nouvel ordre
+coordonnées accélère les trois stratégies canoniques de 2 à 4,6 fois, mais
+ralentit le calcul sans canonisation ; il reste donc optionnel.
 
 Puissance 4 conserve `none` par défaut : chacune des trois variantes canoniques
 atteint la limite de 600 s sur le 5 × 4, contre 18,9 s pour la référence.
@@ -728,3 +732,5 @@ les contrôles et la sélection des valeurs par défaut. Les données brutes son
 [canonical-chess.json](bench/canonical-chess.json) et
 [canonical-connect4.json](bench/canonical-connect4.json). Le graphique
 `material.svg` à quatre pièces reste conservé.
+Le benchmark des ordres adaptés aux symétries est dans
+[canonical-chess-orders.json](bench/canonical-chess-orders.json).
