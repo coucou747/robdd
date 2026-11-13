@@ -55,6 +55,12 @@ module type S = sig
       restent inchangées. *)
   val rename_variables : var VarsMap.t -> t -> t
 
+  (** [polarity_flip vars bdd] remplace simultanément chaque variable de [vars]
+      par sa négation : le résultat en [get] vaut [fetch get' bdd], où [get']
+      inverse les variables indiquées. Les doublons sont ignorés, les variables
+      absentes sont sans effet. Le parcours utilise un cache. *)
+  val polarity_flip : var list -> t -> t
+
   (** Quantification existentielle des variables indiquées. *)
   val remove_variables : VarsSet.t -> t -> t
 

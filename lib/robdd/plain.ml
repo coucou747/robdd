@@ -169,6 +169,22 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
           end
     in transform l
 
+  let polarity_flip vars bdd =
+    let selected = VarsSet.from_list vars in
+    if VarsSet.is_empty selected then bdd else
+    let cache = Hashtbl.create hashtbl_size in
+    let rec flip a = match a.t with
+      | True | False -> a
+      | Tree (v, yes, no) ->
+          match Hashtbl.find_opt cache a.id with
+          | Some result -> result
+          | None ->
+              let yes = flip yes and no = flip no in
+              let result = if VarsSet.mem v selected then link v no yes else link v yes no in
+              Hashtbl.add cache a.id result;
+              result
+    in flip bdd
+
   let remove_variables set l =
     let cache = Hashtbl.create hashtbl_size in
     let rec transform l = match l.t with

@@ -207,6 +207,25 @@ module Make (Var : Intf.Variable) = struct
       end
     in transform l.not l.t
 
+  let polarity_flip vars bdd =
+    let selected = VarsSet.from_list vars in
+    if VarsSet.is_empty selected then bdd else
+    let cache = Hashtbl.create hashtbl_size in
+    let rec flip a =
+      let result = match a.t with
+        | True -> t
+        | Tree (id, v, yes, no_not, no) ->
+            match Hashtbl.find_opt cache id with
+            | Some result -> result
+            | None ->
+                let yes = flip { t = yes; not = false }
+                and no = flip { t = no; not = no_not } in
+                let result = if VarsSet.mem v selected then linkt v no yes else linkt v yes no in
+                Hashtbl.add cache id result;
+                result
+      in if a.not then not' result else result
+    in flip bdd
+
   let remove_variables set l =
     let profiling = !remove_profile_enabled in
     let started = if profiling then remove_profile_now_ns () else 0L in

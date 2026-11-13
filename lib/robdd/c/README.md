@@ -33,11 +33,37 @@ NOMALLOC ne peuvent donc pas donner de faux hits.
 
 Avant une insertion ou promotion dans un `new` plein, `old` est détruit et
 `new` devient `old`. Les résultats détenus par un appelant ou une récursion
-restent vivants. Le seuil par génération vaut 500 000, configurable au démarrage
-avec `ROBDD_C68_AND_CACHE_LIMIT` (entier décimal strictement positif ; espaces,
-signes, débordements et valeurs hors capacité sont rejetés). Ce seuil borne les
-entrées, pas les graphes retenus ni le RSS. NOMALLOC conserve ses réserves de
-nœuds après leur libération logique.
+restent vivants. Les capacités sont adaptatives : à chaque croissance de table,
+une génération vise au plus un huitième du budget encore disponible, arrondi
+à une capacité khash inférieure. AND, AndExists et polarity_flip partagent ce budget.
+
+`ROBDD_C68_MEMORY_LIMIT` fixe le plafond natif, par exemple `50Go`. Il accepte
+un entier positif en octets, ou les suffixes `Ko`, `Mo`, `Go`, `To`, `Po`, `Eo`
+(et `KB`…`EB`) en base 1000 ; `KiB`…`EiB` utilisent la base 1024. Les espaces,
+signes, fractions, valeurs nulles et débordements sont rejetés au démarrage.
+Sans réglage, le plafond vaut la moitié de la mémoire disponible du système,
+limitée par la marge disponible des cgroups mémoire v1/v2 détectés sous
+`/sys/fs/cgroup`, y compris les groupes parents. Chaque variante conserve son
+propre budget et le configure une seule fois.
+
+Le suivi comprend les nœuds, l'ensemble unique, les générations AND/AndExists/polarity_flip
+et les réserves NOMALLOC, ainsi que les en-têtes de suivi alignés. Il inclut
+les allocations de remplacement des tables pendant leur croissance. Les
+allocations OCaml, les boîtes de racines, les buffers et mémos temporaires,
+et les métadonnées internes de malloc sont hors budget : ce plafond ne borne
+pas le RSS. NOMALLOC conserve ses réserves après libération logique des nœuds ;
+les emplacements libérés sont réutilisables.
+
+Lorsqu'une allocation suivie dépasse le budget ou échoue, les générations
+`old` des **trois** caches sont détruites, puis l'allocation est retentée. Le
+remplissage d'une réserve NOMALLOC réutilise d'abord les emplacements ainsi
+libérés. Un échec persistant d'un cache laisse l'opération continuer sans
+mémorisation ; un échec nécessaire à la création ou à l'internement d'un nœud
+remonte comme erreur mémoire. Les racines encore détenues restent valides.
+
+Les anciens réglages `ROBDD_C68_AND_CACHE_LIMIT` et
+`ROBDD_C68_ANDEXISTS_CACHE_LIMIT` sont remplacés par ce plafond global et sont
+désormais ignorés.
 
 `C_stats.c68_cache_stats C68` (ou `C68_noalloc`) fournit les tailles, hits de
 chaque génération, misses, promotions, rotations effectives et nœuds vivants.
@@ -77,11 +103,7 @@ opérations bit à bit. Les simplifications `true AND a` et `a AND a` conservent
 la quantification à effectuer.
 
 Le cache AndExists est indépendant du cache AND, mais partage son mécanisme
-khash à deux générations. `ROBDD_C68_ANDEXISTS_CACHE_LIMIT` fixe son seuil par
-génération (500 000 par défaut). Les deux caches peuvent donc conserver
-jusqu'à deux millions d'entrées au total avec les défauts actuels ; les graphes
-retenus ne sont pas bornés par ce nombre. Les valeurs nulles, mal formées et
-hors capacité sont rejetées au démarrage avec le nom du réglage concerné.
+khash à deux générations et le budget mémoire global décrit ci-dessus.
 
 `setcachevars_andexists` prépare un bitmap des indices 0 à 255, puis
 `and_exists` exploite ce contexte sous le verrou natif. Le cache persiste
@@ -93,6 +115,23 @@ ne sont pas retenus. Une allocation manquée du cache continue sans mémorisatio
 
 `C_stats.c68_and_exists_cache_stats` renvoie `{ cache; variable_set_changes }`,
 où `cache` a le type des statistiques AND existantes. Les compteurs restent
-cumulatifs. `c68_cache_clear` vide désormais les deux caches sans invalider
+cumulatifs. `c68_cache_clear` vide les trois caches sans invalider
 les racines ni changer l'ensemble quantifié courant. Le profil ajoute
 `and_exists` après les opérations existantes, dont les indices sont conservés.
+
+`polarity_flip vars bdd` inverse simultanément les entrées correspondant à la
+liste de variables : par exemple, `polarity_flip [x] (asserttrue x)` donne
+`assertfalse x`. Les doublons comptent une seule fois et les variables absentes
+sont sans effet. Toutes les variantes utilisent un parcours mémoïsé ; C68 et
+C68-noalloc exécutent ce parcours en C, permutent directement les bits des
+feuilles 64 bits et échangent les branches des nœuds sélectionnés. Un sous-graphe
+situé sous toutes les variables sélectionnées est rendu directement.
+
+Le cache natif de polarity_flip est persistant, à deux générations adaptatives,
+et partage le budget global et le nettoyage sous pression des autres caches.
+Son contexte est le bitmap des variables à inverser ; un changement vide ses
+deux générations. L'ordre de la liste et les doublons ne changent pas ce contexte.
+Les entrées utilisent les identifiants non recyclés des opérandes et conservent
+une référence sur le résultat. Les racines complémentées partagent la même
+entrée, puisque l'inversion des entrées commute avec la négation du résultat.
+`C_stats.c68_cache_clear` vide aussi ce cache sans invalider les racines détenues.

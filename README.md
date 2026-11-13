@@ -289,21 +289,29 @@ de `66` utilise 100 003 compartiments. Le cache de nœuds de `65` partage les
 résultats construits, mais ne mémorise pas les appels récursifs à `NAND`.
 
 C68 et C68-noalloc utilisent désormais khash 0.2.8 et un cache AND persistant
-à deux générations de 500 000 entrées chacune. Le seuil se configure au démarrage
-avec `ROBDD_C68_AND_CACHE_LIMIT`. Les diagnostics et le vidage explicite sont
-exposés par `C_stats.c68_cache_stats` et `C_stats.c68_cache_clear` ; voir les
-[détails de gestion des références](lib/robdd/c/README.md) et la
-[comparaison avant/après](bench/c68_comparison.md), qui distingue cache froid et
-réutilisation à chaud. Le seuil borne les entrées du cache, pas le graphe retenu.
+à deux générations adaptatives. `ROBDD_C68_MEMORY_LIMIT` fixe leur budget
+natif global (par exemple `50Go`) ; par défaut, il vaut la moitié de la mémoire
+effective disponible, limite du conteneur comprise. Les diagnostics et le vidage
+explicite sont exposés par `C_stats.c68_cache_stats` et `C_stats.c68_cache_clear` ;
+voir les [détails de gestion mémoire et des références](lib/robdd/c/README.md) et
+la [comparaison avant/après](bench/c68_comparison.md).
 
 L'interface BDD propose aussi `and_exists vars a b`, équivalent à
 `remove_variables vars (a &&& b)`. C68 et C68-noalloc fusionnent les deux
 opérations dans un seul parcours ; les autres backends les enchaînent.
 Les projections des finales d'échecs et les images/préimages de Puissance 4
 utilisent cet opérateur. Son cache persistant possède deux générations
-indépendantes du cache AND, réglées avec `ROBDD_C68_ANDEXISTS_CACHE_LIMIT`
-(500 000 entrées chacune par défaut). Les diagnostics sont disponibles via
-`C_stats.c68_and_exists_cache_stats` ; `c68_cache_clear` vide les deux caches.
+indépendantes du cache AND et partage son budget mémoire. Les diagnostics sont
+disponibles via `C_stats.c68_and_exists_cache_stats`. Les anciens réglages
+`ROBDD_C68_AND_CACHE_LIMIT` et `ROBDD_C68_ANDEXISTS_CACHE_LIMIT` sont ignorés.
+
+`polarity_flip vars bdd` inverse simultanément la polarité de la liste de
+variables, sans changer l'ordre du diagramme : `polarity_flip [x] (asserttrue x)`
+donne `assertfalse x`. Les doublons sont ignorés et les variables absentes sont
+sans effet. Toutes les versions utilisent un cache de parcours. C68 et
+C68-noalloc disposent d'un parcours natif avec permutation des tables 64 bits et
+cache persistant, partagé entre racines complémentaires. Ce cache participe au
+budget mémoire global ; `c68_cache_clear` vide les trois caches natifs.
 
 La comparaison [AndExists avant/après](bench/and_exists_comparison.md) vérifie
 les mêmes classements et mesure temps et pic mémoire sur trois processus

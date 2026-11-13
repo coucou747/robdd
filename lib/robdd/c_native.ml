@@ -24,3 +24,5 @@ external c68_cache_stats : bool -> int64 array = "caml_robdd_c68_cache_stats"
 
 external and_exists : int -> t -> t -> int array -> t = "caml_robdd_and_exists"
 external c68_and_exists_cache_stats : bool -> int64 array = "caml_robdd_c68_and_exists_cache_stats"
+
+external polarity_flip : int -> t -> int array -> t = "caml_robdd_polarity_flip"

@@ -163,6 +163,24 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     { vars = !variables; root = if unchanged then bdd.root else reindex !indices bdd.root }
     end
 
+  let polarity_flip vars bdd =
+    let selected = VarsSet.from_list vars in
+    if VarsSet.is_empty selected then bdd else
+    if version = 5 || version = 6 then begin
+      let indices = VarsSet.elements selected |> List.map index
+        |> List.sort_uniq Int.compare |> Array.of_list in
+      { bdd with root = C_native.polarity_flip version bdd.root indices }
+    end else begin
+      let flip = rec_with_cache (fun loop a ->
+        let v = top a in
+        if v < 0 then a else
+        let yes, no = children a in
+        let yes = loop yes and no = loop no in
+        if VarsSet.mem (IntMap.find v bdd.vars) selected then node v no yes
+        else node v yes no) in
+      { bdd with root = flip bdd.root }
+    end
+
   let remove_variables set bdd =
     if version = 5 || version = 6 then begin
       let indices = IntMap.fold (fun index var acc ->

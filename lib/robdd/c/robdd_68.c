@@ -18,6 +18,158 @@
 #include <assert.h>
 #include <string.h>
 #include "khash.h"
+#include <unistd.h>
+#include <limits.h>
+#include <errno.h>
+
+/* Payload plus our aligned allocation header; allocator-internal overhead is
+   intentionally outside the native budget, as are operation-local buffers. */
+union memory_header68 { size_t bytes; max_align_t alignment; };
+static size_t memory_used68, memory_limit68;
+static int memory_configured68;
+static void memory_reclaim68(void);
+
+static int memory_parse68(const char *s, size_t *out) {
+  size_t n = 0, multiplier = 1;
+  if (!s || *s < '0' || *s > '9') return 0;
+  do {
+    unsigned digit = *s++ - '0';
+    if (n > (SIZE_MAX - digit) / 10) return 0;
+    n = n * 10 + digit;
+  } while (*s >= '0' && *s <= '9');
+  if (*s) {
+    const char *units = "KMGTPE", *unit = strchr(units, *s);
+    if (!unit) return 0;
+    for (size_t i = 0; i <= (size_t)(unit - units); ++i) {
+      if (multiplier > SIZE_MAX / 1000) return 0;
+      multiplier *= 1000;
+    }
+    ++s;
+    if (*s == 'i') { /* KiB/MiB/... use powers of 1024. */
+      multiplier = 1;
+      for (size_t i = 0; i <= (size_t)(unit - units); ++i) {
+        if (multiplier > SIZE_MAX / 1024) return 0;
+        multiplier *= 1024;
+      }
+      ++s;
+    }
+    if (*s != 'o' && *s != 'B') return 0;
+    ++s;
+  }
+  if (*s || !n || n > SIZE_MAX / multiplier) return 0;
+  *out = n * multiplier;
+  return 1;
+}
+static size_t memory_read68(const char *path) {
+  FILE *f = fopen(path, "r");
+  char value[80]; size_t n = SIZE_MAX;
+  if (f) {
+    if (fgets(value, sizeof(value), f)) {
+      value[strcspn(value, "\r\n")] = 0;
+      char *end;
+      errno = 0;
+      unsigned long long number = strtoull(value, &end, 10);
+      if (errno || *end || value[0] < '0' || value[0] > '9' || number > SIZE_MAX)
+        n = SIZE_MAX;
+      else n = (size_t)number;
+    }
+    fclose(f);
+  }
+  return n;
+}
+static void memory_cgroup68(const char *directory, int v2, size_t *available) {
+  char path[8192];
+  if (snprintf(path, sizeof(path), "%s/%s", directory,
+               v2 ? "memory.max" : "memory.limit_in_bytes") >= (int)sizeof(path)) return;
+  size_t limit = memory_read68(path);
+  snprintf(path, sizeof(path), "%s/%s", directory,
+           v2 ? "memory.current" : "memory.usage_in_bytes");
+  size_t used = memory_read68(path);
+  if (limit != SIZE_MAX) {
+    size_t remaining = used == SIZE_MAX ? limit : used < limit ? limit - used : 0;
+    if (remaining < *available) *available = remaining;
+  }
+}
+static size_t memory_available68(void) {
+  long pages = sysconf(_SC_AVPHYS_PAGES), page = sysconf(_SC_PAGESIZE);
+  size_t available = pages > 0 && page > 0 && (size_t)pages <= SIZE_MAX / (size_t)page
+                   ? (size_t)pages * (size_t)page : SIZE_MAX;
+  /* Container namespaces commonly expose the effective group at the mount
+     root. Also inspect the process group and its ancestors on host mounts. */
+  memory_cgroup68("/sys/fs/cgroup", 1, &available);
+  memory_cgroup68("/sys/fs/cgroup/memory", 0, &available);
+  FILE *f = fopen("/proc/self/cgroup", "r");
+  char line[4096], directory[8192];
+  if (f) {
+    while (fgets(line, sizeof(line), f)) {
+      char *controllers = strchr(line, ':');
+      if (!controllers) continue;
+      char *group = strchr(++controllers, ':');
+      if (!group) continue;
+      *group++ = 0;
+      int v2 = !*controllers;
+      int memory = 0;
+      for (char *token = strtok(controllers, ","); token; token = strtok(NULL, ","))
+        if (!strcmp(token, "memory")) memory = 1;
+      if (!v2 && !memory) continue;
+      group[strcspn(group, "\r\n")] = 0;
+      /* Do not follow namespace-relative parent components outside the mount. */
+      if (*group != '/' || strstr(group, "..")) continue;
+      const char *base = v2 ? "/sys/fs/cgroup" : "/sys/fs/cgroup/memory";
+      if (snprintf(directory, sizeof(directory), "%s%s", base, group) >= (int)sizeof(directory)) continue;
+      do {
+        memory_cgroup68(directory, v2, &available);
+        char *slash = strrchr(directory, '/');
+        if (!slash || (size_t)(slash - directory) < strlen(base)) break;
+        *slash = 0;
+      } while (1);
+    }
+    fclose(f);
+  }
+  return available;
+}
+static int memory_configure68(void) {
+  if (memory_configured68) return memory_configured68 > 0;
+  const char *value = getenv("ROBDD_C68_MEMORY_LIMIT");
+  if (value) {
+    if (!memory_parse68(value, &memory_limit68)) {
+      memory_configured68 = -1; return 0;
+    }
+  } else memory_limit68 = memory_available68() / 2;
+  memory_configured68 = 1;
+  return 1;
+}
+static void *memory_try_realloc68(void *p, size_t bytes) {
+  if (!memory_configure68() || bytes > SIZE_MAX - sizeof(union memory_header68)) return NULL;
+  union memory_header68 *h = p ? (union memory_header68 *)p - 1 : NULL;
+  size_t old = h ? h->bytes : 0, total = bytes + sizeof(*h);
+  if (total > old && (memory_used68 > memory_limit68 ||
+      total - old > memory_limit68 - memory_used68)) return NULL;
+  h = realloc(h, total);
+  if (!h) return NULL;
+  memory_used68 = memory_used68 - old + total;
+  h->bytes = total;
+  return h + 1;
+}
+static void *memory_realloc68(void *p, size_t bytes) {
+  void *out = memory_try_realloc68(p, bytes);
+  if (!out) { memory_reclaim68(); out = memory_try_realloc68(p, bytes); }
+  return out;
+}
+static void *memory_malloc68(size_t bytes) { return memory_realloc68(NULL, bytes); }
+static void *memory_calloc68(size_t n, size_t bytes) {
+  if (bytes && n > SIZE_MAX / bytes) return NULL;
+  void *p = memory_malloc68(n * bytes);
+  if (p) memset(p, 0, n * bytes);
+  return p;
+}
+static void memory_free68(void *p) {
+  if (!p) return;
+  union memory_header68 *h = (union memory_header68 *)p - 1;
+  assert(memory_used68 >= h->bytes);
+  memory_used68 -= h->bytes;
+  free(h);
+}
 
 static uint64_t table_false = 0;
 static uint64_t table_true = -1;
@@ -120,7 +272,17 @@ static union robdd_s_list *free_robdds = NULL;
 static struct robdd_s * malloc_robdd_s(){
   if (free_robdds == NULL){
     int n = 100000, i;
-    union robdd_s_list *li = malloc(n * sizeof(union robdd_s_list));
+    union robdd_s_list *li = memory_try_realloc68(NULL, n * sizeof(union robdd_s_list));
+    if (!li) {
+      memory_reclaim68();
+      /* Releasing old results may have returned nodes to this reserve. */
+      if (free_robdds) {
+        struct robdd_s *p = &free_robdds->robdd;
+        free_robdds = free_robdds->next;
+        return p;
+      }
+      li = memory_try_realloc68(NULL, n * sizeof(union robdd_s_list));
+    }
     if (!li) return NULL;
     for (i = 0; i < n - 1; i++){
       li[i].next = li+1+i;
@@ -141,11 +303,23 @@ static void free_robdd_s(struct robdd_s *p){
 
 #else
 
+/* Nodes have a known size: avoid a per-node tracking header so the native
+   allocation remains 40 bytes. Tables and reserve blocks use sized headers. */
 static void free_robdd_s(struct robdd_s *p){
+  assert(memory_used68 >= sizeof(*p));
+  memory_used68 -= sizeof(*p);
   free(p);
 }
 static struct robdd_s * malloc_robdd_s(){
-  return malloc(sizeof(struct robdd_s));
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    if (memory_configure68() && memory_used68 <= memory_limit68 &&
+        sizeof(struct robdd_s) <= memory_limit68 - memory_used68) {
+      struct robdd_s *p = malloc(sizeof(*p));
+      if (p) { memory_used68 += sizeof(*p); return p; }
+    }
+    if (!attempt) memory_reclaim68();
+  }
+  return NULL;
 }
 
 #endif
@@ -217,6 +391,14 @@ static int node_equal68(struct robdd_s *a, struct robdd_s *b) {
   return robdd_var(a) == robdd_var(b) &&
          robdd_eq(a->true, b->true) && robdd_eq(a->false, b->false);
 }
+#undef kmalloc
+#undef kcalloc
+#undef krealloc
+#undef kfree
+#define kmalloc memory_malloc68
+#define kcalloc memory_calloc68
+#define krealloc memory_realloc68
+#define kfree memory_free68
 KHASH_INIT(unique68, struct robdd_s *, char, 0, node_hash68, node_equal68)
 static khash_t(unique68) *tab_hash_make;
 
@@ -350,14 +532,23 @@ static int and_equal68(struct and_key68 a, struct and_key68 b) {
   return operand_equal68(a.a, b.a) && operand_equal68(a.b, b.b);
 }
 KHASH_INIT(and68, struct and_key68, robdd, 1, and_hash68, and_equal68)
+#undef kmalloc
+#undef kcalloc
+#undef krealloc
+#undef kfree
+#define kmalloc(Z) malloc(Z)
+#define kcalloc(N,Z) calloc(N,Z)
+#define krealloc(P,Z) realloc(P,Z)
+#define kfree(P) free(P)
 /* Both operations share generation ownership and rotation, but not entries. */
 struct result_cache68 {
   khash_t(and68) *new_generation, *old_generation;
   size_t limit;
   uint64_t hits_new, hits_old, misses, promotions, rotations;
 };
-static struct result_cache68 and_cache68 = {.limit = 500000};
-static struct result_cache68 and_exists_cache68 = {.limit = 500000};
+static struct result_cache68 and_cache68;
+static struct result_cache68 and_exists_cache68;
+static struct result_cache68 polarity_flip_cache68;
 /* Keep the historical probe/profile names for the AND cache. */
 #define and_new68 and_cache68.new_generation
 #define and_old68 and_cache68.old_generation
@@ -367,48 +558,51 @@ static struct result_cache68 and_exists_cache68 = {.limit = 500000};
 #define misses68 and_cache68.misses
 #define promotions68 and_cache68.promotions
 #define rotations68 and_cache68.rotations
-static int and_configured68, and_exists_configured68;
-#define AND_MAX_LIMIT68 ((size_t)((UINT32_C(1) << 30) / sizeof(struct and_key68)))
-static int result_cache_configure68(struct result_cache68 *cache, int *configured,
-                                    const char *name) {
-  if (*configured) return *configured > 0;
-  const char *s = getenv(name);
-  size_t n = 0;
-  if (s) {
-    if (!*s) goto invalid;
-    for (; *s; ++s) {
-      if (*s < '0' || *s > '9' || n > (AND_MAX_LIMIT68 - (*s - '0')) / 10) goto invalid;
-      n = n * 10 + (*s - '0');
-    }
-    if (!n || n > AND_MAX_LIMIT68) goto invalid;
-    cache->limit = n;
-  }
-  *configured = 1;
-  return 1;
-invalid:
-  *configured = -1;
-  return 0;
+/* Capacity is refreshed only at growth points. Round down to a khash bucket
+   count whose complete generation fits in one eighth of the remaining budget. */
+static size_t result_cache_capacity68(void) {
+  if (!memory_configure68() || memory_used68 >= memory_limit68) return 0;
+  size_t target = (memory_limit68 - memory_used68) / 8;
+  size_t buckets = 4;
+  size_t overhead = sizeof(khash_t(and68)) + 4 * sizeof(union memory_header68);
+  if (target < overhead) return 0;
+  target -= overhead;
+  if (target / (sizeof(struct and_key68) + sizeof(robdd) + 1) < buckets) return 0;
+  while (buckets < (UINT32_C(1) << 30) &&
+         buckets * 2 <= target / (sizeof(struct and_key68) + sizeof(robdd) + 1)) buckets *= 2;
+  return (size_t)(buckets * __ac_HASH_UPPER + 0.5);
 }
-static int and_configure68(void) {
-  return result_cache_configure68(&and_cache68, &and_configured68, "ROBDD_C68_AND_CACHE_LIMIT");
-}
-static int and_exists_configure68(void) {
-  return result_cache_configure68(&and_exists_cache68, &and_exists_configured68,
-                                 "ROBDD_C68_ANDEXISTS_CACHE_LIMIT");
-}
+static int and_configure68(void) { return memory_configure68(); }
+static int and_exists_configure68(void) { return memory_configure68(); }
 static void and_destroy_generation68(khash_t(and68) *h) {
   if (!h) return;
   for (khiter_t k = kh_begin(h); k != kh_end(h); ++k)
     if (kh_exist(h, k)) release(kh_value(h, k));
   kh_destroy(and68, h);
 }
+static void memory_reclaim68(void) {
+  khash_t(and68) *a = and_cache68.old_generation;
+  khash_t(and68) *b = and_exists_cache68.old_generation;
+  khash_t(and68) *c = polarity_flip_cache68.old_generation;
+  and_cache68.old_generation = and_exists_cache68.old_generation = polarity_flip_cache68.old_generation = NULL;
+  and_destroy_generation68(a);
+  and_destroy_generation68(b);
+  and_destroy_generation68(c);
+}
 static void result_cache_clear68(struct result_cache68 *cache) {
   and_destroy_generation68(cache->old_generation); cache->old_generation = NULL;
   and_destroy_generation68(cache->new_generation); cache->new_generation = NULL;
 }
 static void and_clear68(void) { result_cache_clear68(&and_cache68); }
+#ifndef C68_CACHE_CAPACITY68
+#define C68_CACHE_CAPACITY68(cache) result_cache_capacity68()
+#endif
 static void result_cache_insert68(struct result_cache68 *cache, struct and_key68 key, robdd result) {
   if (allocation_failed68) return;
+  if (!cache->new_generation || cache->new_generation->n_occupied >= cache->new_generation->upper_bound) {
+    cache->limit = C68_CACHE_CAPACITY68(cache);
+  }
+  if (!cache->limit) return;
   if (cache->new_generation && kh_size(cache->new_generation) >= cache->limit) {
     and_destroy_generation68(cache->old_generation);
     cache->old_generation = cache->new_generation;
@@ -442,6 +636,55 @@ static int result_cache_find68(struct result_cache68 *cache, struct and_key68 ke
   }
   ++cache->misses;
   return 0;
+}
+
+/* A stable variable bitmap defines the persistent unary cache context.
+   Complemented inputs share one entry: flipping commutes with negation. */
+static unsigned char polarity_flip_vars68[32], polarity_flip_below68[256];
+static int polarity_flip_ready68;
+static int polarity_flip_selected68(int var) {
+  return (polarity_flip_vars68[var >> 3] >> (var & 7)) & 1;
+}
+static void setcachevars_polarity_flip68(const int *vars, size_t count) {
+  unsigned char selected[32] = {0};
+  for (size_t i = 0; i < count; ++i)
+    if (vars[i] >= 0 && vars[i] <= UINT8_MAX)
+      selected[vars[i] >> 3] |= (unsigned char)(1u << (vars[i] & 7));
+  if (polarity_flip_ready68 && !memcmp(selected, polarity_flip_vars68, sizeof(selected))) return;
+  result_cache_clear68(&polarity_flip_cache68);
+  memcpy(polarity_flip_vars68, selected, sizeof(selected));
+  int any = 0;
+  for (int var = 0; var < 256; ++var) {
+    any |= polarity_flip_selected68(var);
+    polarity_flip_below68[var] = any;
+  }
+  polarity_flip_ready68 = 1;
+}
+static robdd polarity_flip_rec68(robdd a) {
+  if (allocation_failed68) return robdd_of_table(0);
+  if (a.i == table) {
+    uint64_t value = a.r.table;
+    for (int var = 0; var < 6; ++var) if (polarity_flip_selected68(var)) {
+      unsigned shift = 1u << var;
+      uint64_t mask = UINT64_MAX / ((UINT64_C(1) << shift) + 1);
+      value = ((value & mask) << shift) | ((value >> shift) & mask);
+    }
+    return robdd_of_table(value);
+  }
+  int var = robdd_var(a.r.binary);
+  if (!polarity_flip_below68[var]) { retain(a); return a; }
+  int negated = a.not;
+  a.not = 0;
+  struct and_key68 key = and_key68(a, robdd_of_table(0));
+  robdd out;
+  if (!result_cache_find68(&polarity_flip_cache68, key, &out)) {
+    robdd yes = polarity_flip_rec68(a.r.binary->true);
+    robdd no = polarity_flip_rec68(a.r.binary->false);
+    out = polarity_flip_selected68(var) ? make(var, no, yes) : make(var, yes, no);
+    release(yes); release(no);
+    result_cache_insert68(&polarity_flip_cache68, key, out);
+  }
+  return negated ? not(out) : out;
 }
 
 static unsigned char and_exists_vars68[32], and_exists_below68[256];

@@ -66,10 +66,9 @@ void backend_68_cache_profile_snapshot(uint64_t *out) {
 #define CACHE_CLEAR68 backend_68_cache_clear
 #endif
 int CACHE_CONFIG68(void) {
-  if (!and_configure68()) return 0;
-  return and_exists_configure68() ? 1 : -1;
+  return memory_configure68();
 }
-void CACHE_CLEAR68(void) { assert(created_and_cache == 0); and_clear68(); result_cache_clear68(&and_exists_cache68); }
+void CACHE_CLEAR68(void) { assert(created_and_cache == 0); and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68); }
 static void result_cache_stats68(const struct result_cache68 *c, uint64_t *out) {
   out[0] = c->new_generation ? kh_size(c->new_generation) : 0;
   out[1] = c->old_generation ? kh_size(c->old_generation) : 0;
@@ -462,6 +461,16 @@ static void *and_exists_native(const void *a, const void *b, const int *vars, si
   return out;
 }
 
+static void *polarity_flip_native(const void *root, const int *vars, size_t count) {
+  robdd *out = malloc(sizeof(*out));
+  if (!out) return NULL;
+  allocation_failed68 = 0;
+  setcachevars_polarity_flip68(vars, count);
+  *out = polarity_flip_rec68(*(const robdd *)root);
+  if (allocation_failed68) { release(*out); free(out); return NULL; }
+  return out;
+}
+
 static enum robdd_count_status count_native(const void *root, const int *vars,
                                             size_t nvars, uintptr_t *out) {
   uint64_t count;
@@ -477,5 +486,5 @@ const struct robdd_backend backend_68_noalloc = {
 const struct robdd_backend backend_68 = {
 #endif
   constant, node, top, children, destroy, key, equal, negate, conjunction,
-  disjunction, multi_conjunction, remove_variables_native, rename_variables_native, count_native, and_exists_native
+  disjunction, multi_conjunction, remove_variables_native, rename_variables_native, count_native, and_exists_native, polarity_flip_native
 };

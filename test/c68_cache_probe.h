@@ -4,6 +4,7 @@
 #include <stdint.h>
 static long fail_after68 = -1;
 static int fail_alloc68(void) {
+  if (fail_after68 == -2) return 1;
   if (fail_after68 < 0) return 0;
   if (fail_after68-- == 0) { fail_after68 = -1; return 1; }
   return 0;
@@ -14,6 +15,9 @@ static void *probe_realloc68(void *p, size_t n) { return fail_alloc68() ? NULL :
 #define malloc probe_malloc68
 #define calloc probe_calloc68
 #define realloc probe_realloc68
+/* Keep tiny deterministic generations for the historical ownership tests. */
+static int fixed_cache_capacity68 = 1;
+#define C68_CACHE_CAPACITY68(cache) (fixed_cache_capacity68 && (cache)->limit ? (cache)->limit : result_cache_capacity68())
 #include "backend_68.c"
 #undef malloc
 #undef calloc
@@ -57,7 +61,6 @@ static void test_native_count68(void) {
 }
 
 static void test_and_exists68(void) {
-  and_exists_configured68 = 1;
   and_exists_cache68.limit = 1;
   robdd x = make(6, robdd_of_table(UINT64_C(0x53a58b792a13eac0)),
                     robdd_of_table(UINT64_C(0x8ee177a5532c901b)));
@@ -112,7 +115,7 @@ static void test_and_exists68(void) {
   destroy(expected_box); release(joined);
   int failures=0;
   for (int fault=0;fault<100;++fault) {
-    and_clear68(); result_cache_clear68(&and_exists_cache68);
+    and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
     fail_after68 = fault;
     void *result = and_exists_native(&a,&b,vars,1);
     fail_after68 = -1;
@@ -124,21 +127,24 @@ static void test_and_exists68(void) {
   }
   assert(failures >= 1); /* at least the result box */
 #ifndef NOMALLOC
-  assert(failures > 1); /* malloc of a native node must also fail */
+  /* One-shot native faults are retried after reclaiming old generations. */
 #else
   /* A nonempty reserve does not call malloc for nodes. Force its refill. */
-  and_clear68(); result_cache_clear68(&and_exists_cache68);
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
   union robdd_s_list *saved_free = free_robdds;
   free_robdds = NULL;
   fail_after68 = 1; /* result box succeeds, reserve allocation fails */
   void *failed_refill = and_exists_native(&a,&b,vars,1);
   fail_after68 = -1;
-  assert(!failed_refill && !free_robdds && created_and_cache == 0);
-  free_robdds = saved_free;
+  assert(failed_refill && free_robdds && created_and_cache == 0);
+  destroy(failed_refill);
+  union robdd_s_list *tail = free_robdds;
+  while (tail->next) tail = tail->next;
+  tail->next = saved_free;
 #endif
   allocation_failed68 = 0;
   release(a); release(b); release(x);
-  and_clear68(); result_cache_clear68(&and_exists_cache68);
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
   assert(live_nodes68 == 0);
 
   /* Address reuse under NOMALLOC while cache keys outlive their operands. */
@@ -152,13 +158,222 @@ static void test_and_exists68(void) {
     assert(expected_box && robdd_eq(out,*(robdd *)expected_box));
     release(out);destroy(expected_box);release(combined);release(a);release(b);
   }
-  and_clear68(); result_cache_clear68(&and_exists_cache68);
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
   assert(live_nodes68 == 0);
+}
+
+static void seed_old68(struct result_cache68 *cache, robdd result) {
+  cache->limit = 1;
+  result_cache_insert68(cache, and_key68(robdd_of_table(2), false), result);
+  result_cache_insert68(cache, and_key68(robdd_of_table(4), false), false);
+  assert(cache->old_generation);
+}
+static void test_polarity_flip68(void) {
+  polarity_flip_cache68.limit = 1; /* force rotations during recursion */
+  robdd x = make(6, robdd_of_table(UINT64_C(0x53a58b792a13eac0)),
+                    robdd_of_table(UINT64_C(0x8ee177a5532c901b)));
+  robdd a = make(7, not(x), robdd_of_table(UINT64_C(0x123456789abcdef0)));
+  for (unsigned mask = 0; mask < 256; ++mask) {
+    int vars[8], n = 0;
+    for (int v = 0; v < 8; ++v) if (mask & (1u << v)) vars[n++] = v;
+    void *boxed = polarity_flip_native(&a, vars, n);
+    assert(boxed);
+    robdd out = *(robdd *)boxed;
+    for (unsigned bits = 0; bits < 256; ++bits)
+      assert(evaluate68(out, bits) == evaluate68(a, bits ^ mask));
+    robdd negated = not(a);
+    void *inverse = polarity_flip_native(&negated, vars, n);
+    assert(inverse && robdd_eq(*(robdd *)inverse, not(out)));
+    destroy(inverse); destroy(boxed);
+  }
+  int vars[] = {0, 6};
+  polarity_flip_cache68.limit = 100;
+  void *out = polarity_flip_native(&a, vars, 2);
+  assert(out);
+  uint64_t hits = polarity_flip_cache68.hits_new;
+  int duplicate[] = {6, 0, 6};
+  void *same = polarity_flip_native(&a, duplicate, 3);
+  assert(same && robdd_eq(*(robdd *)same, *(robdd *)out));
+  assert(polarity_flip_cache68.hits_new == hits + 1);
+  destroy(same);
+  for (int fault = 0; fault < 30; ++fault) {
+    result_cache_clear68(&polarity_flip_cache68);
+    fail_after68 = fault;
+    same = polarity_flip_native(&a, vars, 2);
+    fail_after68 = -1;
+    if (same) { assert(robdd_eq(*(robdd *)same, *(robdd *)out)); destroy(same); }
+  }
+  result_cache_clear68(&polarity_flip_cache68);
+  for (unsigned bits = 0; bits < 256; ++bits)
+    assert(evaluate68(*(robdd *)out, bits) == evaluate68(a, bits ^ 65));
+  destroy(out); release(a); release(x);
+  assert(live_nodes68 == 0);
+}
+
+static void test_memory68(void) {
+  size_t parsed;
+  assert(memory_parse68("50Go", &parsed) && parsed == UINT64_C(50000000000));
+  assert(memory_parse68("1MiB", &parsed) && parsed == 1048576);
+  const char *bad[] = {"", "0", "-1", "+1", " 1", "1 ", "1.5Go", "1GBx",
+                       "18446744073709551616", "18446744073709551615Go"};
+  for (size_t i = 0; i < sizeof(bad)/sizeof(*bad); ++i) {
+    assert(!memory_parse68(bad[i], &parsed));
+    setenv("ROBDD_C68_MEMORY_LIMIT", bad[i], 1);
+    memory_configured68 = 0;
+    assert(!and_configure68() && !and_exists_configure68());
+  }
+  setenv("ROBDD_C68_MEMORY_LIMIT", "50Go", 1);
+  memory_configured68 = 0;
+  assert(and_configure68() && memory_limit68 == UINT64_C(50000000000));
+  unsetenv("ROBDD_C68_MEMORY_LIMIT");
+  memory_configured68 = 0;
+  size_t available = memory_available68();
+  assert(and_configure68() && memory_limit68 > 0);
+  /* Availability can move between reads, but the default remains bounded. */
+  assert(memory_limit68 <= available);
+  size_t saved_limit = memory_limit68;
+  memory_limit68 = memory_used68 + 8 * 65536;
+  size_t capacity = result_cache_capacity68();
+  assert(capacity > 0);
+  size_t buckets = 4;
+  while ((size_t)(buckets * __ac_HASH_UPPER + 0.5) < capacity) buckets *= 2;
+  assert(sizeof(khash_t(and68)) + 4 * sizeof(union memory_header68) +
+         buckets * (sizeof(struct and_key68) + sizeof(robdd)) +
+         __ac_fsize(buckets) * sizeof(khint32_t) <= 65536);
+  memory_limit68 = saved_limit;
+  /* Exercise actual adaptive insertions, including repeated table growth. */
+  fixed_cache_capacity68 = 0;
+  memory_limit68 = memory_used68 + 1024 * 1024;
+  size_t initial_capacity = result_cache_capacity68();
+  for (unsigned i = 1; i <= 5000; ++i) {
+    result_cache_insert68(&and_cache68, and_key68(robdd_of_table(i), false), true);
+    assert(memory_used68 <= memory_limit68);
+  }
+  assert(and_new68 && and_new68->n_buckets > 4);
+  assert(and_cache68.limit <= initial_capacity);
+  assert(and_cache68.rotations > 0);
+  and_clear68();
+  memory_limit68 = saved_limit;
+  fixed_cache_capacity68 = 1;
+
+  robdd root = make(8, true, false);
+  seed_old68(&and_cache68, root);
+  seed_old68(&and_exists_cache68, root);
+  seed_old68(&polarity_flip_cache68, root);
+  memory_limit68 = memory_used68;
+  void *p = memory_malloc68(1); /* exceeds budget, clears both old generations */
+  assert(p && !and_old68 && !and_exists_cache68.old_generation && !polarity_flip_cache68.old_generation);
+  assert(memory_used68 <= memory_limit68 && evaluate68(root, 256));
+  memory_free68(p);
+  /* Persistent pressure: optional cache allocation is skipped. */
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
+  memory_limit68 = memory_used68;
+  result_cache_insert68(&and_cache68, and_key68(root, false), root);
+  assert(!and_new68 && !allocation_failed68);
+  /* A required unique-table expansion cannot publish a noninterned node. */
+  assert(kh_resize(unique68, tab_hash_make, 65536) == -1);
+  assert(memory_used68 <= memory_limit68 && evaluate68(root, 256));
+  memory_limit68 = saved_limit;
+
+  /* Fault each khash growth allocation (flags, keys, values). Reclaiming
+     either cache must also release the other cache's old generation. */
+  for (int fault = 0; fault < 3; ++fault) {
+    and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
+    seed_old68(&and_cache68, root);
+    seed_old68(&and_exists_cache68, root);
+    seed_old68(&polarity_flip_cache68, root);
+    fail_after68 = fault;
+    assert(kh_resize(and68, and_new68, 64) == 0);
+    fail_after68 = -1;
+    assert(!and_old68 && !and_exists_cache68.old_generation && !polarity_flip_cache68.old_generation);
+    assert(kh_size(and_new68) == 1 && evaluate68(root, 256));
+    assert(memory_used68 <= memory_limit68);
+  }
+  seed_old68(&and_cache68, root);
+  seed_old68(&and_exists_cache68, root);
+  seed_old68(&polarity_flip_cache68, root);
+  fail_after68 = 0;
+  assert(kh_resize(unique68, tab_hash_make, 128) == 0);
+  assert(!and_old68 && !and_exists_cache68.old_generation && !polarity_flip_cache68.old_generation);
+  assert(kh_get(unique68, tab_hash_make, root.r.binary) != kh_end(tab_hash_make));
+  fail_after68 = -2;
+  size_t before = memory_used68;
+  assert(kh_resize(and68, and_new68, 256) == -1);
+  assert(memory_used68 == before && kh_size(and_new68) == 1);
+  fail_after68 = -1;
+
+  seed_old68(&and_cache68, root);
+  seed_old68(&and_exists_cache68, root);
+  seed_old68(&polarity_flip_cache68, root);
+  fail_after68 = 0;
+  p = memory_malloc68(10); /* actual allocator fault, retry succeeds */
+  assert(p && !and_old68 && !and_exists_cache68.old_generation && !polarity_flip_cache68.old_generation);
+  memory_free68(p);
+  fail_after68 = -2;
+  p = memory_malloc68(10);
+  assert(!p);
+  void *failed = node(9, &root, &false);
+  assert(!failed);
+  fail_after68 = -1;
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
+
+#ifdef NOMALLOC
+  /* An empty free list is refilled by releasing cache-owned nodes, even
+     when the reserve itself cannot grow under the budget. */
+  robdd cached = make(9, root, false);
+  struct robdd_s *address = cached.r.binary;
+  seed_old68(&and_cache68, cached);
+  release(cached);
+  union robdd_s_list *saved_free = free_robdds;
+  free_robdds = NULL;
+  memory_limit68 = memory_used68;
+  struct robdd_s *reused = malloc_robdd_s();
+  assert(reused == address && !and_old68);
+  free_robdd_s(reused);
+  free_robdds->next = saved_free;
+  saved_free = free_robdds;
+  free_robdds = NULL;
+  allocation_failed68 = 0;
+  failed = node(10, &root, &false);
+  assert(!failed && allocation_failed68 && !free_robdds);
+  free_robdds = saved_free;
+#else
+  robdd cached = make(9, root, false);
+  seed_old68(&and_cache68, cached);
+  seed_old68(&and_exists_cache68, cached);
+  release(cached);
+  memory_limit68 = memory_used68;
+  void *recovered = node(10, &root, &false);
+  assert(recovered && !and_old68 && !and_exists_cache68.old_generation && !polarity_flip_cache68.old_generation);
+  assert(memory_used68 <= memory_limit68 && evaluate68(root, 256));
+  destroy(recovered);
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
+  memory_limit68 = memory_used68;
+  allocation_failed68 = 0;
+  failed = node(10, &root, &false);
+  assert(!failed && allocation_failed68);
+#endif
+  allocation_failed68 = 0;
+  memory_limit68 = saved_limit;
+  size_t before_release = memory_used68;
+  release(root);
+#ifdef NOMALLOC
+  assert(memory_used68 == before_release); /* reserve remains allocated */
+#else
+  assert(memory_used68 == before_release - sizeof(struct robdd_s));
+#endif
+  and_clear68(); result_cache_clear68(&and_exists_cache68); result_cache_clear68(&polarity_flip_cache68);
+  assert(live_nodes68 == 0);
+  kh_destroy(unique68, tab_hash_make); tab_hash_make = NULL;
+#ifndef NOMALLOC
+  assert(memory_used68 == 0);
+#endif
 }
 
 static void test_cache68(void) {
   init_terminals();
-  and_configured68 = 1;
+  test_memory68();
+  test_polarity_flip68();
   and_limit68 = 2;
   test_native_count68();
   test_and_exists68();

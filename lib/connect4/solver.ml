@@ -131,7 +131,10 @@ module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
              ) start_aligned_x |> List.flatten in
   let won color = coherent0 &&& disj ( List.flatten
       [ won_horizontal color; won_vertical color; won_diag1 color; won_diag2 color]) in
-  let prop_full = List.map (fun (x, y) -> full.(x).(y)) allcases |> conj in
+  (* [full] signifie « au moins une couleur dans chaque case » et autorise
+     donc les cases occupées simultanément par les deux joueurs. Le prédicat
+     terminal doit rester dans le domaine des plateaux cohérents. *)
+  let prop_full = coherent0 &&& (List.map (fun (x, y) -> full.(x).(y)) allcases |> conj) in
   let won_whites0 = won whites in
   let won_blacks0 = won blacks in
   if report_progress then

@@ -120,9 +120,7 @@ CAMLprim value caml_robdd_constant(value vv, value vb) {
                    version == 6 ? backend_68_noalloc_cache_config() : 1;
   if (configured != 1) {
     pthread_mutex_unlock(&mutex);
-    caml_invalid_argument(configured == 0
-      ? "ROBDD_C68_AND_CACHE_LIMIT : entier positif hors capacité ou mal formé"
-      : "ROBDD_C68_ANDEXISTS_CACHE_LIMIT : entier positif hors capacité ou mal formé");
+    caml_invalid_argument("ROBDD_C68_MEMORY_LIMIT : taille positive hors capacité ou mal formée");
   }
   uint64_t started = profile_start(version, C68_CONSTANT);
   Handle(out)->node = backends[version]->constant(Bool_val(vb));
@@ -527,6 +525,35 @@ CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) 
   uint64_t started = profile_start(version, C68_AND_EXISTS);
   Handle(out)->node = backends[version]->and_exists(Handle(va)->node, Handle(vb)->node, indices, n);
   profile_end(C68_AND_EXISTS, started);
+  if (Handle(out)->node) ++live_handles;
+  pthread_mutex_unlock(&mutex);
+  free(indices);
+  if (!Handle(out)->node) caml_raise_out_of_memory();
+  CAMLreturn(out);
+}
+
+CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
+  CAMLparam3(vv, va, vvars); CAMLlocal1(out);
+  COUNT_EXTERNAL_CALL();
+  int version = Int_val(vv);
+  if (version < 0 || version >= 7 || Handle(va)->version != version ||
+      !backends[version]->polarity_flip)
+    caml_invalid_argument("ROBDD : polarity_flip natif indisponible");
+  mlsize_t n = Wosize_val(vvars);
+  if (n > SIZE_MAX / sizeof(int)) caml_raise_out_of_memory();
+  out = empty_handle(version);
+  int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
+  if (n && !indices) caml_raise_out_of_memory();
+  for (mlsize_t i = 0; i < n; ++i) {
+    intnat index = Long_val(Field(vvars, i));
+    if (index < 0 || index > INT_MAX || (i && indices[i-1] >= index)) {
+      free(indices);
+      caml_invalid_argument("ROBDD : indices polarity_flip invalides");
+    }
+    indices[i] = (int)index;
+  }
+  pthread_mutex_lock(&mutex);
+  Handle(out)->node = backends[version]->polarity_flip(Handle(va)->node, indices, n);
   if (Handle(out)->node) ++live_handles;
   pthread_mutex_unlock(&mutex);
   free(indices);
