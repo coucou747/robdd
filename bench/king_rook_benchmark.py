@@ -35,11 +35,12 @@ def rss_kib(raw):
     raise RuntimeError("Mesure RSS prise en charge sous Linux et macOS uniquement")
 
 
-def run_one(worker, monitor, backend, timeout, memory_mib):
+def run_one(worker, monitor, backend, timeout, memory_mib, workers=4, segments=256):
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         process = subprocess.Popen(
             [monitor, "--exec", str(timeout), str(memory_mib * 1024 * 1024),
-             str(out.fileno()), str(err.fileno()), worker, backend],
+             str(out.fileno()), str(err.fileno()), worker, backend] +
+            (["--workers", str(workers), "--segments", str(segments)] if backend == "c68mt" else []),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             pass_fds=(out.fileno(), err.fileno()), start_new_session=True)
         try:
@@ -155,7 +156,9 @@ def main():
     parser.add_argument("--svg", help="Fichier SVG (par défaut : même nom que le JSON)")
     parser.add_argument("--timeout", type=float, default=30, help="Secondes par backend")
     parser.add_argument("--memory-mib", type=int, default=1536, help="Limite d'espace virtuel par backend")
-    parser.add_argument("--backends", nargs="+", choices=BACKENDS, default=BACKENDS)
+    parser.add_argument("--backends", nargs="+", choices=BACKENDS + ["c68mt"], default=BACKENDS)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--segments", type=int, default=256)
     args = parser.parse_args()
     if args.timeout <= 0 or args.memory_mib <= 0:
         parser.error("Les limites doivent être positives")
@@ -163,7 +166,7 @@ def main():
     results = []
     for backend in args.backends:
         print(f"Mesure de {backend}…", flush=True)
-        result = run_one(worker, monitor, backend, args.timeout, args.memory_mib)
+        result = run_one(worker, monitor, backend, args.timeout, args.memory_mib, args.workers, args.segments)
         if result["status"] == "ok" and result["counts"] != EXPECTED_COUNTS:
             result["status"] = "mismatch"
         results.append(result)

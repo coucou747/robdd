@@ -1,3 +1,6 @@
+let implementation = ref "c68"
+let workers = ref 4
+let segments = ref 256
 module E=Chess.Endgames
 module M=Chess.Material_endgames
 module Square=Chess.King_rook
@@ -21,7 +24,9 @@ let ()=
   let canonicalization=ref "auto" and copies=ref 0 in
   let wk=ref "" and bk=ref "" and turn=ref "" and ep=ref "" and pieces=ref [] in
   let add color piece sq=pieces := (color,piece,Square.square sq):: !pieces in
-  let options=[
+  let options=["--workers", Arg.Set_int workers, "Travailleurs c68MT (défaut : 4)";
+    "--segments", Arg.Set_int segments, "Segments c68MT (défaut : 256)";
+    "--implementation",Arg.Symbol(["c68";"c68mt"],(:=) implementation),"Backend (défaut : c68)";
     "--canonicalization",Arg.Symbol("auto"::Robdds.Quotient.strategies,(:=) canonicalization),"Stratégie canonique";
     "--copies",Arg.Set_int copies,"Nombre de copies : 2 ou 3";
     "--white-king",Arg.Set_string wk,"Case du roi blanc";
@@ -55,7 +60,7 @@ let ()=
        Options.copies*(6*capacity+4)>256 then invalid_arg "capacité C68 dépassée pour ce nombre de copies";
     let module Config=struct let max_pieces=capacity let squares=List.init 64 (fun s -> s mod 8,s/8) end in
     let module V=M.Variables_with_copies(Config)(Options) in
-    let module B=Robdds.C68.Make(V) in
+    let module B=(val (if !implementation="c68mt" then (module Robdds.C68MT.Make(struct let workers = !workers let segments = !segments end)(V) : Robdds.Intf.S with type var = V.t) else (module Robdds.C68.Make(V) : Robdds.Intf.S with type var = V.t))) in
     let module Solver=M.Make_with_options(B)(Config)(Options) in
     if not (Solver.is_valid position) then invalid_arg "Position illégale pour le trait indiqué";
     let table=Solver.solve ~distances:true position.material in

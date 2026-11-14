@@ -1,3 +1,5 @@
+let workers = ref 4
+let segments = ref 256
 let canonicalization=ref "auto"
 let copies=ref 0
 let width = ref 4
@@ -10,6 +12,9 @@ let perft = ref false
 let profile_c68 = ref false
 
 let options = [
+    "--workers", Arg.Set_int workers, "Travailleurs c68MT (défaut : 4)";
+    "--segments", Arg.Set_int segments, "Segments c68MT (défaut : 256)";
+
   "--canonicalization",Arg.Symbol("auto"::Robdds.Quotient.strategies,(:=) canonicalization),"Stratégie canonique";
   "--copies",Arg.Set_int copies,"Nombre de copies (2 ou 3, automatique par défaut)";
   "--width", Arg.Set_int width, "Nombre de colonnes (défaut : 4)";
@@ -20,8 +25,8 @@ let options = [
   "--perft", Arg.Set perft, "Profiler l'exploration par pli, sans négamax (réservé à C68)";
   "--profile", Arg.Set profile_c68, "Mesurer les phases et primitives de c68 ou complemented";
   "--profile-c68", Arg.Set profile_c68, "Alias de --profile pour C68";
-  "--implementation", Arg.Symbol (["plain"; "complemented"; "table"; "c"; "c64"; "c65"; "c66"; "c67"; "c68"; "c68-noalloc"], fun value -> implementation := value),
-    "plain, complemented, table, c, c64, c65, c66, c67, c68 ou c68-noalloc (défaut : table)";
+  "--implementation", Arg.Symbol (["plain"; "complemented"; "table"; "c"; "c64"; "c65"; "c66"; "c67"; "c68"; "c68-noalloc"; "c68mt"], fun value -> implementation := value),
+    "plain, complemented, table, c, c64, c65, c66, c67, c68, c68-noalloc ou c68mt (défaut : table)";
 ]
 
 let () =
@@ -49,7 +54,7 @@ let () =
     | "plain" -> (module Robdds.Plain.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "complemented" -> (module Robdds.Complemented.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "table" -> (module Robdds.Table.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
-    | ("c" | "c64" | "c65" | "c66" | "c67" | "c68" | "c68-noalloc") as name ->
+    | ("c" | "c64" | "c65" | "c66" | "c67" | "c68" | "c68-noalloc" | "c68mt") as name ->
         let module Indexed = Connect4.Case.Indexed_with_copies (struct let width = !width let height = !height end)(Options) in
         (match name with
         | "c" -> (module Robdds.C_simple.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
@@ -58,6 +63,7 @@ let () =
         | "c66" -> (module Robdds.C66.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c67" -> (module Robdds.C67.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c68" -> (module Robdds.C68.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
+        | "c68mt" -> (module Robdds.C68MT.Make(struct let workers = !workers let segments = !segments end)(Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c68-noalloc" -> (module Robdds.C68_noalloc.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | _ -> assert false)
     | _ -> assert false)) in
@@ -147,5 +153,10 @@ let () =
       let s = ae.cache in
       Format.printf "BENCH_C68_ANDEXISTS_CACHE {\"cache\":{\"new_size\":%Ld,\"old_size\":%Ld,\"hits_new\":%Ld,\"hits_old\":%Ld,\"misses\":%Ld,\"promotions\":%Ld,\"rotations\":%Ld,\"live_nodes\":%Ld},\"variable_set_changes\":%Ld}\n"
         s.new_size s.old_size s.hits_new s.hits_old s.misses s.promotions s.rotations s.live_nodes ae.variable_set_changes
-    ) backend
+    ) backend;
+    if !implementation = "c68mt" then begin
+      let s = Robdds.C68MT.stats () in
+      Format.printf "BENCH_C68MT {\"workers\":%d,\"segments\":%d,\"memory_bytes\":%Ld,\"peak_bytes\":%Ld,\"tasks\":%Ld,\"collections\":%Ld}\n"
+        s.workers (Array.length s.segments) s.memory_bytes s.peak_bytes s.tasks s.collections
+    end
   end

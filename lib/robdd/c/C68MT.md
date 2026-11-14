@@ -1,0 +1,331 @@
+# C68MT
+
+`Robdds.C68MT.Make(Config)(Var)` est une adaptation de C68, conforme à
+`Intf.S`, avec feuilles de vérité 64 bits et arêtes complémentées. Son moteur
+natif partage un seul graphe canonique et les caches entre tous les travailleurs
+et tous les domaines OCaml du processus.
+
+```ocaml
+module Config = struct
+  let workers = 4
+  let segments = 256
+end
+module B = Robdds.C68MT.Make(Config)(Variables)
+let result = B.and_exists selected (B.conj operands) constraint_bdd
+```
+
+L'application du foncteur initialise le moteur avant ses constantes. Les
+applications suivantes doivent demander exactement la même configuration,
+sinon `Invalid_argument` est levée. `workers` est le nombre total de threads
+natifs de calcul (1 à 1024), sans compter les domaines appelants. `segments`
+est une puissance de deux comprise entre 1 et 1 048 576. Un échec d'allocation
+ou de création partielle du pool remonte comme `Out_of_memory`, après arrêt
+et nettoyage des threads déjà créés. Le moteur vit jusqu'à la fin du processus ;
+il n'existe pas de réinitialisation ni d'arrêt avec des racines encore détenues.
+
+## Base C68 et adaptations
+
+`robdd_68mt.c` reprend les types et les fonctions de `robdd_68.c` : feuilles,
+égalité, négation, hash des nœuds, normalisation de `make`, `and_body68`,
+`and_tab_`/`and_tab`/`multi_and`, AndExists, polarity_flip et comptage avec
+le mémo khash de C68. Les transformations et la collecte du support dans
+`backend_68mt.c` sont reprises de `backend_68.c`.
+
+Sur la cible x86-64, une valeur `robdd_i` occupe **16 octets** et un nœud
+`robdd_s` **40 octets**, comme C68. Des assertions à la compilation et un
+contrôle via `stats.node_bytes` empêchent de réintroduire le format 88 octets.
+Le compteur et l’indice de variable restent réunis dans `nref_var` (24/8 bits),
+avec des accès atomiques. `uid` reste sur 32 bits, non recyclé ; l’épuisement
+remonte comme échec contrôlé avant tout débordement.
+
+`c68mt_runtime.h` contient les adaptations de concurrence : stockage des
+segments et des caches, interning partagé après normalisation, allocation,
+récupération et pool. Les tables segmentées utilisent leur propre stockage
+à sondage ouvert ; elles remplacent la table unique khash monolithique et
+les générations monolithiques de C68. Les caches AndExists et polarity_flip
+incluent l’ensemble exact de variables dans leur clé, au lieu d’invalider
+le contexte global à chaque changement.
+
+Le comptage de références immédiat de C68 devient une protection des racines
+et intermédiaires : les enfants sont tracés par le GC global. La libération
+physique est différée jusqu’à une collection sûre. Ce changement de durée de
+vie est nécessaire aux lectures et à l’interning concurrents ; il ne change
+ni la représentation logique ni la normalisation des ROBDD.
+
+Le multi-AND conserve le tri par indice décroissant et la réduction équilibrée
+de C68 à l’intérieur de chaque partition. Son lanceur organise les partitions
+sur tous les travailleurs selon les règles ci-dessous.
+
+## Calcul et synchronisation
+
+La table unique possède une vraie table indépendante par segment, avec son
+mutex. Le hash de la clé choisit le segment ; les autres bits servent au
+placement dans la table. Les créations concurrentes du même triplet normalisé
+retournent le même nœud. Les capacités de remplacement sont réservées et
+allouées hors verrou ; la recherche est refaite avant publication. Le rehash
+sous verrou n'alloue pas et ne demande jamais de GC.
+
+AND et AndExists ne soumettent du travail au pool que lorsque l'indice maximal
+des opérandes dépasse strictement 30 (`MT_PARALLEL_THRESHOLD`, défini une seule
+fois dans `c68mt_runtime.h`). À partir de ce seuil, leurs branches
+peuvent se répartir entre travailleurs ; à l'indice 30 ou moins, le calcul reste
+dans le thread appelant, sans soumission même pour l'appel racine. Les cas
+élémentaires et les résultats déjà en cache sont résolus avant toute soumission,
+y compris au-dessus de 30. Une branche récursive déjà résolue ne devient donc
+pas une tâche ; le multi-AND conserve ses partitions initiales sur tous les
+travailleurs.
+
+Le chemin local de `mt_pair` est choisi avant la préparation du descripteur et
+le prétest du cache d’une branche : sous le seuil, avec un seul travailleur ou
+sans demande de travail non couverte par la file, il appelle directement la
+récursion. Au-dessus de 30, les appels suivants peuvent à nouveau publier une
+branche dès que des workers attendent. Il n’y a plus de coupure fixe après
+`ceil(log2(4 * workers))` niveaux. Le seuil 30 demandé est conservé.
+
+Le multi-AND organise lui-même des tours de réduction parallèles. Son premier
+tour confie une partition à chacun des travailleurs configurés, sans condition
+sur les indices de variables. Les partitions utiles regroupent au moins deux
+opérandes lorsque c'est possible ; celles qui restent vides renvoient `true`.
+Chaque partition initiale est affectée à un travailleur distinct. Les tours
+suivants réduisent les résultats intermédiaires en parallèle jusqu'au résultat
+unique. Les AND effectués dans une partition peuvent à leur tour créer des
+sous-tâches seulement au-dessus de l'indice 30.
+
+Les appelants du pool attendent hors du moteur et du verrou du runtime OCaml.
+Les travailleurs en attente reprennent d’abord leur branche attendue si elle
+est encore en file, puis aident les sous-tâches du même calcul, indépendamment
+de leur profondeur logique. Une marge de la moitié de la pile native est
+conservée avant d’emprunter une autre branche ou de créer une sous-tâche ;
+cette protection utilise les adresses des cadres C, séparément de la profondeur
+du BDD. Les partitions racines ne sont jamais empruntées pendant une jonction.
+Les demandes racines ordinaires sont accessibles à tout travailleur ; les
+partitions du multi-AND ne sont exécutées que par leur travailleur désigné.
+
+Les workers garés dans le pool ou dans une jonction signalent leur demande
+de travail. Les producteurs ne publient que si les tâches déjà en file dans
+leur contexte ne couvrent pas cette demande. La condition est revérifiée sous
+le mutex du pool avant publication. Le compteur de demande reste un signal
+de répartition ; il ne sert pas de racine au GC.
+
+Les sous-tâches récursives sont ajoutées en tête de la file commune : c’est
+une pile LIFO, sans tri global par indice de variable. Lorsqu’aucune tâche
+admissible n’est disponible, une jonction attend une notification d’arrivée
+de travail ou de terminaison, au lieu de dormir par tranches fixes de 50 µs.
+Elle se retire des participants actifs au GC avant de se garer, en conservant
+ses intermédiaires protégés, et se réinscrit avant de reprendre le calcul.
+Le prédicat d’attente et la publication des terminaisons sont synchronisés
+par le mutex du pool pour éviter un réveil perdu. Le cas exceptionnel d’une
+entrée native imbriquée conserve une attente courte avec points sûrs.
+
+La file globale et chaque contexte autorisent au plus `4 * workers`
+sous-tâches en attente. Une tâche rend sa place dès qu’elle est prise, avant
+son exécution ; un parent suspendu ne consomme donc pas une place qui pourrait
+alimenter un worker libre. Les tâches en cours s’exécutent sur le nombre fixe
+de workers. Les cadres suspendus restent dans leurs piles natives, dont la
+marge est vérifiée séparément. Une soumission refusée ne conserve aucune place.
+Les lots racines ne consomment pas le quota récursif par contexte, mais sont
+compris dans la borne de la file globale. La fin d’un calcul est toujours
+attendue via ses tâches, et non via le nombre d’entrées restant dans la file.
+
+Les partitions et les tours d’un multi-AND partagent le contexte et réutilisent
+les places dès que les workers prennent les tâches.
+
+Le multi-AND publie son premier lot complet
+avant de réveiller tous les travailleurs ; le nombre de partitions décroît
+ensuite à chaque tour. Aucun thread n'est créé par opération.
+
+Les autres opérations restent séquentielles et sûres pendant les calculs
+parallèles. Count, polarity_flip, renommage et suppression de variables sont natifs.
+Les transformations emploient des mémos locaux à l'appel, dont les résultats
+sont protégés par des références atomiques pendant les GC concurrents. Le
+renommage valide l'ordre du support réellement présent et retourne ce support
+pour reconstruire les métadonnées OCaml. Les mémos, les résultats et le buffer
+de support sont comptabilisés dans le budget du moteur. Les stubs libèrent le
+verrou du runtime OCaml pendant ces parcours. Les backends historiques conservent leur verrou et leur comportement.
+
+## Caches
+
+Trois caches distincts AND, AndExists et polarity_flip possèdent chacun deux
+générations par segment. Leurs clés contiennent les identités non recyclées,
+les polarités et, pour les transformations, le bitmap exact de 256 variables.
+Il n'y a pas de contexte global mutable de quantification, ni de duplication
+par travailleur. Les contextes différents peuvent coexister.
+
+Le hash AND ignore le bitmap de quantification, toujours vide pour cette
+opération. Les verrous de segment tentent d’abord une acquisition immédiate ;
+le compteur d’attente ne chronomètre que les acquisitions ayant rencontré un
+verrou occupé. Il ne comprend plus le coût des acquisitions immédiates.
+
+Une recherche protège le résultat avant de quitter le verrou. Les hits `old`
+sont promus lorsque `new` dispose de place, avec un tombstone préservant les
+chaînes de sondage. Le cache grandit progressivement ; à défaut, une petite
+table préallouée hors verrou permet une rotation locale. Les allocations
+optionnelles qui échouent encore après la tentative de rotation locale
+déclenchent une récupération des générations `old` hors verrou, puis une
+nouvelle tentative. Atteindre la cible de croissance ne provoque donc pas
+à lui seul un arrêt global. Un cache peut ensuite renoncer à l’insertion.
+Une opération dont le contexte est en échec ne mémorise jamais son résultat
+provisoire dans le cache.
+
+## Références et GC
+
+Chaque résultat natif possède une référence atomique de protection, y compris
+les racines OCaml, les résultats de tâches et les intermédiaires récursifs.
+Les enfants sont des arêtes immuables tracées par le GC, pas des références
+comptées. Un opérande de tâche emprunté reste accessible depuis ses parents
+protégés jusqu'à la jonction. Une table unique ne retient pas ses nœuds.
+
+Le collecteur stop-the-world suspend tous les participants aux points sûrs,
+sans verrou de segment détenu. Les threads inactifs ou en attente d'une demande
+racine ne sont pas des participants actifs. Il invalide les trois caches,
+marque depuis les références protégées, reconstruit les tables uniques sans
+allocation et restitue les slabs entièrement libres. Les réservations de
+nœuds non encore internés sont protégées et tracées, mais jamais publiées par
+le collecteur.
+
+`mt_safe()` lit d’abord le drapeau atomique `mt.collecting`. Sans demande de
+pause, il retourne sans prendre de mutex. Lors d’un GC ou d’un snapshot, il
+prend `world_lock`, se retire des participants actifs et attend la reprise.
+`mt_enter` et `mt_leave` prennent, eux, ce verrou pour enregistrer les entrées
+et sorties des participants ; ils ne sont pas exécutés à chaque nœud récursif.
+
+Les points sûrs des AND/AndExists sont placés avant l’expansion d’un cache
+manqué. Les cas triviaux et les hits retournent en temps borné sans ce contrôle.
+`make` ne contrôle plus le drapeau avant ses chemins table ou réduction : ils
+sont bornés et sans allocation, et l’internement binaire conserve le contrôle
+dans sa boucle de tentative. Il faut garder le point avant la récursion : un
+long calcul peut réduire tous ses résultats à des constantes et ne jamais
+atteindre l’internement. Les parcours de lecture, les transformations et les
+attentes conservent leurs propres points sûrs.
+
+Les slabs ont 256 emplacements. Chaque travailleur peut réserver localement
+au plus 15 emplacements libres ; le collecteur révoque ces réserves avant de
+reconstruire les listes libres. Les identifiants 32 bits ne sont pas réutilisés,
+même lorsque les adresses le sont. Ils sont distribués par blocs aux travailleurs.
+Le format compact du nœud est celui de C68. Deux bits inutilisés du tag de
+la branche `true` portent les états interne « publié » et « marqué ». Ils ne
+modifient pas les deux bits logiques table/binaire et négation. La marque est
+modifiée uniquement pendant l’arrêt global ; les tags des deux branches sont
+nettoyés avant publication d’un nœud. Les slots libres réutilisent le stockage
+de la branche `false` pour leur chaînage et gardent un en-tête nul. Aucun champ
+supplémentaire n’est ajouté au nœud vivant. Tout parcours brut, y compris les
+oracles C de test, doit participer au protocole `mt_enter`/`mt_leave`.
+
+`Robdds.C68MT.collect ()` force une collection et vide les caches, en préservant
+les racines détenues et les opérations en cours. Une collecte est également
+déclenchée lorsque les allocations indispensables n'entrent plus dans le budget.
+
+## Budget et diagnostics
+
+`ROBDD_C68MT_MEMORY_LIMIT=50Go` fixe le budget. Les entiers positifs en octets,
+les unités décimales `Ko`…`Eo`/`KB`…`EB` et binaires `KiB`…`EiB` sont acceptés.
+Espaces, signes, zéro et débordements sont rejetés. Le défaut est la moitié du
+minimum entre RAM physique, limites cgroup v1/v2 détectées dans la hiérarchie
+Linux et `RLIMIT_AS`. Les montages cgroup usuels sous `/sys/fs/cgroup` sont
+inspectés, y compris les groupes parents du processus.
+
+La comptabilité réserve les octets avant allocation sous une synchronisation
+commune. Elle inclut le gestionnaire, les mutex, les tables, les slabs, les
+boîtes de racines, les demandes, les mémos temporaires et les piles des threads
+natifs (2 Mio plus une page de garde chacun). Ancienne et nouvelle capacité
+sont comptées simultanément pendant un agrandissement. Les réserves locales
+restent comptées dans leurs slabs.
+
+Une réserve de 10 % est inaccessible aux caches. Chaque nouvelle réservation
+de cache doit tenir dans un huitième du solde global après cette réserve, au
+moment même de la réservation. Les besoins indispensables peuvent utiliser
+la réserve. Sous pression, un seul coordinateur purge les générations `old`,
+puis tous les caches et les nœuds morts avant de retenter l'allocation. Un échec
+persistant fait échouer proprement l'opération après jonction de ses tâches.
+
+Le plafond ne borne pas le RSS : le runtime OCaml, ses piles et les petits
+buffers de marshaling des stubs, les métadonnées internes de malloc/pthread
+et les buffers externes de diagnostic ne sont pas des allocations du moteur.
+Les allocations du moteur passent par sa comptabilité, sauf le mémo khash
+local du comptage, repris tel quel de C68 : ce temporaire est libéré à la fin
+de l’appel et ne fait pas partie du budget natif persistant.
+
+`Robdds.C68MT.stats ()` produit un instantané cohérent, avec une brève pause
+sans purge. Il contient mémoire engagée et pic, refus de réservation, GC,
+octets récupérés, tâches, créations dupliquées et statistiques par segment.
+`segment.caches.(0/1/2)` correspond à AND/AndExists/polarity_flip. Les compteurs
+incluent hits, misses, promotions, rotations, évictions, entrées et octets.
+Les segments exposent également interning, sondages et attente des mutex.
+`worker_stats` donne tâches et CPU par travailleur ; les slabs et emplacements
+libres permettent d'estimer la fragmentation. Les compteurs sont cumulatifs.
+
+`collections` compte les collections complètes ; `old_purges` comprend aussi
+les purges des seules générations anciennes. `gc_ns` mesure le travail du
+collecteur après le rendez-vous. `recovery_pause_ns` inclut le rendez-vous et
+ce travail ; `recovery_wait_ns` isole le rendez-vous. Ces deux derniers
+compteurs somment les pauses des coordinateurs, sans compter plusieurs fois
+les attentes simultanées des travailleurs. Les snapshots sans purge sont
+exclus de ces durées. Les attentes de mutex, mesurées par travailleur, peuvent
+en revanche se chevaucher et ne s’additionnent pas au temps écoulé.
+
+
+
+## Utilisation et vérification
+
+```sh
+dune exec bin/main.exe -- --implementation c68mt --workers 4 --segments 256 \
+  --width 4 --height 3 --align 3 --gravity --c-stats
+dune exec bench/king_rook_worker.exe -- c68mt --workers 4 --segments 256
+dune exec bench/king_bishop_knight_worker.exe -- c68mt --workers 4 --max-plies 5
+dune exec bench/material_worker.exe -- --implementation c68mt --workers 4 --material KQvK
+```
+
+`bin/chessSolve.exe` et le worker de qualification des symétries acceptent aussi
+`--implementation c68mt`, `--workers` et `--segments`. Les exécutables existants
+conservent leurs valeurs par défaut. Les profils historiques `--profile` et
+`--perft` restent réservés aux backends déjà pris en charge ; c68MT possède ses
+propres statistiques.
+
+```sh
+dune exec test/test_c68mt.exe
+dune exec test/test_c68mt_internal.exe
+cc -std=gnu11 -pthread -O1 -g -fsanitize=address,undefined \
+  -fno-omit-frame-pointer -DC68MT_STANDALONE -Ilib/robdd/c \
+  test/c68mt_probe.c -o /tmp/c68mt-asan
+/tmp/c68mt-asan 4
+# Vérification de concurrence séparée : remplacer address,undefined par thread.
+dune build @all
+python3 bench/c68mt_benchmark.py --output /tmp/c68mt-native.json
+# Franchir le seuil AND/AndExists de 30 :
+python3 bench/c68mt_benchmark.py --width 16 --depth 40 --output /tmp/c68mt-above30.json
+# Fournir des lots utiles aux 16 travailleurs du multi-AND :
+python3 bench/c68mt_benchmark.py --workloads multi_and --width 32 --depth 20 \
+  --operands 32 --output /tmp/c68mt-multi32.json
+python3 bench/c68mt_benchmark.py --workloads KQvK KRvK KBNvK connect4 \
+  --workers 4 8 16 --timeout 45 --repeats 1 --output /tmp/c68mt-games.json
+```
+
+Le benchmark lance les processus successivement, compare les résultats à C68,
+et conserve le temps mural, le CPU cumulé et le pic RSS via le superviseur
+natif. Les cas natifs enregistrent aussi les tâches, travailleurs utilisés et
+mémoire comptabilisée. Les timeouts sont enregistrés, pas assimilés à une
+validation. KBNvK utilise un horizon de cinq demi-coups par défaut ; `--full`
+demande le point fixe. Les seuils de parallélisation sont des valeurs initiales,
+pas une garantie d'accélération pour chaque charge ou chaque nombre de threads.
+
+Les résultats ponctuels et les graphiques sont produits hors du dépôt, par
+exemple sous `/tmp`. Le générateur SVG reçoit explicitement son entrée et sa
+sortie ; il ne recrée pas de campagnes aux noms prédéfinis dans `bench`.
+
+```sh
+python3 bench/c68mt_plot.py --kind native \
+  --input /tmp/c68mt-native.json --output /tmp/c68mt-native.svg
+python3 bench/c68mt_plot.py --kind games \
+  --input /tmp/c68mt-games.json --output /tmp/c68mt-games.svg
+```
+
+Pour comparer les moteurs, fixer le même budget natif, par exemple avec
+`ROBDD_C68_MEMORY_LIMIT=2GiB` et `ROBDD_C68MT_MEMORY_LIMIT=2GiB`. La limite
+virtuelle seule ne donne pas les mêmes budgets par défaut aux deux moteurs.
+Les mesures de performance doivent porter sur la version à évaluer : les
+résultats d’une ancienne variante ou d’un cas synthétique ne qualifient pas
+les jeux complets.
+
+Pour une campagne composée uniquement de jeux, le lanceur choisit par défaut
+45 secondes et MT 4/8/16, avec C68 comme référence. Le graphique des jeux exclut
+MT 1 et MT 2 et affiche le CPU cumulé en complément du temps écoulé.

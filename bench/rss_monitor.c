@@ -28,7 +28,8 @@ int main(int argc, char **argv) {
   double timeout, start, elapsed;
   char *end;
 
-  int exec_mode = argc >= 2 && strcmp(argv[1], "--exec") == 0;
+  int cpu_report = argc >= 2 && strcmp(argv[1], "--exec-cpu") == 0;
+  int exec_mode = cpu_report || (argc >= 2 && strcmp(argv[1], "--exec") == 0);
   int timeout_arg = exec_mode ? 2 : 3;
   int memory_arg = exec_mode ? 3 : 4;
   int stdout_arg = exec_mode ? 4 : 5;
@@ -82,6 +83,10 @@ int main(int argc, char **argv) {
   elapsed = now() - start;
   exit_code = WIFEXITED(status) ? WEXITSTATUS(status) :
               WIFSIGNALED(status) ? -WTERMSIG(status) : 255;
-  printf("%d %d %ld %.9f\n", exit_code, timed_out, usage.ru_maxrss, elapsed);
+  if (cpu_report)
+    printf("%d %d %ld %.9f %.9f\n", exit_code, timed_out, usage.ru_maxrss, elapsed,
+           usage.ru_utime.tv_sec + usage.ru_utime.tv_usec / 1e6 +
+           usage.ru_stime.tv_sec + usage.ru_stime.tv_usec / 1e6);
+  else printf("%d %d %ld %.9f\n", exit_code, timed_out, usage.ru_maxrss, elapsed);
   return 0;
 }

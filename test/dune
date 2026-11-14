@@ -218,3 +218,23 @@
 (test
  (name test_polarity_flip)
  (libraries robdds))
+
+(test
+ (name test_c68mt)
+ (libraries robdds))
+
+(test
+ (name test_c68mt_internal)
+ (foreign_stubs
+  (language c)
+  (names c68mt_probe)
+  (include_dirs ../lib/robdd/c)
+  (extra_deps ../lib/robdd/c/robdd_68mt.c ../lib/robdd/c/backend_68mt.c
+              ../lib/robdd/c/c68mt_runtime.h ../lib/robdd/c/khash.h)
+  (flags (:standard -std=gnu11 -w)))
+ (link_flags -cclib -lpthread))
+
+(rule
+ (alias runtest)
+ (deps test_c68mt_cli.py ../bin/main.exe)
+ (action (run python3 %{dep:test_c68mt_cli.py} %{dep:../bin/main.exe})))

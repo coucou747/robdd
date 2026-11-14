@@ -742,3 +742,16 @@ les contrôles et la sélection des valeurs par défaut. Les données brutes son
 `material.svg` à quatre pièces reste conservé.
 Le benchmark des ordres adaptés aux symétries est dans
 [canonical-chess-orders.json](bench/canonical-chess-orders.json).
+
+Le backend parallèle **c68mt** s'initialise par
+`Robdds.C68MT.Make(Config)(Var)`, où `Config` fournit `workers` et `segments`
+(4 et 256 sont les valeurs CLI par défaut). AND, multi-AND et AndExists utilisent
+un pool natif, un graphe canonique partagé et des caches segmentés. Exemple :
+`dune exec bin/main.exe -- --implementation c68mt --workers 4 --segments 256 --width 4 --height 3 --align 3 --gravity`.
+Son budget indépendant se règle avec `ROBDD_C68MT_MEMORY_LIMIT` ; les diagnostics
+et le GC explicite sont `C68MT.stats ()` et `C68MT.collect ()`.
+Voir les [invariants et commandes de validation](lib/robdd/c/C68MT.md).
+
+Il reprend la représentation et les algorithmes natifs de C68 : valeurs de
+16 octets et nœuds de 40 octets sur x86-64. Les adaptations multithread portent
+sur les tables partagées, la durée de vie des références, le GC et l'ordonnanceur.

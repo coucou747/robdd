@@ -20,9 +20,11 @@ OEIS_WHITE = [1840, 1200, 3216, 15960, 39752, 45192, 48396, 40408, 42720,
               33580, 1104]
 
 
-def run_one(worker, monitor, backend, timeout, memory_mib, max_plies):
+def run_one(worker, monitor, backend, timeout, memory_mib, max_plies, workers=4, segments=256):
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         args = [worker, backend] + ([] if max_plies is None else ["--max-plies", str(max_plies)])
+        if backend == "c68mt":
+            args += ["--workers", str(workers), "--segments", str(segments)]
         process = subprocess.Popen(
             [monitor, "--exec", str(timeout), str(memory_mib * 1024 * 1024),
              str(out.fileno()), str(err.fileno()), *args], stdout=subprocess.PIPE,
@@ -152,7 +154,9 @@ def main():
     parser.add_argument("--memory-mib", type=int, default=3072)
     parser.add_argument("--max-plies", type=int, default=5)
     parser.add_argument("--full", action="store_true", help="Poursuivre jusqu'au point fixe")
-    parser.add_argument("--backends", nargs="+", choices=BACKENDS, default=BACKENDS)
+    parser.add_argument("--backends", nargs="+", choices=BACKENDS + ["c68mt"], default=BACKENDS)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--segments", type=int, default=256)
     args = parser.parse_args()
     if args.timeout <= 0 or args.memory_mib <= 0 or args.max_plies < 0:
         parser.error("Les limites doivent être positives")
@@ -162,7 +166,7 @@ def main():
     for backend in args.backends:
         print(f"Mesure de {backend}…", flush=True)
         result = run_one(os.path.abspath(args.worker), os.path.abspath(args.monitor), backend,
-                         args.timeout, args.memory_mib, max_plies)
+                         args.timeout, args.memory_mib, max_plies, args.workers, args.segments)
         if result["status"] == "ok":
             signature = (result["complete"], result["counts"], result["layers"])
             if reference is None:

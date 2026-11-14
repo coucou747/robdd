@@ -1,13 +1,18 @@
+let implementation = ref "c68"
+let workers = ref 4
+let segments = ref 256
 module Q=Robdds.Quotient
 let model=ref "rook" and strategy=ref "filter" and horizon=ref (-1)
-let ()=Arg.parse ["--model",Arg.Symbol(["rook";"kbn"],(:=) model),"Finale spécialisée";
+let ()=Arg.parse ["--workers", Arg.Set_int workers, "Travailleurs c68MT (défaut : 4)";
+    "--segments", Arg.Set_int segments, "Segments c68MT (défaut : 256)";
+    "--implementation",Arg.Symbol(["c68";"c68mt"],(:=) implementation),"Backend (défaut : c68)";"--model",Arg.Symbol(["rook";"kbn"],(:=) model),"Finale spécialisée";
                   "--canonicalization",Arg.Symbol(Q.strategies,(:=) strategy),"Stratégie";
                   "--max-plies",Arg.Set_int horizon,"Horizon KBNK"] (fun _->raise(Arg.Bad "argument")) "qualification spécialisée"
 module O=struct let strategy=Q.of_string !strategy let copies=Q.copies strategy end
 let ()=if !model="rook" then begin
   let module K=Chess.King_rook_symbolic in
   let module V=K.Var_with_copies(O) in
-  let module B=Robdds.C68.Make(V) in
+  let module B=(val (if !implementation="c68mt" then (module Robdds.C68MT.Make(struct let workers = !workers let segments = !segments end)(V) : Robdds.Intf.S with type var = V.t) else (module Robdds.C68.Make(V) : Robdds.Intf.S with type var = V.t))) in
   let module S=K.Make_with_options(B)(O) in
   Printf.eprintf "Roi-tour %s : construction…\n%!" !strategy;
   let r=S.build () in
@@ -19,7 +24,7 @@ let ()=if !model="rook" then begin
 end else begin
   let module K=Chess.King_bishop_knight in
   let module V=K.Var_with_copies(O) in
-  let module B=Robdds.C68.Make(V) in
+  let module B=(val (if !implementation="c68mt" then (module Robdds.C68MT.Make(struct let workers = !workers let segments = !segments end)(V) : Robdds.Intf.S with type var = V.t) else (module Robdds.C68.Make(V) : Robdds.Intf.S with type var = V.t))) in
   let module S=K.Make_with_options(B)(O) in
   Printf.eprintf "KBNK %s : construction…\n%!" !strategy;
   let max_plies=if !horizon<0 then None else Some !horizon in

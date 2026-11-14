@@ -1,0 +1,571 @@
+#include "backend.h"
+#include "robdd_68mt.c"
+
+static mt_bdd *mt_box(mt_bdd a) {
+  mt_bdd *p=mt_alloc(sizeof(*p));
+  if(p) *p=a; else mt_unpin(a);
+  return p;
+}
+static void *mt_constant(int x) {
+  mt_enter(); void *p=mt_box(mt_table(x ? UINT64_MAX : 0)); mt_leave(); return p;
+}
+static void *mt_node_native(int v,const void *t,const void *f) {
+  if(v<0 || v>255) return NULL;
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd result=mt_make(v,*(const mt_bdd *)t,*(const mt_bdd *)f,&ctx);
+  void *p=NULL; if(!atomic_load(&ctx.failed)) p=mt_box(result); else mt_unpin(result);
+  mt_leave(); return p;
+}
+static int mt_top(const void *p) {
+  mt_enter(); mt_bdd a=*(const mt_bdd *)p;
+  int v=a.i==binary ? (int)robdd_var(a.r.binary) : table_top(a.r.table); mt_leave(); return v;
+}
+static int mt_children(const void *p,void **t,void **f) {
+  mt_enter(); mt_bdd a=*(const mt_bdd *)p,high,low;
+  if(a.i==binary) { high=a.r.binary->true; low=a.r.binary->false; if(a.not) { high=mt_not(high); low=mt_not(low); } }
+  else { int v=table_top(a.r.table); if(v<0) { *t=*f=NULL; mt_leave(); return 0; }
+    high=mt_table(table_branch(a.r.table,v,1)); low=mt_table(table_branch(a.r.table,v,0)); }
+  /* Pin both children before an allocation may collect. */
+  mt_pin(high); mt_pin(low);
+  *t=mt_box(high); *f=mt_box(low);
+  if(!*t || !*f) {
+    if(*t) { mt_unpin(*(mt_bdd *)*t); mt_free(*t); }
+    if(*f) { mt_unpin(*(mt_bdd *)*f); mt_free(*f); }
+    *t=*f=NULL; mt_leave(); return 0;
+  }
+  mt_leave(); return 1;
+}
+static void mt_destroy(void *p) {
+  if(!p) return;
+  mt_enter(); mt_unpin(*(mt_bdd *)p); mt_free(p); mt_leave();
+}
+static struct robdd_key mt_key_native(const void *p) {
+  mt_enter(); mt_bdd a=*(const mt_bdd *)p;
+  struct robdd_key key={.kind=a.i==binary,.pointer=a.i==binary?(uintptr_t)a.r.binary:0,.bits=a.i==table?a.r.table:0,.negated=a.i==binary?a.not:0};
+  mt_leave(); return key;
+}
+static int mt_equal_native(const void *a,const void *b) {
+  mt_enter(); int eq=mt_eq(*(const mt_bdd *)a,*(const mt_bdd *)b); mt_leave(); return eq;
+}
+static void *mt_negate_native(const void *p) {
+  mt_enter(); void *out=mt_box(mt_copy(mt_not(*(const mt_bdd *)p))); mt_leave(); return out;
+}
+/* Publish a complete batch before waking the pool. Targeted multi-AND
+   partitions cannot be stolen by another worker, including neutral ones. */
+static void mt_run_tasks(struct mt_task *tasks,unsigned count) {
+  for(unsigned i=0;i<count;i++) { tasks[i].root=1; tasks[i].priority=256; atomic_init(&tasks[i].done,0); }
+  for(;;) {
+    mt_safe(); pthread_mutex_lock(&mt.pool_lock);
+    if(mt.queued<=mt.queue_cap-count) break;
+    pthread_mutex_unlock(&mt.pool_lock);
+    struct timespec delay={.tv_nsec=50000}; nanosleep(&delay,NULL);
+  }
+  struct mt_task **tail=&mt.queue;
+  while(*tail) tail=&(*tail)->next;
+  for(unsigned i=0;i<count;i++) { *tail=&tasks[i]; tail=&tasks[i].next; }
+  *tail=NULL; mt.queued+=count;
+  pthread_cond_broadcast(&mt.pool_cond); pthread_mutex_unlock(&mt.pool_lock);
+  mt_leave();
+  pthread_mutex_lock(&mt.pool_lock);
+  for(unsigned i=0;i<count;i++)
+    while(!atomic_load_explicit(&tasks[i].done,memory_order_acquire))
+      pthread_cond_wait(&mt.completion_cond,&mt.pool_lock);
+  pthread_mutex_unlock(&mt.pool_lock);
+  mt_enter();
+}
+static mt_bdd mt_run(struct mt_task *t) {
+  mt_run_tasks(t,1); atomic_fetch_add(&mt.operations,1); return t->result;
+}
+struct mt_job { struct mt_context ctx; struct mt_task task; };
+static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t n,int op) {
+  mt_enter();
+  mt_bdd left=*(const mt_bdd *)a,right=*(const mt_bdd *)b;
+  if(op==2) { left=mt_not(left); right=mt_not(right); }
+  unsigned va=left.i==binary ? robdd_var(left.r.binary) : 5, vb=right.i==binary ? robdd_var(right.r.binary) : 5;
+  struct mt_context ctx; mt_context_init(&ctx,vars,n);
+  unsigned actual_op=op==2 ? 0 : (unsigned)op;
+  struct mt_key key; mt_bdd out; int failed;
+  if(mt_apply_ready(left,right,&actual_op,&ctx,&key,&out)) {
+    failed=atomic_load(&ctx.failed); atomic_fetch_add(&mt.operations,1);
+  } else if(va<=MT_PARALLEL_THRESHOLD && vb<=MT_PARALLEL_THRESHOLD) {
+    out=mt_apply(left,right,actual_op,&ctx,0); failed=atomic_load(&ctx.failed);
+    atomic_fetch_add(&mt.operations,1);
+  } else {
+    struct mt_job *job=mt_alloc(sizeof(*job));
+    if(!job) { mt_leave(); return NULL; }
+    mt_context_init(&job->ctx,vars,n);
+    job->task=(struct mt_task){.a=left,.b=right,.op=actual_op,.ctx=&job->ctx};
+    out=mt_run(&job->task); failed=atomic_load(&job->ctx.failed); mt_free(job);
+  }
+  if(op==2) out=mt_not(out);
+  void *boxed=NULL;
+  if(!failed) boxed=mt_box(out); else mt_unpin(out);
+  mt_leave(); return boxed;
+}
+static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0); }
+static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2); }
+static void *mt_exists_native(const void *a,const void *b,const int *vars,size_t n) { return mt_binary_native(a,b,vars,n,1); }
+static void *mt_multi_native(const void *const *values,size_t n) {
+  /* C68's reducer takes an int and materializes compact robdd values. */
+  if(!n || n>(size_t)INT_MAX || n>SIZE_MAX/sizeof(robdd)) return NULL;
+  mt_enter();
+  struct mt_job *job=mt_alloc(sizeof(*job));
+  struct mt_task *tasks=NULL;
+  const void **copy=NULL, **pointers=NULL;
+  mt_bdd *partials=NULL;
+  void *boxed=NULL;
+  if(!job) goto cleanup;
+  mt_context_init(&job->ctx,NULL,0);
+  tasks=mt_alloc(mt.workers*sizeof(*tasks));
+  copy=mt_alloc(n*sizeof(*copy));
+  pointers=mt_alloc(mt.workers*sizeof(*pointers));
+  partials=mt_alloc(2*mt.workers*sizeof(*partials));
+  if(!tasks || !copy || !pointers || !partials) goto cleanup;
+  memcpy(copy,values,n*sizeof(*copy));
+  const void *const *input=copy;
+  size_t count=n;
+  unsigned source=0, owned=0, first=1;
+  for(;;) {
+    /* Give each useful partition at least two operands where possible. Thus
+       four operands already compute two ANDs in parallel, even below var 31.
+       All configured workers receive an initial task; empty partitions = true. */
+    unsigned groups=(unsigned)(count/2<mt.workers ? count/2 : mt.workers);
+    if(!groups) groups=1;
+    unsigned batch=first ? mt.workers : groups;
+    size_t offset=0;
+    for(unsigned i=0;i<batch;i++) {
+      size_t length=i<groups ? count/groups+(i<count%groups) : 0;
+      tasks[i]=(struct mt_task){.multi=1,.target=i+1,.values=input+offset,
+                               .length=length,.ctx=&job->ctx};
+      offset+=length;
+    }
+    mt_run_tasks(tasks,batch);
+    if(owned) for(size_t i=0;i<count;i++) mt_unpin(partials[source*mt.workers+i]);
+    if(atomic_load(&job->ctx.failed)) {
+      for(unsigned i=0;i<batch;i++) mt_unpin(tasks[i].result);
+      break;
+    }
+    unsigned destination=1-source;
+    for(unsigned i=0;i<groups;i++) {
+      partials[destination*mt.workers+i]=tasks[i].result;
+      pointers[i]=&partials[destination*mt.workers+i];
+    }
+    /* Empty first-round tasks return only the neutral truth table. */
+    for(unsigned i=groups;i<batch;i++) mt_unpin(tasks[i].result);
+    if(groups==1) { boxed=mt_box(partials[destination*mt.workers]); break; }
+    input=pointers; count=groups; source=destination; owned=1; first=0;
+  }
+  atomic_fetch_add(&mt.operations,1);
+cleanup:
+  mt_free(partials); mt_free(pointers); mt_free(copy); mt_free(tasks); mt_free(job);
+  mt_leave(); return boxed;
+}
+static mt_bdd mt_flip_rec(mt_bdd a,struct mt_context *ctx) {
+  struct mt_context *saved=mt_current_context; mt_current_context=ctx;
+  mt_bdd out=polarity_flip_rec68(a); mt_current_context=saved; return out;
+}
+static void *mt_flip_native(const void *a,const int *vars,size_t n) {
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,vars,n);
+  mt_bdd out=mt_flip_rec(*(const mt_bdd *)a,&ctx); void *boxed=NULL;
+  if(!atomic_load(&ctx.failed)) boxed=mt_box(out); else mt_unpin(out);
+  mt_leave(); return boxed;
+}
+/* The transformations below are copied from backend_68.c. Only context,
+   safepoints and allocation wrappers differ for the shared manager. */
+static _Thread_local int and_cache_context_remove68;
+static void *mt_local_calloc(size_t n,size_t size) {
+  if(size && n>SIZE_MAX/size) return NULL;
+  return mt_try_alloc(n*size,0);
+}
+static void *mt_local_realloc(void *p,size_t bytes,int mandatory) {
+  void *out=mandatory ? mt_alloc(bytes) : mt_try_alloc(bytes,0);
+  if(!out) return NULL;
+  if(p) {
+    size_t old=((union mt_header *)p-1)->bytes-sizeof(union mt_header);
+    memcpy(out,p,old<bytes?old:bytes); mt_free(p);
+  }
+  return out;
+}
+struct transform_key {
+  uint64_t identity;
+  int kind, negated;
+};
+
+static uint64_t transform_hash(struct transform_key key) {
+  uint64_t x = key.identity ^ ((uint64_t)(unsigned)key.kind << 61) ^
+               ((uint64_t)(unsigned)key.negated << 60);
+  x += UINT64_C(0x9e3779b97f4a7c15);
+  x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return x ^ (x >> 31);
+}
+
+static int transform_key_equal(struct transform_key a, struct transform_key b) {
+  return a.kind == b.kind && a.negated == b.negated && a.identity == b.identity;
+}
+
+#undef kmalloc
+#undef kcalloc
+#undef krealloc
+#undef kfree
+#define kmalloc(n) mt_try_alloc((n),0)
+#define kcalloc(n,s) mt_local_calloc((n),(s))
+#define krealloc(p,n) mt_local_realloc((p),(n),0)
+#define kfree(p) mt_free(p)
+KHASH_INIT(seen68, struct transform_key, char, 0, transform_hash, transform_key_equal)
+KHASH_INIT(memo68, struct transform_key, robdd, 1, transform_hash, transform_key_equal)
+#undef kmalloc
+#undef kcalloc
+#undef krealloc
+#undef kfree
+#define kmalloc(n) malloc(n)
+#define kcalloc(n,s) calloc((n),(s))
+#define krealloc(p,n) realloc((p),(n))
+#define kfree(p) free(p)
+struct key_set { khash_t(seen68) *h; };
+struct transform_memo { khash_t(memo68) *h; };
+
+struct transform_context {
+  int remove_mode;
+  const int *remove_indices;
+  size_t remove_count;
+  const int *from_indices;
+  const int *to_indices;
+  size_t rename_count;
+  struct key_set seen;
+  struct transform_memo memo;
+  int *support;
+  size_t support_count, support_capacity;
+  int failed;
+};
+
+static struct transform_key transform_key_of(robdd value) {
+  struct transform_key key;
+  key.kind = value.i == table ? 0 : 1;
+  key.negated = value.i == table ? 0 : !!value.not;
+  key.identity = value.i == table ? value.r.table : (uint64_t)value.r.binary->uid;
+  return key;
+}
+
+/* -1 allocation failure, 0 already present, 1 inserted. */
+static int key_set_insert(struct key_set *set, struct transform_key key) {
+  if (!set->h) set->h = kh_init(seen68);
+  if (!set->h) return -1;
+  int added;
+  kh_put(seen68, set->h, key, &added);
+  return added < 0 ? -1 : added != 0;
+}
+static int memo_find(struct transform_memo *memo, struct transform_key key, robdd *out) {
+  if (!memo->h) return 0;
+  khiter_t k = kh_get(memo68, memo->h, key);
+  if (k == kh_end(memo->h)) return 0;
+  *out = kh_value(memo->h, k);
+  return 1;
+}
+static void memo_insert(struct transform_memo *memo, struct transform_key key, robdd value) {
+  if (!memo->h) memo->h = kh_init(memo68);
+  if (!memo->h) return;
+  int added;
+  khiter_t k = kh_put(memo68, memo->h, key, &added);
+  if (added > 0) { kh_value(memo->h, k) = value; retain(value); }
+}
+
+static int contains_index(const int *indices, size_t count, int value) {
+  size_t lo = 0, hi = count;
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    if (indices[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < count && indices[lo] == value;
+}
+
+static int mapped_index(const struct transform_context *ctx, int value) {
+  size_t lo = 0, hi = ctx->rename_count;
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    if (ctx->from_indices[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < ctx->rename_count && ctx->from_indices[lo] == value
+      ? ctx->to_indices[lo] : value;
+}
+
+static int support_add(struct transform_context *ctx, int var) {
+  size_t i;
+  int *support;
+  for (i = 0; i < ctx->support_count; ++i)
+    if (ctx->support[i] == var) return 1;
+  if (ctx->support_count == ctx->support_capacity) {
+    size_t capacity = ctx->support_capacity ? ctx->support_capacity * 2 : 32;
+    if (capacity < ctx->support_capacity || capacity > SIZE_MAX / sizeof(*support)) return 0;
+    support = mt_local_realloc(ctx->support, capacity * sizeof(*support),1);
+    if (!support) return 0;
+    ctx->support = support;
+    ctx->support_capacity = capacity;
+  }
+  ctx->support[ctx->support_count++] = var;
+  return 1;
+}
+
+static void logical_children(robdd value, robdd *yes, robdd *no) {
+  if (value.i == table) {
+    int var = table_top(value.r.table);
+    *yes = robdd_of_table(table_branch(value.r.table, var, 1));
+    *no = robdd_of_table(table_branch(value.r.table, var, 0));
+  } else {
+    *yes = value.r.binary->true;
+    *no = value.r.binary->false;
+    if (value.not) {
+      *yes = not(*yes);
+      *no = not(*no);
+    }
+  }
+}
+
+static int collect_support(struct transform_context *ctx, robdd value) {
+  mt_safe();
+  int var, inserted;
+  robdd yes, no;
+  struct transform_key key;
+  if (value.i == table) var = table_top(value.r.table);
+  else var = robdd_var(value.r.binary);
+  if (var < 0) return 1;
+  key = transform_key_of(value);
+  inserted = key_set_insert(&ctx->seen, key);
+  /* The visited set is optional: on allocation failure, visit again. */
+  if (!support_add(ctx, var)) return 0;
+  if (!inserted) return 1;
+  logical_children(value, &yes, &no);
+  return collect_support(ctx, yes) && collect_support(ctx, no);
+}
+
+static int compare_ints(const void *a, const void *b) {
+  int x = *(const int *)a, y = *(const int *)b;
+  return (x > y) - (x < y);
+}
+
+static int rename_order_valid(const struct transform_context *ctx) {
+  size_t i;
+  int previous = -1;
+  if (ctx->support_count > 1)
+    qsort(ctx->support, ctx->support_count, sizeof(*ctx->support), compare_ints);
+  for (i = 0; i < ctx->support_count; ++i) {
+    int renamed = mapped_index(ctx, ctx->support[i]);
+    if (renamed < 0 || (i && renamed <= previous)) return 0;
+    previous = renamed;
+  }
+  return 1;
+}
+
+static robdd transform_node(struct transform_context *ctx, robdd value) {
+  struct transform_key key;
+  robdd cached;
+  int var;
+  robdd yes, no, out;
+  mt_safe();
+  if (ctx->failed) return robdd_of_table(0);
+  if (value.i == table) var = table_top(value.r.table);
+  else var = robdd_var(value.r.binary);
+  if (var < 0) {
+    retain(value);
+    return value;
+  }
+  key = transform_key_of(value);
+  if (memo_find(&ctx->memo, key, &cached)) {
+    retain(cached);
+    return cached;
+  }
+  logical_children(value, &yes, &no);
+  yes = transform_node(ctx, yes);
+  mt_safe();
+  if (ctx->failed) return robdd_of_table(0);
+  no = transform_node(ctx, no);
+  if (ctx->failed) { release(yes); return robdd_of_table(0); }
+  if (ctx->remove_mode && contains_index(ctx->remove_indices, ctx->remove_count, var)) {
+    int previous_context = and_cache_context_remove68;
+    and_cache_context_remove68 = 1;
+    out = or(yes, no);
+    and_cache_context_remove68 = previous_context;
+  } else
+    out = make(ctx->remove_mode ? var : mapped_index(ctx, var), yes, no);
+  release(yes);
+  release(no);
+  if (allocation_failed68) {
+    release(out);
+    ctx->failed = 1;
+    return robdd_of_table(0);
+  }
+  memo_insert(&ctx->memo, key, out);
+  return out;
+}
+
+static void transform_context_clear(struct transform_context *ctx) {
+  kh_destroy(seen68, ctx->seen.h);
+  if (ctx->memo.h) {
+    for (khiter_t k = kh_begin(ctx->memo.h); k != kh_end(ctx->memo.h); ++k)
+      if (kh_exist(ctx->memo.h, k)) release(kh_value(ctx->memo.h, k));
+    kh_destroy(memo68, ctx->memo.h);
+  }
+}
+
+static void *mt_remove_impl(const void *root, const int *indices, size_t count) {
+  atomic_store(&mt_current_context->failed,0);
+  struct transform_context ctx = {0};
+  robdd result;
+  robdd *boxed;
+  int previous_context = and_cache_context_remove68;
+  and_cache_context_remove68 = 1;
+  and_create_caches();
+  ctx.remove_mode = 1;
+  ctx.remove_indices = indices;
+  ctx.remove_count = count;
+  /* C68 terminals are immutable after initialization. */
+  result = transform_node(&ctx, *(const robdd *)root);
+  transform_context_clear(&ctx);
+  if (ctx.failed || allocation_failed68) {
+    and_remove_caches();
+    and_cache_context_remove68 = previous_context;
+    return NULL;
+  }
+  boxed = mt_alloc(sizeof(*boxed));
+  if (!boxed) {
+    release(result);
+    and_remove_caches();
+    and_cache_context_remove68 = previous_context;
+    return NULL;
+  }
+  *boxed = result;
+  and_remove_caches();
+  and_cache_context_remove68 = previous_context;
+  return boxed;
+}
+
+static int mt_rename_impl(const void *root, const int *from, const int *to,
+                                   size_t count, void **out, int **support,
+                                   size_t *support_count) {
+  atomic_store(&mt_current_context->failed,0);
+  struct transform_context ctx = {0};
+  robdd result;
+  robdd *boxed;
+  size_t i;
+  ctx.from_indices = from;
+  ctx.to_indices = to;
+  ctx.rename_count = count;
+  for (i = 0; i < count; ++i)
+    if (to[i] < 0 || to[i] > UINT8_MAX) return 2;
+  for (i = 1; i < count; ++i)
+    if (from[i - 1] >= from[i]) return 2;
+  /* C68 terminals are immutable after initialization. */
+  if (!collect_support(&ctx, *(const robdd *)root)) {
+    transform_context_clear(&ctx);
+    mt_free(ctx.support);
+    return 1;
+  }
+  if (!rename_order_valid(&ctx)) {
+    transform_context_clear(&ctx);
+    mt_free(ctx.support);
+    return 2;
+  }
+  result = transform_node(&ctx, *(const robdd *)root);
+  if (ctx.failed || allocation_failed68) {
+    transform_context_clear(&ctx);
+    mt_free(ctx.support);
+    return 1;
+  }
+  boxed = mt_alloc(sizeof(*boxed));
+  if (!boxed) {
+    release(result);
+    transform_context_clear(&ctx);
+    mt_free(ctx.support);
+    return 1;
+  }
+  *boxed = result;
+  *out = boxed;
+  *support = ctx.support;
+  *support_count = ctx.support_count;
+  ctx.support = NULL;
+  transform_context_clear(&ctx);
+  return 0;
+}
+
+static void *mt_remove_native(const void *root,const int *vars,size_t n) {
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  struct mt_context *saved=mt_current_context; mt_current_context=&ctx;
+  void *out=mt_remove_impl(root,vars,n);
+  mt_current_context=saved; mt_leave(); return out;
+}
+static int mt_rename_native(const void *root,const int *from,const int *to,size_t n,
+                            void **out,int **support,size_t *count) {
+  *out=NULL; *support=NULL; *count=0;
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  struct mt_context *saved=mt_current_context; mt_current_context=&ctx;
+  int result=mt_rename_impl(root,from,to,n,out,support,count);
+  mt_current_context=saved; mt_leave(); return result;
+}
+static void mt_free_support(int *p) { mt_enter(); mt_free(p); mt_leave(); }
+/* The domain handling and memoized traversal are copied from C68. */
+static enum robdd_count_status mt_count_native(const void *root,const int *vars,size_t n,uintptr_t *out) {
+  mt_enter(); uint64_t count;
+  int ok=count_positions_domain68(*(const robdd *)root,vars,n,&count);
+  if(ok) *out=(uintptr_t)count;
+  mt_leave(); return ok ? COUNT_OK : COUNT_MISSING_VARIABLE;
+}
+void backend_68mt_collect(void) {
+  pthread_mutex_lock(&mt.init_lock);
+  if(mt.initialized) { mt_enter(); mt_recover(1); mt_leave(); }
+  pthread_mutex_unlock(&mt.init_lock);
+}
+/* Stable snapshot layout: header followed by 16 counters per segment. */
+size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
+  pthread_mutex_lock(&mt.init_lock);
+  size_t n=16+(size_t)mt.segments*16+(size_t)mt.workers*2+(size_t)mt.segments*3*9+6;
+  if(!out || capacity<n) { pthread_mutex_unlock(&mt.init_lock); return n; }
+  mt_enter(); pthread_mutex_lock(&mt.world_lock);
+  /* Snapshot is a short stop-the-world pause, without purging caches. */
+  while(mt.collecting) { pthread_mutex_unlock(&mt.world_lock); mt_safe(); pthread_mutex_lock(&mt.world_lock); }
+  mt.collecting=1; mt.recovery_full=0; --mt.active;
+  while(mt.active) pthread_cond_wait(&mt.world_cond,&mt.world_lock);
+  pthread_mutex_lock(&mt.memory_lock);
+  out[0]=mt.used; out[1]=mt.peak; out[2]=mt.limit; out[3]=mt.refused;
+  pthread_mutex_unlock(&mt.memory_lock);
+  out[4]=mt.collections; out[5]=mt.purges_old; out[6]=mt.purges_new; out[7]=mt.gc_ns; out[8]=mt.reclaimed;
+  out[9]=atomic_load(&mt.tasks); out[10]=atomic_load(&mt.helped); out[11]=atomic_load(&mt.duplicate);
+  out[12]=atomic_load(&mt.operations); out[13]=mt.workers; out[14]=mt.segments; out[15]=0;
+  for(unsigned i=0;i<mt.segments;i++) {
+    struct mt_shard *s=&mt.shards[i]; uint64_t *p=out+16+i*16;
+    p[0]=s->make_calls; p[1]=s->unique_hits; p[2]=s->inserts; p[3]=s->unique.count;
+    p[4]=s->probes; p[5]=s->max_probe; p[6]=s->wait_ns;
+    p[7]=s->hits_new; p[8]=s->hits_old; p[9]=s->misses; p[10]=s->promotions;
+    p[11]=s->rotations; p[12]=s->evictions; p[13]=p[14]=p[15]=0;
+    for(unsigned c=0;c<3;c++) { p[13]+=s->cache[c].recent.count; p[14]+=s->cache[c].old.count;
+      p[15]+=(s->cache[c].recent.cap+s->cache[c].old.cap)*sizeof(struct mt_entry); }
+    out[15]+=s->unique.count;
+  }
+  for(unsigned i=0;i<mt.workers;i++) {
+    out[16+mt.segments*16+i*2]=mt.worker_stats[i].tasks;
+    out[16+mt.segments*16+i*2+1]=mt.worker_stats[i].cpu_ns;
+  }
+  size_t base=16+(size_t)mt.segments*16+(size_t)mt.workers*2;
+  for(unsigned i=0;i<mt.segments;i++) for(unsigned c=0;c<3;c++) {
+    struct mt_cache *cache=&mt.shards[i].cache[c]; uint64_t *p=out+base+(i*3+c)*9;
+    p[0]=cache->hits_new; p[1]=cache->hits_old; p[2]=cache->misses;
+    p[3]=cache->promotions; p[4]=cache->rotations; p[5]=cache->evictions;
+    p[6]=cache->recent.count; p[7]=cache->old.count;
+    p[8]=(cache->recent.cap+cache->old.cap)*sizeof(struct mt_entry);
+  }
+  base+=(size_t)mt.segments*3*9;
+  out[base]=out[base+1]=0;
+  for(struct mt_slab *slab=mt.slabs;slab;slab=slab->next) {
+    ++out[base];
+    for(unsigned i=0;i<MT_SLAB_N;i++) if(!mt_used(&slab->nodes[i])) ++out[base+1];
+  }
+  out[base+2]=out[base+1]*sizeof(struct robdd_s); out[base+3]=sizeof(struct robdd_s);
+  out[base+4]=mt.recovery_pause_ns; out[base+5]=mt.recovery_wait_ns;
+  ++mt.active; mt.collecting=0; pthread_cond_broadcast(&mt.world_cond);
+  pthread_mutex_unlock(&mt.world_lock); mt_leave(); pthread_mutex_unlock(&mt.init_lock); return n;
+}
+const struct robdd_backend backend_68mt = {
+  mt_constant,mt_node_native,mt_top,mt_children,mt_destroy,mt_key_native,mt_equal_native,
+  mt_negate_native,mt_and_native,mt_or_native,mt_multi_native,mt_remove_native,mt_rename_native,mt_count_native,mt_exists_native,mt_flip_native,mt_free_support
+};

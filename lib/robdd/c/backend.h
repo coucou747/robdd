@@ -29,6 +29,8 @@ struct robdd_backend {
   enum robdd_count_status (*count)(const void *, const int *, size_t, uintptr_t *);
   void *(*and_exists)(const void *, const void *, const int *, size_t);
   void *(*polarity_flip)(const void *, const int *, size_t);
+  /* Optional destructor for rename support buffers; NULL means free(). */
+  void (*free_support)(int *);
 };
 static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
                                        const void *const *values, size_t length) {

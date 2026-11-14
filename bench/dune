@@ -164,3 +164,18 @@
  (name benchmark-canonical)
  (deps (alias benchmark-canonical-chess) (alias benchmark-canonical-chess-orders)
        (alias benchmark-canonical-connect4)))
+
+(rule
+ (target c68mt_native.exe)
+ (deps c68mt_native_benchmark.c ../lib/robdd/c/backend.h
+       ../lib/robdd/c/backend_68mt.c ../lib/robdd/c/robdd_68mt.c
+       ../lib/robdd/c/c68mt_runtime.h ../lib/robdd/c/khash.h)
+ (action (run cc -std=gnu11 -O3 -pthread -DC68MT_BENCH -I../lib/robdd/c
+              %{dep:c68mt_native_benchmark.c} -o %{target})))
+
+(rule
+ (target c68_native_reference.exe)
+ (deps c68mt_native_benchmark.c ../lib/robdd/c/backend.h ../lib/robdd/c/khash.h
+       ../lib/robdd/c/backend_68.c ../lib/robdd/c/robdd_68.c)
+ (action (run cc -std=gnu11 -O3 -pthread -I../lib/robdd/c
+              %{dep:c68mt_native_benchmark.c} -o %{target})))

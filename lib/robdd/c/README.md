@@ -135,3 +135,8 @@ Les entrées utilisent les identifiants non recyclés des opérandes et conserve
 une référence sur le résultat. Les racines complémentées partagent la même
 entrée, puisque l'inversion des entrées commute avec la négation du résultat.
 `C_stats.c68_cache_clear` vide aussi ce cache sans invalider les racines détenues.
+
+C68MT adapte le code C68 en conservant ses valeurs compactes, ses nœuds de
+40 octets et ses algorithmes natifs. Il ajoute une table unique segmentée,
+des caches globaux, un pool natif et un GC coopératif.
+Voir [configuration, invariants et validation](C68MT.md).

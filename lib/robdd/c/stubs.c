@@ -3,6 +3,8 @@
 #include <caml/custom.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
+#include <caml/threads.h>
+#include <string.h>
 #include <pthread.h>
 #include <limits.h>
 #include <stdlib.h>
@@ -10,19 +12,19 @@
 #include <time.h>
 #include "backend.h"
 
-extern const struct robdd_backend backend_simple, backend_64, backend_65, backend_66, backend_67, backend_68, backend_68_noalloc;
+extern const struct robdd_backend backend_simple, backend_64, backend_65, backend_66, backend_67, backend_68, backend_68_noalloc, backend_68mt;
 extern int backend_68_cache_config(void);
 extern int backend_68_noalloc_cache_config(void);
 extern void backend_68_cache_profile_reset(void);
 extern void backend_68_cache_profile_snapshot(uint64_t *out);
 static const struct robdd_backend *backends[] = {
   &backend_simple, &backend_64, &backend_65, &backend_66, &backend_67, &backend_68,
-  &backend_68_noalloc
+  &backend_68_noalloc, &backend_68mt
 };
-static int is_c68_version(int version) { return version == 5 || version == 6; }
+static int is_c68_version(int version) { return version == 5 || version == 6 || version == 7; }
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
-static long live_handles;
-static long node_calls;
+static _Atomic long live_handles;
+static _Atomic long node_calls;
 static _Atomic uint64_t external_calls;
 #define COUNT_EXTERNAL_CALL() atomic_fetch_add_explicit(&external_calls, 1, memory_order_relaxed)
 enum c68_profile_operation {
@@ -113,7 +115,7 @@ CAMLprim value caml_robdd_constant(value vv, value vb) {
   CAMLparam2(vv, vb); CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
   int version = Int_val(vv);
-  if (version < 0 || version >= 7) caml_invalid_argument("ROBDD C : version inconnue");
+  if (version < 0 || version >= 8) caml_invalid_argument("ROBDD C : version inconnue");
   out = empty_handle(version);
   pthread_mutex_lock(&mutex);
   int configured = version == 5 ? backend_68_cache_config() :
@@ -134,7 +136,7 @@ CAMLprim value caml_robdd_node(value vv, value vi, value vt, value vf) {
   CAMLparam4(vv, vi, vt, vf); CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
   int version = Int_val(vv); intnat index = Long_val(vi);
-  if (version < 0 || version >= 7 || index < 0 || index > INT_MAX ||
+  if (version < 0 || version >= 8 || index < 0 || index > INT_MAX ||
       Handle(vt)->version != version || Handle(vf)->version != version)
     caml_invalid_argument("ROBDD C : nœud invalide");
   if (is_c68_version(version) && index > UINT8_MAX)
@@ -226,6 +228,16 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {
     }
     vars[i] = (int)index;
   }
+  if (Handle(vv)->version == 7) {
+    const void *root = Handle(vv)->node;
+    caml_enter_blocking_section();
+    status = backend_68mt.count(root,vars,n,&result);
+    caml_leave_blocking_section();
+    free(vars);
+    if (status == COUNT_MISSING_VARIABLE) caml_invalid_argument("count : variable manquante");
+    if (status == COUNT_OUT_OF_MEMORY) caml_raise_out_of_memory();
+    CAMLreturn(Val_long((intnat)(result & (UINTPTR_MAX >> 1))));
+  }
   /* Le verrou protège également les compteurs de références pendant le
      parcours ; aucune allocation OCaml ni exception sous ce verrou. */
   pthread_mutex_lock(&mutex);
@@ -274,6 +286,17 @@ CAMLprim value caml_robdd_boolean(value vop, value va, value vb) {
   if (Handle(vb)->version != version || (op != 0 && op != 1))
     caml_invalid_argument("ROBDD C : opérandes incompatibles");
   out = empty_handle(version);
+  if (version == 7) {
+    const void *a = Handle(va)->node, *b = Handle(vb)->node;
+    void *result;
+    caml_enter_blocking_section();
+    result = op == 0 ? backend_68mt.conjunction(a,b) : backend_68mt.disjunction(a,b);
+    caml_leave_blocking_section();
+    Handle(out)->node = result;
+    if (!result) caml_raise_out_of_memory();
+    ++live_handles;
+    CAMLreturn(out);
+  }
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, op == 0 ? C68_AND : C68_OR);
   Handle(out)->node = op == 0
@@ -292,7 +315,7 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
   int version = Int_val(vv);
   mlsize_t n = Wosize_val(varray), i;
   const void **values;
-  if (version < 0 || version >= 7 || n == 0 || n > SIZE_MAX / sizeof(*values))
+  if (version < 0 || version >= 8 || n == 0 || n > SIZE_MAX / sizeof(*values))
     caml_invalid_argument("ROBDD C : conjonction multiple invalide");
   values = malloc(n * sizeof(*values));
   if (!values) caml_raise_out_of_memory();
@@ -305,6 +328,15 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
     values[i] = h->node;
   }
   out = empty_handle(version);
+  if (version == 7) {
+    void *result;
+    caml_enter_blocking_section();
+    result = backend_68mt.multi_conjunction(values,n);
+    caml_leave_blocking_section();
+    free(values); Handle(out)->node = result;
+    if (!result) caml_raise_out_of_memory();
+    ++live_handles; CAMLreturn(out);
+  }
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, C68_MULTI_AND);
   Handle(out)->node = backends[version]->multi_conjunction(values, n);
@@ -322,7 +354,7 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   mlsize_t n = Wosize_val(vvars), i;
   int *indices = NULL;
   COUNT_EXTERNAL_CALL();
-  if (version < 0 || version >= 7 || Handle(va)->version != version ||
+  if (version < 0 || version >= 8 || Handle(va)->version != version ||
       !backends[version]->remove_variables)
     caml_invalid_argument("ROBDD : suppression native non disponible");
   if (n > SIZE_MAX / sizeof(*indices)) caml_raise_out_of_memory();
@@ -341,6 +373,15 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
     indices[i] = (int)index;
   }
   out = empty_handle(version);
+  if (version == 7) {
+    const void *root = Handle(va)->node; void *result;
+    caml_enter_blocking_section();
+    result = backend_68mt.remove_variables(root, indices, n);
+    caml_leave_blocking_section();
+    free(indices); Handle(out)->node = result;
+    if (!result) caml_raise_out_of_memory();
+    ++live_handles; CAMLreturn(out);
+  }
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, C68_REMOVE);
   Handle(out)->node = backends[version]->remove_variables(Handle(va)->node, indices, n);
@@ -352,6 +393,12 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   CAMLreturn(out);
 }
 
+static void free_rename_support(int version, int *support) {
+  if (!support) return;
+  if (backends[version]->free_support) backends[version]->free_support(support);
+  else free(support);
+}
+
 CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, value vto) {
   CAMLparam4(vv, va, vfrom, vto); CAMLlocal3(out, support_array, result);
   int version = Int_val(vv), status;
@@ -360,7 +407,7 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
   size_t support_count = 0;
   void *node = NULL;
   COUNT_EXTERNAL_CALL();
-  if (version < 0 || version >= 7 || Handle(va)->version != version ||
+  if (version < 0 || version >= 8 || Handle(va)->version != version ||
       !backends[version]->rename_variables || Wosize_val(vto) != n)
     caml_invalid_argument("ROBDD : renommage natif non disponible");
   if (n > SIZE_MAX / sizeof(*from)) caml_raise_out_of_memory();
@@ -383,26 +430,39 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
     to[i] = (int)new_index;
   }
   out = empty_handle(version);
-  pthread_mutex_lock(&mutex);
-  uint64_t started = profile_start(version, C68_RENAME);
-  status = backends[version]->rename_variables(Handle(va)->node, from, to, n,
-                                               &node, &support, &support_count);
-  profile_end(C68_RENAME, started);
-  if (status == 0) {
-    Handle(out)->node = node;
-    if (node) ++live_handles;
+  if (version == 7) {
+    const void *root = Handle(va)->node;
+    caml_enter_blocking_section();
+    status = backend_68mt.rename_variables(root, from, to, n, &node, &support, &support_count);
+    caml_leave_blocking_section();
+    if (status == 0) { Handle(out)->node = node; if (node) ++live_handles; }
+  } else {
+    pthread_mutex_lock(&mutex);
+    uint64_t started = profile_start(version, C68_RENAME);
+    status = backends[version]->rename_variables(Handle(va)->node, from, to, n,
+                                                 &node, &support, &support_count);
+    profile_end(C68_RENAME, started);
+    if (status == 0) { Handle(out)->node = node; if (node) ++live_handles; }
+    pthread_mutex_unlock(&mutex);
   }
-  pthread_mutex_unlock(&mutex);
   free(from); free(to);
   if (status == 2) {
-    free(support);
+    free_rename_support(version, support);
     caml_invalid_argument("ROBDD : renommage invalide (ordre ou borne C68)");
   }
-  if (status != 0 || !node) { free(support); caml_raise_out_of_memory(); }
-  if (support_count > Max_wosize) { free(support); caml_raise_out_of_memory(); }
+  if (status != 0 || !node) { free_rename_support(version, support); caml_raise_out_of_memory(); }
+  if (support_count > Max_wosize) { free_rename_support(version, support); caml_raise_out_of_memory(); }
+  /* Preserve the at-most-256 native indices on the C stack, and release the
+     engine buffer before OCaml allocation can raise or run finalizers. */
+  int saved_support[256];
+  if (version == 7) {
+    if (support_count > 256) { free_rename_support(version, support); caml_raise_out_of_memory(); }
+    if (support_count) memcpy(saved_support, support, support_count * sizeof(*support));
+    free_rename_support(version, support); support = NULL;
+  }
   support_array = caml_alloc(support_count, 0);
-  for (i = 0; i < support_count; ++i) Store_field(support_array, i, Val_long(support[i]));
-  free(support);
+  for (i = 0; i < support_count; ++i) Store_field(support_array, i, Val_long(version == 7 ? saved_support[i] : support[i]));
+  free_rename_support(version, support);
   result = caml_alloc_tuple(2);
   Store_field(result, 0, out);
   Store_field(result, 1, support_array);
@@ -505,7 +565,7 @@ CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) 
   CAMLparam4(vv, va, vb, vvars); CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
   int version = Int_val(vv);
-  if (version < 0 || version >= 7 || Handle(va)->version != version ||
+  if (version < 0 || version >= 8 || Handle(va)->version != version ||
       Handle(vb)->version != version || !backends[version]->and_exists)
     caml_invalid_argument("ROBDD : AndExists natif indisponible ou opérandes incompatibles");
   mlsize_t n = Wosize_val(vvars);
@@ -520,6 +580,16 @@ CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) 
       caml_invalid_argument("ROBDD : indices AndExists invalides");
     }
     indices[i] = (int)index;
+  }
+  if (version == 7) {
+    const void *a = Handle(va)->node, *b = Handle(vb)->node;
+    void *result;
+    caml_enter_blocking_section();
+    result = backend_68mt.and_exists(a,b,indices,n);
+    caml_leave_blocking_section();
+    free(indices); Handle(out)->node = result;
+    if (!result) caml_raise_out_of_memory();
+    ++live_handles; CAMLreturn(out);
   }
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, C68_AND_EXISTS);
@@ -536,7 +606,7 @@ CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
   CAMLparam3(vv, va, vvars); CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
   int version = Int_val(vv);
-  if (version < 0 || version >= 7 || Handle(va)->version != version ||
+  if (version < 0 || version >= 8 || Handle(va)->version != version ||
       !backends[version]->polarity_flip)
     caml_invalid_argument("ROBDD : polarity_flip natif indisponible");
   mlsize_t n = Wosize_val(vvars);
@@ -551,6 +621,15 @@ CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
       caml_invalid_argument("ROBDD : indices polarity_flip invalides");
     }
     indices[i] = (int)index;
+  }
+  if (version == 7) {
+    const void *a = Handle(va)->node; void *result;
+    caml_enter_blocking_section();
+    result = backend_68mt.polarity_flip(a,indices,n);
+    caml_leave_blocking_section();
+    free(indices); Handle(out)->node = result;
+    if (!result) caml_raise_out_of_memory();
+    ++live_handles; CAMLreturn(out);
   }
   pthread_mutex_lock(&mutex);
   Handle(out)->node = backends[version]->polarity_flip(Handle(va)->node, indices, n);
@@ -576,4 +655,42 @@ CAMLprim value caml_robdd_c68_and_exists_cache_stats(value noalloc) {
     Store_field(out, i, item);
   }
   CAMLreturn(out);
+}
+
+extern int backend_68mt_init(unsigned, unsigned);
+extern void backend_68mt_collect(void);
+extern size_t backend_68mt_stats(uint64_t *, size_t);
+CAMLprim value caml_robdd_c68mt_init(value workers,value segments) {
+  CAMLparam2(workers,segments);
+  intnat w=Long_val(workers),s=Long_val(segments);
+  if(w<=0 || w>1024 || s<=0 || s>(1<<20)) caml_invalid_argument("C68MT : configuration invalide");
+  int result;
+  caml_enter_blocking_section();
+  result=backend_68mt_init((unsigned)w,(unsigned)s);
+  caml_leave_blocking_section();
+  if(result==1) caml_invalid_argument("C68MT : configuration incompatible ou ROBDD_C68MT_MEMORY_LIMIT invalide");
+  if(result) caml_raise_out_of_memory();
+  CAMLreturn(Val_unit);
+}
+CAMLprim value caml_robdd_c68mt_collect(value unit) {
+  CAMLparam1(unit);
+  caml_enter_blocking_section(); backend_68mt_collect(); caml_leave_blocking_section();
+  CAMLreturn(Val_unit);
+}
+CAMLprim value caml_robdd_c68mt_stats(value unit) {
+  CAMLparam1(unit); CAMLlocal2(out,item);
+  size_t n=backend_68mt_stats(NULL,0);
+  if(n>Max_wosize || n>SIZE_MAX/sizeof(uint64_t)) caml_raise_out_of_memory();
+  uint64_t *data=NULL;
+  for (;;) {
+    data=malloc(n*sizeof(*data)); if(!data) caml_raise_out_of_memory();
+    size_t actual;
+    caml_enter_blocking_section(); actual=backend_68mt_stats(data,n); caml_leave_blocking_section();
+    if(actual<=n) { n=actual; break; }
+    free(data); n=actual;
+    if(n>Max_wosize || n>SIZE_MAX/sizeof(*data)) caml_raise_out_of_memory();
+  }
+  out=caml_alloc(n,0);
+  for(size_t i=0;i<n;i++) { item=caml_copy_int64((int64_t)data[i]); Store_field(out,i,item); }
+  free(data); CAMLreturn(out);
 }
