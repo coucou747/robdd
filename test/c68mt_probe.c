@@ -1,10 +1,31 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 /* Also executable without OCaml: cc -pthread -std=gnu11 -O1 -g
    -DC68MT_STANDALONE -Ilib/robdd/c test/c68mt_probe.c -o /tmp/c68mt */
 #include <stdlib.h>
 #include <pthread.h>
+#include <sched.h>
 #include <errno.h>
+static int mt_fail_affinity_after=-1, mt_fail_getaffinity, mt_grow_affinity_mask;
+static unsigned mt_getaffinity_calls;
+static int mt_probe_setaffinity(pthread_t thread,size_t bytes,const cpu_set_t *mask) {
+  if(mt_fail_affinity_after>=0 && mt_fail_affinity_after--==0) return EINVAL;
+  return pthread_setaffinity_np(thread,bytes,mask);
+}
+static int mt_probe_attr_affinity(pthread_attr_t *attr,size_t bytes,const cpu_set_t *mask) {
+  if(mt_fail_affinity_after>=0 && mt_fail_affinity_after--==0) return EINVAL;
+  return pthread_attr_setaffinity_np(attr,bytes,mask);
+}
+static int mt_probe_getaffinity(pid_t pid,size_t bytes,cpu_set_t *mask) {
+  ++mt_getaffinity_calls;
+  if(mt_fail_getaffinity) { errno=EPERM; return -1; }
+  if(mt_grow_affinity_mask) { mt_grow_affinity_mask=0; errno=EINVAL; return -1; }
+  return sched_getaffinity(pid,bytes,mask);
+}
 static int mt_fail_thread_after=-1;
 static long mt_fail_alloc_after=-1;
+static int mt_fail_mutex_after=-1;
 static void *mt_probe_calloc(size_t n,size_t size) {
   if(mt_fail_alloc_after==-2) return NULL;
   if(mt_fail_alloc_after>=0 && mt_fail_alloc_after--==0) return NULL;
@@ -14,11 +35,39 @@ static int mt_probe_thread(pthread_t *t,const pthread_attr_t *a,void *(*fn)(void
   if(mt_fail_thread_after>=0 && mt_fail_thread_after--==0) return EAGAIN;
   return pthread_create(t,a,fn,arg);
 }
+static int mt_probe_mutex_init(pthread_mutex_t *mutex,const pthread_mutexattr_t *attr) {
+  if(mt_fail_mutex_after>=0 && mt_fail_mutex_after--==0) return ENOMEM;
+  return pthread_mutex_init(mutex,attr);
+}
+static _Thread_local unsigned mt_probe_world_broadcasts;
+static _Atomic unsigned mt_probe_world_locks[1025];
+static int mt_probe_mutex_lock(pthread_mutex_t *mutex);
+#define pthread_mutex_lock mt_probe_mutex_lock
+static int mt_probe_cond_broadcast(pthread_cond_t *condition);
+#define pthread_cond_broadcast mt_probe_cond_broadcast
+#define pthread_setaffinity_np mt_probe_setaffinity
+#define pthread_attr_setaffinity_np mt_probe_attr_affinity
+#define sched_getaffinity mt_probe_getaffinity
+#define pthread_mutex_init mt_probe_mutex_init
 #define calloc mt_probe_calloc
 #define pthread_create mt_probe_thread
 #include "backend_68mt.c"
 #undef calloc
 #undef pthread_create
+#undef pthread_mutex_init
+#undef pthread_setaffinity_np
+#undef pthread_attr_setaffinity_np
+#undef sched_getaffinity
+#undef pthread_mutex_lock
+#undef pthread_cond_broadcast
+static int mt_probe_mutex_lock(pthread_mutex_t *mutex) {
+  if(mutex==&mt.world_lock && mt_worker_id) atomic_fetch_add(&mt_probe_world_locks[mt_worker_id],1);
+  return pthread_mutex_lock(mutex);
+}
+static int mt_probe_cond_broadcast(pthread_cond_t *condition) {
+  if(condition==&mt.world_cond) ++mt_probe_world_broadcasts;
+  return pthread_cond_broadcast(condition);
+}
 
 _Static_assert(MT_PARALLEL_THRESHOLD>=7 && MT_PARALLEL_THRESHOLD<61,"64-bit test assignment domain");
 static int evaluate_mt_body(mt_bdd a,uint64_t bits) {
@@ -212,26 +261,53 @@ static void *test_parked_join_thread_mt(void *arg) {
   struct mt_task *task=arg; mt_enter(); mt_wait_progress(task);
   assert(atomic_load_explicit(&task->done,memory_order_acquire)); mt_leave(); return NULL;
 }
+static void test_targeted_notifications_mt(void) {
+  struct mt_context ctx,other; mt_context_init(&ctx,NULL,0); mt_context_init(&other,NULL,0);
+  struct mt_task a={.ctx=&ctx},b={.ctx=&ctx},c={.ctx=&other},work={.ctx=&ctx,.depth=5};
+  struct mt_join_waiter third={.task=&c,.ctx=&other,.can_help=1,.condition=PTHREAD_COND_INITIALIZER};
+  struct mt_join_waiter second={.next=&third,.task=&b,.ctx=&ctx,.can_help=1,.condition=PTHREAD_COND_INITIALIZER};
+  struct mt_join_waiter first={.next=&second,.task=&a,.ctx=&ctx,.can_help=1,.condition=PTHREAD_COND_INITIALIZER};
+  pthread_mutex_lock(&mt.pool_lock); assert(!mt.waiters); mt.waiters=&first;
+  mt_notify_done_locked(&b); assert(!first.notified && second.notified && !third.notified);
+  second.notified=0;
+  mt_notify_work_locked(&work); assert(first.notified && !second.notified && !third.notified);
+  mt_notify_work_locked(&work); assert(first.notified && second.notified && !third.notified);
+  first.notified=second.notified=0; first.can_help=second.can_help=0;
+  mt_notify_work_locked(&work); assert(!first.notified && !second.notified && !third.notified);
+  mt_notify_work_locked(&a); assert(first.notified && !second.notified && !third.notified);
+  first.notified=0; first.can_help=1; first.minimum_depth=6;
+  mt_notify_work_locked(&work); assert(!first.notified && !second.notified && !third.notified);
+  first.minimum_depth=0; work.root=1;
+  mt_notify_work_locked(&work); assert(!first.notified && !second.notified && !third.notified);
+  mt.waiters=NULL; pthread_mutex_unlock(&mt.pool_lock);
+  assert(!pthread_cond_destroy(&first.condition)); assert(!pthread_cond_destroy(&second.condition));
+  assert(!pthread_cond_destroy(&third.condition));
+}
 static void test_parked_join_mt(void) {
-  struct mt_context ctx; mt_context_init(&ctx,NULL,0);
-  struct mt_task task={.ctx=&ctx,.depth=1}; atomic_init(&task.done,0);
-  pthread_t thread; assert(!pthread_create(&thread,NULL,test_parked_join_thread_mt,&task));
+  struct mt_context ctx[2]; struct mt_task task[2]; pthread_t thread[2];
+  for(unsigned i=0;i<2;i++) {
+    mt_context_init(&ctx[i],NULL,0); task[i]=(struct mt_task){.ctx=&ctx[i],.depth=1}; atomic_init(&task[i].done,0);
+    assert(!pthread_create(&thread[i],NULL,test_parked_join_thread_mt,&task[i]));
+  }
   uint64_t deadline=mt_now()+UINT64_C(5000000000);
   for(;;) {
     pthread_mutex_lock(&mt.pool_lock); unsigned waiting=mt.join_waiters;
-    pthread_mutex_unlock(&mt.pool_lock); if(waiting) break;
+    pthread_mutex_unlock(&mt.pool_lock); if(waiting==2) break;
     assert(mt_now()<deadline); struct timespec delay={.tv_nsec=50000}; nanosleep(&delay,NULL);
   }
-  /* The joiner is asleep, with a pending task. GC must complete before that
-     task is allowed to finish: parked joiners are outside the active world. */
+  /* Two unrelated parents are asleep outside the GC world. Completing the
+     second must wake exactly that parent, without waking or stranding first. */
   uint64_t collections=mt.collections; backend_68mt_collect(); assert(mt.collections==collections+1);
+  pthread_mutex_lock(&mt.pool_lock); assert(mt.join_waiters==2);
+  atomic_store_explicit(&task[1].done,1,memory_order_release); mt_notify_done_locked(&task[1]);
+  for(struct mt_join_waiter *w=mt.waiters;w;w=w->next) assert(w->notified==(w->task==&task[1]));
+  pthread_mutex_unlock(&mt.pool_lock); assert(!pthread_join(thread[1],NULL));
   pthread_mutex_lock(&mt.pool_lock); assert(mt.join_waiters==1);
-  atomic_store_explicit(&task.done,1,memory_order_release);
-  pthread_cond_broadcast(&mt.join_cond); pthread_mutex_unlock(&mt.pool_lock);
-  assert(!pthread_join(thread,NULL)); assert(!mt.join_waiters);
-  /* Completion before parking must also return immediately, without a wake. */
-  mt_enter(); mt_wait_progress(&task); mt_leave();
+  atomic_store_explicit(&task[0].done,1,memory_order_release); mt_notify_done_locked(&task[0]);
+  pthread_mutex_unlock(&mt.pool_lock); assert(!pthread_join(thread[0],NULL)); assert(!mt.join_waiters);
+  mt_enter(); mt_wait_progress(&task[0]); mt_leave();
 }
+
 #endif
 /* Exercise the full 8-bit variable range, including long native recursion
    beneath borrowed helper frames; retain and validate every result after GC. */
@@ -369,12 +445,12 @@ static void test_failed_cache_mt(void) {
   struct mt_context ctx; mt_context_init(&ctx,NULL,0);
   mt_bdd x=mt_make(10,mt_table(UINT64_MAX),mt_table(0),&ctx);
   mt_bdd y=mt_make(11,mt_table(UINT64_MAX),mt_table(0),&ctx);
-  struct mt_key key=mt_key_make(x,y,0,&ctx);
+  struct mt_key key=mt_key_make(x,y,0);
   struct mt_shard *shard=&mt.shards[mt_key_hash(&key)&(mt.segments-1)];
   struct mt_entry *slots=mt_alloc(16*sizeof(*slots)); assert(slots);
-  mt_lock(shard); assert(!shard->cache[0].recent.cap);
+  mt_cache_lock(&shard->cache[0]); assert(!shard->cache[0].recent.cap);
   shard->cache[0].recent=(struct mt_generation){.slots=slots,.cap=16};
-  pthread_mutex_unlock(&shard->lock);
+  pthread_mutex_unlock(&shard->cache[0].lock);
   pthread_mutex_lock(&mt.slab_lock); uint64_t saved=mt.next_uid; mt.next_uid=UINT64_MAX;
   pthread_mutex_unlock(&mt.slab_lock); mt_leave();
   assert(!mt_and_native(&x,&y));
@@ -384,12 +460,103 @@ static void test_failed_cache_mt(void) {
   for(unsigned i=0;i<4;i++) assert(evaluate_mt(*(mt_bdd *)result,(uint64_t)i<<10)==(i==3));
   mt_destroy(result); mt_enter(); mt_unpin(x); mt_unpin(y); mt_leave(); backend_68mt_collect();
 }
-static struct mt_key test_table_key_mt(uint64_t *seed,unsigned shard,struct mt_context *ctx) {
+static struct mt_key test_table_key_mt(uint64_t *seed,unsigned shard) {
   for(;;) {
     mt_bdd a=mt_table(mt_mix(++*seed)),b=mt_table(mt_mix(++*seed));
-    struct mt_key key=mt_key_make(a,b,0,ctx);
+    struct mt_key key=mt_key_make(a,b,0);
     if((mt_key_hash(&key)&(mt.segments-1))==shard) return key;
   }
+}
+/* Deliberately supply the same hash for distinct keys. Equality must still
+   compare both operands and tags, preserve cache namespaces, and survive a
+   rehash using the stored hash instead of recomputing it from the key. */
+static void test_cache_hash_collisions_mt(void) {
+  backend_68mt_collect(); mt_enter(); const uint64_t hash=UINT64_C(1)<<mt.segment_shift;
+  struct mt_key keys[32];
+  for(unsigned i=0;i<32;i++) {
+    keys[i]=(struct mt_key){.a=100+i,.b=1000,.op=0};
+    if(i<4) keys[i]=(struct mt_key){.a=i==1 ? 12 : 11,.b=i==2 ? 23 : 22,.tags=i==3 ? 4 : 0,.op=0};
+    mt_cache_insert_hashed(&keys[i],hash,mt_table(UINT64_C(1)<<i));
+  }
+  struct mt_cache *cache=&mt.shards[0].cache[0]; assert(cache->recent.cap>=64 && cache->recent.count==32);
+  struct mt_key other=keys[0]; other.op=1;
+  mt_cache_insert_hashed(&other,hash,mt_table(UINT64_MAX));
+  for(unsigned i=0;i<32;i++) {
+    mt_bdd value; assert(mt_cache_find_hashed(&keys[i],hash,&value) && mt_eq(value,mt_table(UINT64_C(1)<<i)));
+  }
+  mt_bdd value; assert(mt_cache_find_hashed(&other,hash,&value) && mt_eq(value,mt_table(UINT64_MAX)));
+  struct mt_key missing=keys[0]; missing.tags=8;
+  assert(!mt_cache_find_hashed(&missing,hash,&value));
+  missing=keys[0]; missing.op=2; assert(!mt_cache_find_hashed(&missing,hash,&value));
+  /* Same bucket and logical key, different stored full hash: reject it. */
+  assert(!mt_cache_find_hashed(&keys[0],hash^(UINT64_C(1)<<63),&value));
+  mt_cache_insert_hashed(&missing,0,mt_table(0));
+  assert(mt_cache_find_hashed(&missing,0,&value) && mt_eq(value,mt_table(0)));
+  mt_leave(); backend_68mt_collect();
+}
+static size_t allocation_bytes_mt(void *block) {
+  return block ? ((union mt_header *)block-1)->bytes : 0;
+}
+static void test_cache_alignment_mt(void) {
+  assert((uintptr_t)mt.shards%MT_CACHE_LINE==0);
+  assert((char *)mt.shards>=(char *)mt.shards_storage);
+  assert((size_t)((char *)mt.shards-(char *)mt.shards_storage)<MT_CACHE_LINE);
+  size_t storage=allocation_bytes_mt(mt.shards_storage);
+  assert(storage==mt.segments*sizeof(*mt.shards)+MT_CACHE_LINE-1+sizeof(union mt_header));
+  assert((char *)(mt.shards+mt.segments)<=(char *)mt.shards_storage+storage-sizeof(union mt_header));
+  for(unsigned i=0;i<mt.segments;i++) {
+    assert((uintptr_t)&mt.shards[i].lock%MT_CACHE_LINE==0);
+    for(unsigned op=0;op<3;op++) assert((uintptr_t)&mt.shards[i].cache[op].lock%MT_CACHE_LINE==0);
+  }
+  /* The aligned interior pointer is not an allocation header. The raw block
+     and all padding stay charged, with no extra allocation or hidden bytes. */
+  size_t expected=sizeof(mt)+mt.stack_bytes;
+  void *blocks[]={mt.shards_storage,mt.threads,mt.worker_stats,mt.worker_metrics,mt.worker_cpus};
+  for(unsigned i=0;i<sizeof(blocks)/sizeof(*blocks);i++) expected+=allocation_bytes_mt(blocks[i]);
+  assert(mt.used==expected);
+}
+/* Rehash transfers cache ownership instead of retaining and releasing every
+   moved result. Verify exact reference/counter deltas and survival after GC. */
+static void test_cache_rehash_ownership_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  struct mt_context ctx; mt_context_init(&ctx,NULL,0); uint64_t seed=987;
+  mt_bdd x=mt_make(9,mt_table(UINT64_MAX),mt_table(0),&ctx);
+  struct mt_key keys[24];
+  for(unsigned i=0;i<23;i++) {
+    keys[i]=test_table_key_mt(&seed,0); mt_cache_insert(&keys[i],x);
+  }
+  struct mt_cache *cache=&mt.shards[0].cache[0];
+  assert(cache->recent.cap==32 && cache->recent.count==23);
+  assert(robdd_refcount(x.r.binary)==24);
+  uint64_t retains=atomic_load(&mt.caller_metrics[MT_RETAINS]);
+  uint64_t releases=atomic_load(&mt.caller_metrics[MT_RELEASES]);
+  keys[23]=test_table_key_mt(&seed,0); mt_cache_insert(&keys[23],x);
+  assert(cache->recent.cap==64 && cache->recent.count==24);
+  assert(robdd_refcount(x.r.binary)==25);
+  if(mt.metrics_enabled) {
+    assert(atomic_load(&mt.caller_metrics[MT_RETAINS])==retains+1);
+    assert(atomic_load(&mt.caller_metrics[MT_RELEASES])==releases);
+  }
+  for(unsigned i=0;i<24;i++) {
+    mt_bdd found; assert(mt_cache_find(&keys[i],&found) && mt_eq(found,x)); mt_unpin(found);
+  }
+  mt_leave(); backend_68mt_collect(); mt_enter();
+  assert(robdd_refcount(x.r.binary)==1 && evaluate_mt(x,UINT64_C(1)<<9));
+  struct mt_generation old={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16};
+  struct mt_generation recent={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16};
+  assert(old.slots && recent.slots);
+  mt_gen_add(&old,&keys[0],mt_key_hash(&keys[0]),x);
+  mt_cache_lock(cache); cache->recent=recent; cache->old=old; pthread_mutex_unlock(&cache->lock);
+  retains=atomic_load(&mt.caller_metrics[MT_RETAINS]); releases=atomic_load(&mt.caller_metrics[MT_RELEASES]);
+  mt_bdd promoted; assert(mt_cache_find(&keys[0],&promoted) && mt_eq(promoted,x));
+  assert(cache->recent.count==1 && !cache->old.count && robdd_refcount(x.r.binary)==3);
+  if(mt.metrics_enabled) {
+    assert(atomic_load(&mt.caller_metrics[MT_RETAINS])==retains+1); /* only the returned value */
+    assert(atomic_load(&mt.caller_metrics[MT_RELEASES])==releases);
+  }
+  mt_unpin(promoted); mt_leave(); backend_68mt_collect(); mt_enter();
+  assert(robdd_refcount(x.r.binary)==1);
+  mt_unpin(x); mt_leave(); backend_68mt_collect();
 }
 static void test_local_rotation_mt(void) {
   backend_68mt_collect(); mt_enter();
@@ -400,18 +567,18 @@ static void test_local_rotation_mt(void) {
   assert(recent.slots && old.slots && other.slots);
   struct mt_key retained={0};
   for(unsigned i=0;i<95;i++) {
-    retained=test_table_key_mt(&seed,0,&ctx);
+    retained=test_table_key_mt(&seed,0);
     mt_gen_add(&recent,&retained,mt_key_hash(&retained),mt_table(retained.a&retained.b));
   }
-  struct mt_key k=test_table_key_mt(&seed,0,&ctx);
+  struct mt_key k=test_table_key_mt(&seed,0);
   mt_gen_add(&old,&k,mt_key_hash(&k),mt_table(k.a&k.b));
-  k=test_table_key_mt(&seed,1,&ctx);
+  k=test_table_key_mt(&seed,1);
   mt_gen_add(&other,&k,mt_key_hash(&k),mt_table(k.a&k.b));
   mt.shards[0].cache[0].recent=recent; mt.shards[0].cache[0].old=old;
   mt.shards[1].cache[0].old=other;
   pthread_mutex_lock(&mt.memory_lock); size_t saved=mt.limit;
   mt.limit=(mt.used+16384)*10/9+1; pthread_mutex_unlock(&mt.memory_lock);
-  uint64_t purges=mt.purges_old; k=test_table_key_mt(&seed,0,&ctx);
+  uint64_t purges=mt.purges_old; k=test_table_key_mt(&seed,0);
   mt_cache_insert(&k,mt_table(k.a&k.b));
   assert(mt.purges_old==purges && mt.used<=mt.limit);
   assert(mt.shards[0].cache[0].recent.cap==16 && mt.shards[0].cache[0].recent.count==1);
@@ -422,6 +589,102 @@ static void test_local_rotation_mt(void) {
   pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
   mt_leave(); backend_68mt_collect();
 }
+struct cache_totals_mt { size_t entries; uint64_t hits,evictions; };
+static struct cache_totals_mt cache_totals_mt(unsigned op) {
+  struct cache_totals_mt totals={0}; mt_enter();
+  for(unsigned i=0;i<mt.segments;i++) {
+    mt_safe(); struct mt_cache *cache=&mt.shards[i].cache[op]; mt_cache_lock(cache);
+    totals.entries+=cache->recent.count+cache->old.count;
+    totals.hits+=cache->hits_new+cache->hits_old; totals.evictions+=cache->evictions;
+    pthread_mutex_unlock(&cache->lock);
+  }
+  mt_leave(); return totals;
+}
+static void test_cache_context_mt(void) {
+  backend_68mt_collect(); mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd truth=mt_table(UINT64_MAX),zero=mt_table(0);
+  mt_bdd x=mt_make(6,truth,zero,&ctx),y=mt_make(7,truth,zero,&ctx);
+  mt_bdd a=mt_make(7,x,zero,&ctx); assert(!atomic_load(&ctx.failed)); mt_leave();
+  int first[]={0,6},same[]={6,0,6},second[]={7};
+  void *result=mt_exists_native(&a,&truth,first,2); assert(result && mt_eq(*(mt_bdd *)result,y));
+  mt_destroy(result);
+  /* Populate old as well as recent: a context switch must drop both. */
+  mt_enter(); struct mt_key ae_key=mt_key_make(a,truth,1);
+  struct mt_cache *cache=&mt.shards[mt_key_hash(&ae_key)&(mt.segments-1)].cache[1];
+  struct mt_generation old={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16}; assert(old.slots);
+  mt_cache_lock(cache); assert(!cache->old.cap);
+  mt_gen_add(&old,&ae_key,mt_key_hash(&ae_key),y); cache->old=old;
+  pthread_mutex_unlock(&cache->lock);
+  struct mt_key and_key=mt_key_make(x,y,0); mt_cache_insert(&and_key,a); mt_leave();
+  void *flipped=mt_flip_native(&a,first,2); assert(flipped);
+  struct cache_totals_mt before=cache_totals_mt(1),flip_before=cache_totals_mt(2);
+  assert(before.entries>1 && flip_before.entries);
+  result=mt_exists_native(&a,&truth,same,3); assert(result && mt_eq(*(mt_bdd *)result,y)); mt_destroy(result);
+  struct cache_totals_mt warm=cache_totals_mt(1);
+  assert(warm.entries==before.entries && warm.evictions==before.evictions && warm.hits>before.hits);
+  result=mt_exists_native(&a,&truth,second,1); assert(result && mt_eq(*(mt_bdd *)result,x)); mt_destroy(result);
+  struct cache_totals_mt changed=cache_totals_mt(1),flip_after=cache_totals_mt(2);
+  assert(changed.evictions>=warm.evictions+warm.entries);
+  assert(flip_before.entries==flip_after.entries && flip_before.evictions==flip_after.evictions);
+  mt_enter(); mt_bdd kept; assert(mt_cache_find(&and_key,&kept) && mt_eq(kept,a)); mt_unpin(kept); mt_leave();
+  /* Empty quantification still changes the boundary context, even though the
+     actual computation becomes AND and never consults the AndExists cache. */
+  result=mt_exists_native(&a,&truth,NULL,0); assert(result && mt_eq(*(mt_bdd *)result,a)); mt_destroy(result);
+  assert(!cache_totals_mt(1).entries);
+  result=mt_exists_native(&a,&truth,first,2); assert(result && mt_eq(*(mt_bdd *)result,y)); mt_destroy(result);
+  before=cache_totals_mt(1);
+  void *flipped_same=mt_flip_native(&a,same,3); assert(flipped_same && mt_eq(*(mt_bdd *)flipped_same,*(mt_bdd *)flipped));
+  mt_destroy(flipped_same); struct cache_totals_mt flip_warm=cache_totals_mt(2);
+  assert(flip_warm.entries==flip_before.entries && flip_warm.evictions==flip_before.evictions && flip_warm.hits>flip_before.hits);
+  void *flipped_other=mt_flip_native(&a,second,1); assert(flipped_other);
+  for(uint64_t bits=0;bits<256;bits++)
+    assert(evaluate_mt(*(mt_bdd *)flipped_other,bits)==evaluate_mt(a,bits^(UINT64_C(1)<<7)));
+  assert(cache_totals_mt(2).evictions>=flip_warm.evictions+flip_warm.entries);
+  assert(cache_totals_mt(1).entries==before.entries && cache_totals_mt(1).evictions==before.evictions);
+  mt_destroy(flipped_other); mt_destroy(flipped);
+  /* A failed call must release its entry gate and preserve the next context. */
+  mt_fail_alloc_after=-2; assert(!mt_exists_native(&a,&truth,second,1)); mt_fail_alloc_after=-1;
+  result=mt_exists_native(&a,&truth,first,2); assert(result && mt_eq(*(mt_bdd *)result,y)); mt_destroy(result);
+  backend_68mt_collect();
+  result=mt_exists_native(&a,&truth,first,2); assert(result && mt_eq(*(mt_bdd *)result,y)); mt_destroy(result);
+  mt_enter(); mt_unpin(a); mt_unpin(x); mt_unpin(y); mt_leave(); backend_68mt_collect();
+}
+struct cache_lock_check_mt { struct mt_key key; _Atomic int done; };
+static void *cache_lock_check_mt(void *arg) {
+  struct cache_lock_check_mt *check=arg; mt_enter(); mt_bdd out;
+  assert(mt_cache_find(&check->key,&out) && mt_eq(out,mt_table(UINT64_MAX)));
+  mt_unpin(out); mt_leave(); atomic_store_explicit(&check->done,1,memory_order_release); return NULL;
+}
+static void test_cache_locks_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  for(unsigned op=0;op<3;op++) {
+    struct cache_lock_check_mt check={.key=mt_key_make(mt_table(UINT64_MAX),mt_table(op==2 ? 0 : UINT64_MAX),op)};
+    atomic_init(&check.done,0); mt_cache_insert(&check.key,mt_table(UINT64_MAX));
+    struct mt_shard *shard=&mt.shards[mt_key_hash(&check.key)&(mt.segments-1)];
+    /* Actual lookups must succeed while the unique and both other cache
+       locks of this exact segment are held by another thread. */
+    pthread_mutex_lock(&shard->lock);
+    for(unsigned other=0;other<3;other++) if(other!=op) pthread_mutex_lock(&shard->cache[other].lock);
+    pthread_t thread; assert(!pthread_create(&thread,NULL,cache_lock_check_mt,&check));
+    uint64_t deadline=mt_now()+UINT64_C(2000000000);
+    while(!atomic_load_explicit(&check.done,memory_order_acquire) && mt_now()<deadline) {
+      struct timespec delay={.tv_nsec=50000}; nanosleep(&delay,NULL);
+    }
+    int independent=atomic_load_explicit(&check.done,memory_order_acquire);
+    for(unsigned other=0;other<3;other++) if(other!=op) pthread_mutex_unlock(&shard->cache[other].lock);
+    pthread_mutex_unlock(&shard->lock);
+    assert(!pthread_join(thread,NULL)); assert(independent);
+  }
+  mt_leave(); backend_68mt_collect();
+}
+#if MT_ADAPTIVE_SPLIT
+static void wait_idle_pool_mt(void) {
+  uint64_t deadline=mt_now()+UINT64_C(5000000000);
+  while(atomic_load(&mt.seeking)!=mt.workers) {
+    assert(mt_now()<deadline); struct timespec delay={.tv_nsec=50000}; nanosleep(&delay,NULL);
+  }
+}
+#endif
 static void test_dispatch_mt(mt_bdd a,mt_bdd b,mt_bdd expected) {
   size_t n=backend_68mt_stats(NULL,0);
   uint64_t *before=calloc(n,sizeof(*before)),*after=calloc(n,sizeof(*after)); assert(before && after);
@@ -480,6 +743,11 @@ static void test_dispatch_mt(mt_bdd a,mt_bdd b,mt_bdd expected) {
   mt_bdd branch_a=mt_make(MT_PARALLEL_THRESHOLD+1,at_cutoff,below_cutoff,&ctx),branch_b=mt_make(MT_PARALLEL_THRESHOLD+1,below_cutoff,at_cutoff,&ctx);
   assert(!atomic_load(&ctx.failed)); mt_leave();
   backend_68mt_collect(); backend_68mt_stats(before,n);
+#if MT_ADAPTIVE_SPLIT
+  /* Completion precedes the worker's return to its idle loop. Wait for demand
+     before asserting that this tiny computation forks a second task. */
+  wait_idle_pool_mt();
+#endif
   void *branched=mt_and_native(&branch_a,&branch_b); assert(branched);
   backend_68mt_stats(after,n);
   assert(after[9]>=before[9]+(mt.workers>1 ? 2 : 1));
@@ -492,30 +760,195 @@ static void test_dispatch_mt(mt_bdd a,mt_bdd b,mt_bdd expected) {
   mt_enter(); mt_unpin(at_cutoff); mt_unpin(below_cutoff); mt_unpin(above_cutoff); mt_leave();
   free(before); free(after);
 }
+static void test_worker_batching_mt(void) {
+#if MT_ADAPTIVE_SPLIT
+  wait_idle_pool_mt();
+#endif
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  struct mt_task tasks[4];
+  for(unsigned i=0;i<4;i++) tasks[i]=(struct mt_task){.a=mt_table(UINT64_MAX),.b=mt_table(UINT64_MAX),.ctx=&ctx,.target=1};
+  unsigned before=atomic_load(&mt_probe_world_locks[1]);
+  mt_run_tasks(tasks,4);
+  unsigned locks=atomic_load(&mt_probe_world_locks[1])-before;
+  /* One entry and at most one exit for the whole pre-published batch. The
+     former per-job enter/leave path needs at least seven acquisitions here. */
+  assert(locks>=1 && locks<=2);
+  for(unsigned i=0;i<4;i++) assert(mt_eq(tasks[i].result,mt_table(UINT64_MAX)));
+  mt_leave(); backend_68mt_collect();
+}
+/* Real worker jobs exercise the single-lock publication and both reservation
+   fallbacks. Table-only children keep each AND to exactly one intern call. */
+static void test_local_intern_mt(void) {
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd held[5];
+  for(unsigned scenario=0;scenario<5;scenario++) {
+    unsigned var=6+scenario;
+    mt_bdd a=mt_make(var,mt_table(UINT64_C(0xaaaaaaaaaaaaaaaa)),mt_table(UINT64_C(0xcccccccccccccccc)),&ctx);
+    mt_bdd b=mt_make(var,mt_table(UINT64_C(0xcccccccccccccccc)),mt_table(UINT64_C(0xf0f0f0f0f0f0f0f0)),&ctx);
+    uint64_t hash=mt_node_hash(var,mt_table(UINT64_C(0x8888888888888888)),mt_table(UINT64_C(0xc0c0c0c0c0c0c0c0)));
+    struct mt_shard *shard=&mt.shards[hash&(mt.segments-1)];
+    /* Ensure the result's unique table has room without allocating in the job. */
+    struct robdd_s **slots=mt_alloc(128*sizeof(*slots)); assert(slots);
+    mt_lock(shard); struct mt_unique *u=&shard->unique; assert(u->count<64);
+    for(size_t i=0;i<u->cap;i++) if(u->slots[i]) {
+      struct robdd_s *n=u->slots[i];
+      size_t k=(mt_node_hash(robdd_var(n),n->true,n->false)>>mt.segment_shift)&127;
+      while(slots[k]) k=(k+1)&127;
+      slots[k]=n;
+    }
+    struct robdd_s **old=u->slots; u->slots=slots; u->cap=128;
+    pthread_mutex_unlock(&shard->lock); mt_free(old);
+    mt_bdd fillers[96]; unsigned filler_count=0;
+    if(scenario==4) for(uint64_t j=1;u->count<95;j++) {
+      mt_bdd high=mt_table(j*2+1),low=mt_table(0);
+      if((mt_node_hash(var,high,low)&(mt.segments-1))==(hash&(mt.segments-1))) {
+        assert(filler_count<96); fillers[filler_count++]=mt_make(var,high,low,&ctx);
+      }
+    }
+#if MT_ADAPTIVE_SPLIT
+    wait_idle_pool_mt();
+#endif
+    pthread_mutex_lock(&mt.pool_lock);
+    struct mt_worker_stats *worker=&mt.worker_stats[0];
+    if(scenario) assert(worker->local_free && worker->uid_next<worker->uid_end);
+    if(scenario==2) worker->uid_next=worker->uid_end; /* force UID refill */
+    struct robdd_s *returned=NULL;
+    if(scenario==3) { returned=worker->local_free; worker->local_free=NULL; }
+    pthread_mutex_unlock(&mt.pool_lock);
+    while(returned) { struct robdd_s *next=mt_next(returned); mt_return_slot(returned); returned=next; }
+    if(scenario==1) {
+      struct mt_key key=mt_key_make(a,b,0); uint64_t h=mt_key_hash(&key);
+      struct mt_cache *cache=&mt.shards[h&(mt.segments-1)].cache[0];
+      struct mt_entry *entries=mt_alloc(16*sizeof(*entries)); assert(entries);
+      pthread_mutex_lock(&cache->lock);
+      struct mt_generation recent=cache->recent,oldgen=cache->old;
+      cache->recent=(struct mt_generation){.slots=entries,.cap=16};
+      cache->old=(struct mt_generation){0};
+      pthread_mutex_unlock(&cache->lock); mt_drop_generation(&recent); mt_drop_generation(&oldgen);
+      mt_fail_alloc_after=-2; /* The fast job must succeed with all allocations failing. */
+    }
+    uint64_t attempts=shard->make_calls;
+    uint64_t fast=mt.worker_metrics ? mt.worker_metrics[0].local_interned : 0;
+    struct mt_task task={.a=a,.b=b,.ctx=&ctx,.target=1}; mt_run_tasks(&task,1);
+    mt_fail_alloc_after=-1;
+    assert(!atomic_load(&ctx.failed) && task.result.i==binary);
+    assert(shard->make_calls-attempts==(scenario==1 ? 1 : scenario==4 ? 3 : 2));
+    if(mt.metrics_enabled) assert(mt.worker_metrics[0].local_interned-fast==(scenario==1 ? 1 : 0));
+    /* A cache miss with an already interned result must reuse its identity. */
+    struct mt_key key=mt_key_make(a,b,0); uint64_t cache_hash=mt_key_hash(&key);
+    struct mt_cache *cache=&mt.shards[cache_hash&(mt.segments-1)].cache[0];
+    pthread_mutex_lock(&cache->lock);
+    struct mt_generation recent=cache->recent,oldgen=cache->old;
+    cache->recent=(struct mt_generation){0}; cache->old=(struct mt_generation){0};
+    pthread_mutex_unlock(&cache->lock); mt_drop_generation(&recent); mt_drop_generation(&oldgen);
+    attempts=shard->make_calls;
+    struct mt_task hit={.a=a,.b=b,.ctx=&ctx,.target=1}; mt_run_tasks(&hit,1);
+    assert(mt_eq(task.result,hit.result) && shard->make_calls-attempts==1);
+    held[scenario]=task.result;
+    mt_unpin(hit.result); mt_unpin(a); mt_unpin(b);
+    for(unsigned i=0;i<filler_count;i++) mt_unpin(fillers[i]);
+  }
+  mt_leave(); backend_68mt_collect(); mt_enter();
+  for(unsigned i=0;i<5;i++) {
+    assert(held[i].i==binary && !held[i].not && robdd_var(held[i].r.binary)==(int)(6+i));
+    assert(mt_eq(held[i].r.binary->true,mt_table(UINT64_C(0x8888888888888888))));
+    assert(mt_eq(held[i].r.binary->false,mt_table(UINT64_C(0xc0c0c0c0c0c0c0c0))));
+    mt_unpin(held[i]);
+  }
+  mt_leave(); backend_68mt_collect();
+}
+static void test_socket_policy_mt(void) {
+  /* Sparse CPU IDs, SMT siblings and an unavailable core's first thread. */
+  struct mt_cpu_topology cpus[]={
+    {3,2,10},{5,7,20},{65,2,11},{129,7,21},{1537,2,10},{1793,7,20},{2048,2,11}};
+  int order[7],socket; unsigned cores,logical;
+  assert(!mt_order_socket(cpus,7,order,&socket,&cores,&logical));
+  assert(socket==2 && cores==2 && logical==4);
+  assert(order[0]==3 && order[1]==65 && order[2]==1537 && order[3]==2048);
+  struct mt_cpu_topology physical[]={ {1,2,0},{2,2,0},{3,2,1},{4,2,1},{9,8,0},{13,8,1},{31,8,2} };
+  assert(!mt_order_socket(physical,7,order,&socket,&cores,&logical));
+  assert(socket==8 && cores==3 && logical==3 && order[0]==9 && order[1]==13 && order[2]==31);
+  struct mt_cpu_topology tie[]={ {2,9,0},{8,4,0} };
+  assert(!mt_order_socket(tie,2,order,&socket,&cores,&logical) && socket==4 && order[0]==8);
+  assert(mt_order_socket(cpus,0,order,&socket,&cores,&logical)==3);
+}
+static void test_actual_affinity_mt(const cpu_set_t *incoming) {
+  cpu_set_t caller; assert(!sched_getaffinity(0,sizeof(caller),&caller));
+  assert(CPU_COUNT(&caller)==(int)(mt.workers<mt.socket_cpus ? mt.workers : mt.socket_cpus));
+  assert(mt.socket_id>=0 && mt.socket_cores && mt.socket_cores<=mt.socket_cpus);
+  for(unsigned w=0;w<mt.workers;w++) {
+    int cpu=mt.worker_cpus[w],socket,core;
+    assert(cpu<CPU_SETSIZE && CPU_ISSET(cpu,incoming) && CPU_ISSET(cpu,&caller));
+    assert(mt_cpu_topology_value(cpu,"physical_package_id",&socket) && socket==mt.socket_id);
+    assert(mt_cpu_topology_value(cpu,"core_id",&core));
+    cpu_set_t actual; assert(!pthread_getaffinity_np(mt.threads[w],sizeof(actual),&actual));
+    assert(CPU_COUNT(&actual)==1 && CPU_ISSET(cpu,&actual));
+    if(w<mt.socket_cores) for(unsigned previous=0;previous<w;previous++) {
+      int previous_core; assert(mt_cpu_topology_value(mt.worker_cpus[previous],"core_id",&previous_core));
+      assert(core!=previous_core);
+    }
+    if(w>=mt.socket_cpus) assert(cpu==mt.worker_cpus[w%mt.socket_cpus]);
+  }
+}
+static void assert_original_affinity_mt(const cpu_set_t *expected) {
+  cpu_set_t actual; assert(!sched_getaffinity(0,sizeof(actual),&actual)); assert(CPU_EQUAL(expected,&actual));
+}
 static void test_c68mt(unsigned workers) {
+  cpu_set_t incoming; assert(!sched_getaffinity(0,sizeof(incoming),&incoming));
+  test_socket_policy_mt();
+  mt_fail_getaffinity=1; assert(backend_68mt_init(workers,16)==3); mt_fail_getaffinity=0;
+  assert(!mt.initialized && !mt.used); assert_original_affinity_mt(&incoming);
+  unsigned calls=mt_getaffinity_calls; mt_grow_affinity_mask=1; mt_fail_affinity_after=0;
+  assert(backend_68mt_init(workers,16)==3); mt_fail_affinity_after=-1;
+  assert(mt_getaffinity_calls==calls+2 && !mt.used); assert_original_affinity_mt(&incoming);
+  for(unsigned fault=0;fault<=workers;fault++) {
+    mt_fail_affinity_after=(int)fault; assert(backend_68mt_init(workers,16)==3); mt_fail_affinity_after=-1;
+    assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking)); assert_original_affinity_mt(&incoming);
+  }
   assert(backend_68mt_init(0,16)==1);
   assert(backend_68mt_init(workers,3)==1);
-  for(int fault=0;fault<3;fault++) {
+  const char *metrics_setting=getenv("ROBDD_C68MT_METRICS");
+  int allocation_count=metrics_setting && !strcmp(metrics_setting,"1") ? 6 : 5;
+  for(int fault=0;fault<allocation_count;fault++) {
     mt_fail_alloc_after=fault;
     assert(backend_68mt_init(workers,16)==2);
     mt_fail_alloc_after=-1;
-    assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking));
+    assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking)); assert_original_affinity_mt(&incoming);
+  }
+  unsigned mutex_faults[]={0,1,2,3,4,63};
+  for(unsigned i=0;i<sizeof(mutex_faults)/sizeof(*mutex_faults);i++) {
+    mt_fail_mutex_after=(int)mutex_faults[i];
+    assert(backend_68mt_init(workers,16)==2); mt_fail_mutex_after=-1;
+    assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking)); assert_original_affinity_mt(&incoming);
   }
   mt_fail_thread_after=workers>1 ? 1 : 0;
   assert(backend_68mt_init(workers,16)==2);
   mt_fail_thread_after=-1;
-  assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking));
+  assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking)); assert_original_affinity_mt(&incoming);
   assert(backend_68mt_init(workers,16)==0);
+  test_actual_affinity_mt(&incoming);
+  test_cache_alignment_mt();
   assert(backend_68mt_init(workers,16)==0);
   assert(backend_68mt_init(workers+1,16)==1);
+  unsigned broadcasts=mt_probe_world_broadcasts; mt_enter(); mt_leave();
+  assert(mt_probe_world_broadcasts==broadcasts); /* no GC coordinator to notify */
   test_join_selection_mt();
 #if MT_JOIN_POLICY>=3
+  test_targeted_notifications_mt();
   test_parked_join_mt();
 #endif
+#if MT_ADAPTIVE_SPLIT
+  test_worker_batching_mt();
+#endif
+  test_local_intern_mt();
   test_task_reservations_mt();
   test_deep_join_mt();
   test_failed_cache_mt();
+  test_cache_hash_collisions_mt();
+  test_cache_rehash_ownership_mt();
   test_local_rotation_mt();
+  test_cache_context_mt();
+  test_cache_locks_mt();
   test_transforms_mt();
   mt_enter();
   mt_bdd a=build_mt(19,17),b=build_mt(19,947);
@@ -565,8 +998,39 @@ static void test_c68mt(unsigned workers) {
   void *again=mt_and_native(&a,&b); assert(again && mt_eq(expected,*(mt_bdd *)again)); mt_destroy(again);
   size_t length=backend_68mt_stats(NULL,0); uint64_t *stats=calloc(length,sizeof(*stats)); assert(stats);
   backend_68mt_stats(stats,length);
-  assert(stats[length-2]>=stats[7] && stats[length-1]<=stats[length-2]);
+  size_t tail=16+mt.segments*43+mt.workers*2;
+  assert(stats[tail+4]>=stats[7] && stats[tail+5]<=stats[tail+4]);
   assert(stats[0]<=stats[2] && stats[1]<=stats[2] && stats[4]>0 && stats[9]>0);
+  size_t details=tail+6,locks=details+2,activities=locks+mt.segments*12;
+  assert(stats[details]==3 && stats[details+1]==mt.metrics_enabled);
+  for(unsigned i=0;i<mt.segments;i++) {
+    uint64_t total=0;
+    for(unsigned table=0;table<4;table++) {
+      size_t p=locks+i*12+table*3; total+=stats[p];
+      assert(stats[p+2]<=stats[p]);
+      if(!stats[p+1]) assert(!stats[p] && !stats[p+2]);
+    }
+    assert(total==stats[16+i*16+6]);
+  }
+  uint64_t work=0;
+  for(unsigned lane=0;lane<=mt.workers;lane++) {
+    size_t p=activities+lane*(MT_METRIC_COUNT+2);
+    assert(stats[p+MT_PREFLIGHT_HITS]<=stats[p+MT_PREFLIGHT_LOOKUPS]);
+    assert(stats[p+MT_PREFLIGHT_LOOKUPS]<=stats[p+MT_PREFLIGHT_CALLS]);
+    for(unsigned k=0;k<MT_METRIC_COUNT;k++) {
+      work+=stats[p+k]; if(!mt.metrics_enabled) assert(!stats[p+k]);
+    }
+  }
+  if(mt.metrics_enabled) assert(work>0 && stats[activities+MT_MAKE_CALLS]>0);
+  size_t contexts=activities+(mt.workers+1)*(MT_METRIC_COUNT+2);
+  for(unsigned op=0;op<2;op++) assert(stats[contexts+op*4]>=stats[contexts+op*4+1]);
+  size_t placement=contexts+8;
+  assert(stats[placement]==(uint64_t)mt.socket_id && stats[placement+1]==mt.socket_cores && stats[placement+2]==mt.socket_cpus);
+  for(unsigned w=0;w<mt.workers;w++) assert(stats[placement+3+w]==(uint64_t)mt.worker_cpus[w]);
+
+  for(unsigned w=0;w<mt.workers;w++)
+    assert(stats[placement+3+mt.workers+w]==(mt.worker_metrics ? mt.worker_metrics[w].local_interned : 0));
+
   /* Hold enough distinct roots to exhaust a deliberately small remaining
      budget. Collection must fail cleanly instead of exceeding the limit. */
   mt_enter(); size_t original_limit=mt.limit;

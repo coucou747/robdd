@@ -310,6 +310,51 @@ module type Space = sig
   val en_passant_right : color -> Square.t -> bdd
   val castle_right : color -> castle_side -> bdd
 end
+module Fen (B : Robdds.Intf.S)
+    (S : Space with type bdd = B.t and type var = B.var) = struct
+  let of_bdd ~turn states =
+    let open B in
+    let current=S.variables Current in
+    (* count traverses the graph, not its assignments, and requires its
+       supplied variable universe to cover the support. Ignore its numeric
+       value (which can overflow for large encodings). This rejects Next and
+       auxiliary copies even when existential projection would be constant. *)
+    (try ignore (count current states) with
+     | Invalid_argument _ | Assert_failure _ ->
+       invalid_arg "Fen.of_bdd: expected a Current-state set");
+    let remaining=ref (states &&& S.valid Current turn) in
+    if equals !remaining f then None else begin
+      let assignment=List.map (fun v ->
+        let low= !remaining &&& assertfalse v in
+        let value=equals low f in
+        remaining := if value then !remaining &&& asserttrue v else low;
+        v,value) current in
+      let get v=List.assoc v assignment in
+      let holds b=fetch get b in
+      let pieces=[King,'k';Queen,'q';Rook,'r';Bishop,'b';Knight,'n';Pawn,'p'] in
+      let placement=Buffer.create 80 in
+      for y=7 downto 0 do
+        let empty=ref 0 in
+        let flush ()=if !empty>0 then (Buffer.add_string placement (string_of_int !empty);empty:=0) in
+        for x=0 to 7 do
+          let found=List.find_map (fun color -> List.find_map (fun (piece,ch) ->
+            if holds (S.at Current color piece (x,y)) then
+              Some (if color=White then Char.uppercase_ascii ch else ch) else None) pieces) [White;Black] in
+          match found with None -> incr empty | Some ch -> flush ();Buffer.add_char placement ch
+        done;
+        flush ();if y>0 then Buffer.add_char placement '/'
+      done;
+      let rights=Buffer.create 4 in
+      List.iter (fun (c,s,ch) -> if holds (S.castle_right c s) then Buffer.add_char rights ch)
+        [White,King_side,'K';White,Queen_side,'Q';Black,King_side,'k';Black,Queen_side,'q'];
+      let rights=if Buffer.length rights=0 then "-" else Buffer.contents rights in
+      let ep=match List.find_opt (fun sq -> holds (S.en_passant_right turn sq)) S.squares with
+        | None -> "-" | Some (x,y) -> Printf.sprintf "%c%d" (Char.chr (97+x)) (y+1) in
+      Some (Printf.sprintf "%s %s %s %s 0 1" (Buffer.contents placement)
+        (if turn=White then "w" else "b") rights ep)
+    end
+end
+
 module type Updates = sig
   type bdd
   val frame : color -> piece -> bdd

@@ -238,3 +238,28 @@
  (alias runtest)
  (deps test_c68mt_cli.py ../bin/main.exe)
  (action (run python3 %{dep:test_c68mt_cli.py} %{dep:../bin/main.exe})))
+
+(rule
+ (alias runtest)
+ (deps test_c68mt_metrics.py ../bench/c68mt_metrics.py ../bench/c68mt_plot.py
+       ../bench/c68mt_benchmark.py ../bench/c68mt_cpu_sampler.h ../bench/c68mt_metrics.svg)
+ (action (run python3 %{dep:test_c68mt_metrics.py} %{dep:../bench/c68mt_metrics.py})))
+
+(test
+ (name test_chessrules)
+ (modules test_chessrules)
+ (libraries robdds chess unix))
+
+(rule
+ (alias test-chessrules-full)
+ (action (run %{exe:../bin/chessrules.exe} --output chessrules-full.md)))
+
+(rule
+ (alias runtest)
+ (deps test_chessrules_report.py ../bin/chessrules.exe)
+ (action (run python3 %{dep:test_chessrules_report.py} %{dep:../bin/chessrules.exe})))
+
+(rule
+ (alias test-chessrules-backends)
+ (deps test_chessrules_report.py ../bin/chessrules.exe)
+ (action (run python3 %{dep:test_chessrules_report.py} %{dep:../bin/chessrules.exe} --representative)))

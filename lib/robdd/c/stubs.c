@@ -669,6 +669,7 @@ CAMLprim value caml_robdd_c68mt_init(value workers,value segments) {
   result=backend_68mt_init((unsigned)w,(unsigned)s);
   caml_leave_blocking_section();
   if(result==1) caml_invalid_argument("C68MT : configuration incompatible ou ROBDD_C68MT_MEMORY_LIMIT invalide");
+  if(result==3) caml_failwith("C68MT : impossible de placer les threads sur un même socket parmi les CPU autorisés");
   if(result) caml_raise_out_of_memory();
   CAMLreturn(Val_unit);
 }

@@ -13,7 +13,7 @@ let collect = C_native.c68mt_collect
 type cache_stats = {
   hits_new : int64; hits_old : int64; misses : int64; promotions : int64;
   rotations : int64; evictions : int64; new_entries : int64; old_entries : int64;
-  bytes : int64;
+  bytes : int64; lock_wait_ns : int64; lock_contentions : int64; max_lock_wait_ns : int64;
 }
 type segment_stats = {
   make_calls : int64; unique_hits : int64; insertions : int64; live_nodes : int64;
@@ -21,8 +21,21 @@ type segment_stats = {
   hits_new : int64; hits_old : int64; misses : int64; promotions : int64;
   rotations : int64; evictions : int64; new_entries : int64; old_entries : int64;
   cache_bytes : int64; caches : cache_stats array;
+  unique_lock_wait_ns : int64; unique_lock_contentions : int64; unique_max_lock_wait_ns : int64;
 }
-type worker_stats = { executed_tasks : int64; cpu_ns : int64 }
+type work_stats = {
+  and_calls : int64; and_exists_calls : int64; make_calls : int64;
+  binary_retains : int64; binary_releases : int64;
+  preflight_calls : int64; preflight_lookups : int64; preflight_hits : int64;
+}
+type activity_stats = {
+  work : work_stats; join_calls : int64; join_parks : int64; join_wait_ns : int64;
+  pool_waits : int64; pool_wait_ns : int64;
+}
+type worker_stats = { executed_tasks : int64; cpu_ns : int64; activity : activity_stats; cpu_id : int; local_interned : int64 }
+type context_stats = {
+  comparisons : int64; changes : int64; cleared_entries : int64; clear_ns : int64;
+}
 type statistics = {
   memory_bytes : int64; peak_bytes : int64; memory_limit : int64;
   refused_reservations : int64; collections : int64; old_purges : int64;
@@ -32,22 +45,47 @@ type statistics = {
   segments : segment_stats array; worker_stats : worker_stats array;
   slabs : int64; free_slots : int64; free_slot_bytes : int64; node_bytes : int64;
   recovery_pause_ns : int64; recovery_wait_ns : int64;
+  metrics_enabled : bool; caller_activity : activity_stats; context_stats : context_stats array;
+  socket_id : int; socket_physical_cores : int; socket_logical_cpus : int;
 }
 let stats () =
   let a = C_native.c68mt_stats () in
+  let segment_count=Int64.to_int a.(14) and worker_count=Int64.to_int a.(13) in
+  let details=16+segment_count*43+worker_count*2+6 in
+  assert(a.(details)=3L);
+  let locks=details+2 in
+  let activities=locks+segment_count*12 in
+  let contexts=activities+(worker_count+1)*13 in
+  let placement=contexts+8 in
+  let activity lane =
+    let p=activities+lane*13 in
+    { work={and_calls=a.(p); and_exists_calls=a.(p+1); make_calls=a.(p+2);
+        binary_retains=a.(p+3); binary_releases=a.(p+4);
+        preflight_calls=a.(p+5); preflight_lookups=a.(p+6); preflight_hits=a.(p+7)};
+      join_calls=a.(p+8); join_parks=a.(p+9); join_wait_ns=a.(p+10);
+      pool_waits=a.(p+11); pool_wait_ns=a.(p+12) } in
   let segments = Array.init (Int64.to_int a.(14)) (fun i ->
     let p = 16 + i * 16 in
     { make_calls=a.(p); unique_hits=a.(p+1); insertions=a.(p+2); live_nodes=a.(p+3);
       probes=a.(p+4); max_probe=a.(p+5); lock_wait_ns=a.(p+6);
+      unique_lock_wait_ns=a.(locks+i*12); unique_lock_contentions=a.(locks+i*12+1);
+      unique_max_lock_wait_ns=a.(locks+i*12+2);
       hits_new=a.(p+7); hits_old=a.(p+8); misses=a.(p+9); promotions=a.(p+10);
       rotations=a.(p+11); evictions=a.(p+12); new_entries=a.(p+13);
       old_entries=a.(p+14); cache_bytes=a.(p+15);
       caches=Array.init 3 (fun c ->
         let p=16 + Int64.to_int a.(14)*16 + Int64.to_int a.(13)*2 + (i*3+c)*9 in
-        { hits_new=a.(p); hits_old=a.(p+1); misses=a.(p+2); promotions=a.(p+3);
+        let lock=locks+i*12+(c+1)*3 in
+        { lock_wait_ns=a.(lock); lock_contentions=a.(lock+1); max_lock_wait_ns=a.(lock+2);
+          hits_new=a.(p); hits_old=a.(p+1); misses=a.(p+2); promotions=a.(p+3);
           rotations=a.(p+4); evictions=a.(p+5); new_entries=a.(p+6); old_entries=a.(p+7); bytes=a.(p+8) }) }) in
   let tail=16 + Array.length segments*43 + Int64.to_int a.(13)*2 in
-  { slabs=a.(tail); free_slots=a.(tail+1); free_slot_bytes=a.(tail+2); node_bytes=a.(tail+3);
+  { socket_id=Int64.to_int a.(placement); socket_physical_cores=Int64.to_int a.(placement+1);
+    socket_logical_cpus=Int64.to_int a.(placement+2);
+    metrics_enabled=a.(details+1)<>0L; caller_activity=activity 0;
+    context_stats=Array.init 2 (fun i -> let p=contexts+i*4 in
+      { comparisons=a.(p); changes=a.(p+1); cleared_entries=a.(p+2); clear_ns=a.(p+3) });
+    slabs=a.(tail); free_slots=a.(tail+1); free_slot_bytes=a.(tail+2); node_bytes=a.(tail+3);
     recovery_pause_ns=a.(tail+4); recovery_wait_ns=a.(tail+5);
     memory_bytes=a.(0); peak_bytes=a.(1); memory_limit=a.(2);
     refused_reservations=a.(3); collections=a.(4); old_purges=a.(5);
@@ -56,4 +94,4 @@ let stats () =
     operations=a.(12); workers=Int64.to_int a.(13); live_nodes=a.(15); segments;
     worker_stats=Array.init (Int64.to_int a.(13)) (fun i ->
       let p = 16 + Array.length segments * 16 + i * 2 in
-      { executed_tasks=a.(p); cpu_ns=a.(p+1) }) }
+      { executed_tasks=a.(p); cpu_ns=a.(p+1); activity=activity (i+1); cpu_id=Int64.to_int a.(placement+3+i); local_interned=a.(placement+3+worker_count+i) }) }

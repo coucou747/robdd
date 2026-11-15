@@ -120,6 +120,14 @@ module type Space = sig
   val en_passant_right : color -> Square.t -> bdd
   val castle_right : color -> castle_side -> bdd
 end
+
+(** Extract one legal Current-state witness. Raises [Invalid_argument] if
+    the input depends on variables outside Current. Counters are conventional. *)
+module Fen (B : Robdds.Intf.S)
+    (S : Space with type bdd = B.t and type var = B.var) : sig
+  val of_bdd : turn:color -> B.t -> string option
+end
+
 module type Updates = sig
   type bdd
   val frame : color -> piece -> bdd

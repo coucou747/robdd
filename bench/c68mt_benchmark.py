@@ -11,10 +11,22 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import subprocess
 import tempfile
 import time
+
+
+def connect4_signature(lines):
+    """Compare every ply (including 10+) and the initial-board outcome."""
+    layers=[list(map(int,line.split())) for line in lines
+            if re.fullmatch(r'\s*\d+(?:\s+\d+){4}\s*',line)]
+    negamax=[line.strip() for line in lines if line.startswith('NEGAMAX ')]
+    initial=[line.strip() for line in lines if line.startswith('Résultat depuis la position initiale ')]
+    if not layers or len(negamax)!=1 or len(initial)!=1:return None
+    if sorted(row[0] for row in layers)!=list(range(max(row[0] for row in layers)+1)):return None
+    return dict(layers=layers,negamax=negamax[0],initial_result=initial[0])
 
 
 def run_one(monitor, command, timeout, memory_mib):
@@ -45,6 +57,10 @@ def run_one(monitor, command, timeout, memory_mib):
             return result
         lines = stdout.splitlines()
         for line in lines:
+            if line.startswith('BENCH_METRICS '):
+                result['metrics_raw'] = json.loads(line.split(' ', 1)[1])
+            if line.startswith('BENCH_CPU_PROFILE '):
+                result['cpu_profile_raw'] = json.loads(line.split(' ', 1)[1])
             if line.startswith('BENCH_NATIVE_PROFILE '):
                 result['native_profile'] = json.loads(line.split(' ', 1)[1])
             if line.startswith('BENCH_EXTERNAL_CALLS '):
@@ -58,6 +74,9 @@ def run_one(monitor, command, timeout, memory_mib):
         elif json_lines:
             result['signature'] = [{k: row[k] for k in ('name', 'white', 'black', 'iterations') if k in row}
                                    for row in json_lines]
+        elif any(line.startswith('Couches (affichées') for line in lines):
+            result['signature']=connect4_signature(lines)
+            if result['signature'] is None:result.update(status='unverified',stdout=stdout[-4000:])
         else:
             result['signature'] = [line for line in lines if
                                    line.startswith(('BENCH_COUNTS ', 'BENCH_LAYER ', 'BENCH_COMPLETE ',

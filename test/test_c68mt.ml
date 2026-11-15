@@ -86,4 +86,22 @@ let () =
   assert(stats.workers=4 && stats.live_nodes=0L && stats.collections>0L);
   assert(stats.memory_bytes<=stats.memory_limit && stats.peak_bytes<=stats.memory_limit);
   assert(stats.recovery_pause_ns>=stats.gc_ns && stats.recovery_wait_ns<=stats.recovery_pause_ns);
-  assert(Array.length stats.worker_stats=4 && stats.tasks>0L)
+  assert(Array.length stats.worker_stats=4 && stats.tasks>0L);
+  assert(stats.socket_id>=0 && stats.socket_physical_cores>0 && stats.socket_logical_cpus>=stats.socket_physical_cores);
+  let worker_cpus=Array.to_list(Array.map (fun (w:Robdds.C68MT.worker_stats) -> assert(w.cpu_id>=0); w.cpu_id) stats.worker_stats) in
+  assert(List.length(List.sort_uniq Int.compare worker_cpus)=min stats.workers stats.socket_logical_cpus);
+  Array.iter (fun (segment:Robdds.C68MT.segment_stats) ->
+    let sum=Array.fold_left (fun total (cache:Robdds.C68MT.cache_stats) ->
+      assert(cache.max_lock_wait_ns<=cache.lock_wait_ns);
+      Int64.add total cache.lock_wait_ns) segment.unique_lock_wait_ns segment.caches in
+    assert(sum=segment.lock_wait_ns)
+  ) stats.segments;
+  Array.iter (fun (context:Robdds.C68MT.context_stats) -> assert(context.changes<=context.comparisons)) stats.context_stats;
+  let check_activity (activity:Robdds.C68MT.activity_stats) =
+    assert(activity.work.preflight_hits<=activity.work.preflight_lookups);
+    assert(activity.work.preflight_lookups<=activity.work.preflight_calls) in
+  check_activity stats.caller_activity;
+  Array.iter (fun (worker:Robdds.C68MT.worker_stats) -> check_activity worker.activity;
+    assert(worker.local_interned>=0L);
+    if not stats.metrics_enabled then assert(worker.local_interned=0L)) stats.worker_stats;
+  if stats.metrics_enabled then assert(stats.caller_activity.work.make_calls>0L)

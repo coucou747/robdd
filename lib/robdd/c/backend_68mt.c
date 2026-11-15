@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "backend.h"
 #include "robdd_68mt.c"
 
@@ -83,6 +86,7 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
   if(op==2) { left=mt_not(left); right=mt_not(right); }
   unsigned va=left.i==binary ? robdd_var(left.r.binary) : 5, vb=right.i==binary ? robdd_var(right.r.binary) : 5;
   struct mt_context ctx; mt_context_init(&ctx,vars,n);
+  if(op==1) mt_cache_context_prepare(1,&ctx);
   unsigned actual_op=op==2 ? 0 : (unsigned)op;
   struct mt_key key; mt_bdd out; int failed;
   if(mt_apply_ready(left,right,&actual_op,&ctx,&key,&out)) {
@@ -104,7 +108,13 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
 }
 static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0); }
 static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2); }
-static void *mt_exists_native(const void *a,const void *b,const int *vars,size_t n) { return mt_binary_native(a,b,vars,n,1); }
+static void *mt_exists_native(const void *a,const void *b,const int *vars,size_t n) {
+  /* One external AndExists at a time; its workers never take this lock.
+     Waiting outside mt_enter also keeps blocked callers out of the GC world. */
+  pthread_mutex_lock(&mt.cache_context[0].entry_lock);
+  void *out=mt_binary_native(a,b,vars,n,1);
+  pthread_mutex_unlock(&mt.cache_context[0].entry_lock); return out;
+}
 static void *mt_multi_native(const void *const *values,size_t n) {
   /* C68's reducer takes an int and materializes compact robdd values. */
   if(!n || n>(size_t)INT_MAX || n>SIZE_MAX/sizeof(robdd)) return NULL;
@@ -165,10 +175,12 @@ static mt_bdd mt_flip_rec(mt_bdd a,struct mt_context *ctx) {
   mt_bdd out=polarity_flip_rec68(a); mt_current_context=saved; return out;
 }
 static void *mt_flip_native(const void *a,const int *vars,size_t n) {
+  pthread_mutex_lock(&mt.cache_context[1].entry_lock);
   mt_enter(); struct mt_context ctx; mt_context_init(&ctx,vars,n);
+  mt_cache_context_prepare(2,&ctx);
   mt_bdd out=mt_flip_rec(*(const mt_bdd *)a,&ctx); void *boxed=NULL;
   if(!atomic_load(&ctx.failed)) boxed=mt_box(out); else mt_unpin(out);
-  mt_leave(); return boxed;
+  mt_leave(); pthread_mutex_unlock(&mt.cache_context[1].entry_lock); return boxed;
 }
 /* The transformations below are copied from backend_68.c. Only context,
    safepoints and allocation wrappers differ for the shared manager. */
@@ -519,7 +531,8 @@ void backend_68mt_collect(void) {
 /* Stable snapshot layout: header followed by 16 counters per segment. */
 size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
   pthread_mutex_lock(&mt.init_lock);
-  size_t n=16+(size_t)mt.segments*16+(size_t)mt.workers*2+(size_t)mt.segments*3*9+6;
+  size_t n=16+(size_t)mt.segments*16+(size_t)mt.workers*2+(size_t)mt.segments*3*9+6
+    +2+(size_t)mt.segments*12+((size_t)mt.workers+1)*(MT_METRIC_COUNT+2)+8+3+2*mt.workers;
   if(!out || capacity<n) { pthread_mutex_unlock(&mt.init_lock); return n; }
   mt_enter(); pthread_mutex_lock(&mt.world_lock);
   /* Snapshot is a short stop-the-world pause, without purging caches. */
@@ -536,10 +549,14 @@ size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
     struct mt_shard *s=&mt.shards[i]; uint64_t *p=out+16+i*16;
     p[0]=s->make_calls; p[1]=s->unique_hits; p[2]=s->inserts; p[3]=s->unique.count;
     p[4]=s->probes; p[5]=s->max_probe; p[6]=s->wait_ns;
-    p[7]=s->hits_new; p[8]=s->hits_old; p[9]=s->misses; p[10]=s->promotions;
-    p[11]=s->rotations; p[12]=s->evictions; p[13]=p[14]=p[15]=0;
-    for(unsigned c=0;c<3;c++) { p[13]+=s->cache[c].recent.count; p[14]+=s->cache[c].old.count;
-      p[15]+=(s->cache[c].recent.cap+s->cache[c].old.cap)*sizeof(struct mt_entry); }
+    for(unsigned k=7;k<16;k++) p[k]=0;
+    for(unsigned c=0;c<3;c++) {
+      struct mt_cache *cache=&s->cache[c];
+      p[6]+=cache->wait_ns; p[7]+=cache->hits_new; p[8]+=cache->hits_old;
+      p[9]+=cache->misses; p[10]+=cache->promotions; p[11]+=cache->rotations; p[12]+=cache->evictions;
+      p[13]+=cache->recent.count; p[14]+=cache->old.count;
+      p[15]+=(cache->recent.cap+cache->old.cap)*sizeof(struct mt_entry);
+    }
     out[15]+=s->unique.count;
   }
   for(unsigned i=0;i<mt.workers;i++) {
@@ -562,6 +579,35 @@ size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
   }
   out[base+2]=out[base+1]*sizeof(struct robdd_s); out[base+3]=sizeof(struct robdd_s);
   out[base+4]=mt.recovery_pause_ns; out[base+5]=mt.recovery_wait_ns;
+  base+=6; out[base++]=3; out[base++]=mt.metrics_enabled;
+  for(unsigned i=0;i<mt.segments;i++) {
+    struct mt_shard *shard=&mt.shards[i];
+    out[base++]=shard->wait_ns; out[base++]=shard->lock_contentions; out[base++]=shard->max_wait_ns;
+    for(unsigned op=0;op<3;op++) {
+      struct mt_cache *cache=&shard->cache[op];
+      out[base++]=cache->wait_ns; out[base++]=cache->lock_contentions; out[base++]=cache->max_wait_ns;
+    }
+  }
+  /* Idle pool workers are outside the GC world: pool_lock protects their
+     wait counters and lets snapshots include the currently open wait. */
+  pthread_mutex_lock(&mt.pool_lock); uint64_t snapshot_now=mt_now();
+  for(unsigned lane=0;lane<=mt.workers;lane++) {
+    struct mt_activity *activity=lane && mt.worker_metrics ? &mt.worker_metrics[lane-1] : NULL;
+    for(unsigned k=0;k<MT_METRIC_COUNT;k++)
+      out[base++]=lane ? (activity ? activity->counters[k] : 0) : atomic_load_explicit(&mt.caller_metrics[k],memory_order_relaxed);
+    out[base++]=activity ? activity->pool_waits : 0;
+    out[base++]=activity ? activity->pool_wait_ns+(activity->pool_wait_started ? snapshot_now-activity->pool_wait_started : 0) : 0;
+  }
+  pthread_mutex_unlock(&mt.pool_lock);
+  for(unsigned op=0;op<2;op++) {
+    struct mt_cache_context *context=&mt.cache_context[op];
+    out[base++]=context->comparisons; out[base++]=context->changes;
+    out[base++]=context->cleared_entries; out[base++]=context->clear_ns;
+  }
+  out[base++]=(uint64_t)mt.socket_id; out[base++]=mt.socket_cores; out[base++]=mt.socket_cpus;
+  for(unsigned w=0;w<mt.workers;w++) out[base++]=(uint64_t)mt.worker_cpus[w];
+  for(unsigned w=0;w<mt.workers;w++) out[base++]=mt.worker_metrics ? mt.worker_metrics[w].local_interned : 0;
+  assert(base==n);
   ++mt.active; mt.collecting=0; pthread_cond_broadcast(&mt.world_cond);
   pthread_mutex_unlock(&mt.world_lock); mt_leave(); pthread_mutex_unlock(&mt.init_lock); return n;
 }

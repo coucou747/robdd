@@ -42,9 +42,9 @@ remonte comme échec contrôlé avant tout débordement.
 segments et des caches, interning partagé après normalisation, allocation,
 récupération et pool. Les tables segmentées utilisent leur propre stockage
 à sondage ouvert ; elles remplacent la table unique khash monolithique et
-les générations monolithiques de C68. Les caches AndExists et polarity_flip
-incluent l’ensemble exact de variables dans leur clé, au lieu d’invalider
-le contexte global à chaque changement.
+les générations monolithiques de C68. Comme C68, les caches AndExists et
+polarity_flip conservent chacun le contexte du dernier appel : un changement
+d’ensemble de variables invalide uniquement le cache de cette opération.
 
 Le comptage de références immédiat de C68 devient une protection des racines
 et intermédiaires : les enfants sont tracés par le GC global. La libération
@@ -56,11 +56,44 @@ Le multi-AND conserve le tri par indice décroissant et la réduction équilibr�
 de C68 à l’intérieur de chaque partition. Son lanceur organise les partitions
 sur tous les travailleurs selon les règles ci-dessous.
 
+## Placement des threads
+
+À l’initialisation sous Linux, C68MT lit le masque d’affinité autorisé du
+thread appelant et la topologie des CPU correspondants. Il choisit le socket
+ayant le plus de cœurs physiques disponibles, puis le plus de CPU logiques ;
+à égalité, l’identifiant de socket le plus petit. Il n’utilise aucun CPU hors
+du masque reçu. Les identifiants de CPU peuvent être non contigus et dépasser
+1023 : les masques sont dimensionnés dynamiquement.
+
+Chaque worker est épinglé à un CPU dès sa création, via les attributs pthread.
+La répartition utilise d’abord un CPU par cœur physique, puis les frères SMT.
+Si le nombre demandé dépasse les CPU logiques disponibles sur ce socket, les
+workers partagent ces CPU en tour de rôle ; leur nombre ne change pas et ils
+ne débordent pas sur un autre socket.
+
+Le thread qui initialise le moteur est limité au même ensemble de CPU que
+les workers pour maintenir les appels OCaml séquentiels et les premières
+allocations natives sur ce socket. Les autres threads déjà existants ne sont
+pas modifiés. Un échec d’initialisation restaure son masque initial. Si la
+topologie ou l’affinité ne peut pas être appliquée, l’initialisation échoue
+explicitement ; elle ne continue pas avec des workers non placés. Le retour
+natif 3 désigne cette erreur, distincte de l’échec mémoire/thread (2).
+
+`stats.socket_id`, `socket_physical_cores`, `socket_logical_cpus` et
+`worker_stats.(i).cpu_id` exposent la sélection et les CPU attribués. Les champs
+de comptage de cœurs concernent le socket dans le masque initial, avant la
+réduction du masque du thread appelant. Ils ne décrivent pas les autres
+sockets de la machine. Les nœuds et entrées de cache gardent leurs formats.
+
 ## Calcul et synchronisation
 
 La table unique possède une vraie table indépendante par segment, avec son
-mutex. Le hash de la clé choisit le segment ; les autres bits servent au
-placement dans la table. Les créations concurrentes du même triplet normalisé
+mutex. Chacun des trois caches possède aussi son propre mutex dans chaque
+segment : les recherches AND, AndExists et polarity_flip ne prennent pas le
+verrou de la table unique ni celui d’un autre cache. Le hash de la clé choisit le segment ; les autres bits servent au
+placement dans la table. Le nombre de segments est une puissance de deux :
+son logarithme est calculé à l’initialisation, puis un décalage remplace la
+division dans les recherches et les rehashs. Les créations concurrentes du même triplet normalisé
 retournent le même nœud. Les capacités de remplacement sont réservées et
 allouées hors verrou ; la recherche est refaite avant publication. Le rehash
 sous verrou n'alloue pas et ne demande jamais de GC.
@@ -116,6 +149,11 @@ ses intermédiaires protégés, et se réinscrit avant de reprendre le calcul.
 Le prédicat d’attente et la publication des terminaisons sont synchronisés
 par le mutex du pool pour éviter un réveil perdu. Le cas exceptionnel d’une
 entrée native imbriquée conserve une attente courte avec points sûrs.
+Chaque jonction garée enregistre sa propre condition sous le mutex du pool.
+Une terminaison réveille uniquement les parents attendant cette tâche ; une
+arrivée de travail notifie au plus un joiner admissible, en plus du signal au
+pool. Les conditions des joiners sont retirées sous le même verrou avant leur
+destruction. Les publications ne font plus de réveil collectif des joiners.
 
 La file globale et chaque contexte autorisent au plus `4 * workers`
 sous-tâches en attente. Une tâche rend sa place dès qu’elle est prise, avant
@@ -146,19 +184,55 @@ verrou du runtime OCaml pendant ces parcours. Les backends historiques conserven
 ## Caches
 
 Trois caches distincts AND, AndExists et polarity_flip possèdent chacun deux
-générations par segment. Leurs clés contiennent les identités non recyclées,
-les polarités et, pour les transformations, le bitmap exact de 256 variables.
-Il n'y a pas de contexte global mutable de quantification, ni de duplication
-par travailleur. Les contextes différents peuvent coexister.
+générations par segment. La clé temporaire de requête fait **24 octets** :
+identités non recyclées des opérandes, polarités et opération. L’entrée
+persistante fait toujours **48 octets**, avec le hash complet, l’état, les
+polarités, les deux identités et le résultat. L’opération est implicite dans
+le cache choisi et n’est plus dupliquée dans les entrées. Aucun bitmap ni
+identifiant de contexte n’est stocké ou comparé dans les entrées.
 
-Le hash AND ignore le bitmap de quantification, toujours vide pour cette
-opération. Les verrous de segment tentent d’abord une acquisition immédiate ;
-le compteur d’attente ne chronomètre que les acquisitions ayant rencontré un
-verrou occupé. Il ne comprend plus le coût des acquisitions immédiates.
+Le hash et l’état occupent le préfixe de contrôle de 16 octets. Le sondage
+rejette d’abord un hash différent, puis vérifie la clé complète afin de gérer
+les collisions. AND, AndExists et polarity_flip conservent le hash de leur
+recherche jusqu’à l’insertion. Les rehashs déplacent les entrées avec leur
+hash mémorisé ; ils n’ont plus à le recalculer.
+
+Les conteneurs de caches et de segments sont alignés sur 64 octets par défaut.
+L’allocation du tableau des segments réserve aussi le padding nécessaire et
+conserve son pointeur d’origine pour la libération et la comptabilité. Les
+caches passent de 160 à 192 octets et les segments de 608 à 704 sur la cible
+x86-64 ; le surcoût fixe est d’environ 24 Kio pour 256 segments. Les entrées
+restent à 48 octets et les nœuds à 40. Une simple déclaration d’alignement sans
+allocation compatible ne suffirait pas.
+
+À l’entrée d’AndExists, l’ensemble de variables est normalisé et comparé une
+seule fois au dernier ensemble utilisé par cette opération. S’il est identique,
+les générations sont conservées ; sinon, `new` et `old` du seul cache AndExists
+sont vidées avant le calcul. Les workers réutilisent ensuite ce cache sans
+comparer de variables à chaque recherche. Polarity_flip suit la même politique
+avec son propre contexte et son propre cache. AND reste indépendant de ces
+changements.
+
+L’usage OCaml monothread ne lance qu’une opération externe à la fois ; son
+calcul C reste parallèle. Un verrou d’entrée par opération à contexte protège
+aussi les éventuels appelants natifs ou domaines concurrents : il est acquis
+avant l’enregistrement comme participant au GC et conservé jusqu’à la fin
+des tâches de cet appel. Les workers ne le prennent jamais. AndExists et
+polarity_flip ont des verrous d’entrée distincts.
+
+Les verrous des tables tentent d’abord une acquisition immédiate ; leurs
+compteurs d’attente ne chronomètrent que les acquisitions ayant rencontré un
+verrou occupé. Les statistiques agrégées par segment sont calculées au snapshot
+à partir des compteurs propres aux tables, sans compteur partagé modifié par
+plusieurs verrous indépendants.
 
 Une recherche protège le résultat avant de quitter le verrou. Les hits `old`
 sont promus lorsque `new` dispose de place, avec un tombstone préservant les
-chaînes de sondage. Le cache grandit progressivement ; à défaut, une petite
+chaînes de sondage. Les agrandissements et promotions transfèrent les
+références déjà possédées par le cache : les entrées déplacées ne subissent
+pas une paire retenue/libération atomique. Un ancien stockage de rehash est
+libéré sans libérer ses résultats ; une génération évincée conserve la
+libération normale de ses références. Le cache grandit progressivement ; à défaut, une petite
 table préallouée hors verrou permet une rotation locale. Les allocations
 optionnelles qui échouent encore après la tentative de rotation locale
 déclenchent une récupération des générations `old` hors verrou, puis une
@@ -188,6 +262,10 @@ pause, il retourne sans prendre de mutex. Lors d’un GC ou d’un snapshot, il
 prend `world_lock`, se retire des participants actifs et attend la reprise.
 `mt_enter` et `mt_leave` prennent, eux, ce verrou pour enregistrer les entrées
 et sorties des participants ; ils ne sont pas exécutés à chaque nœud récursif.
+Un worker reste participant lorsqu’il enchaîne des tâches déjà disponibles,
+avec un point sûr entre elles hors du verrou du pool. Il se retire avant de
+se garer et revérifie la file avant le sommeil. Une sortie ne notifie le
+rendez-vous que si une collecte ou un snapshot attend le dernier participant.
 
 Les points sûrs des AND/AndExists sont placés avant l’expansion d’un cache
 manqué. Les cas triviaux et les hits retournent en temps borné sans ce contrôle.
@@ -264,6 +342,32 @@ exclus de ces durées. Les attentes de mutex, mesurées par travailleur, peuvent
 en revanche se chevaucher et ne s’additionnent pas au temps écoulé.
 
 
+Les acquisitions disputées sont détaillées par table dans
+`segment.unique_lock_contentions`, `segment.unique_lock_wait_ns`,
+`segment.unique_max_lock_wait_ns`
+et les champs correspondants de `segment.caches`. Les durées mesurent
+l’acquisition, sans inclure le temps passé à tenir le verrou.
+
+`ROBDD_C68MT_METRICS=1`, lu à l’initialisation, active les compteurs détaillés
+exposés par `stats.metrics_enabled`, `stats.caller_activity` et
+`stats.worker_stats.(i).activity` : entrées AND/AndExists, appels à `make`,
+retenues/libérations binaires, prétests de cache, jonctions et attentes sur
+condition. Les workers incrémentent leur propre zone ; les appelants utilisent
+des compteurs atomiques. Sans cette option, ces compteurs restent nuls et leur
+zone par worker n’est pas allouée. Le CPU par worker reste disponible.
+`stats.worker_stats.(i).local_interned` compte les publications utilisant un
+emplacement et un UID déjà réservés : elles évitent la seconde recherche et
+la seconde acquisition du mutex de la table unique. Ce compteur réutilise le
+padding des métriques et reste nul sans cette option.
+`context_stats.(0/1)` décrit les comparaisons, changements et nettoyages des
+contextes AndExists/polarity_flip, même sans compteurs détaillés.
+
+Le suivi des performances est centralisé dans
+[le document de métriques](../../../bench/c68mt_metrics.md) et
+[son SVG](../../../bench/c68mt_metrics.svg). `bench/c68mt_metrics.py` met à jour
+ces deux fichiers ; ses campagnes brutes et copies instrumentées restent sous
+`/tmp`. Le profil CPU utilise une bibliothèque préchargée uniquement pendant
+la mesure, sans changer les exécutables du moteur.
 
 ## Utilisation et vérification
 
