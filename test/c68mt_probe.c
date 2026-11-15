@@ -8,6 +8,7 @@
 #include <sched.h>
 #include <errno.h>
 #include <stdint.h>
+#include <stdatomic.h>
 static int mt_fail_affinity_after=-1, mt_fail_getaffinity, mt_grow_affinity_mask;
 static unsigned mt_getaffinity_calls;
 static int mt_probe_setaffinity(pthread_t thread,size_t bytes,const cpu_set_t *mask) {
@@ -25,19 +26,18 @@ static int mt_probe_getaffinity(pid_t pid,size_t bytes,cpu_set_t *mask) {
   return sched_getaffinity(pid,bytes,mask);
 }
 static int mt_fail_thread_after=-1;
-static long mt_fail_alloc_after=-1;
+static _Atomic long mt_fail_alloc_after=-1;
 static int mt_fail_alloc_persistent;
 static _Thread_local uint64_t mt_probe_malloc_calls,mt_probe_calloc_calls;
 static int mt_fail_mutex_after=-1;
 static int mt_fail_cond_after=-1;
 static int mt_probe_allocation_fails(void) {
-  if(mt_fail_alloc_after==-2) return 1;
-  if(mt_fail_alloc_after==0) {
-    if(!mt_fail_alloc_persistent) mt_fail_alloc_after=-1;
-    return 1;
+  long left=atomic_load(&mt_fail_alloc_after);
+  for(;;) {
+    if(left<0) return left==-2;
+    long next=left ? left-1 : mt_fail_alloc_persistent ? 0 : -1;
+    if(atomic_compare_exchange_weak(&mt_fail_alloc_after,&left,next)) return left==0;
   }
-  if(mt_fail_alloc_after>0) --mt_fail_alloc_after;
-  return 0;
 }
 static void *mt_probe_malloc(size_t size) {
   ++mt_probe_malloc_calls;
@@ -146,7 +146,7 @@ static void test_transform_hash_pressure_mt(void) {
     struct mt_key key={.a=11,.b=13,.op=op};
     mt_gen_add(&old,&key,0,mt_table(7));
     mt_gen_add(&recent,&key,0,mt_table(9+op));
-    mt.shards[0].cache[op].old=old; mt.shards[0].cache[op].recent=recent;
+    mt_cache_set_old(&mt.shards[0].cache[op],old); mt.shards[0].cache[op].recent=recent;
   }
   pthread_mutex_lock(&mt.memory_lock); size_t saved=mt.limit; mt.limit=mt.used+8192;
   pthread_mutex_unlock(&mt.memory_lock);
@@ -285,6 +285,95 @@ static void test_transforms_mt(void) {
   for(unsigned bits=0;bits<256;bits++) (void)evaluate_mt(a,bits);
   mt_enter(); mt_unpin(literal); mt_unpin(a); mt_unpin(x); mt_leave();
   backend_68mt_collect();
+}
+
+static mt_bdd build_walk_mt(unsigned width,unsigned depth) {
+  struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd *layer=malloc(width*sizeof(*layer)),*next=malloc(width*sizeof(*next)); assert(layer && next);
+  uint64_t seed=UINT64_C(0xdeadbeef);
+  for(unsigned i=0;i<width;i++) layer[i]=mt_table(mt_mix(seed+i));
+  for(unsigned v=6;v<depth;v++) {
+    for(unsigned i=0;i<width;i++) {
+      seed=mt_mix(seed); unsigned a=seed%width; seed=mt_mix(seed); unsigned b=seed%width;
+      next[i]=mt_make(v,layer[a],mt_not(layer[b]),&ctx);
+    }
+    for(unsigned i=0;i<width;i++) { mt_unpin(layer[i]); layer[i]=next[i]; }
+  }
+  mt_bdd out=layer[0]; for(unsigned i=1;i<width;i++) mt_unpin(layer[i]);
+  free(layer); free(next); assert(!atomic_load(&ctx.failed)); return out;
+}
+static void test_parallel_walks_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  mt_bdd root=build_walk_mt(256,45),negated=mt_not(root);
+  int vars[47]; vars[0]=300; vars[1]=270;
+  for(unsigned i=0;i<45;i++) vars[i+2]=44-i;
+  uint64_t reference,opposite;
+  assert(count_positions_domain68(root,vars+2,45,&reference));
+  assert(count_positions_domain68(negated,vars+2,45,&opposite));
+  assert(reference+opposite==(UINT64_C(1)<<45));
+  mt_leave();
+  uint64_t tasks=atomic_load(&mt.tasks); uintptr_t count=0;
+  assert(mt_count_native(&root,vars+2,45,&count)==COUNT_OK && count==reference);
+  if(mt.workers>1) assert(atomic_load(&mt.tasks)>tasks+1); /* recursive forks, not just a root job */
+  assert(mt_count_native(&negated,vars+2,45,&count)==COUNT_OK && count==opposite);
+  assert(mt_count_native(&root,vars,47,&count)==COUNT_OK && count==reference*4);
+  assert(mt_count_native(&root,vars+3,44,&count)==COUNT_MISSING_VARIABLE);
+  int overflow_domain[70];
+  for(unsigned i=0;i<25;i++) overflow_domain[i]=300-i;
+  for(unsigned i=0;i<45;i++) overflow_domain[i+25]=44-i;
+  assert(mt_count_native(&root,overflow_domain,70,&count)==COUNT_OK && count==(reference<<25));
+  assert(mt_count_native(&negated,overflow_domain,70,&count)==COUNT_OK && count==(opposite<<25));
+  int shifted[45],from[45],to[45];
+  for(unsigned i=0;i<45;i++) { from[i]=i;to[i]=i+1;shifted[i]=45-i; }
+  void *renamed=NULL,*sequential=NULL; int *support=NULL,*sequential_support=NULL;size_t n=0,m=0;
+  tasks=atomic_load(&mt.tasks);
+  assert(!mt_rename_native(&root,from,to,45,&renamed,&support,&n));
+  if(mt.workers>1) assert(atomic_load(&mt.tasks)>tasks+2); /* support and transform both fork */
+  mt_enter(); struct mt_context ctx;mt_context_init(&ctx,NULL,0);
+  struct mt_context *saved=mt_current_context;mt_current_context=&ctx;
+  assert(!mt_rename_sequential_impl(&root,from,to,45,&sequential,&sequential_support,&m));
+  mt_current_context=saved;mt_leave();
+  assert(mt_eq(*(mt_bdd *)renamed,*(mt_bdd *)sequential) && n==m);
+  for(size_t i=0;i<n;i++) assert(support[i]==sequential_support[i]);
+  assert(mt_count_native(renamed,shifted,45,&count)==COUNT_OK && count==reference);
+  uint64_t bits=19;
+  for(unsigned i=0;i<512;i++) {
+    bits=mt_mix(bits)&((UINT64_C(1)<<45)-1);
+    assert(evaluate_mt(root,bits)==evaluate_mt(*(mt_bdd *)renamed,bits<<1));
+  }
+  mt_free_support(support); mt_free_support(sequential_support);mt_destroy(sequential);
+  backend_68mt_collect();
+  assert(mt_count_native(renamed,shifted,45,&count)==COUNT_OK && count==reference);
+  mt_destroy(renamed);
+
+  /* Sparse domains, table variables, holes, constants and modulo-64 overflow. */
+  mt_bdd leaf=mt_table(UINT64_C(0xaaaaaaaaaaaaaaaa)),truth=mt_table(UINT64_MAX);
+  int sparse[]={300,270,0},missing[]={5};
+  assert(mt_count_native(&leaf,sparse,3,&count)==COUNT_OK && count==4);
+  assert(mt_count_native(&leaf,missing,1,&count)==COUNT_MISSING_VARIABLE);
+  assert(mt_count_native(&truth,NULL,0,&count)==COUNT_OK && count==1);
+  int many[70];for(unsigned i=0;i<70;i++) many[i]=300-i;
+  assert(mt_count_native(&truth,many,70,&count)==COUNT_OK && count==0);
+
+  /* Recovery and publication lifetime: concurrent full GC while shared
+     memo slots grow, followed by a hard per-call memory exhaustion. */
+  const int later_faults[]={32,64,128,256,512,1024};
+  for(unsigned attempt=0;attempt<18+sizeof(later_faults)/sizeof(*later_faults);attempt++) {
+    int fault=attempt<18 ? (int)attempt : later_faults[attempt-18];
+    mt_fail_alloc_persistent=1;mt_fail_alloc_after=fault;
+    enum robdd_count_status status=mt_count_native(&root,vars+2,45,&count);
+    mt_fail_alloc_after=-1;mt_fail_alloc_persistent=0;
+    assert(status==COUNT_OK || status==COUNT_OUT_OF_MEMORY);
+    if(status==COUNT_OK) assert(count==reference);
+    mt_fail_alloc_persistent=1;mt_fail_alloc_after=fault;
+    int status_rename=mt_rename_native(&root,from,to,45,&renamed,&support,&n);
+    mt_fail_alloc_after=-1;mt_fail_alloc_persistent=0;
+    assert(status_rename==0 || status_rename==1);
+    if(!status_rename) {mt_free_support(support);mt_destroy(renamed);}
+    else assert(!renamed && !support && !n);
+  }
+  assert(mt_count_native(&root,vars+2,45,&count)==COUNT_OK && count==reference);
+  mt_enter();mt_unpin(root);mt_leave();backend_68mt_collect();
 }
 
 struct concurrent_mt { mt_bdd a,b,expected; int flip; };
@@ -607,6 +696,46 @@ static void test_cache_hash_collisions_mt(void) {
   assert(mt_cache_find_hashed(&missing,0,&value) && mt_eq(value,mt_table(0)));
   mt_leave(); backend_68mt_collect();
 }
+/* Colliding buckets with every short fingerprint, plus a false positive for
+   the fingerprint itself. Canonical equality must still compare the node. */
+static void test_unique_fingerprints_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd held[9]; uint64_t bits[9],seed=1; unsigned used=0,count=0;
+  uint64_t bucket_mask=(uint64_t)mt.segments*16-1;
+  while(count<9) {
+    uint64_t high=mt_mix(seed++); if(!high) continue;
+    uint64_t hash=mt_node_hash(6,mt_table(high),mt_table(0));
+    if(hash&bucket_mask) continue;
+    unsigned tag=hash>>61;
+    if(count<8 ? !!(used&(1u<<tag)) : tag!=0) continue;
+    used|=1u<<tag; bits[count]=high;
+    held[count++]=mt_make(6,mt_table(high),mt_table(0),&ctx);
+  }
+  assert(used==255 && !atomic_load(&ctx.failed));
+  for(unsigned pass=0;pass<2;pass++) {
+    for(unsigned i=0;i<9;i++) {
+      mt_bdd duplicate=mt_make(6,mt_table(bits[i]),mt_table(0),&ctx);
+      assert(mt_eq(duplicate,held[i])); mt_unpin(duplicate);
+      for(uint64_t assignment=0;assignment<128;assignment++)
+        assert(evaluate_mt(held[i],assignment)==(int)(((assignment>>6)&1)&((bits[i]>>(assignment&63))&1)));
+    }
+    if(!pass) {
+      /* Force table growth, then rebuild it during GC with only held roots. */
+      for(unsigned i=0;i<100;) {
+        uint64_t high=mt_mix(seed++);
+        if(!high || (mt_node_hash(6,mt_table(high),mt_table(0))&(mt.segments-1))) continue;
+        mt_bdd extra=mt_make(6,mt_table(high),mt_table(0),&ctx); mt_unpin(extra); ++i;
+      }
+      assert(mt.shards[0].unique.cap>=256 && !atomic_load(&ctx.failed));
+      mt_leave(); backend_68mt_collect(); mt_enter();
+      assert(mt.shards[0].unique.count==9);
+    }
+  }
+  for(unsigned i=0;i<9;i++) mt_unpin(held[i]);
+  mt_leave(); backend_68mt_collect();
+}
+
 static size_t allocation_bytes_mt(void *block) {
   return block ? ((union mt_header *)block-1)->bytes : 0;
 }
@@ -663,7 +792,7 @@ static void test_cache_rehash_ownership_mt(void) {
   struct mt_generation recent={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16};
   assert(old.slots && recent.slots);
   mt_gen_add(&old,&keys[0],mt_key_hash(&keys[0]),x);
-  mt_cache_lock(cache); cache->recent=recent; cache->old=old; pthread_mutex_unlock(&cache->lock);
+  mt_cache_lock(cache); cache->recent=recent; mt_cache_set_old(cache,old); pthread_mutex_unlock(&cache->lock);
   retains=atomic_load(&mt.caller_metrics[MT_RETAINS]); releases=atomic_load(&mt.caller_metrics[MT_RELEASES]);
   mt_bdd promoted; assert(mt_cache_find(&keys[0],&promoted) && mt_eq(promoted,x));
   assert(cache->recent.count==1 && !cache->old.count && robdd_refcount(x.r.binary)==3);
@@ -691,8 +820,8 @@ static void test_local_rotation_mt(void) {
   mt_gen_add(&old,&k,mt_key_hash(&k),mt_table(k.a&k.b));
   k=test_table_key_mt(&seed,1);
   mt_gen_add(&other,&k,mt_key_hash(&k),mt_table(k.a&k.b));
-  mt.shards[0].cache[0].recent=recent; mt.shards[0].cache[0].old=old;
-  mt.shards[1].cache[0].old=other;
+  mt.shards[0].cache[0].recent=recent; mt_cache_set_old(&mt.shards[0].cache[0],old);
+  mt_cache_set_old(&mt.shards[1].cache[0],other);
   pthread_mutex_lock(&mt.memory_lock); size_t saved=mt.limit;
   mt.limit=(mt.used+16384)*10/9+1; pthread_mutex_unlock(&mt.memory_lock);
   uint64_t purges=mt.purges_old; k=test_table_key_mt(&seed,0);
@@ -706,6 +835,81 @@ static void test_local_rotation_mt(void) {
   pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
   mt_leave(); backend_68mt_collect();
 }
+static pthread_barrier_t empty_purge_barrier_mt;
+static void *empty_purge_client_mt(void *arg) {
+  unsigned lane=(unsigned)(uintptr_t)arg;
+  mt_enter(); pthread_barrier_wait(&empty_purge_barrier_mt);
+  mt_recover(0); /* Concurrent requests must share a useful purge, or skip it. */
+  for(unsigned i=0;i<400;i++) {
+    mt_safe();
+    struct mt_key key={.a=100+lane*1000+i,.b=900,.op=i%3};
+    mt_cache_insert_hashed(&key,0,mt_table(7));
+  }
+  mt_leave(); return NULL;
+}
+static void empty_purge_clients_mt(void) {
+  pthread_t clients[4]; assert(!mt_entered);
+  assert(!pthread_barrier_init(&empty_purge_barrier_mt,NULL,4));
+  for(unsigned i=0;i<4;i++) assert(!pthread_create(&clients[i],NULL,empty_purge_client_mt,(void *)(uintptr_t)i));
+  for(unsigned i=0;i<4;i++) pthread_join(clients[i],NULL);
+  pthread_barrier_destroy(&empty_purge_barrier_mt);
+}
+/* Optional allocation refuses even 16 slots above its 90% ceiling. With no
+   old buffer to free, repeated insertions must not stop the world repeatedly.
+   Existing recent entries and independently pinned roots must stay valid. */
+static void test_empty_old_recovery_mt(void) {
+  backend_68mt_collect(); mt_enter(); assert(!atomic_load(&mt.old_generations));
+  struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd root=mt_make(9,mt_table(UINT64_MAX),mt_table(0),&ctx);
+  for(unsigned op=0;op<3;op++) for(unsigned i=0;i<11;i++) {
+    struct mt_key key={.a=i+1,.b=900,.op=op};
+    mt_cache_insert_hashed(&key,0,root);
+  }
+  pthread_mutex_lock(&mt.memory_lock); size_t saved=mt.limit; mt.limit=mt.used+4096;
+  pthread_mutex_unlock(&mt.memory_lock);
+  uint64_t purges=mt.purges_old,collections=mt.collections;
+  mt_recover(0); assert(mt.purges_old==purges); /* mandatory callers share the guard */
+  mt_leave(); empty_purge_clients_mt();
+  mt_enter();
+  assert(mt.purges_old==purges && mt.collections==collections && !atomic_load(&mt.old_generations));
+  for(unsigned op=0;op<3;op++) {
+    struct mt_cache *cache=&mt.shards[0].cache[op];
+    assert(cache->recent.cap==16 && cache->recent.count==11 && !cache->old.cap);
+    struct mt_key key={.a=1,.b=900,.op=op}; mt_bdd found;
+    assert(mt_cache_find_hashed(&key,0,&found) && mt_eq(found,root)); mt_unpin(found);
+  }
+  struct mt_cache *cache=&mt.shards[0].cache[1];
+  for(unsigned tombstone=0;tombstone<2;tombstone++) {
+    struct mt_generation old={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16}; assert(old.slots);
+    if(tombstone) old.slots[0].used=2; /* count=0 still owns reclaimable storage */
+    else {
+      struct mt_key key={.a=1,.b=900,.op=1}; mt_gen_add(&old,&key,0,root);
+    }
+    mt_cache_lock(cache); mt_cache_set_old(cache,old); pthread_mutex_unlock(&cache->lock);
+    assert(atomic_load(&mt.old_generations)==1);
+    uint64_t reclaimed=mt.reclaimed;
+    mt_leave(); empty_purge_clients_mt(); mt_enter();
+    assert(mt.purges_old==++purges && mt.collections==collections);
+    assert(!cache->old.cap && !atomic_load(&mt.old_generations) && mt.reclaimed>reclaimed);
+  }
+  /* Cache admission failure must not change actual AND/AndExists results. */
+  mt_bdd y=mt_make(10,mt_table(UINT64_MAX),mt_table(0),&ctx);
+  assert(!atomic_load(&ctx.failed));
+  void *product=mt_and_native(&root,&y); assert(product);
+  for(uint64_t bits=0;bits<4096;bits++)
+    assert(evaluate_mt(*(mt_bdd *)product,bits)==(evaluate_mt(root,bits)&evaluate_mt(y,bits)));
+  int quantified[]={9}; mt_bdd truth=mt_table(UINT64_MAX);
+  void *projected=mt_exists_native(product,&truth,quantified,1);
+  assert(projected && mt_eq(*(mt_bdd *)projected,y));
+  mt_destroy(projected); mt_destroy(product); mt_unpin(y);
+  assert(mt.purges_old==purges && mt.collections==collections);
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
+  /* Full mandatory recovery remains available with no old generation. */
+  mt_recover(1); assert(mt.collections==collections+1 && robdd_refcount(root.r.binary)==1);
+  assert(evaluate_mt(root,UINT64_C(1)<<9)); mt_unpin(root);
+  mt_leave(); backend_68mt_collect();
+}
+
 struct cache_totals_mt { size_t entries; uint64_t hits,evictions; };
 static struct cache_totals_mt cache_totals_mt(unsigned op) {
   struct cache_totals_mt totals={0}; mt_enter();
@@ -730,7 +934,7 @@ static void test_cache_context_mt(void) {
   struct mt_cache *cache=&mt.shards[mt_key_hash(&ae_key)&(mt.segments-1)].cache[1];
   struct mt_generation old={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16}; assert(old.slots);
   mt_cache_lock(cache); assert(!cache->old.cap);
-  mt_gen_add(&old,&ae_key,mt_key_hash(&ae_key),y); cache->old=old;
+  mt_gen_add(&old,&ae_key,mt_key_hash(&ae_key),y); mt_cache_set_old(cache,old);
   pthread_mutex_unlock(&cache->lock);
   struct mt_key and_key=mt_key_make(x,y,0); mt_cache_insert(&and_key,a); mt_leave();
   void *flipped=mt_flip_native(&a,first,2); assert(flipped);
@@ -933,15 +1137,15 @@ static void test_local_intern_mt(void) {
     uint64_t hash=mt_node_hash(var,mt_table(UINT64_C(0x8888888888888888)),mt_table(UINT64_C(0xc0c0c0c0c0c0c0c0)));
     struct mt_shard *shard=&mt.shards[hash&(mt.segments-1)];
     /* Ensure the result's unique table has room without allocating in the job. */
-    struct robdd_s **slots=mt_alloc(128*sizeof(*slots)); assert(slots);
+    uintptr_t *slots=mt_alloc(128*sizeof(*slots)); assert(slots);
     mt_lock(shard); struct mt_unique *u=&shard->unique; assert(u->count<64);
     for(size_t i=0;i<u->cap;i++) if(u->slots[i]) {
-      struct robdd_s *n=u->slots[i];
+      struct robdd_s *n=mt_unique_node(u->slots[i]);
       size_t k=(mt_node_hash(robdd_var(n),n->true,n->false)>>mt.segment_shift)&127;
       while(slots[k]) k=(k+1)&127;
-      slots[k]=n;
+      slots[k]=u->slots[i];
     }
-    struct robdd_s **old=u->slots; u->slots=slots; u->cap=128;
+    uintptr_t *old=u->slots; u->slots=slots; u->cap=128;
     pthread_mutex_unlock(&shard->lock); mt_free(old);
     mt_bdd fillers[96]; unsigned filler_count=0;
     if(scenario==4) for(uint64_t j=1;u->count<95;j++) {
@@ -968,7 +1172,7 @@ static void test_local_intern_mt(void) {
       pthread_mutex_lock(&cache->lock);
       struct mt_generation recent=cache->recent,oldgen=cache->old;
       cache->recent=(struct mt_generation){.slots=entries,.cap=16};
-      cache->old=(struct mt_generation){0};
+      mt_cache_set_old(cache,(struct mt_generation){0});
       pthread_mutex_unlock(&cache->lock); mt_drop_generation(&recent); mt_drop_generation(&oldgen);
       mt_fail_alloc_after=-2; /* The fast job must succeed with all allocations failing. */
     }
@@ -984,7 +1188,7 @@ static void test_local_intern_mt(void) {
     struct mt_cache *cache=&mt.shards[cache_hash&(mt.segments-1)].cache[0];
     pthread_mutex_lock(&cache->lock);
     struct mt_generation recent=cache->recent,oldgen=cache->old;
-    cache->recent=(struct mt_generation){0}; cache->old=(struct mt_generation){0};
+    cache->recent=(struct mt_generation){0}; mt_cache_set_old(cache,(struct mt_generation){0});
     pthread_mutex_unlock(&cache->lock); mt_drop_generation(&recent); mt_drop_generation(&oldgen);
     attempts=shard->make_calls;
     struct mt_task hit={.a=a,.b=b,.ctx=&ctx,.target=1}; mt_run_tasks(&hit,1);
@@ -1095,12 +1299,15 @@ static void test_c68mt(unsigned workers) {
   test_deep_join_mt();
   test_failed_cache_mt();
   test_cache_hash_collisions_mt();
+  test_unique_fingerprints_mt();
   test_cache_rehash_ownership_mt();
   test_local_rotation_mt();
+  test_empty_old_recovery_mt();
   test_cache_context_mt();
   test_cache_locks_mt();
   test_transform_hash_pressure_mt();
   test_transforms_mt();
+  test_parallel_walks_mt();
   mt_enter();
   mt_bdd a=build_mt(19,17),b=build_mt(19,947);
   mt_leave();

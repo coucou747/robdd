@@ -21,7 +21,20 @@ _Static_assert(MT_CACHE_LINE>=sizeof(pthread_mutex_t) && !(MT_CACHE_LINE&(MT_CAC
 #define MT_PARALLEL_THRESHOLD 30
 #endif
 struct mt_slab { struct mt_slab *next; struct robdd_s nodes[MT_SLAB_N]; };
-struct mt_unique { struct robdd_s **slots; size_t cap, count; };
+/* Three alignment bits reject most collisions before touching a cold node.
+   They come from the high hash bits, rather than the low shard/bucket prefix.
+   Real BDD pointers remain untagged; only the unique table stores these words. */
+#define MT_UNIQUE_TAG_MASK ((uintptr_t)7)
+_Static_assert(_Alignof(struct robdd_s)>=8,"unique-table pointer alignment");
+_Static_assert(sizeof(uintptr_t)==sizeof(struct robdd_s *),"one-word unique slot");
+struct mt_unique { uintptr_t *slots; size_t cap, count; };
+static inline uintptr_t mt_unique_pack(struct robdd_s *node,uint64_t hash) {
+  assert(!((uintptr_t)node&MT_UNIQUE_TAG_MASK));
+  return (uintptr_t)node|(uintptr_t)(hash>>61);
+}
+static inline struct robdd_s *mt_unique_node(uintptr_t slot) {
+  return (struct robdd_s *)(slot&~MT_UNIQUE_TAG_MASK);
+}
 struct mt_key { uint64_t a, b; unsigned tags, op; };
 /* Operation is implicit in the selected cache. Its old field and padding
    now hold the full hash, keeping each persistent entry at 48 bytes. */
@@ -78,6 +91,8 @@ struct mt_task {
   size_t length;
   unsigned op, depth, root, multi, target, priority;
   struct mt_context *ctx;
+  mt_bdd (*walk)(void *,mt_bdd);
+  void *walk_context;
   _Atomic int done;
 };
 /* Each parked join owns its condition and registers only while pool_lock is
@@ -119,6 +134,9 @@ static struct {
   uint64_t refused, collections, purges_old, purges_new, gc_ns, reclaimed;
   uint64_t recovery_pause_ns, recovery_wait_ns;
   _Atomic uint64_t tasks, helped, duplicate, operations;
+  /* Allocated old generations, including empty tables with tombstones.
+     Updated only when attaching/detaching a generation, never on cache hits. */
+  _Atomic size_t old_generations;
 } mt = {
   .cache_context={{.entry_lock=PTHREAD_MUTEX_INITIALIZER},{.entry_lock=PTHREAD_MUTEX_INITIALIZER}},
   .init_lock=PTHREAD_MUTEX_INITIALIZER, .memory_lock=PTHREAD_MUTEX_INITIALIZER,
@@ -235,6 +253,15 @@ static void mt_drop_generation(struct mt_generation *g) {
   for(size_t i=0;i<g->cap;i++) if(g->slots[i].used==1) mt_unpin(g->slots[i].result);
   mt_free(g->slots); memset(g,0,sizeof(*g));
 }
+/* Caller holds the cache lock, or all mutators are stopped. Detached storage
+   is no longer globally reclaimable, even if its owner has not freed it yet. */
+static void mt_cache_set_old(struct mt_cache *cache,struct mt_generation generation) {
+  if(!cache->old.cap && generation.cap) atomic_fetch_add(&mt.old_generations,1);
+  else if(cache->old.cap && !generation.cap) {
+    size_t previous=atomic_fetch_sub(&mt.old_generations,1); assert(previous);
+  }
+  cache->old=generation;
+}
 static void mt_mark(struct robdd_s *n) {
   if(!n || mt_marked(n)) return;
   n->true.flags|=MT_MARK;
@@ -247,10 +274,13 @@ static void mt_collect_world(int full) {
   pthread_mutex_lock(&mt.memory_lock); before=mt.used; pthread_mutex_unlock(&mt.memory_lock);
   for(unsigned s=0;s<mt.segments;s++) for(unsigned c=0;c<3;c++) {
     struct mt_cache *cache=&mt.shards[s].cache[c];
-    cache->evictions+=cache->old.count;
-    mt_drop_generation(&cache->old);
+    struct mt_generation old=cache->old;
+    cache->evictions+=old.count;
+    mt_cache_set_old(cache,(struct mt_generation){0});
+    mt_drop_generation(&old);
     if(full) { cache->evictions+=cache->recent.count; mt_drop_generation(&cache->recent); }
   }
+  assert(!atomic_load(&mt.old_generations));
   ++mt.purges_old; if(full) ++mt.purges_new;
   if(full) {
     for(struct mt_slab *s=mt.slabs;s;s=s->next)
@@ -280,7 +310,7 @@ static void mt_collect_world(int full) {
           struct mt_unique *u=&mt.shards[h&(mt.segments-1)].unique;
           size_t k=(h>>mt.segment_shift)&(u->cap-1);
           while(u->slots[k]) k=(k+1)&(u->cap-1);
-          u->slots[k]=n; ++u->count;
+          u->slots[k]=mt_unique_pack(n,h); ++u->count;
         } else { atomic_store(&n->nref_var,0); mt_set_next(n,mt.free_nodes); mt.free_nodes=n; }
       }
       link=&s->next;
@@ -310,6 +340,13 @@ static void mt_recover(int full) {
       pthread_mutex_unlock(&mt.world_lock);
       if(fulfilled) return;
       continue;
+    }
+    /* An optional cache allocation may remain impossible after a purge (the
+       mandatory nodes can occupy its 10% reserve). Do not park every worker
+       again for each insertion when no old storage remains to reclaim.
+       Recheck under world_lock, after any concurrent recovery/snapshot. */
+    if(!full && !atomic_load(&mt.old_generations)) {
+      pthread_mutex_unlock(&mt.world_lock); return;
     }
     uint64_t pause_started=mt_now();
     mt.collecting=1; mt.recovery_full=full; --mt.active;
@@ -388,19 +425,23 @@ static mt_bdd mt_intern(unsigned var,mt_bdd high,mt_bdd low,unsigned neg,struct 
   struct mt_shard *s=&mt.shards[hash&(mt.segments-1)];
   struct robdd_s *candidate=NULL;
   struct mt_worker_stats *worker=mt_worker_id ? &mt.worker_stats[mt_worker_id-1] : NULL;
-  struct robdd_s **replacement=NULL; size_t replacement_cap=0;
+  uintptr_t *replacement=NULL; size_t replacement_cap=0;
+  uintptr_t fingerprint=(uintptr_t)(hash>>61);
   for(;;) {
     mt_safe(); mt_lock(s); ++s->make_calls;
     struct mt_unique *u=&s->unique;
     size_t k=u->cap ? (hash>>mt.segment_shift)&(u->cap-1) : 0, probes=0;
     while(u->cap && u->slots[k]) {
-      struct robdd_s *n=u->slots[k]; ++probes;
-      if(robdd_var(n)==(int)var && mt_eq(n->true,high) && mt_eq(n->false,low)) {
-        mt_bdd out={.r.binary=n,.i=binary,.not=neg}; mt_pin(out); ++s->unique_hits;
-        s->probes+=probes; if(probes>s->max_probe) s->max_probe=probes;
-        pthread_mutex_unlock(&s->lock);
-        if(candidate) { robdd_set_refcount(candidate,0); mt_return_slot(candidate); atomic_fetch_add(&mt.duplicate,1); }
-        mt_free(replacement); return out;
+      uintptr_t slot=u->slots[k]; ++probes;
+      if((slot&MT_UNIQUE_TAG_MASK)==fingerprint) {
+        struct robdd_s *n=mt_unique_node(slot);
+        if(robdd_var(n)==(int)var && mt_eq(n->true,high) && mt_eq(n->false,low)) {
+          mt_bdd out={.r.binary=n,.i=binary,.not=neg}; mt_pin(out); ++s->unique_hits;
+          s->probes+=probes; if(probes>s->max_probe) s->max_probe=probes;
+          pthread_mutex_unlock(&s->lock);
+          if(candidate) { robdd_set_refcount(candidate,0); mt_return_slot(candidate); atomic_fetch_add(&mt.duplicate,1); }
+          mt_free(replacement); return out;
+        }
       }
       k=(k+1)&(u->cap-1);
     }
@@ -442,18 +483,18 @@ static mt_bdd mt_intern(unsigned var,mt_bdd high,mt_bdd low,unsigned neg,struct 
         continue;
       }
       for(size_t j=0;j<u->cap;j++) if(u->slots[j]) {
-        struct robdd_s *n=u->slots[j];
+        struct robdd_s *n=mt_unique_node(u->slots[j]);
         size_t pos=(mt_node_hash(robdd_var(n),n->true,n->false)>>mt.segment_shift)&(replacement_cap-1);
         while(replacement[pos]) pos=(pos+1)&(replacement_cap-1);
-        replacement[pos]=n;
+        replacement[pos]=u->slots[j];
       }
-      struct robdd_s **old=u->slots; u->slots=replacement; u->cap=replacement_cap;
+      uintptr_t *old=u->slots; u->slots=replacement; u->cap=replacement_cap;
       replacement=NULL; replacement_cap=0;
       k=(hash>>mt.segment_shift)&(u->cap-1); while(u->slots[k]) k=(k+1)&(u->cap-1);
-      candidate->true.flags|=MT_PUBLISHED; u->slots[k]=candidate; ++u->count; ++s->inserts;
+      candidate->true.flags|=MT_PUBLISHED; u->slots[k]=mt_unique_pack(candidate,hash); ++u->count; ++s->inserts;
       pthread_mutex_unlock(&s->lock); mt_free(old);
     } else {
-      candidate->true.flags|=MT_PUBLISHED; u->slots[k]=candidate; ++u->count; ++s->inserts; pthread_mutex_unlock(&s->lock);
+      candidate->true.flags|=MT_PUBLISHED; u->slots[k]=mt_unique_pack(candidate,hash); ++u->count; ++s->inserts; pthread_mutex_unlock(&s->lock);
     }
     mt_free(replacement); return (mt_bdd){.r.binary=candidate,.i=binary,.not=neg};
   }
@@ -522,7 +563,11 @@ static void mt_cache_insert_hashed(const struct mt_key *key,uint64_t h,mt_bdd re
     /* Reaching a growth target is not itself global memory pressure. Reserve
        a small generation for local rotation before requesting a world stop. */
     cap=16; slots=mt_try_alloc(cap*sizeof(*slots),1);
-    if(!slots) { mt_recover(0); slots=mt_try_alloc(cap*sizeof(*slots),1); }
+    /* No global rendezvous or second allocation attempt when there is no
+       old storage to release. Memoization is optional; the BDD result is not. */
+    if(!slots && atomic_load(&mt.old_generations)) {
+      mt_recover(0); slots=mt_try_alloc(cap*sizeof(*slots),1);
+    }
     if(!slots) return;
   }
   mt_cache_lock(c);
@@ -540,7 +585,8 @@ static void mt_cache_insert_hashed(const struct mt_key *key,uint64_t h,mt_bdd re
        run while freeing retired storage; it must never unpin these twice. */
     transferred=1;
   } else {
-    retired=c->old; c->old=c->recent; c->recent=(struct mt_generation){.slots=slots,.cap=cap}; ++c->rotations;
+    retired=c->old; mt_cache_set_old(c,c->recent);
+    c->recent=(struct mt_generation){.slots=slots,.cap=cap}; ++c->rotations;
     c->evictions+=retired.count;
   }
   mt_gen_add(&c->recent,key,h,result); pthread_mutex_unlock(&c->lock);
@@ -565,7 +611,7 @@ static void mt_cache_context_prepare(unsigned op,const struct mt_context *ctx) {
   for(unsigned i=0;i<mt.segments;i++) {
     mt_safe(); struct mt_cache *cache=&mt.shards[i].cache[op]; mt_cache_lock(cache);
     struct mt_generation recent=cache->recent,old=cache->old;
-    cache->recent=(struct mt_generation){0}; cache->old=(struct mt_generation){0};
+    cache->recent=(struct mt_generation){0}; mt_cache_set_old(cache,(struct mt_generation){0});
     cache->evictions+=recent.count+old.count; cleared+=recent.count+old.count;
     pthread_mutex_unlock(&cache->lock);
     mt_drop_generation(&recent); mt_drop_generation(&old);
@@ -649,7 +695,12 @@ static void mt_execute(struct mt_task *t) {
   uintptr_t saved_anchor=mt_stack_anchor;
   if(!saved_anchor) mt_stack_anchor=(uintptr_t)__builtin_frame_address(0);
 #endif
-  t->result=t->multi ? mt_multi(t->values,t->length,t->ctx,t->depth)
+  if(t->walk) {
+    struct mt_context *saved=mt_current_context; unsigned depth=mt_current_depth;
+    mt_current_context=t->ctx; mt_current_depth=t->depth;
+    t->result=t->walk(t->walk_context,t->a);
+    mt_current_context=saved; mt_current_depth=depth;
+  } else t->result=t->multi ? mt_multi(t->values,t->length,t->ctx,t->depth)
     : mt_apply(t->a,t->b,t->op,t->ctx,t->depth);
   if(mt_worker_id) ++mt.worker_stats[mt_worker_id-1].tasks;
   atomic_fetch_add_explicit(&mt.tasks,1,memory_order_relaxed);

@@ -43,9 +43,12 @@ def workload_label(workload):
     return 'Puissance 4 · 5×4' if workload=='P4_5x4' else workload
 
 
-def comparable_workloads(data,rows):
-    available={r['workload'] for r in rows}
-    return [w for w in check_data(data) if w in available]
+def collection_command(meta,workload=None):
+    mask=meta.get('host',{}).get('affinity')
+    prefix=['taskset','-c',','.join(map(str,mask))] if mask else []
+    args=['python3','-B','bench/c68mt_metrics.py','--timeout',f"{meta['timeout']:g}",'--repeats',str(meta['repeats'])]
+    if workload:args+=['--workloads',workload]
+    return ' '.join(prefix+args)
 
 
 def workload_command(build,workload,workers):
@@ -67,7 +70,7 @@ def host_info():
 
 
 def source_hashes():
-    names=['lib/robdd/c/robdd_68.c','lib/robdd/c/robdd_68mt.c','lib/robdd/c/c68mt_runtime.h',
+    names=['lib/robdd/c/robdd_68.c','lib/robdd/c/robdd_68mt.c','lib/robdd/c/c68mt_runtime.h','lib/robdd/c/c68mt_walk.h',
            'lib/robdd/c/backend_68mt.c','lib/robdd/c/stubs.c','lib/robdd/c68MT.ml','bench/c68mt_metrics.py','bench/c68mt_cpu_sampler.h']
     return {name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in names}
 
@@ -242,6 +245,18 @@ def collect(args):
     data=dict(metadata=dict(recorded_at=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),sources=source_hashes(),
              workers=[1,4],segments=256,repeats=args.repeats,timeout=args.timeout,memory_mib=4096,native_budget='2GiB',
              sampler_hz=250,host=host_info(),placement_policy='same_socket',cache_access_policy='stored_hash_aligned',method='Production controls; separate counter-copy runs; per-thread CPU sampling of production binaries with a preloaded library. Timings are not mixed.'),results=[])
+    if getattr(args,'resume',False):
+        saved=json.loads(args.raw.read_text())
+        for name,sha in data['metadata']['sources'].items():
+            if name.startswith('lib/') and saved['metadata']['sources'].get(name)!=sha:
+                raise ValueError('Cannot resume after an engine change: '+name)
+        for key in ['repeats','segments','memory_mib','native_budget']:
+            if saved['metadata'][key]!=data['metadata'][key]:raise ValueError('Cannot resume with different '+key)
+        if saved['metadata'].get('host',{}).get('affinity')!=data['metadata']['host'].get('affinity'):
+            raise ValueError('Cannot resume with a different CPU mask')
+        saved['metadata']['timeout']=args.timeout
+        data=saved
+    completed={(r['phase'],r['workload'],r['repeat'],r['variant']) for r in data['results']}
     env=dict(os.environ,ROBDD_C68_MEMORY_LIMIT='2GiB',ROBDD_C68MT_MEMORY_LIMIT='2GiB')
     with tempfile.TemporaryDirectory(prefix='c68mt-metrics-') as folder:
         tree=Path(folder)/'source';tree.mkdir()
@@ -251,7 +266,7 @@ def collect(args):
             'bench/king_bishop_knight_worker.exe','bench/material_worker.exe','bin/main.exe'],capture_output=True,text=True)
         if build.returncode:raise RuntimeError(build.stderr)
         sampler=build_sampler(Path(folder))
-        expected={}
+        expected={r['workload']:r['signature'] for r in data['results']}
         for phase in getattr(args,'phases',['control','probe_control','counters','cpu_profile']):
             os.environ.update(env);os.environ['ROBDD_C68MT_METRICS']='1' if phase=='counters' else '0'
             os.environ['ROBDD_C68_CPU_PROFILE']='1' if phase=='cpu_profile' else '0'
@@ -260,6 +275,7 @@ def collect(args):
                 for repeat in range(repeats):
                     variants=[('c68',0),('mt1',1),('mt4',4)];variants=variants[repeat:]+variants[:repeat]
                     for variant,workers in variants:
+                        if (phase,workload,repeat,variant) in completed:continue
                         build_root=(ROOT if phase in ('control','cpu_profile') else tree)/'_build/default'
                         cmd=workload_command(build_root,workload,workers)
                         if phase=='cpu_profile':
@@ -267,7 +283,11 @@ def collect(args):
                             cmd=['/usr/bin/env','LD_PRELOAD='+preload,*cmd]
                         row=run_one(ROOT/'_build/default/bench/rss_monitor.exe',cmd,args.timeout,4096)
                         row.update(phase=phase,variant=variant,workers=workers,workload=workload,repeat=repeat)
-                        if row['status']!='ok':raise RuntimeError(row)
+                        if row['status']!='ok':
+                            row['timeout_seconds']=args.timeout
+                            data.setdefault('incomplete_runs',[]).append(row)
+                            args.raw.write_text(json.dumps(data,indent=2)+'\n')
+                            raise RuntimeError(row)
                         if workload not in expected:expected[workload]=row['signature']
                         if row['signature']!=expected[workload]:raise ValueError('Different results: '+str((phase,workload,variant)))
                         if 'metrics_raw' in row:row['metrics']=decode_metrics(row.pop('metrics_raw'))
@@ -307,75 +327,32 @@ def check_data(data):
         signature=json.dumps(row['signature'],sort_keys=True)
         if row['workload'] in expected and signature!=expected[row['workload']]:raise ValueError('Different results')
         expected[row['workload']]=signature
-    if data.get('optimization_comparison'):
-        comparison=data['optimization_comparison']
-        for row in comparison['reference_controls']:
-            if row['workload'] in expected and (row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected[row['workload']]):
-                raise ValueError('Different reference results')
-        for row in comparison.get('affinity_trials',[]):
-            if row['workload'] in expected and (row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected[row['workload']]):
-                raise ValueError('Different affinity-control results')
-        if 'KQvK' in expected:
-            for row in comparison['stages']:
-                if row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected['KQvK']:
-                    raise ValueError('Different intermediate results')
-    if data.get('cache_access_comparison'):
-        for row in data['cache_access_comparison']['reference_controls']:
-            if row['workload'] in expected and (row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected[row['workload']]):
-                raise ValueError('Different cache-access reference results')
-    if data.get('intern_comparison'):
-        for row in data['intern_comparison']['reference_controls']:
-            if row['workload'] in expected and (row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected[row['workload']]):
-                raise ValueError('Different local-intern reference results')
-    if data.get('socket_comparison'):
-        for row in data['socket_comparison']['reference_controls']:
-            if row['workload'] in expected and (row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected[row['workload']]):
-                raise ValueError('Different automatic-socket reference results')
-    for name in ['optimization_comparison','socket_comparison','cache_access_comparison','intern_comparison']:
-        for row in data.get(name,{}).get('after_controls',[]):
-            if row['workload'] in expected and (row['status']!='ok' or json.dumps(row['signature'],sort_keys=True)!=expected[row['workload']]):
-                raise ValueError('Different historical after-results')
     return list(expected)
 
 
 def cache_access_markdown(data):
     if data['metadata'].get('cache_access_policy')!='stored_hash_aligned':return ''
     lines=['### Hash mémorisés et alignement des caches\n',
-           'Les entrées mémorisent le hash complet sans changer leur taille. Le préfixe hash/état occupe 16 octets ; une égalité de hash est toujours suivie de la comparaison complète de la clé. Les corps AND, AndExists et polarity_flip réutilisent le hash entre recherche et insertion, et le rehash déplace les entrées avec ce hash. Les conteneurs de caches et leur tableau de segments sont alignés sur 64 octets avec une allocation compatible et un padding comptabilisé.\n']
+           'Les entrées de 48 octets mémorisent le hash complet. Le préfixe hash/état occupe 16 octets ; une égalité de hash est toujours suivie de la comparaison complète de la clé. Les corps AND, AndExists et polarity_flip réutilisent le hash entre recherche et insertion, et le rehash déplace les entrées avec ce hash. Les conteneurs de caches et leur tableau de segments sont alignés sur 64 octets avec une allocation compatible et un padding comptabilisé.\n']
     def table(headers,rows):
         lines.append('| '+' | '.join(headers)+' |');lines.append('| '+' | '.join('---' for _ in headers)+' |')
         lines.extend('| '+' | '.join(map(str,row))+' |' for row in rows);lines.append('')
     m=measurement(data,'counters',check_data(data)[0],'mt4')['metrics'];layout=m['layout']
-    table(['Mesure sur cette cible','Avant','Après'],[
-        ['Nœud',40,m['node_bytes']],['Clé temporaire',24,layout['key_bytes']],['Entrée persistante',48,layout['entry_bytes']],
-        ['Conteneur de cache',160,layout['cache_bytes']],['Segment',608,layout['shard_bytes']],['Alignement des conteneurs',8,layout['alignment']]])
-    lines.append('Les mutex réellement alloués ont été vérifiés alignés. Le surcoût fixe est d’environ 24 Kio pour 256 segments, padding compris dans le budget natif. Le cache reste partagé entre workers ; les générations, la politique mémoire et le seuil de parallélisation sont conservés.\n')
-    if data.get('cache_access_comparison'):
-        previous={'results':data['cache_access_comparison']['reference_controls']}
-        after={'results':data['cache_access_comparison'].get('after_controls',data['results'])}
-        lines.append('**Avant / après ces deux changements**, trois répétitions par configuration, avec le même placement automatique sur un socket dans les deux campagnes. Les variations de charge et de fréquence restent possibles.\n')
-        table(['Jeu','Moteur','Avant (s)','Après (s)','Après/avant','CPU avant (s)','CPU après (s)'],[
-            [workload,variant.upper(),f"{median(previous,workload,variant):.3f}",f"{median(after,workload,variant):.3f}",
-             f"{median(after,workload,variant)/median(previous,workload,variant):.3f}×",
-             f"{median(previous,workload,variant,'cpu_seconds'):.3f}",f"{median(after,workload,variant,'cpu_seconds'):.3f}"]
-            for workload in comparable_workloads(data,previous['results']) for variant in ['c68','mt1','mt4']])
+    table(['Mesure sur cette cible','Valeur actuelle'],[
+        ['Nœud',m['node_bytes']],['Clé temporaire',layout['key_bytes']],['Entrée persistante',layout['entry_bytes']],
+        ['Conteneur de cache',layout['cache_bytes']],['Segment',layout['shard_bytes']],['Alignement des conteneurs',layout['alignment']]])
+    lines.append('Les mutex réellement alloués ont été vérifiés alignés. Les caches de résultats restent partagés entre workers.\n')
     lines.append('Validation spécifique : collisions forcées du hash avec comparaison des deux opérandes et des tags, séparation des caches par opération, hash nul avec résultat faux, conservation du hash à travers les agrandissements, références après rehash/promotion, alignement réel des mutex et comptabilité de l’allocation incluant le padding.\n')
     return '\n'.join(lines)
 
 
 def intern_markdown(data):
-    if not data.get('intern_comparison'):return ''
-    previous={'results':data['intern_comparison']['reference_controls']}
+    if not all('local_interned' in measurement(data,'counters',w,'mt4')['metrics'] for w in check_data(data)):return ''
     lines=['### Internement avec les réserves locales du worker\n',
-           'Après un miss de la table unique, un worker qui possède un emplacement libre, un UID réservé et une table avec assez de place initialise puis publie le nœud sous le verrou déjà détenu. Chaque publication par ce chemin évite exactement une seconde recherche et une seconde acquisition du mutex de la table unique. Les allocations, réservations globales et croissances utilisent le repli existant hors verrou. Les hits existants restent canoniques. Aucun changement de taille des nœuds (40 octets), des entrées (48 octets) ou des segments (704 octets).\n',
-           'Comparaison avec la campagne immédiatement précédente : trois contrôles de production par configuration, même budget et même politique de placement. Les campagnes sont successives ; les variations de charge et de fréquence ne sont pas isolées. C68 sert de témoin séquentiel.\n']
+           'Après un miss de la table unique, un worker disposant d’un emplacement, d’un UID réservé et d’une table avec assez de place publie le nœud sous le verrou déjà détenu. Chaque publication par ce chemin évite une seconde recherche et une seconde acquisition du mutex de la table unique. Les autres créations utilisent le repli hors verrou. Les compteurs ci-dessous portent sur la campagne actuelle.\n']
     def table(headers,rows):
         lines.append('| '+' | '.join(headers)+' |');lines.append('| '+' | '.join('---' for _ in headers)+' |')
         lines.extend('| '+' | '.join(map(str,row))+' |' for row in rows);lines.append('')
-    table(['Jeu','Moteur','Avant (s)','Après (s)','Après/avant','CPU avant (s)','CPU après (s)'],[
-        [w,v.upper(),f"{median(previous,w,v):.3f}",f"{median(data,w,v):.3f}",f"{median(data,w,v)/median(previous,w,v):.3f}×",
-         f"{median(previous,w,v,'cpu_seconds'):.3f}",f"{median(data,w,v,'cpu_seconds'):.3f}"]
-        for w in comparable_workloads(data,previous['results']) for v in ['c68','mt1','mt4']])
     table(['Jeu','Moteur','Tentatives sous verrou','Publications locales = recherches et acquisitions évitées','Part des insertions'],[
         [w,v.upper(),integer(m['intern_attempts']),integer(m.get('local_interned',0)),
          f"{100*m.get('local_interned',0)/m['insertions']:.1f} %" if m['insertions'] else '—']
@@ -387,7 +364,7 @@ def intern_markdown(data):
 def socket_markdown(data):
     if data['metadata'].get('placement_policy')!='same_socket':return ''
     lines=['### Placement automatique sur un socket\n',
-           'Le lanceur ne fixe aucune affinité externe. C68MT choisit un socket parmi les CPU autorisés et épingle chaque worker dès sa création. Il utilise un cœur physique par worker en priorité, puis les frères SMT, et réutilise les CPU du socket si le nombre de workers dépasse leur nombre. Le thread initialisant le moteur est limité aux mêmes CPU pour ses appels et allocations natives. C68 conserve son placement habituel.\n']
+           'Tous les moteurs héritent du masque CPU de la campagne, affiché dans les conditions ci-dessus. C68MT choisit un socket parmi ces CPU autorisés et épingle chaque worker dès sa création. Il utilise un cœur physique par worker en priorité, puis les frères SMT, et réutilise les CPU du socket si le nombre de workers dépasse leur nombre. Le thread initialisant le moteur est limité aux CPU de ce socket. C68 conserve le masque de la campagne.\n']
     def table(headers,rows):
         lines.append('| '+' | '.join(headers)+' |');lines.append('| '+' | '.join('---' for _ in headers)+' |')
         lines.extend('| '+' | '.join(map(str,row))+' |' for row in rows);lines.append('')
@@ -395,64 +372,7 @@ def socket_markdown(data):
         [workload,variant.upper(),p['socket_id'],p['physical_cores'],p['logical_cpus'],', '.join(map(str,p['worker_cpus']))]
         for workload in check_data(data) for variant in ['mt1','mt4']
         for p in [measurement(data,'counters',workload,variant)['metrics']['placement']]])
-    if data.get('socket_comparison'):
-        previous={'results':data['socket_comparison']['reference_controls']}
-        after={'results':data['socket_comparison'].get('after_controls',data['results'])}
-        lines.append('**Comparaison historique avant / après le placement automatique**, trois répétitions de production par configuration, sans `taskset` dans les deux campagnes. La référence avant placement possède déjà les quatre optimisations précédentes. Les campagnes sont successives ; les variations de charge et de fréquence restent possibles.\n')
-        table(['Jeu','Moteur','Avant placement (s)','Placement automatique (s)','Après/avant','CPU avant (s)','CPU après (s)'],[
-            [workload,variant.upper(),f"{median(previous,workload,variant):.3f}",f"{median(after,workload,variant):.3f}",
-             f"{median(after,workload,variant)/median(previous,workload,variant):.3f}×",
-             f"{median(previous,workload,variant,'cpu_seconds'):.3f}",f"{median(after,workload,variant,'cpu_seconds'):.3f}"]
-            for workload in comparable_workloads(data,previous['results']) for variant in ['c68','mt1','mt4']])
     lines.append('Le socket et les CPU sont exposés par les statistiques natives. Les tests interrogent également les masques réels de chaque pthread, leur appartenance au même socket et le respect du masque initial, y compris avec des CPU restreints et de la surallocation de workers.\n')
-    return '\n'.join(lines)
-
-
-def optimization_markdown(data):
-    comparison=data.get('optimization_comparison')
-    if not comparison:return ''
-    previous={'results':comparison['reference_controls']};after={'results':comparison.get('after_controls',data['results'])};lines=['### Historique des quatre optimisations\n']
-    def table(headers,rows):
-        lines.append('| '+' | '.join(headers)+' |');lines.append('| '+' | '.join('---' for _ in headers)+' |')
-        lines.extend('| '+' | '.join(map(str,row))+' |' for row in rows);lines.append('')
-    lines.append(('La version actuelle inclut des changements ultérieurs. Les tableaux historiques ci-dessous conservent les résultats des étapes correspondantes. ' if comparison.get('after_controls') else '')+'Optimisations précédentes : placement par décalage, transfert des références au rehash et aux promotions, notifications ciblées, et maintien du worker comme participant au GC entre tâches disponibles. Le seuil de variable > 30, les formats de nœuds/entrées et les budgets sont conservés.\n')
-    lines.append('La référence avant les quatre optimisations et la version après ces quatre changements ont chacune trois répétitions de production. Elles proviennent de campagnes successives ; les variations de charge et de fréquence restent possibles. Les temps ci-dessous portent sur tout le processus.\n')
-    table(['Jeu','Moteur','Avant médian (s)','Après médian (s)','Après/avant','CPU avant (s)','CPU après (s)'],[
-        [workload,variant.upper(),f"{median(previous,workload,variant):.3f}",f"{median(after,workload,variant):.3f}",
-         f"{median(after,workload,variant)/median(previous,workload,variant):.3f}×",
-         f"{median(previous,workload,variant,'cpu_seconds'):.3f}",f"{median(after,workload,variant,'cpu_seconds'):.3f}"]
-        for workload in comparable_workloads(data,previous['results']) for variant in ['c68','mt1','mt4']])
-    labels={'before':'Avant, contrôle dans cette session','shift':'1. Décalages','references':'2. + transfert des références',
-            'notifications':'3. + notifications ciblées','batching':'4. + enchaînement des tâches'}
-    lines.append('**Essais intermédiaires KQvK : une seule exécution par étape et moteur.** Ils suivent les changements cumulés et ne suffisent pas à isoler précisément leur gain individuel. C68, inchangé, vaut '+f"{next(r['wall_seconds'] for r in comparison['stages'] if r['variant']=='c68'):.3f}"+' s dans le contrôle initial de cette session.\n')
-    rows=[]
-    for stage,label in labels.items():
-        selected={r['variant']:r for r in comparison['stages'] if r['stage']==stage}
-        rows.append([label,*[f"{selected[v]['wall_seconds']:.3f} / {selected[v]['cpu_seconds']:.3f}" for v in ['mt1','mt4']]])
-    table(['Étape cumulative','MT1 écoulé / CPU (s)','MT4 écoulé / CPU (s)'],rows)
-    if 'KQvK' not in check_data(data):return '\n'.join(lines)
-    lines.append('**Opérations binaires de référence sur KQvK, campagnes de compteurs distinctes.**\n')
-    table(['Moteur','Avant : retenues + libérations','Après : retenues + libérations'],[
-        [v.upper(),integer(sum(comparison['reference_work'][v][k] for k in ['binary_retains','binary_releases'])),
-         integer(sum(comparison.get('after_work',{}).get(v,measurement(data,'counters','KQvK',v)['metrics']['work'])[k] for k in ['binary_retains','binary_releases']))]
-        for v in ['c68','mt1','mt4']])
-    if comparison.get('affinity_trials'):
-        trials=comparison['affinity_trials']
-        lines.append('**Contrôle supplémentaire avec affinité CPU fixe.** Les processus sont bornés aux CPU logiques 0–3, quatre cœurs physiques distincts du socket et nœud NUMA 0 de cette machine. Les exécutables avant/après sont compilés sans sondes supplémentaires, avec les mêmes budgets et limites. Les trois configurations sont alternées sur trois répétitions. Ce contrôle est distinct des mesures sans affinité ci-dessus : il ne les remplace pas.\n')
-        rows=[]
-        for workload in comparable_workloads(data,trials):
-            for stage,variant,label in [('batching','c68','C68'),('before','mt4','MT4 avant'),('batching','mt4','MT4 après')]:
-                selected=[r for r in trials if r['workload']==workload and r['stage']==stage and r['variant']==variant]
-                values=[r['wall_seconds'] for r in selected]
-                rows.append([workload,label,f'{st.median(values):.3f}',f'{min(values):.3f}–{max(values):.3f}',
-                             f"{st.median(r['cpu_seconds'] for r in selected):.3f}"])
-        table(['Jeu','Configuration, affinité 0–3','Écoulé médian (s)','Min–max (s)','CPU médian (s)'],rows)
-        lines.append('Les résultats dépendent fortement du placement des threads. Le contrôle à affinité fixe réduit ce facteur ; il ne mesure pas isolément la part du NUMA, des fréquences ou de la charge extérieure. Ce contrôle historique utilisait le moteur avant placement automatique. Le tableau principal montre la version actuelle et sa politique de placement.\n')
-        intermediates=[r for r in trials if r['stage'] in ['shift','references','notifications']]
-        if intermediates:
-            table(['KBNvK MT4, affinité 0–3, essai unique','Écoulé (s)','CPU (s)'],[
-                [labels[r['stage']],f"{r['wall_seconds']:.3f}",f"{r['cpu_seconds']:.3f}"] for r in intermediates])
-    lines.append('Les tests vérifient le transfert sans opérations de référence supplémentaires, les réveils de parents distincts, les notifications de travail admissible, le GC pendant les jonctions garées et une seule entrée/sortie du monde GC pour un lot de quatre tâches.\n')
     return '\n'.join(lines)
 
 
@@ -466,7 +386,7 @@ def connect4_markdown(data):
         f"MT4 prend {parallel:.3f} s contre {reference:.3f} s pour C68 ({parallel/reference:.2f}×). Le CPU cumulé vaut {mt_cpu:.3f} s contre {ref_cpu:.3f} s ({mt_cpu/ref_cpu:.2f}×). Le temps écoulé est {'réduit' if parallel<reference else 'augmenté'} de {abs(100*(parallel/reference-1)):.1f} % ; le temps CPU cumulé est {'augmenté' if mt_cpu>ref_cpu else 'réduit'} de {abs(100*(mt_cpu/ref_cpu-1)):.1f} %.\n",
         f"La signature compare les {len(signature['layers'])} couches (tous les plis, y compris 10–20), le bilan négamax et l’issue du plateau initial entre moteurs et campagnes. {signature['initial_result']}\n",
         'Pour actualiser uniquement ce cas en conservant les mesures d’échecs dont le moteur est identique :\n',
-        '```sh\npython3 -B bench/c68mt_metrics.py --workloads P4_5x4\n```\n'])
+        '```sh\n'+collection_command(data['metadata'],'P4_5x4')+'\n```\n'])
 
 
 def generated_markdown(data,svg_name):
@@ -478,6 +398,11 @@ def generated_markdown(data,svg_name):
         line()
     line(f"Mise à jour du **{meta['recorded_at']}**. Les compteurs et profils CPU proviennent d’exécutions distinctes des contrôles de production.")
     table(['Cas','Date de sa collecte (UTC)','Répétitions de contrôle','Délai (s)'],[(workload_title(w),meta.get('workload_recorded_at',{}).get(w,meta['recorded_at']),meta.get('workload_metadata',{}).get(w,meta)['repeats'],meta.get('workload_metadata',{}).get(w,meta)['timeout']) for w in workloads])
+    if data.get('incomplete_runs'):
+        line('Des tentatives interrompues ont précédé la reprise avec le délai indiqué ci-dessus. Elles sont conservées dans les données et exclues des médianes et des vérifications de signature. Les exécutions déjà terminées avant la reprise sont conservées.\n')
+        table(['Cas','Moteur','Phase','Statut','Délai initial (s)','Écoulé (s)'],[
+            [r['workload'],r['variant'].upper(),r['phase'],r['status'],r.get('timeout_seconds','—'),f"{r['wall_seconds']:.3f}"]
+            for r in data['incomplete_runs']])
     line(f"\n![Vue des métriques]({svg_name})\n")
     stale=[name for name,sha in meta['sources'].items() if name.startswith('lib/') and (not (ROOT/name).exists() or hashlib.sha256((ROOT/name).read_bytes()).hexdigest()!=sha)]
     if stale:line('**Résultats antérieurs au code actuel :** '+', '.join(stale)+'. Relancer la collecte avant de conclure sur cette version.\n')
@@ -485,6 +410,8 @@ def generated_markdown(data,svg_name):
     line('OCaml monothread ; un appel C distribue ses sous-tâches. C68 séquentiel, C68MT à un worker (MT1) et à quatre workers (MT4). 256 segments, budget natif identique de 2 Gio, plafond virtuel de 4 Gio et délai de '+str(meta['timeout'])+' s par processus. KBNvK : horizon 5 ; KQvK : point fixe ; Puissance 4 : grille 5 × 4, alignement 4, gravité, résolution complète. Les signatures concordent entre toutes les configurations et campagnes.\n')
     line('Les contrôles utilisent les exécutables de production avec les compteurs détaillés désactivés. La campagne de compteurs utilise une copie temporaire munie des points de collecte ; le profil CPU utilise les exécutables de production avec une bibliothèque de mesure préchargée (`LD_PRELOAD`). Les temps de ces campagnes ne servent pas à annoncer une accélération. MT1 sert ici au diagnostic du coût du moteur concurrent, indépendamment du gain entre workers.\n')
     if 'host' in meta:line('Environnement : `'+json.dumps(meta['host'],ensure_ascii=False)+'`.\n')
+    if meta.get('host',{}).get('affinity'):
+        line('Masque CPU hérité par tous les processus mesurés : `'+','.join(map(str,meta['host']['affinity']))+'`. Le placement précis des workers figure dans le tableau par socket. Ce masque borne le placement ; il ne réserve pas les cœurs contre les autres processus.\n')
     table(['Source du moteur','SHA-256 au moment de la mesure'],[(name,'`'+sha+'`') for name,sha in meta['sources'].items() if name.startswith('lib/')])
     line('### Temps, CPU et mémoire des contrôles\n')
     body=[]
@@ -496,12 +423,16 @@ def generated_markdown(data,svg_name):
                 f"{st.median(r['cpu_seconds']/r['wall_seconds'] for r in selected):.2f}",
                 f"{median(data,workload,variant,'peak_rss_kib')/1024:.0f}"])
     table(['Jeu','Moteur','Écoulé médian (s)','Min–max (s)','CPU médian (s)','CPU/écoulé','RSS médian des pics (Mio)'],body)
+    line('### Accélération de MT4\n')
+    table(['Jeu','C68 / MT4','MT1 / MT4'],[
+        [workload,f"{median(data,workload,'c68')/median(data,workload,'mt4'):.2f}×",
+         f"{median(data,workload,'mt1')/median(data,workload,'mt4'):.2f}×"] for workload in workloads])
+    line('Un rapport supérieur à un indique un gain de temps pour MT4. MT1 / MT4 compare les configurations du moteur concurrent ; C68 / MT4 indique si ce gain compense son surcoût face au moteur séquentiel.\n')
     line('CPU/écoulé est le nombre moyen de cœurs consommés par le processus, pas la quantité de travail utile. Le CPU inclut calculs, synchronisations actives et runtime OCaml. Les durées d’attente ci-dessous sont des secondes-thread qui peuvent se chevaucher ; elles ne s’additionnent pas au temps écoulé.\n')
     line(connect4_markdown(data))
     line(intern_markdown(data))
     line(cache_access_markdown(data))
     line(socket_markdown(data))
-    line(optimization_markdown(data))
     line('### Volume de travail exécuté en C\n')
     for workload in workloads:
         line(f'**{workload} — campagne de compteurs.**\n')
@@ -594,9 +525,9 @@ def generated_markdown(data,svg_name):
     if all(measurement(data,'counters',w,v)['metrics']['collections']==0 for w in workloads for v in ['mt1','mt4']):
         line('Aucune collection native complète n’a eu lieu dans ces campagnes de compteurs MT1/MT4 : les temps observés sur ces cas ne comprennent donc pas de travail de ce collecteur. Cela ne mesure pas séparément le GC OCaml et ne préjuge pas des cas sous pression mémoire. Les workers ont des CPU proches ; ce constat ne prouve pas que leur travail est entièrement utile.\n')
     line('Pistes ciblées pour la suite, dans ce même document :\n')
-    line(('1. Le transfert de références est implémenté ; vérifier le coût des références restantes et des acquisitions non disputées.\n2. Examiner' if data.get('optimization_comparison') else '1. Examiner les retenues/libérations lors des agrandissements du cache : `mt_gen_add` retient les résultats recopiés, puis la génération retirée les libère. Mesurer un transfert de propriété avant de lui attribuer tout l’écart de références.\n2. Examiner')+' le sondage dans `mt_gen_pos`, sa densité et la localité mémoire. Les compteurs de sondage exposés actuellement concernent uniquement la table unique.\n3. Distinguer le coût des verrous non disputés de leurs attentes : MT1 peut payer le premier avec zéro seconde d’attente.\n')
+    line('1. Examiner le sondage dans `mt_gen_pos`, sa densité et la localité mémoire. Les compteurs de sondage actuels concernent la table unique.\n2. Distinguer les acquisitions non disputées de leurs attentes : MT1 peut payer le premier coût sans contention.\n3. Les parcours sans possibilité de fork utilisent désormais le mémo sans publication de pointeurs de protection ni CAS d’insertion ; les parcours parallèles conservent ces protections. Le bénéfice global reste à lire dans les contrôles ci-dessus.\n')
     line('### Mise à jour du couple document/SVG\n')
-    line('```sh\npython3 -B bench/c68mt_metrics.py\n# Redessiner à partir des données déjà embarquées dans le SVG :\npython3 -B bench/c68mt_metrics.py --render-only\n```\n')
+    line('```sh\n'+collection_command(meta)+'\n# Redessiner à partir des données déjà embarquées dans le SVG :\npython3 -B bench/c68mt_metrics.py --render-only\n```\n')
     line('Les données normalisées sont embarquées dans la balise `metadata` du SVG. Le JSON brut et les copies de compilation restent sous `/tmp`. Les relances remplacent ce même document et ce même SVG ; la partie de notes située hors du bloc généré est conservée.\n')
     line('Les compteurs détaillés du moteur s’activent avec `ROBDD_C68MT_METRICS=1` et sont accessibles via `Robdds.C68MT.stats ()`. Ils sont désactivés par défaut. Les compteurs de contention et de contexte restent disponibles sans cette option. Le profileur à signaux est chargé uniquement pour la campagne CPU ; il ne modifie pas les exécutables et n’est pas lié au moteur.\n')
     return '\n'.join(lines)
@@ -607,14 +538,7 @@ def render_svg(data,path):
     work_y=400+220*(grid_rows-1);lock_y=work_y+270+230*(grid_rows-1)
     worker_y=lock_y+235+190*(grid_rows-1);profile_y=worker_y+320+220*(grid_rows-1)
     gc_y=profile_y+50+len(workloads)*400;footer_y=gc_y+56+len(workloads)*33
-    comparison=data.get('intern_comparison',data.get('cache_access_comparison',data.get('socket_comparison',data.get('optimization_comparison'))))
-    comparison_workloads=comparable_workloads(data,comparison['reference_controls']) if comparison else []
-    trials=data.get('optimization_comparison',{}).get('affinity_trials',[])
-    affinity_workloads=comparable_workloads(data,trials)
-    comparison_y=footer_y+158;affinity_y=comparison_y+(330+280*((len(comparison_workloads)+1)//2-1) if comparison_workloads else 0)
     bottom=footer_y+96
-    if comparison_workloads:bottom=comparison_y+250+280*((len(comparison_workloads)+1)//2-1)
-    if affinity_workloads:bottom=affinity_y+250+280*((len(affinity_workloads)+1)//2-1)
     height=bottom+180
     svg=SVG(1680,height,'C68MT : tableau de métriques de référence',
         'Document visuel unique : contrôles de performance, travail récursif, contention, activité des workers et profils CPU. Les données sont embarquées dans les métadonnées.')
@@ -685,39 +609,17 @@ def render_svg(data,path):
     svg.text(30,footer_y+31,'Minuteurs CPU par thread à 250 Hz ; symbolisation différée. Les périodes coalescées sont signalées, pas inventées.',13,GREY)
     svg.text(30,footer_y+63,'Le document associé détaille la calibration, les définitions, les limites et les hypothèses. Données embarquées dans ce SVG.',13,GREY)
     svg.text(30,footer_y+96,'Mise à jour : python3 -B bench/c68mt_metrics.py · document unique : c68mt_metrics.md',12,GREY)
-    if comparison_workloads:
-        previous={'results':comparison['reference_controls']}
-        y0=comparison_y;svg.text(30,y0,'7. Avant / après internement local · médianes de production' if data.get('intern_comparison') else '7. Avant / après hash et alignement · médianes de production' if data.get('cache_access_comparison') else '7. Avant / après le placement automatique · médianes de production' if data.get('socket_comparison') else '7. Avant / après les quatre optimisations · médianes de production',21,bold=True)
-        svg.text(30,y0+28,'Barre fine grise : avant internement local · barre épaisse : version actuelle · trois répétitions, même socket' if data.get('intern_comparison') else 'Barre fine grise : avant hash/alignement · barre épaisse : version actuelle · trois répétitions, même socket' if data.get('cache_access_comparison') else 'Barre fine grise : avant placement automatique · barre épaisse : version actuelle · trois répétitions' if data.get('socket_comparison') else 'Barre fine grise : référence avant optimisations · barre épaisse : version actuelle · trois répétitions par configuration',13,GREY)
-        for index,workload in enumerate(comparison_workloads):
-            x=30+(index%2)*830;base=y0+(index//2)*280;svg.text(x,base+62,workload,18,bold=True)
-            maximum=max(median(d,workload,v) for d in [previous,data] for v in ['c68','mt1','mt4'])*1.1
-            for i,(variant,color) in enumerate([('c68',GREY),('mt1',ORANGE),('mt4',BLUE)]):
-                y=base+85+i*55;before=median(previous,workload,variant);after=median(data,workload,variant)
-                svg.text(x,y+23,variant.upper(),14,color,bold=True)
-                svg.parts.append(f'<rect x="{x+80}" y="{y}" width="{420*before/maximum:.2f}" height="8" fill="#b6bfcb"/>')
-                svg.parts.append(f'<rect x="{x+80}" y="{y+12}" width="{420*after/maximum:.2f}" height="17" fill="{color}"/>')
-                svg.text(x+530,y+23,f'{before:.3f} → {after:.3f} s',14,color,bold=True)
-    if affinity_workloads:
-        trials=data['optimization_comparison']['affinity_trials'];y0=affinity_y
-        svg.text(30,y0,'8. Contrôle historique · quatre cœurs physiques imposés par le lanceur',21,bold=True)
-        svg.text(30,y0+28,'Affinité CPU 0–3 · trois répétitions alternées · campagne historique distincte des contrôles actuels ci-dessus',13,GREY)
-        for index,workload in enumerate(affinity_workloads):
-            x=30+(index%2)*830;base=y0+(index//2)*280;svg.text(x,base+62,workload,18,bold=True)
-            selected=[r for r in trials if r['workload']==workload and r['stage'] in ['before','batching']]
-            maximum=max(r['wall_seconds'] for r in selected)*1.1
-            for i,(stage,variant,label,color) in enumerate([('batching','c68','C68',GREY),('before','mt4','MT4 avant',ORANGE),('batching','mt4','MT4 après',BLUE)]):
-                rows=[r for r in selected if r['stage']==stage and r['variant']==variant]
-                values=[r['wall_seconds'] for r in rows];value=st.median(values);y=base+85+i*55
-                svg.text(x,y+23,label,14,color,bold=True);left=x+110
-                svg.parts.append(f'<rect x="{left}" y="{y}" width="{390*value/maximum:.2f}" height="29" fill="{color}"/>')
-                svg.line(left+390*min(values)/maximum,y+14,left+390*max(values)/maximum,y+14,'#0f172a',2)
-                svg.text(x+530,y+23,f'{value:.3f} s',14,color,bold=True)
-                svg.text(x+640,y+23,f"CPU {st.median(r['cpu_seconds'] for r in rows):.2f} s",13,GREY)
     path.parent.mkdir(parents=True,exist_ok=True);svg.save(path)
 
 
+def current_capture(data):
+    """Only the active measurements belong in the persistent report and SVG."""
+    return {key:value for key,value in data.items() if key not in {
+        'optimization_comparison','socket_comparison','cache_access_comparison','intern_comparison'}}
+
+
 def render(data,document,svg_path):
+    data=current_capture(data)
     check_data(data)
     generated=generated_markdown(data,os.path.relpath(svg_path,document.parent))
     if document.exists():
@@ -740,6 +642,11 @@ def merge_workloads(previous,current):
         for name,sha in previous['metadata']['sources'].items():
             if name.startswith('lib/') and current['metadata']['sources'].get(name)!=sha:
                 raise ValueError('Engine changed; recollect all workloads before merging: '+name)
+        for key in ['segments','memory_mib','native_budget','placement_policy']:
+            if previous['metadata'].get(key)!=current['metadata'].get(key):
+                raise ValueError('Conditions changed; recollect all workloads: '+key)
+        if previous['metadata'].get('host',{}).get('affinity')!=current['metadata'].get('host',{}).get('affinity'):
+            raise ValueError('CPU mask changed; recollect all workloads before merging')
     dates={w:previous['metadata'].get('workload_recorded_at',{}).get(w,previous['metadata']['recorded_at'])
            for w in {r['workload'] for r in kept}}
     dates.update({w:current['metadata']['recorded_at'] for w in replaced})
@@ -749,13 +656,7 @@ def merge_workloads(previous,current):
     settings.update({w:{key:current['metadata'][key] for key in fields if key in current['metadata']} for w in replaced})
     current['results']=kept+current['results'];current['metadata']['workload_recorded_at']=dates
     current['metadata']['workload_metadata']=settings
-    for name in ['optimization_comparison','socket_comparison','cache_access_comparison','intern_comparison']:
-        if name in previous:current[name]=previous[name]
-    if 'intern_comparison' not in current and any('local_interned' in r.get('metrics',{}) for r in current['results']):
-        current['intern_comparison']=dict(reference_controls=[r for r in previous['results'] if r['phase']=='control'],
-                                        reference_metadata=previous['metadata'])
-        if 'cache_access_comparison' in current:
-            current['cache_access_comparison'].setdefault('after_controls',[r for r in previous['results'] if r['phase']=='control'])
+    current=current_capture(current)
     check_data(current);return current
 
 
@@ -768,6 +669,7 @@ def main():
     parser.add_argument('--svg',type=Path,default=ROOT/'bench/c68mt_metrics.svg')
     parser.add_argument('--raw',type=Path,default=Path('/tmp/c68mt-metrics.json'))
     parser.add_argument('--render-only',action='store_true')
+    parser.add_argument('--resume',action='store_true',help='Resume completed runs from --raw with the same engine and budgets')
     parser.add_argument('--from-raw',type=Path,help='Render an existing temporary JSON capture')
     args=parser.parse_args()
     if args.repeats<1 or args.timeout<=0:parser.error('positive repeats and timeout required')

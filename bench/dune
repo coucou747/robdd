@@ -169,7 +169,7 @@
  (target c68mt_native.exe)
  (deps c68mt_native_benchmark.c ../lib/robdd/c/backend.h
        ../lib/robdd/c/backend_68mt.c ../lib/robdd/c/robdd_68mt.c
-       ../lib/robdd/c/c68mt_runtime.h ../lib/robdd/c/khash.h)
+       ../lib/robdd/c/c68mt_runtime.h ../lib/robdd/c/c68mt_walk.h ../lib/robdd/c/khash.h)
  (action (run cc -std=gnu11 -O3 -pthread -DC68MT_BENCH -I../lib/robdd/c
               %{dep:c68mt_native_benchmark.c} -o %{target})))
 

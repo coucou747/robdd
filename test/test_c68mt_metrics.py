@@ -73,6 +73,18 @@ class MetricsTest(unittest.TestCase):
         bad=copy.deepcopy(previous);bad['metadata']['sources']['lib/robdd/c/robdd_68mt.c']='changed'
         replacement=copy.deepcopy(previous);replacement['results']=[r for r in replacement['results'] if r['workload']=='KBNvK']
         with self.assertRaises(ValueError):metrics.merge_workloads(bad,replacement)
+        changed_mask=copy.deepcopy(replacement)
+        changed_mask['metadata']['host']['affinity']=[9999]
+        with self.assertRaisesRegex(ValueError,'CPU mask'):
+            metrics.merge_workloads(previous,changed_mask)
+
+    def test_collection_command_reproduces_cpu_mask(self):
+        capture=data();meta=capture['metadata']
+        command=metrics.collection_command(meta,'P4_5x4').split()
+        mask=meta.get('host',{}).get('affinity')
+        if mask:self.assertEqual(command[:3],['taskset','-c',','.join(map(str,mask))])
+        self.assertEqual(command[command.index('--timeout')+1],f"{meta['timeout']:g}")
+        self.assertEqual(command[-2:],['--workloads','P4_5x4'])
 
     def test_svg_chart_coordinates_stay_inside_canvas(self):
         root=ET.parse(SVG).getroot();width=float(root.get('width'));height=float(root.get('height'))
@@ -128,25 +140,36 @@ class MetricsTest(unittest.TestCase):
             with self.assertRaises(ValueError):metrics.render(bad,document,svg)
             self.assertEqual(document.read_bytes(),before)
 
-    def test_cache_access_comparison_rejects_changed_results(self):
-        capture=data()
-        if not capture.get('cache_access_comparison'):self.skipTest('No cache-access comparison in this capture')
-        bad=copy.deepcopy(capture);bad['cache_access_comparison']['reference_controls'][0]['signature']='different result'
-        with self.assertRaises(ValueError):metrics.check_data(bad)
+    def test_render_excludes_old_campaigns(self):
+        capture=data();current=copy.deepcopy(capture)
+        old_keys=['optimization_comparison','socket_comparison','cache_access_comparison','intern_comparison']
+        for key in old_keys:capture[key]={'reference_controls':[dict(signature='obsolete measurement')]}
+        with tempfile.TemporaryDirectory() as folder:
+            document=Path(folder)/'metrics.md';svg=Path(folder)/'metrics.svg'
+            metrics.render(capture,document,svg)
+            embedded=json.loads(ET.parse(svg).find('{http://www.w3.org/2000/svg}metadata').text)
+            self.assertEqual(embedded,current)
+            self.assertNotIn('Historique',document.read_text())
+            self.assertNotIn('Avant / après',svg.read_text())
 
-    def test_socket_comparison_rejects_changed_results(self):
-        capture=data()
-        if not capture.get('socket_comparison'):self.skipTest('No automatic-socket comparison in this capture')
-        bad=copy.deepcopy(capture);bad['socket_comparison']['reference_controls'][0]['signature']='different result'
-        with self.assertRaises(ValueError):metrics.check_data(bad)
+    def test_merge_does_not_restore_old_campaigns(self):
+        previous=data();current=copy.deepcopy(previous)
+        for key in ['optimization_comparison','socket_comparison','cache_access_comparison','intern_comparison']:
+            previous[key]={'reference_controls':previous['results']}
+        current['results']=[r for r in current['results'] if r['workload']=='KBNvK']
+        merged=metrics.merge_workloads(previous,current)
+        self.assertEqual(len(merged['results']),len(previous['results']))
+        self.assertFalse(any(key.endswith('_comparison') for key in merged))
 
-    def test_comparison_rejects_changed_results(self):
-        capture=data()
-        if not capture.get('optimization_comparison'):self.skipTest('No optimization comparison in this capture')
-        for section in ['reference_controls','stages',*(['affinity_trials'] if capture['optimization_comparison'].get('affinity_trials') else [])]:
-            bad=copy.deepcopy(capture)
-            bad['optimization_comparison'][section][0]['signature']='different result'
-            with self.assertRaises(ValueError):metrics.check_data(bad)
+    def test_incomplete_runs_are_visible_but_excluded_from_medians(self):
+        capture=data();before=metrics.median(capture,'P4_5x4','mt1')
+        failed=copy.deepcopy(metrics.rows_for(capture,'control','P4_5x4','mt1')[0])
+        failed.update(status='timeout',wall_seconds=1,signature='incomplete',timeout_seconds=1)
+        capture.setdefault('incomplete_runs',[]).append(failed)
+        self.assertEqual(metrics.median(capture,'P4_5x4','mt1'),before)
+        rendered=metrics.generated_markdown(capture,'metrics.svg')
+        self.assertIn('timeout',rendered)
+        self.assertIn('exclues des médianes',rendered)
 
     @unittest.skipUnless(sys.platform=='linux' and shutil.which('cc'),'Linux CPU timers and C compiler required')
     def test_sampler_targets_each_thread(self):

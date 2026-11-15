@@ -17,6 +17,8 @@ import subprocess
 import tempfile
 import time
 
+NATIVE_WORKLOADS = ('and', 'multi_and', 'and_exists', 'count', 'rename')
+
 
 def connect4_signature(lines):
     """Compare every ply (including 10+) and the initial-board outcome."""
@@ -90,10 +92,10 @@ def command(args, workload, workers):
     build = args.build.resolve()
     backend = 'c68' if workers == 0 else 'c68mt'
     config = [] if not workers else ['--workers', str(workers), '--segments', str(args.segments)]
-    if workload in ('and', 'multi_and', 'and_exists'):
+    if workload in NATIVE_WORKLOADS:
         exe = 'c68_native_reference.exe' if not workers else 'c68mt_native.exe'
         return [build / 'bench' / exe, str(max(1, workers)), str(args.width), str(args.depth),
-                str(('and', 'multi_and', 'and_exists').index(workload)), str(args.segments), str(args.operands)]
+                str(NATIVE_WORKLOADS.index(workload)), str(args.segments), str(args.operands)]
     if workload == 'KQvK':
         return [build / 'bench/material_worker.exe', '--implementation', backend, '--material', 'KQvK', *config]
     if workload == 'KRvK':
@@ -110,7 +112,7 @@ def main():
     parser.add_argument('--build', type=Path, default=Path('_build/default'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--workers', nargs='+', type=int, help='Default: 4/8/16 for games, 1/2/4/8/16 for native cases')
-    parser.add_argument('--workloads', nargs='+', choices=['and', 'multi_and', 'and_exists', 'KQvK', 'KRvK', 'KBNvK', 'connect4'],
+    parser.add_argument('--workloads', nargs='+', choices=[*NATIVE_WORKLOADS, 'KQvK', 'KRvK', 'KBNvK', 'connect4'],
                         default=['and', 'multi_and', 'and_exists'])
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--timeout', type=float, help='Seconds per process (default: 45 for games, 30 for native cases)')
@@ -138,7 +140,7 @@ def main():
                               timeout=args.timeout, memory_mib=args.memory_mib, segments=args.segments, workers=args.workers,
                               repeats=args.repeats, width=args.width, depth=args.depth, operands=args.operands,
                               max_plies=None if args.full else args.max_plies,
-                              native_timing='seconds includes operations and native count, excludes construction',
+                              native_timing='apply_seconds measures 8 operations excluding validation; seconds includes validation and diagnostic snapshots, excludes construction; apply_worker_details covers only count/rename operations',
                               dispatch_policy='multi: nonempty batches, >=2 operands per partition, singleton direct, single pool task for final reduction, per-worker notifications; AND/AndExists: var > 30',
                               engine='adapted C68; value=16 bytes; node=40 bytes',
                               recorded_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())), results=[])

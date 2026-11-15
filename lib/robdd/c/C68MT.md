@@ -27,9 +27,9 @@ il n'existe pas de réinitialisation ni d'arrêt avec des racines encore détenu
 
 `robdd_68mt.c` reprend les types et les fonctions de `robdd_68.c` : feuilles,
 égalité, négation, hash des nœuds, normalisation de `make`, `and_body68`,
-`and_tab_`/`and_tab`/`multi_and`, AndExists, polarity_flip et comptage avec
-le mémo khash de C68. Les transformations et la collecte du support dans
-`backend_68mt.c` sont reprises de `backend_68.c`.
+`and_tab_`/`and_tab`/`multi_and`, AndExists et polarity_flip. Le comptage,
+le renommage et la collecte du support utilisent les parcours parallèles de
+`c68mt_walk.h`, avec les mêmes conventions fonctionnelles que C68.
 
 Sur la cible x86-64, une valeur `robdd_i` occupe **16 octets** et un nœud
 `robdd_s` **40 octets**, comme C68. Des assertions à la compilation et un
@@ -97,6 +97,15 @@ division dans les recherches et les rehashs. Les créations concurrentes du mêm
 retournent le même nœud. Les capacités de remplacement sont réservées et
 allouées hors verrou ; la recherche est refaite avant publication. Le rehash
 sous verrou n'alloue pas et ne demande jamais de GC.
+
+Chaque case de la table unique reste un mot de 8 octets. Les trois bits bas,
+libres grâce à l’alignement des nœuds, stockent une courte empreinte issue des
+trois bits hauts du hash. Une empreinte différente évite de lire le nœud lors
+d’un sondage. Après correspondance de l’empreinte, la variable et les deux
+branches sont comparées complètement pour préserver l’identité canonique.
+Les pointeurs de BDD restent ordinaires ; les mots de la table sont décodés
+avant accès au nœud. Les croissances conservent l’empreinte et le GC la
+recalcule lors de la reconstruction. Les nœuds restent à 40 octets.
 
 AND et AndExists ne soumettent du travail au pool que lorsque l'indice maximal
 des opérandes dépasse strictement 30 (`MT_PARALLEL_THRESHOLD`, défini une seule
@@ -185,28 +194,50 @@ réserves locales sans réveil collectif. Les conditions et leur padding sont
 comptabilisés dans le budget et libérés après jonction des threads lors d’un
 échec d’initialisation. Aucun thread n’est créé par opération.
 
-Les autres opérations restent séquentielles et sûres pendant les calculs
-parallèles. Count, polarity_flip, renommage et suppression de variables sont natifs.
-Les transformations emploient des mémos locaux à l'appel, dont les résultats
-sont protégés par des références atomiques pendant les GC concurrents. Le
-renommage valide l'ordre du support réellement présent et retourne ce support
-pour reconstruire les métadonnées OCaml. Les mémos, les résultats et le buffer
-de support sont comptabilisés dans le budget du moteur. Les stubs libèrent le
-verrou du runtime OCaml pendant ces parcours. Les backends historiques conservent leur verrou et leur comportement.
+Le comptage, le renommage et la collecte du support utilisent le pool existant.
+Au-dessus de la variable 30, un parcours propose une branche à un worker
+inoccupé et traite l’autre localement. Les branches déjà mémorisées sont
+résolues avant la création d’une tâche. Les mêmes limites de demande et de pile
+que pour AND s’appliquent. Un appel sans possibilité de fork (un seul
+worker, support sous le seuil, ou réentrée locale) utilise le même mémo
+segmenté sans pointeurs de protection ni CAS d’insertion : ce temporaire
+n’a qu’un seul mutateur et le GC ne modifie pas ses slots. Une réentrée native déjà active reste locale pour
+éviter d’attendre le pool tout en participant à la barrière GC.
 
-Les tables temporaires `seen` et `memo` demandent la récupération mémoire
-standard lors d’un agrandissement : purge des générations `old`, nouvelle
-tentative, puis récupération complète si nécessaire. Si cela ne suffit pas,
-l’appel retourne une erreur mémoire ; il ne recommence pas le même
-agrandissement à chaque nœud et ne poursuit pas le DAG sans mémo. Les entrées
-déjà présentes restent valides jusqu’au nettoyage de l’appel. La table `seen`
-est libérée dès que le support a été collecté, avant la construction du mémo
-de transformation. Les buffers de clés, valeurs et flags sont alloués sans
-remplissage initial inutile : `khash` initialise ses flags et les anciennes
-clés/valeurs sont copiées lors d’une réallocation. Les métadonnées demandant
-des zéros restent allouées avec initialisation. Ancien et nouveau buffers
-restent comptés simultanément dans le budget pendant la copie.
+Chaque appel possède un mémo partagé entre ses workers, réparti selon
+`segments`. Les recherches et insertions ordinaires utilisent des accès
+atomiques et CAS, sans mutex de segment. Les entrées immuables font 24 octets ;
+les slots contiennent leurs pointeurs. Seule la croissance gèle un segment :
+les pointeurs de protection de chaque worker permettent d’attendre les accès
+en cours avant de remplacer et libérer le tableau de slots. Les autres
+segments restent accessibles. Les métadonnées de segments et de workers sont
+alignées sur 64 octets. Les entrées sont allouées par blocs privés aux workers,
+sans recopier le mémo complet pour chacun.
 
+La collecte du support visite chaque nœud physique une fois et fusionne les
+bitsets locaux après jonction. Le comptage mémorise le nombre d’affectations
+du nœud physique ; les arêtes complémentaires en déduisent leur compte par
+soustraction, avec la même arithmétique modulo 64 bits et les mêmes domaines
+explicites que C68. Le renommage partage aussi les résultats des deux polarités.
+Ses résultats mémorisés restent protégés par des références atomiques pendant
+les GC. Il valide l’ordre du support réellement présent, libère le mémo de
+support avant de transformer, et retourne le support original pour reconstruire
+les métadonnées OCaml. Un renommage inchangé réutilise directement la racine.
+Les mémos sont conservés pendant l’appel et libérés après jonction des tâches.
+
+Toutes ces allocations et leur padding entrent dans le budget natif. Elles
+demandent la récupération standard : purge des générations `old` d’AND et
+AndExists, nouvelle tentative, puis récupération complète si nécessaire.
+Un refus persistant arrête le parcours avec une erreur mémoire, sans
+recommencer un agrandissement à chaque nœud ni poursuivre sans mémo. Ancien et
+nouveau tableaux de slots sont comptés simultanément pendant la croissance.
+
+Polarity_flip et suppression de variables restent séquentiels, natifs et sûrs
+pendant les calculs parallèles. La suppression utilise encore les mémos khash
+locaux avec récupération mémoire et arrêt après refus persistant. Les buffers
+de clés, valeurs et flags sont alloués sans remplissage initial inutile.
+Les stubs libèrent le verrou du runtime OCaml pendant ces parcours.
+Les backends historiques conservent leur verrou et leur comportement.
 
 ## Caches
 
@@ -343,12 +374,22 @@ la réserve. Sous pression, un seul coordinateur purge les générations `old`,
 puis tous les caches et les nœuds morts avant de retenter l'allocation. Un échec
 persistant fait échouer proprement l'opération après jonction de ses tâches.
 
+Une purge des seules générations
+`old` ne provoque un rendez-vous global que si un ancien tableau est encore
+attaché à un cache. Un compteur atomique suit ces tableaux aux rotations,
+changements de contexte et purges ; il compte aussi les tableaux vides avec
+tombstones, qui occupent encore de la mémoire. L’admission est revérifiée sous
+`world_lock` après les récupérations concurrentes. Si le petit tableau optionnel
+de 16 entrées est refusé et qu’aucune génération ancienne n’est disponible,
+l’insertion de cache est abandonnée sans nouvelle pause globale. Le résultat
+BDD reste utilisable ; les allocations indispensables conservent leur recours
+au GC complet, y compris sans génération `old`.
+
 Le plafond ne borne pas le RSS : le runtime OCaml, ses piles et les petits
 buffers de marshaling des stubs, les métadonnées internes de malloc/pthread
 et les buffers externes de diagnostic ne sont pas des allocations du moteur.
-Les allocations du moteur passent par sa comptabilité, sauf le mémo khash
-local du comptage, repris tel quel de C68 : ce temporaire est libéré à la fin
-de l’appel et ne fait pas partie du budget natif persistant.
+Les allocations du moteur passent par sa comptabilité, y compris les mémos
+temporaires du comptage, du support et du renommage.
 
 `Robdds.C68MT.stats ()` produit un instantané cohérent, avec une brève pause
 sans purge. Il contient mémoire engagée et pic, refus de réservation, GC,
@@ -424,6 +465,9 @@ dune build @all
 python3 bench/c68mt_benchmark.py --output /tmp/c68mt-native.json
 # Franchir le seuil AND/AndExists de 30 :
 python3 bench/c68mt_benchmark.py --width 16 --depth 40 --output /tmp/c68mt-above30.json
+# Mesurer comptage et renommage au-dessus du seuil de parallélisation :
+python3 bench/c68mt_benchmark.py --workloads count rename --width 2048 --depth 48 \
+  --workers 1 6 16 --output /tmp/c68mt-walks.json
 # Fournir des lots utiles aux 16 travailleurs du multi-AND :
 python3 bench/c68mt_benchmark.py --workloads multi_and --width 32 --depth 20 \
   --operands 32 --output /tmp/c68mt-multi32.json
@@ -434,7 +478,10 @@ python3 bench/c68mt_benchmark.py --workloads KQvK KRvK KBNvK connect4 \
 Le benchmark lance les processus successivement, compare les résultats à C68,
 et conserve le temps mural, le CPU cumulé et le pic RSS via le superviseur
 natif. Les cas natifs enregistrent aussi les tâches, travailleurs utilisés et
-mémoire comptabilisée. Les timeouts sont enregistrés, pas assimilés à une
+mémoire comptabilisée. Pour `count` et `rename`, `native.apply_seconds` mesure
+les huit opérations sans leur validation, et `native.apply_worker_details`
+isole les tâches et CPU de ces opérations. Le comptage de contrôle du renommage
+est exclu de ces deux mesures. Les timeouts sont enregistrés, pas assimilés à une
 validation. KBNvK utilise un horizon de cinq demi-coups par défaut ; `--full`
 demande le point fixe. Les seuils de parallélisation sont des valeurs initiales,
 pas une garantie d'accélération pour chaque charge ou chaque nombre de threads.
