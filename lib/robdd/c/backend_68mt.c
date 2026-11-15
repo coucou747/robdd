@@ -53,10 +53,12 @@ static int mt_equal_native(const void *a,const void *b) {
 static void *mt_negate_native(const void *p) {
   mt_enter(); void *out=mt_box(mt_copy(mt_not(*(const mt_bdd *)p))); mt_leave(); return out;
 }
-/* Publish a complete batch before waking the pool. Targeted multi-AND
-   partitions cannot be stolen by another worker, including neutral ones. */
+/* Publish the complete batch before notifying its workers. Per-worker
+   conditions preserve targeted affinity without a collective wakeup. */
 static void mt_run_tasks(struct mt_task *tasks,unsigned count) {
-  for(unsigned i=0;i<count;i++) { tasks[i].root=1; tasks[i].priority=256; atomic_init(&tasks[i].done,0); }
+  for(unsigned i=0;i<count;i++) {
+    tasks[i].root=1; tasks[i].priority=256; atomic_init(&tasks[i].done,0);
+  }
   for(;;) {
     mt_safe(); pthread_mutex_lock(&mt.pool_lock);
     if(mt.queued<=mt.queue_cap-count) break;
@@ -67,7 +69,13 @@ static void mt_run_tasks(struct mt_task *tasks,unsigned count) {
   while(*tail) tail=&(*tail)->next;
   for(unsigned i=0;i<count;i++) { *tail=&tasks[i]; tail=&tasks[i].next; }
   *tail=NULL; mt.queued+=count;
-  pthread_cond_broadcast(&mt.pool_cond); pthread_mutex_unlock(&mt.pool_lock);
+  for(unsigned i=0;i<count;i++) {
+    /* Preserve the binary-root dispatch policy; only multi-AND batches and
+       explicitly targeted roots restrict their notifications. */
+    if(!tasks[i].multi && !tasks[i].target) mt_wake_all_workers_locked();
+    else mt_wake_worker_locked(tasks[i].target);
+  }
+  pthread_mutex_unlock(&mt.pool_lock);
   mt_leave();
   pthread_mutex_lock(&mt.pool_lock);
   for(unsigned i=0;i<count;i++)
@@ -119,6 +127,22 @@ static void *mt_multi_native(const void *const *values,size_t n) {
   /* C68's reducer takes an int and materializes compact robdd values. */
   if(!n || n>(size_t)INT_MAX || n>SIZE_MAX/sizeof(robdd)) return NULL;
   mt_enter();
+  /* A single operand needs neither reduction nor pool work. */
+  if(n==1) {
+    void *boxed=mt_box(mt_copy(*(const mt_bdd *)values[0]));
+    atomic_fetch_add(&mt.operations,1); mt_leave(); return boxed;
+  }
+  /* One useful partition needs no heap job, pointer copy or partial arrays.
+     The synchronous join keeps these descriptors and borrowed inputs alive. */
+  if(n<4 || mt.workers==1) {
+    struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+    struct mt_task task={.multi=1,.target=1,
+                         .values=values,.length=n,.ctx=&ctx};
+    mt_run_tasks(&task,1);
+    void *boxed=NULL;
+    if(!atomic_load(&ctx.failed)) boxed=mt_box(task.result); else mt_unpin(task.result);
+    atomic_fetch_add(&mt.operations,1); mt_leave(); return boxed;
+  }
   struct mt_job *job=mt_alloc(sizeof(*job));
   struct mt_task *tasks=NULL;
   const void **copy=NULL, **pointers=NULL;
@@ -126,44 +150,41 @@ static void *mt_multi_native(const void *const *values,size_t n) {
   void *boxed=NULL;
   if(!job) goto cleanup;
   mt_context_init(&job->ctx,NULL,0);
-  tasks=mt_alloc(mt.workers*sizeof(*tasks));
+  unsigned capacity=(unsigned)(n/2<mt.workers ? n/2 : mt.workers);
+  tasks=mt_alloc(capacity*sizeof(*tasks));
   copy=mt_alloc(n*sizeof(*copy));
-  pointers=mt_alloc(mt.workers*sizeof(*pointers));
-  partials=mt_alloc(2*mt.workers*sizeof(*partials));
+  pointers=mt_alloc(capacity*sizeof(*pointers));
+  partials=mt_alloc(2*capacity*sizeof(*partials));
   if(!tasks || !copy || !pointers || !partials) goto cleanup;
   memcpy(copy,values,n*sizeof(*copy));
   const void *const *input=copy;
   size_t count=n;
-  unsigned source=0, owned=0, first=1;
+  unsigned source=0, owned=0;
   for(;;) {
-    /* Give each useful partition at least two operands where possible. Thus
-       four operands already compute two ANDs in parallel, even below var 31.
-       All configured workers receive an initial task; empty partitions = true. */
-    unsigned groups=(unsigned)(count/2<mt.workers ? count/2 : mt.workers);
+    /* Every published partition has at least two operands. Keep the final
+       reduction on a worker too: its allocator has local slots and UIDs. */
+    unsigned groups=(unsigned)(count/2<capacity ? count/2 : capacity);
     if(!groups) groups=1;
-    unsigned batch=first ? mt.workers : groups;
     size_t offset=0;
-    for(unsigned i=0;i<batch;i++) {
-      size_t length=i<groups ? count/groups+(i<count%groups) : 0;
+    for(unsigned i=0;i<groups;i++) {
+      size_t length=count/groups+(i<count%groups);
       tasks[i]=(struct mt_task){.multi=1,.target=i+1,.values=input+offset,
                                .length=length,.ctx=&job->ctx};
       offset+=length;
     }
-    mt_run_tasks(tasks,batch);
-    if(owned) for(size_t i=0;i<count;i++) mt_unpin(partials[source*mt.workers+i]);
+    mt_run_tasks(tasks,groups);
+    if(owned) for(size_t i=0;i<count;i++) mt_unpin(partials[source*capacity+i]);
     if(atomic_load(&job->ctx.failed)) {
-      for(unsigned i=0;i<batch;i++) mt_unpin(tasks[i].result);
+      for(unsigned i=0;i<groups;i++) mt_unpin(tasks[i].result);
       break;
     }
     unsigned destination=1-source;
     for(unsigned i=0;i<groups;i++) {
-      partials[destination*mt.workers+i]=tasks[i].result;
-      pointers[i]=&partials[destination*mt.workers+i];
+      partials[destination*capacity+i]=tasks[i].result;
+      pointers[i]=&partials[destination*capacity+i];
     }
-    /* Empty first-round tasks return only the neutral truth table. */
-    for(unsigned i=groups;i<batch;i++) mt_unpin(tasks[i].result);
-    if(groups==1) { boxed=mt_box(partials[destination*mt.workers]); break; }
-    input=pointers; count=groups; source=destination; owned=1; first=0;
+    if(groups==1) { boxed=mt_box(partials[destination*capacity]); break; }
+    input=pointers; count=groups; source=destination; owned=1;
   }
   atomic_fetch_add(&mt.operations,1);
 cleanup:
@@ -187,10 +208,10 @@ static void *mt_flip_native(const void *a,const int *vars,size_t n) {
 static _Thread_local int and_cache_context_remove68;
 static void *mt_local_calloc(size_t n,size_t size) {
   if(size && n>SIZE_MAX/size) return NULL;
-  return mt_try_alloc(n*size,0);
+  return mt_alloc(n*size);
 }
-static void *mt_local_realloc(void *p,size_t bytes,int mandatory) {
-  void *out=mandatory ? mt_alloc(bytes) : mt_try_alloc(bytes,0);
+static void *mt_local_realloc(void *p,size_t bytes) {
+  void *out=mt_alloc_uninitialized(bytes);
   if(!out) return NULL;
   if(p) {
     size_t old=((union mt_header *)p-1)->bytes-sizeof(union mt_header);
@@ -220,9 +241,9 @@ static int transform_key_equal(struct transform_key a, struct transform_key b) {
 #undef kcalloc
 #undef krealloc
 #undef kfree
-#define kmalloc(n) mt_try_alloc((n),0)
+#define kmalloc(n) mt_alloc_uninitialized(n)
 #define kcalloc(n,s) mt_local_calloc((n),(s))
-#define krealloc(p,n) mt_local_realloc((p),(n),0)
+#define krealloc(p,n) mt_local_realloc((p),(n))
 #define kfree(p) mt_free(p)
 KHASH_INIT(seen68, struct transform_key, char, 0, transform_hash, transform_key_equal)
 KHASH_INIT(memo68, struct transform_key, robdd, 1, transform_hash, transform_key_equal)
@@ -234,8 +255,8 @@ KHASH_INIT(memo68, struct transform_key, robdd, 1, transform_hash, transform_key
 #define kcalloc(n,s) calloc((n),(s))
 #define krealloc(p,n) realloc((p),(n))
 #define kfree(p) free(p)
-struct key_set { khash_t(seen68) *h; };
-struct transform_memo { khash_t(memo68) *h; };
+struct key_set { khash_t(seen68) *h; int failed; };
+struct transform_memo { khash_t(memo68) *h; int failed; };
 
 struct transform_context {
   int remove_mode;
@@ -261,11 +282,13 @@ static struct transform_key transform_key_of(robdd value) {
 
 /* -1 allocation failure, 0 already present, 1 inserted. */
 static int key_set_insert(struct key_set *set, struct transform_key key) {
+  if(set->failed) return -1;
   if (!set->h) set->h = kh_init(seen68);
-  if (!set->h) return -1;
+  if (!set->h) { set->failed=1; return -1; }
   int added;
   kh_put(seen68, set->h, key, &added);
-  return added < 0 ? -1 : added != 0;
+  if(added<0) { set->failed=1; return -1; }
+  return added != 0;
 }
 static int memo_find(struct transform_memo *memo, struct transform_key key, robdd *out) {
   if (!memo->h) return 0;
@@ -274,12 +297,15 @@ static int memo_find(struct transform_memo *memo, struct transform_key key, robd
   *out = kh_value(memo->h, k);
   return 1;
 }
-static void memo_insert(struct transform_memo *memo, struct transform_key key, robdd value) {
+static int memo_insert(struct transform_memo *memo, struct transform_key key, robdd value) {
+  if(memo->failed) return 0;
   if (!memo->h) memo->h = kh_init(memo68);
-  if (!memo->h) return;
+  if (!memo->h) { memo->failed=1; return 0; }
   int added;
   khiter_t k = kh_put(memo68, memo->h, key, &added);
+  if(added<0) { memo->failed=1; return 0; }
   if (added > 0) { kh_value(memo->h, k) = value; retain(value); }
+  return 1;
 }
 
 static int contains_index(const int *indices, size_t count, int value) {
@@ -311,7 +337,7 @@ static int support_add(struct transform_context *ctx, int var) {
   if (ctx->support_count == ctx->support_capacity) {
     size_t capacity = ctx->support_capacity ? ctx->support_capacity * 2 : 32;
     if (capacity < ctx->support_capacity || capacity > SIZE_MAX / sizeof(*support)) return 0;
-    support = mt_local_realloc(ctx->support, capacity * sizeof(*support),1);
+    support = mt_local_realloc(ctx->support, capacity * sizeof(*support));
     if (!support) return 0;
     ctx->support = support;
     ctx->support_capacity = capacity;
@@ -345,7 +371,9 @@ static int collect_support(struct transform_context *ctx, robdd value) {
   if (var < 0) return 1;
   key = transform_key_of(value);
   inserted = key_set_insert(&ctx->seen, key);
-  /* The visited set is optional: on allocation failure, visit again. */
+  /* A failed resize already tried cache recovery. Stop instead of retrying
+     the same allocation at every node or revisiting a shared DAG uncached. */
+  if(inserted<0) { ctx->failed=1; return 0; }
   if (!support_add(ctx, var)) return 0;
   if (!inserted) return 1;
   logical_children(value, &yes, &no);
@@ -408,7 +436,9 @@ static robdd transform_node(struct transform_context *ctx, robdd value) {
     ctx->failed = 1;
     return robdd_of_table(0);
   }
-  memo_insert(&ctx->memo, key, out);
+  if(!memo_insert(&ctx->memo,key,out)) {
+    release(out); ctx->failed=1; return robdd_of_table(0);
+  }
   return out;
 }
 
@@ -474,6 +504,9 @@ static int mt_rename_impl(const void *root, const int *from, const int *to,
     mt_free(ctx.support);
     return 1;
   }
+  /* The support is complete. Its visited set is not needed by the transform
+     memo, and keeping both tables alive needlessly increases the peak. */
+  kh_destroy(seen68,ctx.seen.h); ctx.seen.h=NULL;
   if (!rename_order_valid(&ctx)) {
     transform_context_clear(&ctx);
     mt_free(ctx.support);

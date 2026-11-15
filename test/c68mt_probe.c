@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <errno.h>
+#include <stdint.h>
 static int mt_fail_affinity_after=-1, mt_fail_getaffinity, mt_grow_affinity_mask;
 static unsigned mt_getaffinity_calls;
 static int mt_probe_setaffinity(pthread_t thread,size_t bytes,const cpu_set_t *mask) {
@@ -25,10 +26,27 @@ static int mt_probe_getaffinity(pid_t pid,size_t bytes,cpu_set_t *mask) {
 }
 static int mt_fail_thread_after=-1;
 static long mt_fail_alloc_after=-1;
+static int mt_fail_alloc_persistent;
+static _Thread_local uint64_t mt_probe_malloc_calls,mt_probe_calloc_calls;
 static int mt_fail_mutex_after=-1;
+static int mt_fail_cond_after=-1;
+static int mt_probe_allocation_fails(void) {
+  if(mt_fail_alloc_after==-2) return 1;
+  if(mt_fail_alloc_after==0) {
+    if(!mt_fail_alloc_persistent) mt_fail_alloc_after=-1;
+    return 1;
+  }
+  if(mt_fail_alloc_after>0) --mt_fail_alloc_after;
+  return 0;
+}
+static void *mt_probe_malloc(size_t size) {
+  ++mt_probe_malloc_calls;
+  if(mt_probe_allocation_fails()) return NULL;
+  return malloc(size);
+}
 static void *mt_probe_calloc(size_t n,size_t size) {
-  if(mt_fail_alloc_after==-2) return NULL;
-  if(mt_fail_alloc_after>=0 && mt_fail_alloc_after--==0) return NULL;
+  ++mt_probe_calloc_calls;
+  if(mt_probe_allocation_fails()) return NULL;
   return calloc(n,size);
 }
 static int mt_probe_thread(pthread_t *t,const pthread_attr_t *a,void *(*fn)(void *),void *arg) {
@@ -39,20 +57,31 @@ static int mt_probe_mutex_init(pthread_mutex_t *mutex,const pthread_mutexattr_t 
   if(mt_fail_mutex_after>=0 && mt_fail_mutex_after--==0) return ENOMEM;
   return pthread_mutex_init(mutex,attr);
 }
+static int mt_probe_cond_init(pthread_cond_t *condition,const pthread_condattr_t *attr) {
+  if(mt_fail_cond_after>=0 && mt_fail_cond_after--==0) return ENOMEM;
+  return pthread_cond_init(condition,attr);
+}
 static _Thread_local unsigned mt_probe_world_broadcasts;
+static _Thread_local unsigned mt_probe_pool_broadcasts,mt_probe_pool_signals;
+static _Thread_local uint64_t mt_probe_pool_targets;
 static _Atomic unsigned mt_probe_world_locks[1025];
 static int mt_probe_mutex_lock(pthread_mutex_t *mutex);
 #define pthread_mutex_lock mt_probe_mutex_lock
 static int mt_probe_cond_broadcast(pthread_cond_t *condition);
 #define pthread_cond_broadcast mt_probe_cond_broadcast
+static int mt_probe_cond_signal(pthread_cond_t *condition);
+#define pthread_cond_signal mt_probe_cond_signal
+#define pthread_cond_init mt_probe_cond_init
 #define pthread_setaffinity_np mt_probe_setaffinity
 #define pthread_attr_setaffinity_np mt_probe_attr_affinity
 #define sched_getaffinity mt_probe_getaffinity
 #define pthread_mutex_init mt_probe_mutex_init
 #define calloc mt_probe_calloc
+#define malloc mt_probe_malloc
 #define pthread_create mt_probe_thread
 #include "backend_68mt.c"
 #undef calloc
+#undef malloc
 #undef pthread_create
 #undef pthread_mutex_init
 #undef pthread_setaffinity_np
@@ -60,13 +89,24 @@ static int mt_probe_cond_broadcast(pthread_cond_t *condition);
 #undef sched_getaffinity
 #undef pthread_mutex_lock
 #undef pthread_cond_broadcast
+#undef pthread_cond_signal
+#undef pthread_cond_init
 static int mt_probe_mutex_lock(pthread_mutex_t *mutex) {
   if(mutex==&mt.world_lock && mt_worker_id) atomic_fetch_add(&mt_probe_world_locks[mt_worker_id],1);
   return pthread_mutex_lock(mutex);
 }
 static int mt_probe_cond_broadcast(pthread_cond_t *condition) {
   if(condition==&mt.world_cond) ++mt_probe_world_broadcasts;
+  for(unsigned i=0;i<mt.worker_wakes_ready;i++)
+    if(condition==&mt.worker_wakes[i].condition) ++mt_probe_pool_broadcasts;
   return pthread_cond_broadcast(condition);
+}
+static int mt_probe_cond_signal(pthread_cond_t *condition) {
+  for(unsigned i=0;i<mt.worker_wakes_ready;i++) if(condition==&mt.worker_wakes[i].condition) {
+    ++mt_probe_pool_signals;
+    if(i<64) mt_probe_pool_targets|=UINT64_C(1)<<i;
+  }
+  return pthread_cond_signal(condition);
 }
 
 _Static_assert(MT_PARALLEL_THRESHOLD>=7 && MT_PARALLEL_THRESHOLD<61,"64-bit test assignment domain");
@@ -91,6 +131,75 @@ static mt_bdd build_mt(unsigned depth,unsigned seed) {
   mt_bdd out=layer[0]; for(unsigned i=1;i<16;i++) mt_unpin(layer[i]);
   assert(!atomic_load(&ctx.failed)); return out;
 }
+/* Reproduce a full temporary hash at a budget where flags fit but the larger
+   key array does not. Recovery must evict old result-cache generations. */
+static void test_transform_hash_pressure_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  struct key_set seen={0}; uint64_t id=1;
+  do {
+    struct transform_key key={.identity=id++}; assert(key_set_insert(&seen,key)==1);
+  } while(seen.h->n_buckets<1024 || seen.h->size<seen.h->upper_bound);
+  for(unsigned op=0;op<2;op++) {
+    struct mt_generation old={.slots=mt_alloc(4096*sizeof(struct mt_entry)),.cap=4096};
+    struct mt_generation recent={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16};
+    assert(old.slots && recent.slots);
+    struct mt_key key={.a=11,.b=13,.op=op};
+    mt_gen_add(&old,&key,0,mt_table(7));
+    mt_gen_add(&recent,&key,0,mt_table(9+op));
+    mt.shards[0].cache[op].old=old; mt.shards[0].cache[op].recent=recent;
+  }
+  pthread_mutex_lock(&mt.memory_lock); size_t saved=mt.limit; mt.limit=mt.used+8192;
+  pthread_mutex_unlock(&mt.memory_lock);
+  uint64_t purges=mt.purges_old,collections=mt.collections;
+  uint64_t mallocs=mt_probe_malloc_calls,callocs=mt_probe_calloc_calls;
+  struct transform_key key={.identity=id++}; assert(key_set_insert(&seen,key)==1);
+  assert(seen.h->n_buckets==2048 && mt.purges_old>purges && mt.collections==collections);
+  /* The flags initialize themselves and keys are copied. Neither buffer
+     needs a calloc of its complete capacity before that work. */
+  assert(mt_probe_calloc_calls==callocs && mt_probe_malloc_calls>=mallocs+2);
+  assert(mt.used<=mt.limit);
+  for(unsigned op=0;op<2;op++) {
+    struct mt_cache *cache=&mt.shards[0].cache[op];
+    assert(!cache->old.slots && cache->recent.cap==16 && cache->recent.count==1);
+    struct mt_key retained={.a=11,.b=13,.op=op}; mt_bdd out;
+    assert(mt_cache_find_hashed(&retained,0,&out) && mt_eq(out,mt_table(9+op)));
+  }
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
+  kh_destroy(seen68,seen.h); mt_leave(); backend_68mt_collect();
+
+  /* If both recovery stages fail, preserve the existing hash and latch the
+     failure. A hundred more insertions must perform no allocation or GC. */
+  for(unsigned memo=0;memo<2;memo++) {
+    mt_enter(); struct transform_context ctx={0}; id=1;
+    for(;;) {
+      struct transform_key item={.identity=id++};
+      if(memo) assert(memo_insert(&ctx.memo,item,mt_table(0x123)));
+      else assert(key_set_insert(&ctx.seen,item)==1);
+      unsigned cap=memo ? ctx.memo.h->n_buckets : ctx.seen.h->n_buckets;
+      unsigned size=memo ? ctx.memo.h->size : ctx.seen.h->size;
+      unsigned bound=memo ? ctx.memo.h->upper_bound : ctx.seen.h->upper_bound;
+      if(cap==1024 && size==bound) break;
+    }
+    pthread_mutex_lock(&mt.memory_lock); saved=mt.limit; mt.limit=mt.used+8192;
+    pthread_mutex_unlock(&mt.memory_lock);
+    struct transform_key item={.identity=id++};
+    if(memo) assert(!memo_insert(&ctx.memo,item,mt_table(7)));
+    else assert(key_set_insert(&ctx.seen,item)<0);
+    uint64_t refused=mt.refused; purges=mt.purges_old; collections=mt.collections;
+    for(unsigned i=0;i<100;i++) {
+      item.identity=id++;
+      if(memo) assert(!memo_insert(&ctx.memo,item,mt_table(7)));
+      else assert(key_set_insert(&ctx.seen,item)<0);
+    }
+    assert(mt.refused==refused && mt.purges_old==purges && mt.collections==collections);
+    item.identity=1;
+    if(memo) { mt_bdd out; assert(memo_find(&ctx.memo,item,&out) && mt_eq(out,mt_table(0x123))); }
+    else assert(kh_get(seen68,ctx.seen.h,item)!=kh_end(ctx.seen.h));
+    assert(mt.used<=mt.limit);
+    pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
+    transform_context_clear(&ctx); mt_leave(); backend_68mt_collect();
+  }
+}
 static void test_transforms_mt(void) {
   assert(backend_68mt.rename_variables && backend_68mt.remove_variables && backend_68mt.free_support);
   mt_bdd constant=mt_table(UINT64_MAX);
@@ -105,15 +214,17 @@ static void test_transforms_mt(void) {
   mt_bdd a=mt_make(7,mt_not(x),mt_table(UINT64_C(0x123456789abcdef0)),&ctx);
   assert(!atomic_load(&ctx.failed)); mt_leave();
   int vars[]={0,6},from[]={6,7},to[]={7,8};
-  unsigned char expected[256];
+  unsigned char expected[256],original[256];
   for(unsigned bits=0;bits<256;bits++) {
+    original[bits]=evaluate_mt(a,bits);
     expected[bits]=0;
     for(unsigned choice=0;choice<4;choice++) {
       unsigned assignment=(bits&~65u)|(choice&1)|((choice>>1)<<6);
       expected[bits]|=evaluate_mt(a,assignment);
     }
   }
-  for(int fault=0;fault<30;fault++) {
+  for(int persistent=0;persistent<2;persistent++) for(int fault=0;fault<30;fault++) {
+    mt_fail_alloc_persistent=persistent;
     mt_fail_alloc_after=fault;
     void *removed=mt_remove_native(&a,vars,2);
     mt_fail_alloc_after=-1;
@@ -135,7 +246,9 @@ static void test_transforms_mt(void) {
       }
       backend_68mt.free_support(support); mt_destroy(renamed);
     } else assert(!renamed && !support && !count);
+    for(unsigned bits=0;bits<256;bits++) assert(evaluate_mt(a,bits)==original[bits]);
   }
+  mt_fail_alloc_persistent=0;
   mt_bdd negated=mt_not(a);
   void *removed=mt_remove_native(&negated,vars,2); assert(removed);
   for(unsigned bits=0;bits<256;bits++) {
@@ -432,7 +545,7 @@ static void test_task_reservations_mt(void) {
   struct mt_task root={.a=mt_table(UINT64_MAX),.b=mt_table(UINT64_MAX),.ctx=&ctx};
   mt_run_tasks(&root,1);
   assert(mt_eq(root.result,mt_table(UINT64_MAX)) && !atomic_load(&ctx.tasks));
-  root.target=mt.workers; /* A single targeted root still needs a broadcast. */
+  root.target=mt.workers; /* The last worker must receive its targeted wakeup. */
   mt_run_tasks(&root,1);
   assert(mt_eq(root.result,mt_table(UINT64_MAX)) && !atomic_load(&ctx.tasks));
   mt_leave();
@@ -508,10 +621,14 @@ static void test_cache_alignment_mt(void) {
     assert((uintptr_t)&mt.shards[i].lock%MT_CACHE_LINE==0);
     for(unsigned op=0;op<3;op++) assert((uintptr_t)&mt.shards[i].cache[op].lock%MT_CACHE_LINE==0);
   }
+  assert(mt.worker_wakes_ready==mt.workers);
+  assert((uintptr_t)mt.worker_wakes%MT_CACHE_LINE==0);
+  assert(allocation_bytes_mt(mt.worker_wakes_storage)==mt.workers*sizeof(*mt.worker_wakes)+MT_CACHE_LINE-1+sizeof(union mt_header));
+  for(unsigned i=0;i<mt.workers;i++) assert((uintptr_t)&mt.worker_wakes[i].condition%MT_CACHE_LINE==0);
   /* The aligned interior pointer is not an allocation header. The raw block
      and all padding stay charged, with no extra allocation or hidden bytes. */
   size_t expected=sizeof(mt)+mt.stack_bytes;
-  void *blocks[]={mt.shards_storage,mt.threads,mt.worker_stats,mt.worker_metrics,mt.worker_cpus};
+  void *blocks[]={mt.shards_storage,mt.threads,mt.worker_stats,mt.worker_wakes_storage,mt.worker_metrics,mt.worker_cpus};
   for(unsigned i=0;i<sizeof(blocks)/sizeof(*blocks);i++) expected+=allocation_bytes_mt(blocks[i]);
   assert(mt.used==expected);
 }
@@ -696,13 +813,29 @@ static void test_dispatch_mt(mt_bdd a,mt_bdd b,mt_bdd expected) {
   unsigned sizes[]={1,2,3,4,5,8,17,33,65};
   for(unsigned i=0;i<sizeof(sizes)/sizeof(*sizes);i++) {
     backend_68mt_stats(before,n);
+    unsigned broadcasts=mt_probe_pool_broadcasts,signals=mt_probe_pool_signals;
+    mt_probe_pool_targets=0;
     void *out=mt_multi_native(inputs,sizes[i]); assert(out);
     assert(mt_eq(*(mt_bdd *)out,sizes[i]==1 ? a : expected));
     backend_68mt_stats(after,n);
-    for(unsigned w=0;w<mt.workers;w++) {
-      size_t k=16+mt.segments*16+w*2;
-      assert(after[k]>=before[k]+1); /* each worker ran its own initial partition */
+    /* These operands are below the recursive split cutoff. Every pool task
+       must therefore belong to a useful parallel reduction partition; the
+       final reduction uses one worker; a single operand needs no task. */
+    unsigned tasks=0,count=sizes[i];
+    if(count>1) for(;;) {
+      unsigned groups=count/2<mt.workers ? count/2 : mt.workers;
+      if(!groups) groups=1;
+      tasks+=groups;
+      if(groups==1) break;
+      count=groups;
     }
+    assert(after[9]-before[9]==tasks);
+    assert(mt_probe_pool_broadcasts==broadcasts);
+    assert(mt_probe_pool_signals-signals==tasks);
+    unsigned targets=sizes[i]/2<mt.workers ? sizes[i]/2 : mt.workers;
+    assert(mt_probe_pool_targets==(sizes[i]==1 ? 0 : (UINT64_C(1)<<targets)-1));
+    backend_68mt_collect();
+    assert(mt_eq(*(mt_bdd *)out,sizes[i]==1 ? a : expected));
     mt_destroy(out);
   }
   mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
@@ -710,6 +843,18 @@ static void test_dispatch_mt(mt_bdd a,mt_bdd b,mt_bdd expected) {
   mt_bdd below_cutoff=mt_make(MT_PARALLEL_THRESHOLD-1,mt_table(UINT64_MAX),mt_table(0),&ctx);
   mt_bdd above_cutoff=mt_make(MT_PARALLEL_THRESHOLD+1,mt_table(UINT64_MAX),mt_table(0),&ctx);
   assert(!atomic_load(&ctx.failed)); mt_leave();
+  /* Large final reductions stay within the pool's compute-thread budget.
+     Equal operands keep the recursion trivial, making task counts exact. */
+  const void *high_inputs[]={&above_cutoff,&above_cutoff,&above_cutoff,&above_cutoff};
+  for(unsigned count=1;count<=4;count++) {
+    backend_68mt_stats(before,n);
+    void *out=mt_multi_native(high_inputs,count); assert(out);
+    assert(mt_eq(*(mt_bdd *)out,above_cutoff));
+    backend_68mt_stats(after,n);
+    unsigned expected_tasks=count==1 ? 0 : count==4 && mt.workers>1 ? 3 : 1;
+    assert(after[9]-before[9]==expected_tasks);
+    mt_destroy(out);
+  }
   int vars[]={0};
   for(unsigned exists=0;exists<2;exists++) {
     backend_68mt_collect(); backend_68mt_stats(before,n);
@@ -908,12 +1053,17 @@ static void test_c68mt(unsigned workers) {
   assert(backend_68mt_init(0,16)==1);
   assert(backend_68mt_init(workers,3)==1);
   const char *metrics_setting=getenv("ROBDD_C68MT_METRICS");
-  int allocation_count=metrics_setting && !strcmp(metrics_setting,"1") ? 6 : 5;
+  int allocation_count=metrics_setting && !strcmp(metrics_setting,"1") ? 7 : 6;
   for(int fault=0;fault<allocation_count;fault++) {
     mt_fail_alloc_after=fault;
     assert(backend_68mt_init(workers,16)==2);
     mt_fail_alloc_after=-1;
     assert(!mt.initialized && !mt.used && !atomic_load(&mt.seeking)); assert_original_affinity_mt(&incoming);
+  }
+  for(unsigned fault=0;fault<workers;fault++) {
+    mt_fail_cond_after=(int)fault; assert(backend_68mt_init(workers,16)==2); mt_fail_cond_after=-1;
+    assert(!mt.initialized && !mt.used && !mt.worker_wakes_ready && !mt.worker_wakes);
+    assert_original_affinity_mt(&incoming);
   }
   unsigned mutex_faults[]={0,1,2,3,4,63};
   for(unsigned i=0;i<sizeof(mutex_faults)/sizeof(*mutex_faults);i++) {
@@ -949,6 +1099,7 @@ static void test_c68mt(unsigned workers) {
   test_local_rotation_mt();
   test_cache_context_mt();
   test_cache_locks_mt();
+  test_transform_hash_pressure_mt();
   test_transforms_mt();
   mt_enter();
   mt_bdd a=build_mt(19,17),b=build_mt(19,947);

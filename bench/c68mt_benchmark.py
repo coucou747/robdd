@@ -139,7 +139,7 @@ def main():
                               repeats=args.repeats, width=args.width, depth=args.depth, operands=args.operands,
                               max_plies=None if args.full else args.max_plies,
                               native_timing='seconds includes operations and native count, excludes construction',
-                              dispatch_policy='multi: all workers in batches; AND/AndExists: var > 30',
+                              dispatch_policy='multi: nonempty batches, >=2 operands per partition, singleton direct, single pool task for final reduction, per-worker notifications; AND/AndExists: var > 30',
                               engine='adapted C68; value=16 bytes; node=40 bytes',
                               recorded_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())), results=[])
     references = {}

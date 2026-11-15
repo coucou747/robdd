@@ -667,3 +667,29 @@ La sonde utilise de vrais jobs du worker : création sans réserve, publication 
 La campagne après modification comporte 54 exécutions avec signatures identiques entre moteurs. En MT4, KBNvK passe de 2,951 à 2,929 s et KQvK de 10,462 à 10,661 s : aucun gain net n’est établi sur ces deux cas, le témoin C68 KQvK ralentissant lui aussi d’environ 1,9 %. Le Puissance 4 passe de 13,191 à 12,340 s, soit 6,5 % de temps écoulé en moins, avec un CPU médian de 28,337 à 26,569 s. Les 2,14 / 3,65 / 4,50 millions de publications locales mesurées en MT4 (KBNvK / KQvK / P4) prouvent la suppression des reprises ; elles ne garantissent pas un gain proportionnel au temps total. Les caches de résultats continuent leurs propres recherches et insertions sous leurs mutex.
 
 Validation : compilation, tests C68MT avec compteurs activés et désactivés, sondes natives avec 1/2/4/8/16 workers sous AddressSanitizer/UBSan et ThreadSanitizer, et 13 tests du collecteur/rendu. La suite générale retrouve les deux échecs déjà connus : `test_material_oracle.ml:90` et `test_chess_solve.py::test_black_promotion_and_optimal_line` (`option is None`).
+
+**15 novembre 2026 — multi-AND sans partitions vides et notifications par worker.**
+
+Le lanceur conserve les partitions sur leurs workers désignés et notifie leurs conditions dédiées, alignées et comptabilisées. Les lots courts utilisent un descripteur sur la pile, sans copies et buffers intermédiaires ; un opérande unique est retenu directement. Les tâches vides sont supprimées. La réduction finale reste sur un worker pour conserver ses réserves locales de nœuds et d’UID.
+
+Contrôle natif avant/après : 7 répétitions alternées, 16 workers, 256 segments, budget de 2 Gio, largeur 32, profondeur 20. Les temps ci-dessous sont les médianes des 8 applications, hors construction et comptage ; les signatures sont identiques. Les résultats bruts sont dans `/tmp/c68mt-multi-review/native-final.json`.
+
+| Opérandes | Avant (ms) | Après (ms) | Tâches par appel avant → après |
+| --- | ---: | ---: | ---: |
+| 2 | 3.798 | 3.448 | 16 → 1 |
+| 4 | 29.282 | 25.640 | 17 → 3 |
+| 32 | 96.800 | 97.757 | 31 → 31 |
+
+Le gain mesuré sur le petit lot de quatre opérandes est d’environ 12 %. Le cas de 32 opérandes reste proche du contrôle. Ces microbenchmarks ne démontrent pas un gain de ×2 sur les jeux complets.
+
+Validation : tests OCaml C68MT et CLI, compteurs activés/désactivés, notifications limitées aux workers destinataires, nombres exacts de tâches, survie des résultats après GC, alignement et budget des conditions, échecs de chaque initialisation de condition, échecs partiels du pool ; sondes ASan/UBSan et TSan avec 1/2/4/8/16 workers.
+
+**15 novembre 2026 — croissance des mémos de renommage sous pression mémoire.**
+
+Le profil fourni sur le Puissance 4 6×5, gravité, 6 workers place presque tous les échantillons sous `mt_rename_native → collect_support → key_set_insert → kh_resize_seen68 → memset`, directement ou via `mt_try_alloc`. Ce profil identifie le chemin coûteux ; le scénario de refus d’allocation a été reproduit séparément avec une table pleine et un budget contraint.
+
+Les tables `seen`/`memo` utilisaient `mt_try_alloc`, sans purge des caches de résultats en cas de refus. Le resize pouvait initialiser ses nouveaux flags, échouer ensuite sur les clés/valeurs, puis recommencer à l’insertion suivante. La correction passe par la récupération standard : purge des générations `old`, nouvelle tentative et récupération complète si nécessaire. Un échec persistant termine la transformation avec une erreur mémoire ; les insertions suivantes sur cette table échouent immédiatement sans nouvelle tentative. Le contenu déjà mémorisé reste valide pour les lectures et le nettoyage.
+
+Les flags khash et buffers de réallocation sont maintenant alloués sans mise à zéro préalable inutile. Les flags sont remplis par khash ; les anciennes clés/valeurs sont copiées dans les nouveaux buffers, et les slots inutilisés ne sont lus que si les flags les déclarent occupés. Les métadonnées conservent leur initialisation à zéro. `seen` est libéré après collecte du support, avant construction du mémo de transformation. Tous les octets, y compris les buffers ancien/nouveau simultanément présents, restent comptabilisés.
+
+Validation : reproduction en mémoire réduite ; succès d’une croissance après purge des `old` d’AND/AndExists, avec conservation des générations récentes ; refus définitif de `seen` et `memo`, puis 100 insertions supplémentaires sans allocation ni GC ; vérification des allocations non initialisées ; échecs ponctuels et persistants à 30 points des transformations, résultats et entrées inchangés ; tests OCaml/CLI et ASan/UBSan/TSan à 1/2/4/6/8/16 workers. Aucun benchmark lourd n’a été lancé en parallèle du calcul de l’utilisateur.

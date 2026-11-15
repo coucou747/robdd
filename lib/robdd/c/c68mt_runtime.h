@@ -67,6 +67,10 @@ struct mt_activity {
   unsigned char padding[56];
 };
 struct mt_worker_stats { uint64_t tasks, cpu_ns, uid_next, uid_end; struct robdd_s *local_free; };
+struct mt_worker_wake {
+  _Alignas(MT_CACHE_LINE) pthread_cond_t condition;
+  unsigned sleeping; /* protected by pool_lock; cleared when notified */
+};
 struct mt_task {
   struct mt_task *next;
   mt_bdd a, b, result;
@@ -87,7 +91,7 @@ struct mt_join_waiter {
 };
 static struct {
   pthread_mutex_t init_lock, memory_lock, world_lock, pool_lock, slab_lock;
-  pthread_cond_t world_cond, pool_cond, completion_cond;
+  pthread_cond_t world_cond, completion_cond;
   struct mt_join_waiter *waiters;
   unsigned join_waiters;
   size_t limit, used, peak, stack_bytes;
@@ -99,6 +103,9 @@ static struct {
   struct mt_cache_context cache_context[2];
   pthread_t *threads;
   struct mt_worker_stats *worker_stats;
+  struct mt_worker_wake *worker_wakes;
+  void *worker_wakes_storage;
+  unsigned worker_wakes_ready;
   struct mt_activity *worker_metrics;
   int *worker_cpus;
   int socket_id; unsigned socket_cores, socket_cpus;
@@ -117,7 +124,7 @@ static struct {
   .init_lock=PTHREAD_MUTEX_INITIALIZER, .memory_lock=PTHREAD_MUTEX_INITIALIZER,
   .world_lock=PTHREAD_MUTEX_INITIALIZER, .pool_lock=PTHREAD_MUTEX_INITIALIZER,
   .slab_lock=PTHREAD_MUTEX_INITIALIZER, .world_cond=PTHREAD_COND_INITIALIZER,
-  .pool_cond=PTHREAD_COND_INITIALIZER, .completion_cond=PTHREAD_COND_INITIALIZER
+  .completion_cond=PTHREAD_COND_INITIALIZER
 };
 static _Thread_local unsigned mt_entered;
 static _Thread_local unsigned mt_worker_id;
@@ -200,7 +207,7 @@ static void mt_safe(void) {
   pthread_mutex_unlock(&mt.world_lock);
 }
 union mt_header { size_t bytes; max_align_t align; };
-static void *mt_try_alloc(size_t bytes,int optional) {
+static void *mt_try_alloc_mode(size_t bytes,int optional,int clear) {
   if(bytes>SIZE_MAX-sizeof(union mt_header)) return NULL;
   size_t n=bytes+sizeof(union mt_header);
   pthread_mutex_lock(&mt.memory_lock);
@@ -210,10 +217,13 @@ static void *mt_try_alloc(size_t bytes,int optional) {
   }
   mt.used+=n; if(mt.used>mt.peak) mt.peak=mt.used;
   pthread_mutex_unlock(&mt.memory_lock);
-  union mt_header *h=calloc(1,n);
+  union mt_header *h=clear ? calloc(1,n) : malloc(n);
   if(!h) { pthread_mutex_lock(&mt.memory_lock); mt.used-=n; ++mt.refused;
     pthread_mutex_unlock(&mt.memory_lock); return NULL; }
   h->bytes=n; return h+1;
+}
+static void *mt_try_alloc(size_t bytes,int optional) {
+  return mt_try_alloc_mode(bytes,optional,1);
 }
 static void mt_free(void *p) {
   if(!p) return;
@@ -313,12 +323,15 @@ static void mt_recover(int full) {
   }
 }
 
-static void *mt_alloc(size_t n) {
-  void *p=mt_try_alloc(n,0);
-  if(!p) { mt_recover(0); p=mt_try_alloc(n,0); }
-  if(!p) { mt_recover(1); p=mt_try_alloc(n,0); }
+static void *mt_alloc_mode(size_t n,int clear) {
+  void *p=mt_try_alloc_mode(n,0,clear);
+  if(!p) { mt_recover(0); p=mt_try_alloc_mode(n,0,clear); }
+  if(!p) { mt_recover(1); p=mt_try_alloc_mode(n,0,clear); }
   return p;
 }
+static void *mt_alloc(size_t n) { return mt_alloc_mode(n,1); }
+/* Hash flags and reallocation buffers are initialized by their owner. */
+static void *mt_alloc_uninitialized(size_t n) { return mt_alloc_mode(n,0); }
 static void mt_lock(struct mt_shard *s) {
   if(!pthread_mutex_trylock(&s->lock)) return;
   uint64_t t=mt_now(); pthread_mutex_lock(&s->lock); uint64_t elapsed=mt_now()-t;
@@ -584,6 +597,24 @@ static int mt_need_work(struct mt_context *ctx) {
   (void)ctx; return mt.workers>1 && mt_current_depth<=mt.split_depth;
 #endif
 }
+/* pool_lock covers queue publication and each worker's sleep predicate.
+   Targeted roots retain cache/allocator affinity without waking other CPUs.
+   Recursive work wakes an idle worker, preferring the lower CPU lanes. */
+static void mt_wake_worker_locked(unsigned target) {
+  if(!target) {
+    for(unsigned i=0;i<mt.workers;i++) if(mt.worker_wakes[i].sleeping) {
+      target=i+1; break;
+    }
+    if(!target) return;
+  }
+  struct mt_worker_wake *wake=&mt.worker_wakes[target-1];
+  wake->sleeping=0;
+  pthread_cond_signal(&wake->condition);
+}
+static void mt_wake_all_workers_locked(void) {
+  for(unsigned i=0;i<mt.worker_wakes_ready;i++)
+    if(mt.worker_wakes[i].sleeping) mt_wake_worker_locked(i+1);
+}
 static void mt_unqueue_task(struct mt_task *t) {
 #if MT_ADAPTIVE_SPLIT
   if(!t->root) {
@@ -655,7 +686,7 @@ static int mt_submit_locked(struct mt_task *task) {
   if(mt.queued>=mt.queue_cap || atomic_load_explicit(&task->ctx->tasks,memory_order_relaxed)>=4*mt.workers) return 0;
   atomic_fetch_add_explicit(&task->ctx->tasks,1,memory_order_relaxed);
   task->next=mt.queue; mt.queue=task; ++mt.queued;
-  pthread_cond_signal(&mt.pool_cond);
+  mt_wake_worker_locked(task->target);
 #if MT_JOIN_POLICY>=3
   if(mt.join_waiters) mt_notify_work_locked(task);
 #endif
@@ -691,7 +722,7 @@ static int mt_submit(struct mt_task *task) {
   task->priority=va>vb ? va : vb;
 #endif
   task->next=mt.queue; mt.queue=task; ++mt.queued;
-  pthread_cond_signal(&mt.pool_cond);
+  mt_wake_worker_locked(task->target);
 #if MT_JOIN_POLICY>=3
   if(mt.join_waiters) mt_notify_work_locked(task);
 #endif
@@ -859,7 +890,10 @@ static void *mt_worker(void *arg) {
 #endif
       struct mt_activity *metrics=mt.metrics_enabled ? &mt.worker_metrics[mt_worker_id-1] : NULL;
       if(metrics) { ++metrics->pool_waits; metrics->pool_wait_started=mt_now(); }
-      pthread_cond_wait(&mt.pool_cond,&mt.pool_lock);
+      struct mt_worker_wake *wake=&mt.worker_wakes[mt_worker_id-1];
+      wake->sleeping=1;
+      pthread_cond_wait(&wake->condition,&mt.pool_lock);
+      wake->sleeping=0;
       if(metrics) { metrics->pool_wait_ns+=mt_now()-metrics->pool_wait_started; metrics->pool_wait_started=0; }
 #if MT_ADAPTIVE_SPLIT
       atomic_fetch_sub_explicit(&mt.seeking,1,memory_order_relaxed);
@@ -1049,11 +1083,16 @@ int backend_68mt_init(unsigned workers,unsigned segments) {
   mt.shards=mt.shards_storage ? (struct mt_shard *)(((uintptr_t)mt.shards_storage+MT_CACHE_LINE-1)&~(uintptr_t)(MT_CACHE_LINE-1)) : NULL;
   mt.threads=mt_try_alloc(workers*sizeof(*mt.threads),0);
   mt.worker_stats=mt_try_alloc(workers*sizeof(*mt.worker_stats),0);
+  mt.worker_wakes_storage=mt_try_alloc(workers*sizeof(*mt.worker_wakes)+MT_CACHE_LINE-1,0);
+  mt.worker_wakes=mt.worker_wakes_storage ? (struct mt_worker_wake *)
+    (((uintptr_t)mt.worker_wakes_storage+MT_CACHE_LINE-1)&~(uintptr_t)(MT_CACHE_LINE-1)) : NULL;
   const char *metrics_setting=getenv("ROBDD_C68MT_METRICS");
   mt.metrics_enabled=metrics_setting && !strcmp(metrics_setting,"1");
   mt.worker_metrics=mt.metrics_enabled ? mt_try_alloc(workers*sizeof(*mt.worker_metrics),0) : NULL;
   status=2;
-  if(!mt.shards || !mt.threads || !mt.worker_stats || (mt.metrics_enabled && !mt.worker_metrics)) goto failure;
+  if(!mt.shards || !mt.threads || !mt.worker_stats || !mt.worker_wakes || (mt.metrics_enabled && !mt.worker_metrics)) goto failure;
+  for(;mt.worker_wakes_ready<workers;mt.worker_wakes_ready++)
+    if(pthread_cond_init(&mt.worker_wakes[mt.worker_wakes_ready].condition,NULL)) goto failure;
   for(;locks<4*segments;locks++) if(pthread_mutex_init(mt_segment_lock(locks),NULL)) goto failure;
   if(pthread_attr_init(&attr)) goto failure;
   int error=pthread_attr_setstacksize(&attr,MT_STACK);
@@ -1069,8 +1108,11 @@ int backend_68mt_init(unsigned workers,unsigned segments) {
   mt_free(affinity.storage);
   mt.initialized=1; pthread_mutex_unlock(&mt.init_lock); return 0;
 failure:
-  pthread_mutex_lock(&mt.pool_lock); mt.stopping=1; pthread_cond_broadcast(&mt.pool_cond); pthread_mutex_unlock(&mt.pool_lock);
+  pthread_mutex_lock(&mt.pool_lock); mt.stopping=1; mt_wake_all_workers_locked(); pthread_mutex_unlock(&mt.pool_lock);
   for(unsigned i=0;i<created;i++) pthread_join(mt.threads[i],NULL);
+  for(unsigned i=0;i<mt.worker_wakes_ready;i++) pthread_cond_destroy(&mt.worker_wakes[i].condition);
+  mt.worker_wakes_ready=0; mt_free(mt.worker_wakes_storage);
+  mt.worker_wakes_storage=NULL; mt.worker_wakes=NULL;
   for(unsigned i=0;i<locks;i++) pthread_mutex_destroy(mt_segment_lock(i));
   mt_free(mt.shards_storage); mt.shards_storage=NULL; mt_free(mt.threads); mt_free(mt.worker_stats); mt.shards=NULL; mt.threads=NULL; mt.worker_stats=NULL;
   mt_free(mt.worker_metrics); mt.worker_metrics=NULL; mt.metrics_enabled=0;

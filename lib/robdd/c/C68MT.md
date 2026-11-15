@@ -53,8 +53,8 @@ vie est nécessaire aux lectures et à l’interning concurrents ; il ne change
 ni la représentation logique ni la normalisation des ROBDD.
 
 Le multi-AND conserve le tri par indice décroissant et la réduction équilibrée
-de C68 à l’intérieur de chaque partition. Son lanceur organise les partitions
-sur tous les travailleurs selon les règles ci-dessous.
+de C68 à l’intérieur de chaque partition. Son lanceur organise uniquement les
+partitions utiles selon les règles ci-dessous.
 
 ## Placement des threads
 
@@ -105,8 +105,7 @@ peuvent se répartir entre travailleurs ; à l'indice 30 ou moins, le calcul res
 dans le thread appelant, sans soumission même pour l'appel racine. Les cas
 élémentaires et les résultats déjà en cache sont résolus avant toute soumission,
 y compris au-dessus de 30. Une branche récursive déjà résolue ne devient donc
-pas une tâche ; le multi-AND conserve ses partitions initiales sur tous les
-travailleurs.
+pas une tâche ; le multi-AND ne publie que ses partitions utiles.
 
 Le chemin local de `mt_pair` est choisi avant la préparation du descripteur et
 le prétest du cache d’une branche : sous le seuil, avec un seul travailleur ou
@@ -115,14 +114,18 @@ récursion. Au-dessus de 30, les appels suivants peuvent à nouveau publier une
 branche dès que des workers attendent. Il n’y a plus de coupure fixe après
 `ceil(log2(4 * workers))` niveaux. Le seuil 30 demandé est conservé.
 
-Le multi-AND organise lui-même des tours de réduction parallèles. Son premier
-tour confie une partition à chacun des travailleurs configurés, sans condition
-sur les indices de variables. Les partitions utiles regroupent au moins deux
-opérandes lorsque c'est possible ; celles qui restent vides renvoient `true`.
-Chaque partition initiale est affectée à un travailleur distinct. Les tours
-suivants réduisent les résultats intermédiaires en parallèle jusqu'au résultat
-unique. Les AND effectués dans une partition peuvent à leur tour créer des
-sous-tâches seulement au-dessus de l'indice 30.
+Le multi-AND organise lui-même des tours de réduction parallèles. Chaque
+partition publiée regroupe au moins deux opérandes ; leur nombre est borné par
+le nombre de workers et par la moitié du nombre d’opérandes du tour. Aucune
+partition vide n’est créée. Les lots de deux ou trois opérandes et la
+réduction finale utilisent une seule tâche du pool. Le calcul conserve ainsi
+les réserves locales de nœuds et d’UID du worker, sans ajouter un thread
+appelant en calcul aux workers occupés. Un opérande unique est simplement
+retenu, sans réduction ni tâche.
+Chaque partition est affectée à un worker distinct, y compris dans un lot
+partiel ; la réduction finale reste sur le premier worker.
+Les AND exécutés dans le pool peuvent à leur tour créer des sous-tâches
+seulement au-dessus de l’indice 30.
 
 Les appelants du pool attendent hors du moteur et du verrou du runtime OCaml.
 Les travailleurs en attente reprennent d’abord leur branche attendue si elle
@@ -132,7 +135,8 @@ conservée avant d’emprunter une autre branche ou de créer une sous-tâche ;
 cette protection utilise les adresses des cadres C, séparément de la profondeur
 du BDD. Les partitions racines ne sont jamais empruntées pendant une jonction.
 Les demandes racines ordinaires sont accessibles à tout travailleur ; les
-partitions du multi-AND ne sont exécutées que par leur travailleur désigné.
+partitions du multi-AND et les demandes natives explicitement ciblées
+conservent leur affinité.
 
 Les workers garés dans le pool ou dans une jonction signalent leur demande
 de travail. Les producteurs ne publient que si les tâches déjà en file dans
@@ -168,9 +172,18 @@ attendue via ses tâches, et non via le nombre d’entrées restant dans la file
 Les partitions et les tours d’un multi-AND partagent le contexte et réutilisent
 les places dès que les workers prennent les tâches.
 
-Le multi-AND publie son premier lot complet
-avant de réveiller tous les travailleurs ; le nombre de partitions décroît
-ensuite à chaque tour. Aucun thread n'est créé par opération.
+Le multi-AND publie chaque lot complet puis notifie uniquement les workers
+qui ont reçu une partition. Chaque worker possède sa propre condition,
+séparée des autres par un alignement de 64 octets avec une allocation
+compatible. Les branches récursives notifient un worker en attente, en
+privilégiant les premières voies CPU. Les racines binaires non ciblées gardent
+leur politique de notification de tous les workers en attente. Le prédicat de
+sommeil et les notifications sont protégés par le mutex du pool, comme la
+publication des tâches : aucun réveil ne peut être perdu entre la vérification
+de la file et l’attente. Les notifications ciblées gardent l’affinité des
+réserves locales sans réveil collectif. Les conditions et leur padding sont
+comptabilisés dans le budget et libérés après jonction des threads lors d’un
+échec d’initialisation. Aucun thread n’est créé par opération.
 
 Les autres opérations restent séquentielles et sûres pendant les calculs
 parallèles. Count, polarity_flip, renommage et suppression de variables sont natifs.
@@ -180,6 +193,20 @@ renommage valide l'ordre du support réellement présent et retourne ce support
 pour reconstruire les métadonnées OCaml. Les mémos, les résultats et le buffer
 de support sont comptabilisés dans le budget du moteur. Les stubs libèrent le
 verrou du runtime OCaml pendant ces parcours. Les backends historiques conservent leur verrou et leur comportement.
+
+Les tables temporaires `seen` et `memo` demandent la récupération mémoire
+standard lors d’un agrandissement : purge des générations `old`, nouvelle
+tentative, puis récupération complète si nécessaire. Si cela ne suffit pas,
+l’appel retourne une erreur mémoire ; il ne recommence pas le même
+agrandissement à chaque nœud et ne poursuit pas le DAG sans mémo. Les entrées
+déjà présentes restent valides jusqu’au nettoyage de l’appel. La table `seen`
+est libérée dès que le support a été collecté, avant la construction du mémo
+de transformation. Les buffers de clés, valeurs et flags sont alloués sans
+remplissage initial inutile : `khash` initialise ses flags et les anciennes
+clés/valeurs sont copiées lors d’une réallocation. Les métadonnées demandant
+des zéros restent allouées avec initialisation. Ancien et nouveau buffers
+restent comptés simultanément dans le budget pendant la copie.
+
 
 ## Caches
 
