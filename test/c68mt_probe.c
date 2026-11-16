@@ -302,6 +302,69 @@ static mt_bdd build_walk_mt(unsigned width,unsigned depth) {
   mt_bdd out=layer[0]; for(unsigned i=1;i<width;i++) mt_unpin(layer[i]);
   free(layer); free(next); assert(!atomic_load(&ctx.failed)); return out;
 }
+static void test_count_memo_purge_mt(void) {
+  backend_68mt_collect(); mt_enter(); assert(!mt.reclaimables);
+  size_t saved=mt.limit;
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=mt.used+16*1024*1024; pthread_mutex_unlock(&mt.memory_lock);
+  mt_recover(1);
+  struct mt_context contexts[2];
+  struct mt_walk_job jobs[2]={0};
+  for(unsigned j=0;j<2;j++) {
+    mt_context_init(&contexts[j],NULL,0);
+    jobs[j].ctx=&contexts[j]; jobs[j].mode=MT_WALK_COUNT;
+    assert(mt_walk_cache_init(&jobs[j],MT_WALK_COUNT));
+    jobs[j].cache.serial=1;
+    for(unsigned i=1;i<=65536;i++) assert(mt_walk_put(&jobs[j],i,0,i*7+j,0)>=0);
+  }
+  size_t before=mt.used; uint64_t value; unsigned tags;
+  mt_recover(0);
+  for(unsigned j=0;j<2;j++)
+    assert(mt_walk_get(&jobs[j],777,0,&value,&tags) && value==777*7+j);
+  /* Even with no old generation, an admission failure in another operation
+     must reclaim both active count memos as well as the recent caches. */
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=mt.used+4096; pthread_mutex_unlock(&mt.memory_lock);
+  uint64_t collections=mt.collections;
+  struct mt_key trigger={.a=123,.b=456,.op=0};
+  mt_cache_insert_hashed(&trigger,0,mt_table(7));
+  assert(mt.collections==collections+1 && mt.used<before);
+  mt_bdd found; assert(mt_cache_find_hashed(&trigger,0,&found) && mt_eq(found,mt_table(7)));
+  for(unsigned j=0;j<2;j++) {
+    assert(!mt_walk_get(&jobs[j],777,0,&value,&tags));
+    for(unsigned s=0;s<mt.segments;s++) assert(!jobs[j].cache.count_shards[s].cap);
+    assert(mt_walk_put(&jobs[j],777,0,777*7+j,0)==1);
+    assert(mt_walk_get(&jobs[j],777,0,&value,&tags) && value==777*7+j);
+  }
+  mt_walk_cache_clear(&jobs[0].cache);
+  assert(mt.reclaimables==&jobs[1].cache.reclaimable);
+  mt_recover(1); /* the first memo has been unregistered and may be destroyed */
+  mt_walk_cache_clear(&jobs[1].cache); assert(!mt.reclaimables);
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
+  mt_leave();
+}
+struct count_gc_mt { mt_bdd root; uint64_t expected; pthread_barrier_t barrier; };
+static void *count_gc_client_mt(void *arg) {
+  struct count_gc_mt *test=arg; int vars[40];
+  for(unsigned i=0;i<40;i++) vars[i]=39-i;
+  pthread_barrier_wait(&test->barrier);
+  for(unsigned i=0;i<8;i++) {
+    uintptr_t result;
+    assert(mt_count_native(&test->root,vars,40,&result)==COUNT_OK && result==test->expected);
+  }
+  return NULL;
+}
+static void test_count_concurrent_gc_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  struct count_gc_mt test={.root=build_walk_mt(128,40)};
+  int vars[40]; for(unsigned i=0;i<40;i++) vars[i]=39-i;
+  assert(count_positions_domain68(test.root,vars,40,&test.expected)); mt_leave();
+  pthread_t clients[3]; assert(!pthread_barrier_init(&test.barrier,NULL,4));
+  for(unsigned i=0;i<3;i++) assert(!pthread_create(&clients[i],NULL,count_gc_client_mt,&test));
+  pthread_barrier_wait(&test.barrier);
+  for(unsigned i=0;i<32;i++) { backend_68mt_collect(); sched_yield(); }
+  for(unsigned i=0;i<3;i++) assert(!pthread_join(clients[i],NULL));
+  pthread_barrier_destroy(&test.barrier);
+  mt_enter(); assert(!mt.reclaimables); mt_unpin(test.root); mt_leave(); backend_68mt_collect();
+}
 static void test_parallel_walks_mt(void) {
   backend_68mt_collect(); mt_enter();
   mt_bdd root=build_walk_mt(256,45),negated=mt_not(root);
@@ -889,9 +952,9 @@ static void empty_purge_clients_mt(void) {
   for(unsigned i=0;i<4;i++) pthread_join(clients[i],NULL);
   pthread_barrier_destroy(&empty_purge_barrier_mt);
 }
-/* Optional allocation refuses even 16 slots above its 90% ceiling. With no
-   old buffer to free, repeated insertions must not stop the world repeatedly.
-   Existing recent entries and independently pinned roots must stay valid. */
+/* Optional allocation refuses even 16 slots above its 90% ceiling. A full GC
+   has just run, with insufficient mandatory progress to retry another one.
+   Preserve recent entries and roots without repeated world stops. */
 static void test_empty_old_recovery_mt(void) {
   backend_68mt_collect(); mt_enter(); assert(!atomic_load(&mt.old_generations));
   struct mt_context ctx; mt_context_init(&ctx,NULL,0);
@@ -943,6 +1006,47 @@ static void test_empty_old_recovery_mt(void) {
   mt_recover(1); assert(mt.collections==collections+1 && robdd_refcount(root.r.binary)==1);
   assert(evaluate_mt(root,UINT64_C(1)<<9)); mt_unpin(root);
   mt_leave(); backend_68mt_collect();
+}
+
+/* No old generation exists, but recent caches across every operation retain
+   otherwise dead nodes. Optional pressure must escalate to a complete GC. */
+static void test_recent_pressure_gc_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  size_t saved=mt.limit;
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=mt.used+8*1024*1024; pthread_mutex_unlock(&mt.memory_lock);
+  mt_recover(1);
+  struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd root=mt_make(9,mt_table(UINT64_MAX),mt_table(0),&ctx);
+  for(unsigned shard=1;shard<=2;shard++) for(unsigned op=0;op<3;op++) {
+    struct mt_cache *cache=&mt.shards[shard].cache[op];
+    struct mt_generation recent={.slots=mt_alloc(16384*sizeof(struct mt_entry)),.cap=16384};
+    assert(recent.slots);
+    mt_bdd only_cached=mt_make(20+shard*3+op,root,mt_table(0),&ctx);
+    struct mt_key key={.a=shard,.b=op,.op=op};
+    mt_gen_add(&recent,&key,0,only_cached); mt_unpin(only_cached);
+    cache->recent=recent;
+  }
+  assert(!atomic_load(&ctx.failed) && !atomic_load(&mt.old_generations));
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=mt.used+4096; pthread_mutex_unlock(&mt.memory_lock);
+  uint64_t collections=mt.collections,purges=mt.purges_new,reclaimed=mt.reclaimed;
+  struct mt_key trigger={.a=100,.b=200,.op=0};
+  mt_cache_insert_hashed(&trigger,0,root);
+  assert(mt.collections==collections+1 && mt.purges_new==purges+1 && mt.reclaimed>reclaimed);
+  assert(!atomic_load(&mt.old_generations));
+  for(unsigned shard=1;shard<=2;shard++) for(unsigned op=0;op<3;op++)
+    assert(!mt.shards[shard].cache[op].recent.cap && !mt.shards[shard].cache[op].old.cap);
+  size_t live=0; for(unsigned shard=0;shard<mt.segments;shard++) live+=mt.shards[shard].unique.count;
+  assert(live==1); /* all six nodes retained only by caches were collected */
+  mt_bdd found; assert(mt_cache_find_hashed(&trigger,0,&found) && mt_eq(found,root)); mt_unpin(found);
+  assert(evaluate_mt(root,UINT64_C(1)<<9) && !evaluate_mt(root,0));
+  /* All that remains is pinned. Thousands of concurrent admission failures
+     must not repeatedly collect without mandatory allocation progress. */
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=mt.used; pthread_mutex_unlock(&mt.memory_lock);
+  collections=mt.collections; mt_leave(); empty_purge_clients_mt(); mt_enter();
+  assert(mt.collections==collections && mt.used<=mt.limit);
+  assert(evaluate_mt(root,UINT64_C(1)<<9));
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
+  mt_unpin(root); mt_leave(); backend_68mt_collect();
 }
 
 struct cache_totals_mt { size_t entries; uint64_t hits,evictions; };
@@ -1339,11 +1443,14 @@ static void test_c68mt(unsigned workers) {
   test_cache_rehash_ownership_mt();
   test_local_rotation_mt();
   test_empty_old_recovery_mt();
+  test_recent_pressure_gc_mt();
   test_cache_context_mt();
   test_cache_locks_mt();
   test_transform_hash_pressure_mt();
   test_transforms_mt();
   test_parallel_walks_mt();
+  test_count_memo_purge_mt();
+  test_count_concurrent_gc_mt();
   mt_enter();
   mt_bdd a=build_mt(19,17),b=build_mt(19,947);
   mt_leave();

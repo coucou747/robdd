@@ -204,12 +204,12 @@ inoccupé et traite l’autre localement. Les branches déjà mémorisées sont
 résolues avant la création d’une tâche. Les mêmes limites de demande et de pile
 que pour AND s’appliquent. Un appel sans possibilité de fork (un seul
 worker, support sous le seuil, ou réentrée locale) utilise le même mémo
-segmenté sans pointeurs de protection ni CAS d’insertion : ce temporaire
-n’a qu’un seul mutateur et le GC ne modifie pas ses slots. Une réentrée native déjà active reste locale pour
+segmenté sans synchronisation des accès ordinaires : ce temporaire
+n’a qu’un seul mutateur. Une réentrée native déjà active reste locale pour
 éviter d’attendre le pool tout en participant à la barrière GC.
 
 Chaque appel possède un mémo partagé entre ses workers, réparti selon
-`segments`. Les recherches et insertions ordinaires utilisent des accès
+`segments`. Pour le support et le renommage, les recherches et insertions ordinaires utilisent des accès
 atomiques et CAS, sans mutex de segment. Les entrées immuables font 24 octets ;
 les slots contiennent leurs pointeurs. Seule la croissance gèle un segment :
 les pointeurs de protection de chaque worker permettent d’attendre les accès
@@ -217,6 +217,13 @@ en cours avant de remplacer et libérer le tableau de slots. Les autres
 segments restent accessibles. Les métadonnées de segments et de workers sont
 alignées sur 64 octets. Les entrées sont allouées par blocs privés aux workers,
 sans recopier le mémo complet pour chacun.
+
+Le mémo de comptage place directement les paires identifiant/nombre dans des
+slots de 16 octets. En parallèle, ses accès utilisent de courtes sections
+critiques par segment, sans allocation ni point de suspension sous verrou.
+Les tableaux peuvent ainsi être vidés par un GC complet, même au milieu du
+comptage. Leur agrandissement et leur remplacement allouent hors verrou ; un
+refus d’agrandissement peut conduire à une petite table et à des recalculs.
 
 La collecte du support visite chaque nœud physique une fois et fusionne les
 bitsets locaux après jonction. Le comptage mémorise le nombre d’affectations
@@ -227,7 +234,9 @@ Ses résultats mémorisés restent protégés par des références atomiques pen
 les GC. Il valide l’ordre du support réellement présent, libère le mémo de
 support avant de transformer, et retourne le support original pour reconstruire
 les métadonnées OCaml. Un renommage inchangé réutilise directement la racine.
-Les mémos sont conservés pendant l’appel et libérés après jonction des tâches.
+Les mémos de support et de renommage sont conservés pendant l’appel et libérés
+après jonction des tâches. Le mémo de comptage est également libéré à la fin,
+mais ses entrées peuvent être purgées plus tôt sous pression mémoire.
 
 Toutes ces allocations et leur padding entrent dans le budget natif. Elles
 demandent la récupération standard : purge des générations `old` d’AND et
@@ -388,10 +397,29 @@ attaché à un cache. Un compteur atomique suit ces tableaux aux rotations,
 changements de contexte et purges ; il compte aussi les tableaux vides avec
 tombstones, qui occupent encore de la mémoire. L’admission est revérifiée sous
 `world_lock` après les récupérations concurrentes. Si le petit tableau optionnel
-de 16 entrées est refusé et qu’aucune génération ancienne n’est disponible,
-l’insertion de cache est abandonnée sans nouvelle pause globale. Le résultat
-BDD reste utilisable ; les allocations indispensables conservent leur recours
-au GC complet, y compris sans génération `old`.
+de 16 entrées reste refusé après cette purge, le moteur peut vider les deux
+générations des trois caches de tous les segments et effectuer un GC complet,
+y compris lorsqu’aucune génération `old` n’existe. Les racines détenues et les
+résultats intermédiaires des opérations en cours restent protégés. L’allocation
+minimale est ensuite retentée ; si elle échoue encore, seule l’insertion dans
+le cache est abandonnée, le résultat BDD reste utilisable.
+
+Pour éviter une succession de GC à chaque insertion refusée, après un GC
+complet cette récupération optionnelle attend de nouvelles réservations
+indispensables ou une croissance nette des caches représentant au moins 1 %
+du budget (avec un minimum de 64 Kio). Les demandes concurrentes partagent la récupération en cours. Cette
+temporisation ne limite pas le GC demandé par une allocation indispensable
+ni une collecte explicite.
+
+Les mémos temporaires des comptages `count` en cours participent aussi au GC
+complet : leurs tableaux sont libérés, puis les sous-comptages absents sont
+recalculés. Ces mémos stockent uniquement des identifiants et des nombres,
+sans retenir de nœuds BDD. Leur accès est protégé par segment, sans allocation
+ni point de suspension sous verrou ; la purge globale ne laisse donc aucun
+lecteur avec un tableau libéré. Ils restent distincts du mémo de support ou de
+renommage, qui conserve son protocole de publication existant. Si même un
+mémo minimal ne peut être réservé après récupération, le comptage échoue
+proprement plutôt que de poursuivre sans aucune mémorisation.
 
 Le plafond ne borne pas le RSS : le runtime OCaml, ses piles et les petits
 buffers de marshaling des stubs, les métadonnées internes de malloc/pthread

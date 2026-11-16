@@ -111,10 +111,17 @@ struct mt_join_waiter {
   pthread_cond_t condition;
   unsigned can_help, minimum_depth, notified;
 };
+/* Temporary numeric memos may participate in full recovery. Registration
+   uses world_lock; callbacks run only after every mutator has parked. */
+struct mt_reclaimable {
+  struct mt_reclaimable *next;
+  void (*purge)(struct mt_reclaimable *);
+};
 static struct {
   pthread_mutex_t init_lock, memory_lock, world_lock, pool_lock, slab_lock;
   pthread_cond_t world_cond, completion_cond;
   struct mt_join_waiter *waiters;
+  struct mt_reclaimable *reclaimables;
   unsigned join_waiters;
   size_t limit, used, peak, stack_bytes;
   unsigned workers, segments, segment_shift, split_depth, initialized, stopping;
@@ -144,6 +151,9 @@ static struct {
   /* Allocated old generations, including empty tables with tombstones.
      Updated only when attaching/detaching a generation, never on cache hits. */
   _Atomic size_t old_generations;
+  /* Optional recovery may collect once without progress. Retry after
+     mandatory allocations or net cache growth, not on every cache miss. */
+  _Atomic uint64_t recovery_progress_bytes, cache_gc_retry_after;
 } mt = {
   .cache_context={{.entry_lock=PTHREAD_MUTEX_INITIALIZER},{.entry_lock=PTHREAD_MUTEX_INITIALIZER}},
   .init_lock=PTHREAD_MUTEX_INITIALIZER, .memory_lock=PTHREAD_MUTEX_INITIALIZER,
@@ -231,6 +241,20 @@ static void mt_safe(void) {
   }
   pthread_mutex_unlock(&mt.world_lock);
 }
+static void mt_reclaimable_update(struct mt_reclaimable *entry,int add) {
+  for(;;) {
+    mt_safe(); pthread_mutex_lock(&mt.world_lock);
+    if(!mt.collecting) break;
+    pthread_mutex_unlock(&mt.world_lock);
+  }
+  if(add) { entry->next=mt.reclaimables; mt.reclaimables=entry; }
+  else {
+    struct mt_reclaimable **link=&mt.reclaimables;
+    while(*link && *link!=entry) link=&(*link)->next;
+    assert(*link==entry); *link=entry->next;
+  }
+  pthread_mutex_unlock(&mt.world_lock);
+}
 union mt_header { size_t bytes; max_align_t align; };
 static void *mt_try_alloc_mode(size_t bytes,int optional,int clear) {
   if(bytes>SIZE_MAX-sizeof(union mt_header)) return NULL;
@@ -245,7 +269,9 @@ static void *mt_try_alloc_mode(size_t bytes,int optional,int clear) {
   union mt_header *h=clear ? calloc(1,n) : malloc(n);
   if(!h) { pthread_mutex_lock(&mt.memory_lock); mt.used-=n; ++mt.refused;
     pthread_mutex_unlock(&mt.memory_lock); return NULL; }
-  h->bytes=n; return h+1;
+  h->bytes=n;
+  if(!optional) atomic_fetch_add_explicit(&mt.recovery_progress_bytes,n,memory_order_relaxed);
+  return h+1;
 }
 static void *mt_try_alloc(size_t bytes,int optional) {
   return mt_try_alloc_mode(bytes,optional,1);
@@ -290,6 +316,7 @@ static void mt_collect_world(int full) {
   assert(!atomic_load(&mt.old_generations));
   ++mt.purges_old; if(full) ++mt.purges_new;
   if(full) {
+    for(struct mt_reclaimable *memo=mt.reclaimables;memo;memo=memo->next) memo->purge(memo);
     for(struct mt_slab *s=mt.slabs;s;s=s->next)
       for(unsigned i=0;i<MT_SLAB_N;i++) {
         struct robdd_s *n=&s->nodes[i];
@@ -331,8 +358,10 @@ static void mt_collect_world(int full) {
   pthread_mutex_lock(&mt.memory_lock); mt.reclaimed+=before-mt.used;
   pthread_mutex_unlock(&mt.memory_lock); mt.gc_ns+=mt_now()-started;
 }
-static void mt_recover(int full) {
+/* 0: old generations; 1: mandatory/full GC; 2: optional cache-pressure GC. */
+static void mt_recover(int mode) {
   assert(mt_entered);
+  int full=mode!=0;
   for(;;) {
     pthread_mutex_lock(&mt.world_lock);
     if(mt.collecting) {
@@ -348,6 +377,10 @@ static void mt_recover(int full) {
       if(fulfilled) return;
       continue;
     }
+    if(mode==2 && atomic_load_explicit(&mt.recovery_progress_bytes,memory_order_relaxed)<
+                  atomic_load_explicit(&mt.cache_gc_retry_after,memory_order_relaxed)) {
+      pthread_mutex_unlock(&mt.world_lock); return;
+    }
     /* An optional cache allocation may remain impossible after a purge (the
        mandatory nodes can occupy its 10% reserve). Do not park every worker
        again for each insertion when no old storage remains to reclaim.
@@ -360,6 +393,17 @@ static void mt_recover(int full) {
     while(mt.active) pthread_cond_wait(&mt.world_cond,&mt.world_lock);
     mt.recovery_wait_ns+=mt_now()-pause_started;
     mt_collect_world(mt.recovery_full);
+    if(mt.recovery_full) {
+      /* A cache that cannot be admitted even after GC must not repeatedly
+         stop the world while pinned nodes still occupy the same budget.
+         Growing caches can also rearm recovery when they refill this space.
+         Mandatory allocation can still collect immediately when necessary. */
+      uint64_t step=mt.limit/100;
+      if(step<64*1024) step=64*1024;
+      uint64_t allocated=atomic_load_explicit(&mt.recovery_progress_bytes,memory_order_relaxed);
+      atomic_store_explicit(&mt.cache_gc_retry_after,
+        allocated>UINT64_MAX-step ? UINT64_MAX : allocated+step,memory_order_relaxed);
+    }
     mt.recovery_pause_ns+=mt_now()-pause_started;
     ++mt.active; mt.collecting=0;
     pthread_cond_broadcast(&mt.world_cond); pthread_mutex_unlock(&mt.world_lock);
@@ -572,10 +616,17 @@ static void mt_cache_insert_hashed(const struct mt_key *key,uint64_t h,mt_bdd re
     /* Reaching a growth target is not itself global memory pressure. Reserve
        a small generation for local rotation before requesting a world stop. */
     cap=16; slots=mt_try_alloc(cap*sizeof(*slots),1);
-    /* No global rendezvous or second allocation attempt when there is no
-       old storage to release. Memoization is optional; the BDD result is not. */
+    /* Old-only recovery is useful only while old storage remains attached.
+       Escalation to a complete collection is separately bounded below. */
     if(!slots && atomic_load(&mt.old_generations)) {
       mt_recover(0); slots=mt_try_alloc(cap*sizeof(*slots),1);
+    }
+    if(!slots && atomic_load_explicit(&mt.recovery_progress_bytes,memory_order_relaxed)>=
+                 atomic_load_explicit(&mt.cache_gc_retry_after,memory_order_relaxed)) {
+      /* Recent generations can retain most reclaimable nodes even when no
+         old generation exists. Escalate only after the minimum rotation
+         buffer still cannot be reserved, never for a failed growth target. */
+      mt_recover(2); slots=mt_try_alloc(cap*sizeof(*slots),1);
     }
     if(!slots) return;
   }
@@ -585,6 +636,8 @@ static void mt_cache_insert_hashed(const struct mt_key *key,uint64_t h,mt_bdd re
   }
   struct mt_generation retired={0}; int transferred=0;
   if(cap>c->recent.cap) {
+    atomic_fetch_add_explicit(&mt.recovery_progress_bytes,
+      (cap-c->recent.cap)*sizeof(struct mt_entry),memory_order_relaxed);
     struct mt_generation grown={.slots=slots,.cap=cap};
     for(size_t i=0;i<c->recent.cap;i++) if(c->recent.slots[i].used==1) {
       struct mt_entry *e=&c->recent.slots[i]; mt_gen_move(&grown,e);
