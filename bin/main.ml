@@ -1,3 +1,4 @@
+let encoding = ref "classic"
 let workers = ref 4
 let segments = ref 256
 let canonicalization=ref "auto"
@@ -12,6 +13,7 @@ let perft = ref false
 let profile_c68 = ref false
 
 let options = [
+  "--encoding", Arg.Symbol (["classic";"bock";"bock-columns"], (:=) encoding), "Encodage classic, bock (Morton) ou bock-columns (par colonnes ; défaut : classic)";
     "--workers", Arg.Set_int workers, "Travailleurs c68MT (défaut : 4)";
     "--segments", Arg.Set_int segments, "Segments c68MT (défaut : 256)";
 
@@ -44,6 +46,13 @@ let () =
     prerr_endline "L'option --profile nécessite --implementation c68 ou complemented";
     exit 2
   end;
+  let module Encoding=(val (match !encoding with
+    | "classic" -> (module Connect4.Encoding.Classic : Connect4.Encoding.S)
+    | "bock" -> (module Connect4.Encoding.Bock : Connect4.Encoding.S)
+    | "bock-columns" -> (module Connect4.Encoding.Bock_columns : Connect4.Encoding.S)
+    | _ -> assert false)) in
+  if Encoding.requires_gravity && not !gravity then
+    (prerr_endline ("L'encodage " ^ !encoding ^ " nécessite --gravity"); exit 2);
   let module Options=struct
     let strategy=if !canonicalization="auto" then Connect4.Canonical.default_strategy else Robdds.Quotient.of_string !canonicalization
     let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies
@@ -51,11 +60,11 @@ let () =
   if (Options.copies<>2 && Options.copies<>3) || (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) then
     (prerr_endline "Copies incompatibles avec la canonisation";exit 2);
   let module B = (val (match !implementation with
-    | "plain" -> (module Robdds.Plain.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
-    | "complemented" -> (module Robdds.Complemented.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
-    | "table" -> (module Robdds.Table.Make (Connect4.Case) : Robdds.Intf.S with type var = Connect4.Case.t)
+    | "plain" -> (module Robdds.Plain.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
+    | "complemented" -> (module Robdds.Complemented.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
+    | "table" -> (module Robdds.Table.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
     | ("c" | "c64" | "c65" | "c66" | "c67" | "c68" | "c68-noalloc" | "c68mt") as name ->
-        let module Indexed = Connect4.Case.Indexed_with_copies (struct let width = !width let height = !height end)(Options) in
+        let module Indexed = Encoding.Indexed_with_copies (struct let width = !width let height = !height end)(Options) in
         (match name with
         | "c" -> (module Robdds.C_simple.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c64" -> (module Robdds.C64.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
@@ -67,7 +76,7 @@ let () =
         | "c68-noalloc" -> (module Robdds.C68_noalloc.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | _ -> assert false)
     | _ -> assert false)) in
-  let module Solver = Connect4.Solver.Make_with_options (B)(Options) in
+  let module Solver = Connect4.Solver.Make_with_encoding (Encoding)(B)(Options) in
   let c_calls_before = Robdds.C_stats.external_calls () in
   if !profile_c68 then begin
     let report = Solver.profile !gravity !width !height !aligned in
@@ -128,8 +137,8 @@ let () =
     Format.printf "NEGAMAX (positions non terminales classées) => won:%10d lost:%10d draw:%10d\n"
       (B.count allvars won) (B.count allvars lost) (B.count allvars draw);
     (* Le ROBDD résultat est évalué sur l'affectation vide de l'état courant,
-       exactement la graine passée à Solver.won : toutes les cases sont vides. *)
-    let empty_board _ = false in
+       exactement la graine passée à Solver.won, dans cet encodage. *)
+    let empty_board = Encoding.empty_assignment in
     if B.fetch empty_board won then
       Format.printf "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : le premier joueur peut forcer la victoire.\n"
     else if B.fetch empty_board lost then

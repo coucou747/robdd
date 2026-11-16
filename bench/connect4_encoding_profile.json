@@ -1,0 +1,809 @@
+{
+  "purpose": "Diagnostic C68 avec instrumentation, distinct de la campagne de comparaison",
+  "native_memory_bytes": 2147483648,
+  "virtual_memory_bytes": 4294967296,
+  "cpus": [
+    8,
+    9,
+    10,
+    11
+  ],
+  "timeout_seconds": 90,
+  "concurrent_agent_workloads": false,
+  "results": [
+    {
+      "encoding": "classic",
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--encoding",
+        "classic",
+        "--gravity",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--implementation",
+        "c68",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--profile",
+        "--c-stats"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "peak_rss_kib": 660112,
+      "wall_seconds": 21.314383994,
+      "cpu_seconds": 21.3098,
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nProfil du solveur c68 : temps mural et durées par primitive\n\nconstruction : 0.189 s au total\n           primitive       appels    temps backend    % phase\n            constant            0      0.000000 s       0.0%\n                node         6920      0.001271 s       0.7%\n                 top            0      0.000000 s       0.0%\n            children            0      0.000000 s       0.0%\n               count            5      0.008497 s       4.5%\n                 not          296      0.000033 s       0.0%\n                 and         3236      0.074506 s      39.4%\n                  or         1838      0.058100 s      30.7%\n           multi_and           90      0.023541 s      12.4%\n    remove_variables            0      0.000000 s       0.0%\n    rename_variables            0      0.000000 s       0.0%\n               truth            0      0.000000 s       0.0%\n   and_create_caches         4799      0.000153 s       0.1%\n   and_remove_caches         4799      0.000000 s       0.0%\nand_create_caches_in_remove_variables            0      0.000000 s       0.0%\nand_remove_caches_in_remove_variables            0      0.000000 s       0.0%\nand_internal_inclusive       290317      3.713003 s    1961.6%\nand_internal_exclusive       290317      0.125864 s      66.5%\n      findInCacheAnd       223651      0.028696 s      15.2%\nfindInCacheAnd_probes            0      0.000000 s       0.0%\nfindInCacheAnd_max_chain            0      0.000000 s       0.0%\nfindInCacheAnd_misses       141868      0.000000 s       0.0%\n          and_exists            0      0.000000 s       0.0%\nOCaml.remove_variables            0      0.000000 s       0.0%\nOCaml.remove_quantified_or            0      0.000000 s       0.0%\nOCaml.op_recursive_calls            0      0.000000 s       0.0%\nOCaml.op_cache_lookups            0      0.000000 s       0.0%\n\nexploration avant négamax : 2.907 s au total\n           primitive       appels    temps backend    % phase\n            constant            0      0.000000 s       0.0%\n                node            0      0.000000 s       0.0%\n                 top            0      0.000000 s       0.0%\n            children            0      0.000000 s       0.0%\n               count           20      0.076710 s       2.6%\n                 not          100      0.000046 s       0.0%\n                 and           80      1.296305 s      44.6%\n                  or            0      0.000000 s       0.0%\n           multi_and           20      0.036740 s       1.3%\n    remove_variables            0      0.000000 s       0.0%\n    rename_variables           20      0.273266 s       9.4%\n               truth            0      0.000000 s       0.0%\n   and_create_caches          120      0.000007 s       0.0%\n   and_remove_caches          120      0.000000 s       0.0%\nand_create_caches_in_remove_variables            0      0.000000 s       0.0%\nand_remove_caches_in_remove_variables            0      0.000000 s       0.0%\nand_internal_inclusive      3531987     34.642644 s    1191.6%\nand_internal_exclusive      3531987      1.317133 s      45.3%\n      findInCacheAnd      2540189      0.489463 s      16.8%\nfindInCacheAnd_probes            0      0.000000 s       0.0%\nfindInCacheAnd_max_chain            0      0.000000 s       0.0%\nfindInCacheAnd_misses      1744410      0.000000 s       0.0%\n          and_exists           20      1.209976 s      41.6%\nOCaml.remove_variables            0      0.000000 s       0.0%\nOCaml.remove_quantified_or            0      0.000000 s       0.0%\nOCaml.op_recursive_calls            0      0.000000 s       0.0%\nOCaml.op_cache_lookups            0      0.000000 s       0.0%\n\nnégamax : 18.176 s au total\n           primitive       appels    temps backend    % phase\n            constant            0      0.000000 s       0.0%\n                node            0      0.000000 s       0.0%\n                 top            0      0.000000 s       0.0%\n            children            0      0.000000 s       0.0%\n               count           63      1.944922 s      10.7%\n                 not           84      0.000044 s       0.0%\n                 and          126      4.041242 s      22.2%\n                  or          147      3.316257 s      18.2%\n           multi_and            0      0.000000 s       0.0%\n    remove_variables            0      0.000000 s       0.0%\n    rename_variables           42      1.490987 s       8.2%\n               truth            0      0.000000 s       0.0%\n   and_create_caches          237      0.000019 s       0.0%\n   and_remove_caches          237      0.000000 s       0.0%\nand_create_caches_in_remove_variables            0      0.000000 s       0.0%\nand_remove_caches_in_remove_variables            0      0.000000 s       0.0%\nand_internal_inclusive     14118332    190.974534 s    1050.7%\nand_internal_exclusive     14118332      6.820564 s      37.5%\n      findInCacheAnd      8997752      3.267007 s      18.0%\nfindInCacheAnd_probes            0      0.000000 s       0.0%\nfindInCacheAnd_max_chain            0      0.000000 s       0.0%\nfindInCacheAnd_misses      6759637      0.000000 s       0.0%\n          and_exists           42      7.162267 s      39.4%\nOCaml.remove_variables            0      0.000000 s       0.0%\nOCaml.remove_quantified_or            0      0.000000 s       0.0%\nOCaml.op_recursive_calls            0      0.000000 s       0.0%\nOCaml.op_cache_lookups            0      0.000000 s       0.0%\n\nCaches AND sur tout le calcul : create 5156 appels / 0.000180 s ; remove 5156 appels / 0.000000 s\nLes temps par primitive sont inclus dans le temps mural de leur phase.\nand_internal_inclusive cumule les appels and_ avec leur récursion ; and_internal_exclusive retire les appels and_ imbriqués et les recherches findInCacheAnd.\nLe temps findInCacheAnd est inclus dans and_internal_inclusive, mais retiré de and_internal_exclusive.\nLes lignes findInCacheAnd_probes, findInCacheAnd_max_chain et findInCacheAnd_misses affichent des compteurs dans la colonne appels, sans durée.\nLes compteurs OCaml.op_recursive_calls et OCaml.op_cache_lookups permettent de comparer les parcours récursifs.\nLes lignes OCaml quantification/cache sont incluses dans OCaml.remove_variables.\nBENCH_C_CALLS_TOTAL 13169\nBENCH_C68_CACHE {\"new_size\":1039928,\"old_size\":1535931,\"hits_new\":2647629,\"hits_old\":468048,\"misses\":8645915,\"promotions\":468048,\"rotations\":4,\"live_nodes\":3353792}\nBENCH_C68_ANDEXISTS_CACHE {\"cache\":{\"new_size\":815079,\"old_size\":1573732,\"hits_new\":935165,\"hits_old\":110139,\"misses\":4875932,\"promotions\":110139,\"rotations\":2,\"live_nodes\":3353792},\"variable_set_changes\":2}\n",
+      "stderr": "",
+      "phases": {
+        "construction": {
+          "wall_seconds": 0.189,
+          "operations": {
+            "constant": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "node": {
+              "calls": 6920,
+              "seconds": 0.001271
+            },
+            "top": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "children": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "count": {
+              "calls": 5,
+              "seconds": 0.008497
+            },
+            "not": {
+              "calls": 296,
+              "seconds": 3.3e-05
+            },
+            "and": {
+              "calls": 3236,
+              "seconds": 0.074506
+            },
+            "or": {
+              "calls": 1838,
+              "seconds": 0.0581
+            },
+            "multi_and": {
+              "calls": 90,
+              "seconds": 0.023541
+            },
+            "remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "rename_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "truth": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_create_caches": {
+              "calls": 4799,
+              "seconds": 0.000153
+            },
+            "and_remove_caches": {
+              "calls": 4799,
+              "seconds": 0.0
+            },
+            "and_create_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_remove_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_internal_inclusive": {
+              "calls": 290317,
+              "seconds": 3.713003
+            },
+            "and_internal_exclusive": {
+              "calls": 290317,
+              "seconds": 0.125864
+            },
+            "findInCacheAnd": {
+              "calls": 223651,
+              "seconds": 0.028696
+            },
+            "findInCacheAnd_probes": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_max_chain": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_misses": {
+              "calls": 141868,
+              "seconds": 0.0
+            },
+            "and_exists": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_quantified_or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_recursive_calls": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_cache_lookups": {
+              "calls": 0,
+              "seconds": 0.0
+            }
+          }
+        },
+        "exploration avant négamax": {
+          "wall_seconds": 2.907,
+          "operations": {
+            "constant": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "node": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "top": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "children": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "count": {
+              "calls": 20,
+              "seconds": 0.07671
+            },
+            "not": {
+              "calls": 100,
+              "seconds": 4.6e-05
+            },
+            "and": {
+              "calls": 80,
+              "seconds": 1.296305
+            },
+            "or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "multi_and": {
+              "calls": 20,
+              "seconds": 0.03674
+            },
+            "remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "rename_variables": {
+              "calls": 20,
+              "seconds": 0.273266
+            },
+            "truth": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_create_caches": {
+              "calls": 120,
+              "seconds": 7e-06
+            },
+            "and_remove_caches": {
+              "calls": 120,
+              "seconds": 0.0
+            },
+            "and_create_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_remove_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_internal_inclusive": {
+              "calls": 3531987,
+              "seconds": 34.642644
+            },
+            "and_internal_exclusive": {
+              "calls": 3531987,
+              "seconds": 1.317133
+            },
+            "findInCacheAnd": {
+              "calls": 2540189,
+              "seconds": 0.489463
+            },
+            "findInCacheAnd_probes": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_max_chain": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_misses": {
+              "calls": 1744410,
+              "seconds": 0.0
+            },
+            "and_exists": {
+              "calls": 20,
+              "seconds": 1.209976
+            },
+            "OCaml.remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_quantified_or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_recursive_calls": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_cache_lookups": {
+              "calls": 0,
+              "seconds": 0.0
+            }
+          }
+        },
+        "négamax": {
+          "wall_seconds": 18.176,
+          "operations": {
+            "constant": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "node": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "top": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "children": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "count": {
+              "calls": 63,
+              "seconds": 1.944922
+            },
+            "not": {
+              "calls": 84,
+              "seconds": 4.4e-05
+            },
+            "and": {
+              "calls": 126,
+              "seconds": 4.041242
+            },
+            "or": {
+              "calls": 147,
+              "seconds": 3.316257
+            },
+            "multi_and": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "rename_variables": {
+              "calls": 42,
+              "seconds": 1.490987
+            },
+            "truth": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_create_caches": {
+              "calls": 237,
+              "seconds": 1.9e-05
+            },
+            "and_remove_caches": {
+              "calls": 237,
+              "seconds": 0.0
+            },
+            "and_create_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_remove_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_internal_inclusive": {
+              "calls": 14118332,
+              "seconds": 190.974534
+            },
+            "and_internal_exclusive": {
+              "calls": 14118332,
+              "seconds": 6.820564
+            },
+            "findInCacheAnd": {
+              "calls": 8997752,
+              "seconds": 3.267007
+            },
+            "findInCacheAnd_probes": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_max_chain": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_misses": {
+              "calls": 6759637,
+              "seconds": 0.0
+            },
+            "and_exists": {
+              "calls": 42,
+              "seconds": 7.162267
+            },
+            "OCaml.remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_quantified_or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_recursive_calls": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_cache_lookups": {
+              "calls": 0,
+              "seconds": 0.0
+            }
+          }
+        }
+      },
+      "and_cache": {
+        "new_size": 1039928,
+        "old_size": 1535931,
+        "hits_new": 2647629,
+        "hits_old": 468048,
+        "misses": 8645915,
+        "promotions": 468048,
+        "rotations": 4,
+        "live_nodes": 3353792
+      },
+      "and_exists_cache": {
+        "cache": {
+          "new_size": 815079,
+          "old_size": 1573732,
+          "hits_new": 935165,
+          "hits_old": 110139,
+          "misses": 4875932,
+          "promotions": 110139,
+          "rotations": 2,
+          "live_nodes": 3353792
+        },
+        "variable_set_changes": 2
+      }
+    },
+    {
+      "encoding": "bock",
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--encoding",
+        "bock",
+        "--gravity",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--implementation",
+        "c68",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--profile",
+        "--c-stats"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "peak_rss_kib": 781600,
+      "wall_seconds": 27.465843263,
+      "cpu_seconds": 27.457822,
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nProfil du solveur c68 : temps mural et durées par primitive\n\nconstruction : 0.212 s au total\n           primitive       appels    temps backend    % phase\n            constant            0      0.000000 s       0.0%\n                node         4705      0.000773 s       0.4%\n                 top            0      0.000000 s       0.0%\n            children            0      0.000000 s       0.0%\n               count            5      0.008692 s       4.1%\n                 not         1341      0.000114 s       0.1%\n                 and         1976      0.091122 s      43.0%\n                  or          998      0.074924 s      35.3%\n           multi_and          345      0.025035 s      11.8%\n    remove_variables            0      0.000000 s       0.0%\n    rename_variables            0      0.000000 s       0.0%\n               truth            0      0.000000 s       0.0%\n   and_create_caches         2962      0.000091 s       0.0%\n   and_remove_caches         2962      0.000000 s       0.0%\nand_create_caches_in_remove_variables            0      0.000000 s       0.0%\nand_remove_caches_in_remove_variables            0      0.000000 s       0.0%\nand_internal_inclusive       369532      3.142756 s    1481.6%\nand_internal_exclusive       369532      0.147730 s      69.6%\n      findInCacheAnd       317097      0.042441 s      20.0%\nfindInCacheAnd_probes            0      0.000000 s       0.0%\nfindInCacheAnd_max_chain            0      0.000000 s       0.0%\nfindInCacheAnd_misses       182594      0.000000 s       0.0%\n          and_exists            0      0.000000 s       0.0%\nOCaml.remove_variables            0      0.000000 s       0.0%\nOCaml.remove_quantified_or            0      0.000000 s       0.0%\nOCaml.op_recursive_calls            0      0.000000 s       0.0%\nOCaml.op_cache_lookups            0      0.000000 s       0.0%\n\nexploration avant négamax : 6.259 s au total\n           primitive       appels    temps backend    % phase\n            constant            0      0.000000 s       0.0%\n                node            0      0.000000 s       0.0%\n                 top            0      0.000000 s       0.0%\n            children            0      0.000000 s       0.0%\n               count           20      0.078332 s       1.3%\n                 not          100      0.000044 s       0.0%\n                 and           80      2.220513 s      35.5%\n                  or            0      0.000000 s       0.0%\n           multi_and           20      0.050545 s       0.8%\n    remove_variables            0      0.000000 s       0.0%\n    rename_variables           20      0.289757 s       4.6%\n               truth            0      0.000000 s       0.0%\n   and_create_caches          120      0.000008 s       0.0%\n   and_remove_caches          120      0.000000 s       0.0%\nand_create_caches_in_remove_variables            0      0.000000 s       0.0%\nand_remove_caches_in_remove_variables            0      0.000000 s       0.0%\nand_internal_inclusive      6583697     45.833976 s     732.3%\nand_internal_exclusive      6583697      2.549577 s      40.7%\n      findInCacheAnd      5109490      1.105125 s      17.7%\nfindInCacheAnd_probes            0      0.000000 s       0.0%\nfindInCacheAnd_max_chain            0      0.000000 s       0.0%\nfindInCacheAnd_misses      3228437      0.000000 s       0.0%\n          and_exists           20      3.614087 s      57.7%\nOCaml.remove_variables            0      0.000000 s       0.0%\nOCaml.remove_quantified_or            0      0.000000 s       0.0%\nOCaml.op_recursive_calls            0      0.000000 s       0.0%\nOCaml.op_cache_lookups            0      0.000000 s       0.0%\n\nnégamax : 20.960 s au total\n           primitive       appels    temps backend    % phase\n            constant            0      0.000000 s       0.0%\n                node            0      0.000000 s       0.0%\n                 top            0      0.000000 s       0.0%\n            children            0      0.000000 s       0.0%\n               count           63      1.750207 s       8.4%\n                 not           84      0.000043 s       0.0%\n                 and          126      4.573581 s      21.8%\n                  or          147      3.536513 s      16.9%\n           multi_and            0      0.000000 s       0.0%\n    remove_variables            0      0.000000 s       0.0%\n    rename_variables           42      0.946428 s       4.5%\n               truth            0      0.000000 s       0.0%\n   and_create_caches          237      0.000019 s       0.0%\n   and_remove_caches          237      0.000000 s       0.0%\nand_create_caches_in_remove_variables            0      0.000000 s       0.0%\nand_remove_caches_in_remove_variables            0      0.000000 s       0.0%\nand_internal_inclusive     16353116    154.586571 s     737.5%\nand_internal_exclusive     16353116      8.072234 s      38.5%\n      findInCacheAnd     11222017      4.079122 s      19.5%\nfindInCacheAnd_probes            0      0.000000 s       0.0%\nfindInCacheAnd_max_chain            0      0.000000 s       0.0%\nfindInCacheAnd_misses      7595810      0.000000 s       0.0%\n          and_exists           42      9.807121 s      46.8%\nOCaml.remove_variables            0      0.000000 s       0.0%\nOCaml.remove_quantified_or            0      0.000000 s       0.0%\nOCaml.op_recursive_calls            0      0.000000 s       0.0%\nOCaml.op_cache_lookups            0      0.000000 s       0.0%\n\nCaches AND sur tout le calcul : create 3319 appels / 0.000117 s ; remove 3319 appels / 0.000000 s\nLes temps par primitive sont inclus dans le temps mural de leur phase.\nand_internal_inclusive cumule les appels and_ avec leur récursion ; and_internal_exclusive retire les appels and_ imbriqués et les recherches findInCacheAnd.\nLe temps findInCacheAnd est inclus dans and_internal_inclusive, mais retiré de and_internal_exclusive.\nLes lignes findInCacheAnd_probes, findInCacheAnd_max_chain et findInCacheAnd_misses affichent des compteurs dans la colonne appels, sans durée.\nLes compteurs OCaml.op_recursive_calls et OCaml.op_cache_lookups permettent de comparer les parcours récursifs.\nLes lignes OCaml quantification/cache sont incluses dans OCaml.remove_variables.\nBENCH_C_CALLS_TOTAL 10154\nBENCH_C68_CACHE {\"new_size\":56137,\"old_size\":1611060,\"hits_new\":5288818,\"hits_old\":352945,\"misses\":11006841,\"promotions\":352945,\"rotations\":6,\"live_nodes\":2743839}\nBENCH_C68_ANDEXISTS_CACHE {\"cache\":{\"new_size\":333529,\"old_size\":1582174,\"hits_new\":2732217,\"hits_old\":126824,\"misses\":8424416,\"promotions\":126824,\"rotations\":3,\"live_nodes\":2743839},\"variable_set_changes\":2}\n",
+      "stderr": "",
+      "phases": {
+        "construction": {
+          "wall_seconds": 0.212,
+          "operations": {
+            "constant": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "node": {
+              "calls": 4705,
+              "seconds": 0.000773
+            },
+            "top": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "children": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "count": {
+              "calls": 5,
+              "seconds": 0.008692
+            },
+            "not": {
+              "calls": 1341,
+              "seconds": 0.000114
+            },
+            "and": {
+              "calls": 1976,
+              "seconds": 0.091122
+            },
+            "or": {
+              "calls": 998,
+              "seconds": 0.074924
+            },
+            "multi_and": {
+              "calls": 345,
+              "seconds": 0.025035
+            },
+            "remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "rename_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "truth": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_create_caches": {
+              "calls": 2962,
+              "seconds": 9.1e-05
+            },
+            "and_remove_caches": {
+              "calls": 2962,
+              "seconds": 0.0
+            },
+            "and_create_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_remove_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_internal_inclusive": {
+              "calls": 369532,
+              "seconds": 3.142756
+            },
+            "and_internal_exclusive": {
+              "calls": 369532,
+              "seconds": 0.14773
+            },
+            "findInCacheAnd": {
+              "calls": 317097,
+              "seconds": 0.042441
+            },
+            "findInCacheAnd_probes": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_max_chain": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_misses": {
+              "calls": 182594,
+              "seconds": 0.0
+            },
+            "and_exists": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_quantified_or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_recursive_calls": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_cache_lookups": {
+              "calls": 0,
+              "seconds": 0.0
+            }
+          }
+        },
+        "exploration avant négamax": {
+          "wall_seconds": 6.259,
+          "operations": {
+            "constant": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "node": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "top": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "children": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "count": {
+              "calls": 20,
+              "seconds": 0.078332
+            },
+            "not": {
+              "calls": 100,
+              "seconds": 4.4e-05
+            },
+            "and": {
+              "calls": 80,
+              "seconds": 2.220513
+            },
+            "or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "multi_and": {
+              "calls": 20,
+              "seconds": 0.050545
+            },
+            "remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "rename_variables": {
+              "calls": 20,
+              "seconds": 0.289757
+            },
+            "truth": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_create_caches": {
+              "calls": 120,
+              "seconds": 8e-06
+            },
+            "and_remove_caches": {
+              "calls": 120,
+              "seconds": 0.0
+            },
+            "and_create_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_remove_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_internal_inclusive": {
+              "calls": 6583697,
+              "seconds": 45.833976
+            },
+            "and_internal_exclusive": {
+              "calls": 6583697,
+              "seconds": 2.549577
+            },
+            "findInCacheAnd": {
+              "calls": 5109490,
+              "seconds": 1.105125
+            },
+            "findInCacheAnd_probes": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_max_chain": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_misses": {
+              "calls": 3228437,
+              "seconds": 0.0
+            },
+            "and_exists": {
+              "calls": 20,
+              "seconds": 3.614087
+            },
+            "OCaml.remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_quantified_or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_recursive_calls": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_cache_lookups": {
+              "calls": 0,
+              "seconds": 0.0
+            }
+          }
+        },
+        "négamax": {
+          "wall_seconds": 20.96,
+          "operations": {
+            "constant": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "node": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "top": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "children": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "count": {
+              "calls": 63,
+              "seconds": 1.750207
+            },
+            "not": {
+              "calls": 84,
+              "seconds": 4.3e-05
+            },
+            "and": {
+              "calls": 126,
+              "seconds": 4.573581
+            },
+            "or": {
+              "calls": 147,
+              "seconds": 3.536513
+            },
+            "multi_and": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "rename_variables": {
+              "calls": 42,
+              "seconds": 0.946428
+            },
+            "truth": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_create_caches": {
+              "calls": 237,
+              "seconds": 1.9e-05
+            },
+            "and_remove_caches": {
+              "calls": 237,
+              "seconds": 0.0
+            },
+            "and_create_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_remove_caches_in_remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "and_internal_inclusive": {
+              "calls": 16353116,
+              "seconds": 154.586571
+            },
+            "and_internal_exclusive": {
+              "calls": 16353116,
+              "seconds": 8.072234
+            },
+            "findInCacheAnd": {
+              "calls": 11222017,
+              "seconds": 4.079122
+            },
+            "findInCacheAnd_probes": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_max_chain": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "findInCacheAnd_misses": {
+              "calls": 7595810,
+              "seconds": 0.0
+            },
+            "and_exists": {
+              "calls": 42,
+              "seconds": 9.807121
+            },
+            "OCaml.remove_variables": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.remove_quantified_or": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_recursive_calls": {
+              "calls": 0,
+              "seconds": 0.0
+            },
+            "OCaml.op_cache_lookups": {
+              "calls": 0,
+              "seconds": 0.0
+            }
+          }
+        }
+      },
+      "and_cache": {
+        "new_size": 56137,
+        "old_size": 1611060,
+        "hits_new": 5288818,
+        "hits_old": 352945,
+        "misses": 11006841,
+        "promotions": 352945,
+        "rotations": 6,
+        "live_nodes": 2743839
+      },
+      "and_exists_cache": {
+        "cache": {
+          "new_size": 333529,
+          "old_size": 1582174,
+          "hits_new": 2732217,
+          "hits_old": 126824,
+          "misses": 8424416,
+          "promotions": 126824,
+          "rotations": 3,
+          "live_nodes": 2743839
+        },
+        "variable_set_changes": 2
+      }
+    }
+  ]
+}

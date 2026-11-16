@@ -1,6 +1,4 @@
-let rec (--) a b = if a > b then [] else a :: ((a + 1) -- b)
-
-module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
+module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var = Case.t)
   (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) = struct
   let () = if (O.copies<>2 && O.copies<>3) ||
     (O.strategy<>Robdds.Quotient.Uncanonicalized && O.copies<>3) then
@@ -51,130 +49,22 @@ module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
   end;
   let started_at = Unix.gettimeofday () in
   let open F in
-  let cases plateau color = Array.init sx (fun x ->
-    Array.init sy (fun y ->
-      let var = Case.make plateau color x y
-      in asserttrue var))
-  in
-  let whites = cases 0 true
-  and blacks = cases 0 false
-  and allx = 0 -- (sx - 1)
-  and ally = 0 -- (sy - 1) in
-  let empty = Array.init sx (fun x ->
-    Array.init sy (fun y ->
-      let varb = Case.make 0 true x y
-      and varn = Case.make 0 false x y
-      in assertfalse varb &&& assertfalse varn))
-  in
-  let full = Array.init sx (fun x ->
-    Array.init sy (fun y ->
-      let varb = Case.make 0 true x y
-      and varn = Case.make 0 false x y
-      in asserttrue varb ||| asserttrue varn))
-  in
-  let allcases = List.flatten (List.map (fun x -> List.map (fun y -> x, y) ally) allx) in
-  let board_vars board =
-    List.append
-      (List.map (fun (x, y) -> Case.make board true x y) allcases)
-      (List.map (fun (x, y) -> Case.make board false x y) allcases)
-  in
-  let allvars = board_vars 0 in
-  let all_transition_vars = allvars @ board_vars 1 in
-  let count_solutions = count allvars in
-  let count_transition_solutions = count all_transition_vars in
-  let coherent board =
-    let case_content = List.map (fun (x, y) ->
-      let color1 = Case.make board true x y in
-      let color2 = Case.make board false x y in
-      not' (asserttrue color1 &&& asserttrue color2)) allcases in
-    if gravity then
-      let coherent_gravity = List.flatten (List.map (fun x ->
-        List.map (fun y ->
-          let color1_y = Case.make board true x y in
-          let color2_y = Case.make board false x y in
-          let y2 = y + 1 in
-          let color1_y2 = Case.make board true x y2 in
-          let color2_y2 = Case.make board false x y2 in
-          not' (assertfalse color1_y &&& assertfalse color2_y &&&
-                (asserttrue color1_y2 ||| asserttrue color2_y2))
-                 ) (0 -- (sy - 2))) allx)
-      in List.append case_content coherent_gravity |> conj
-    else case_content |> conj
-  in
-  let coherent0 = coherent 0 in
-  if report_progress then
-    Format.printf "Positions cohérentes sur le plateau courant : %d\n%!"
-      (count_solutions coherent0);
-  let start_aligned_y = 0 -- (sy - aligned) in
-  let start_aligned_x = 0 -- (sx - aligned) in
-  let won_horizontal color =
-    let aligned_x = List.map (fun start_x ->
-      start_x -- (start_x + aligned - 1)) start_aligned_x in
-    List.map (fun y -> List.map (fun lix ->
-      conj (List.map (fun x -> color.(x).(y)) lix)) aligned_x) ally |> List.flatten in
-  let won_vertical color =
-    let aligned_y = List.map (fun start_y ->
-      start_y -- (start_y + aligned - 1)) start_aligned_y in
-    List.map (fun x -> List.map (fun liy ->
-      conj (List.map (fun y -> color.(x).(y)) liy)) aligned_y) allx |> List.flatten in
-  let won_diag1 color =
-    List.map (fun x ->
-      List.map (fun y ->
-        conj (List.map (fun d -> color.(x + d).(y + d)) (0 -- (aligned - 1)))
-               ) start_aligned_y
-             ) start_aligned_x |> List.flatten in
-  let won_diag2 color =
-    List.map (fun x ->
-      List.map (fun y ->
-        conj (List.map (fun d -> color.(x + d).(y + aligned - 1 - d)) (0 -- (aligned - 1)))
-               ) start_aligned_y
-             ) start_aligned_x |> List.flatten in
-  let won color = coherent0 &&& disj ( List.flatten
-      [ won_horizontal color; won_vertical color; won_diag1 color; won_diag2 color]) in
-  (* [full] signifie « au moins une couleur dans chaque case » et autorise
-     donc les cases occupées simultanément par les deux joueurs. Le prédicat
-     terminal doit rester dans le domaine des plateaux cohérents. *)
-  let prop_full = coherent0 &&& (List.map (fun (x, y) -> full.(x).(y)) allcases |> conj) in
-  let won_whites0 = won whites in
-  let won_blacks0 = won blacks in
-  if report_progress then
-    Format.printf "Positions où le premier joueur a déjà gagné : %d\n%!"
-      (count_solutions won_whites0);
-  let won_whites = won_whites0 &&& not' won_blacks0 in
-  let won_blacks = won_blacks0 &&& not' won_whites0 in
-  let draw = coherent0 &&& prop_full &&& (not' (won_whites0 ||| won_blacks0)) in
-  if report_progress then
+  let module E=Encoding.Make(F) in
+  let board_vars = Encoding.variables sx sy in
+  let allvars=board_vars 0 in
+  let count_solutions=count allvars in
+  let count_transition_solutions=count (allvars @ board_vars 1) in
+  let module R=Rules.Make(Encoding)(F) in
+  let coherent0,won_whites0,won_whites,won_blacks,draw,ended,transition_between=
+    R.create gravity sx sy aligned in
+  if report_progress then begin
+    Format.printf "Positions cohérentes sur le plateau courant : %d\n%!" (count_solutions coherent0);
+    Format.printf "Positions où le premier joueur a déjà gagné : %d\n%!" (count_solutions won_whites0);
     Format.printf "Positions terminales nulles : %d\n%!" (count_solutions draw);
-  let ended = prop_full ||| won_whites ||| won_blacks in
-  if report_progress then
-    Format.printf "Positions terminales (victoire ou nul) : %d\n%!"
-      (count_solutions ended);
-
-  let transition_between after_board before_board color =
-    let coups = List.map (fun (x, y) ->
-      let case0 = Case.make after_board color x y
-      and case1 = Case.make before_board color x y
-      and case0_o = Case.make after_board (not color) x y
-      and case1_o = Case.make before_board (not color) x y
-      in (assertfalse case1) :: (asserttrue case0)
-      :: (assertfalse case0_o) :: (assertfalse case1_o) ::
-      List.flatten (List.map (fun (x', y') ->
-        if x' = x && y' = y then [] else
-        let case0 = Case.make after_board color x' y'
-        and case1 = Case.make before_board color x' y'
-        and case0_o = Case.make after_board (not color) x' y'
-        and case1_o = Case.make before_board (not color) x' y'
-        in [equal_var case0 case1; equal_var case0_o case1_o]) allcases) |> conj) allcases
-    in conj [coherent after_board; coherent before_board; disj coups]
-  in
-  let vars_toremove board = List.map (fun (x, y) ->
-    [ Case.make board true x y;
-      Case.make board false x y
-    ]) allcases |> List.flatten |> VarsSet.from_list in
-  let vars_rename_map from to_= List.map (fun (x, y) ->
-    [ Case.make from true x y, Case.make to_ true x y;
-      Case.make from false x y, Case.make to_ false x y
-    ]) allcases |> List.flatten |> VarsMap.from_list in
+    Format.printf "Positions terminales (victoire ou nul) : %d\n%!" (count_solutions ended)
+  end;
+  let vars_toremove board=VarsSet.from_list (board_vars board) in
+  let vars_rename_map from to_=VarsMap.from_list (Encoding.renaming sx sy from to_) in
   let vars_rename_map1to0 = vars_rename_map 1 0 in
   let vars_rename_map0to1 = vars_rename_map 0 1 in
   let vars_toremove0 = vars_toremove 0 in
@@ -195,7 +85,7 @@ module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
   let module Q=Robdds.Quotient.Make(F) in
   let canonical=O.strategy<>Robdds.Quotient.Uncanonicalized in
   let group_size,context=if not canonical then 1,None else
-    let module Y=Canonical.Make(F) in
+    let module Y=Canonical.Make_with_encoding(Encoding)(F) in
     let group_size,c=Y.create ~gravity ~width:sx ~height:sy ~variables:board_vars ~domain:coherent0 in
     group_size,Some c in
   let expand value=match context with None->value | Some c->Q.expand c value in
@@ -213,7 +103,7 @@ module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
   if report_progress then
     Format.printf "Transitions légales du premier joueur (état courant vers suivant) : %d\n%!"
       (count_transition_solutions transition_whites);
-  let initial_board = List.map (fun (x, y) -> empty.(x).(y)) allcases |> conj in
+  let initial_board = E.empty sx sy 0 in
   let setup_seconds = Unix.gettimeofday () -. started_at in
   let setup_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in
   let setup_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in
@@ -239,43 +129,40 @@ module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
       if not has_more then out
       else allstates (ply + 1) next next_transition current_transition won_other won_current draw out
   in
-  let debug t = iter (fun li ->
-          let tab = Array.make_matrix sx sy ' ' in
-          List.iter (fun ((_, x, y, color, _), b) ->
-            if b then tab.(x).(y) <- if color then 'X' else 'O'
-                    ) li;
-          Array.iter (fun t ->
-            Format.printf "@[<h>//";
-            Array.iter (fun c -> Format.printf "%c|" c) t;
-            Format.printf "\n") tab;
-          Format.printf "\n";
-             ) allvars t in
+  let debug value = iter (fun li ->
+    let get v=List.assoc v li in
+    match Encoding.decode sx sy 0 get with
+    | None -> Format.printf "Plateau incohérent\n"
+    | Some cells ->
+      for y=sy-1 downto 0 do
+        for x=0 to sx-1 do Format.printf "%c|" (match cells.(x).(y) with None->' ' | Some true->'X' | Some false->'O') done;
+        Format.printf "\n"
+      done; Format.printf "\n") allvars value in
   (* Classe les positions non terminales en remontant des feuilles vers la
      racine. [before] calcule les coups qui mènent à chaque résultat adverse :
      un état est gagnant s'il existe un coup menant à une défaite adverse ; il
      est nul s'il peut mener à un nul et qu'aucun coup ne gagne ; sinon il est
      perdant. Les rôles gagnant/perdant s'inversent à chaque pli. *)
-  let negamax = function
-    | (_, _, won, lost, draw) :: tl ->
-        let rev, won, lost, draw, _, _, _ = List.fold_left
-            (fun (rev, allwon, alllost, alldraw, nextwon, nextlost, nextdraw) (transition, states, won, lost, draw) ->
-              let states_draw = states &&& before transition nextdraw in
-              let states_won = states &&& before transition nextwon in
-              let states_lost = states &&& before transition nextlost in
-              if report_progress then
-                Printf.printf "Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\n%!"
-                  (count_solutions (expand allwon))
-                  (count_solutions (expand alllost))
-                  (count_solutions (expand alldraw));
-              let states_lost = states_lost &&& not' (states_won ||| states_draw) in
-              let states_draw = states_draw &&& not' states_won in
-              (not rev,
-               alllost ||| states_lost, allwon ||| states_won, alldraw ||| states_draw,
-               lost ||| states_lost, won ||| states_won, draw ||| states_draw)
-            ) (false, f, f, f, won, lost, draw) tl
-        in if rev then lost, won, draw
-        else won, lost, draw
-    | [] -> assert false
+  let negamax layers =
+    let last_ply=List.length layers-1 in
+    let _,_,_,allwon,alllost,alldraw,_ = List.fold_left
+      (fun (_nextwon,nextlost,nextdraw,allwon,alllost,alldraw,ply)
+           (transition,states,won,lost,draw) ->
+        (* Terminal [won] is a win for the previous mover, hence a loss
+           for the player to move. Keep this convention at every layer. *)
+        let states_won=states &&& before transition nextlost in
+        let states_draw=states &&& before transition nextdraw &&& not' states_won in
+        let states_lost=states &&& not' (states_won ||| states_draw) in
+        let first_won,first_lost=if ply mod 2=0 then states_won,states_lost else states_lost,states_won in
+        let allwon=allwon ||| first_won and alllost=alllost ||| first_lost
+        and alldraw=alldraw ||| states_draw in
+        if report_progress then
+          Printf.printf "Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\n%!"
+            (count_solutions (expand allwon)) (count_solutions (expand alllost)) (count_solutions (expand alldraw));
+        lost ||| states_won,won ||| states_lost,draw ||| states_draw,
+        allwon,alllost,alldraw,ply-1)
+      (f,f,f,f,f,f,last_ply) layers in
+    allwon,alllost,alldraw
   in
   (* La graine est bien la position vide, avec le premier joueur aux traits. *)
   let expansion_started = Unix.gettimeofday () in
@@ -341,6 +228,8 @@ module Make_with_options (F : Robdds.Intf.S with type var = Case.t)
     report
 
 end
+
+module Make_with_options = Make_with_encoding(Encoding.Classic)
 
 module Make(F:Robdds.Intf.S with type var=Case.t)=Make_with_options(F)(struct
   let strategy=Canonical.default_strategy let copies=Robdds.Quotient.copies strategy

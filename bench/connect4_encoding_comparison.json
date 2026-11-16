@@ -1,0 +1,1410 @@
+{
+  "metadata": {
+    "date_utc": "2026-11-16T02:28:11.570094+00:00",
+    "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2665 0 @ 2.40GHz",
+    "ocaml": "5.4.1",
+    "idle_cpu_sample": {
+      "cpu8": {
+        "total_seconds": 1.9699999999720603,
+        "busy_seconds": 0.20000000001164153,
+        "steal_seconds": 0.0
+      },
+      "cpu9": {
+        "total_seconds": 1.9499999999534339,
+        "busy_seconds": 0.1999999999825377,
+        "steal_seconds": 0.0
+      },
+      "cpu10": {
+        "total_seconds": 1.9699999999720603,
+        "busy_seconds": 0.21000000000640284,
+        "steal_seconds": 0.0
+      },
+      "cpu11": {
+        "total_seconds": 1.9799999999813735,
+        "busy_seconds": 0.3200000000069849,
+        "steal_seconds": 0.0
+      }
+    },
+    "load_average_before": [
+      5.283203125,
+      4.6728515625,
+      4.2509765625
+    ],
+    "campaign_conditions": "Six exécutions séquentielles après la fin de la compilation et des vérifications du générateur. Aucun test, compilation ou autre calcul lancé par cet agent en parallèle des mesures. Les autres activités de la machine et les fréquences CPU ne sont pas contrôlées.",
+    "supersedes": "archive/connect4_encoding_morton_only/connect4_encoding_comparison.md",
+    "matches_previous_solution": true,
+    "validation": "Les six sorties ont été relues : 21 lignes de couches, trois totaux négamax et résultat initial identiques, y compris à la campagne précédente."
+  },
+  "configuration": {
+    "width": 5,
+    "height": 4,
+    "aligned": 4,
+    "gravity": true,
+    "copies": 2,
+    "canonicalization": "none",
+    "workers": 4,
+    "segments": 256,
+    "cpus": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "timeout_seconds": 90,
+    "native_memory_bytes": 2147483648,
+    "virtual_memory_bytes": 4294967296,
+    "encodings": [
+      "classic",
+      "bock",
+      "bock-columns"
+    ],
+    "backends": [
+      "c68",
+      "c68mt"
+    ],
+    "runs_per_configuration": 1,
+    "warmups": 0
+  },
+  "results": [
+    {
+      "backend": "c68",
+      "encoding": "classic",
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 19.792644454,
+      "cpu_seconds": 19.788136,
+      "peak_rss_kib": 670056,
+      "state_variables": 40,
+      "variables": 80,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "classic",
+        "--implementation",
+        "c68",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256"
+      ],
+      "solution": {
+        "layers": [
+          [
+            20,
+            0,
+            26434,
+            0,
+            37334
+          ],
+          [
+            19,
+            127232,
+            94848,
+            0,
+            0
+          ],
+          [
+            18,
+            270770,
+            114414,
+            0,
+            0
+          ],
+          [
+            17,
+            386960,
+            172563,
+            0,
+            0
+          ],
+          [
+            16,
+            501734,
+            117858,
+            0,
+            0
+          ],
+          [
+            15,
+            489525,
+            130812,
+            0,
+            0
+          ],
+          [
+            14,
+            449532,
+            59842,
+            0,
+            0
+          ],
+          [
+            13,
+            333439,
+            54728,
+            0,
+            0
+          ],
+          [
+            12,
+            240187,
+            17185,
+            0,
+            0
+          ],
+          [
+            11,
+            143234,
+            13971,
+            0,
+            0
+          ],
+          [
+            10,
+            83638,
+            2782,
+            0,
+            0
+          ],
+          [
+            9,
+            41335,
+            2170,
+            0,
+            0
+          ],
+          [
+            8,
+            19867,
+            221,
+            0,
+            0
+          ],
+          [
+            7,
+            8155,
+            170,
+            0,
+            0
+          ],
+          [
+            6,
+            3230,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            1070,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            345,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial_result": "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal."
+      },
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nCouches (affichées du pli le plus profond vers le pli 0) :\nPli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n  pli     non terminales gagnées dernier coup  gagnées adversaire         nulles\n   20                  0                26434                    0          37334\n   19             127232                94848                    0              0\n   18             270770               114414                    0              0\n   17             386960               172563                    0              0\n   16             501734               117858                    0              0\n   15             489525               130812                    0              0\n   14             449532                59842                    0              0\n   13             333439                54728                    0              0\n   12             240187                17185                    0              0\n   11             143234                13971                    0              0\n   10              83638                 2782                    0              0\n    9              41335                 2170                    0              0\n    8              19867                  221                    0              0\n    7               8155                  170                    0              0\n    6               3230                    0                    0              0\n    5               1070                    0                    0              0\n    4                345                    0                    0              0\n    3                 95                    0                    0              0\n    2                 25                    0                    0              0\n    1                  5                    0                    0              0\n    0                  1                    0                    0              0\nNEGAMAX (positions non terminales classées) => won:    903526 lost:    930551 draw:   1266302\nRésultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n",
+      "stderr": "",
+      "host_cpu_counters": {
+        "cpu8": {
+          "total_seconds": 19.53000000002794,
+          "busy_seconds": 3.1499999999941792,
+          "steal_seconds": 0.0
+        },
+        "cpu9": {
+          "total_seconds": 19.729999999981374,
+          "busy_seconds": 1.7600000000093132,
+          "steal_seconds": 0.0
+        },
+        "cpu10": {
+          "total_seconds": 19.78000000002794,
+          "busy_seconds": 16.289999999993597,
+          "steal_seconds": 0.0
+        },
+        "cpu11": {
+          "total_seconds": 19.709999999962747,
+          "busy_seconds": 3.9100000000034925,
+          "steal_seconds": 0.0
+        }
+      },
+      "load_average_after": [
+        4.63525390625,
+        4.56396484375,
+        4.2236328125
+      ]
+    },
+    {
+      "backend": "c68",
+      "encoding": "bock",
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 25.134837771,
+      "cpu_seconds": 25.130432,
+      "peak_rss_kib": 781512,
+      "state_variables": 25,
+      "variables": 50,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock",
+        "--implementation",
+        "c68",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256"
+      ],
+      "solution": {
+        "layers": [
+          [
+            20,
+            0,
+            26434,
+            0,
+            37334
+          ],
+          [
+            19,
+            127232,
+            94848,
+            0,
+            0
+          ],
+          [
+            18,
+            270770,
+            114414,
+            0,
+            0
+          ],
+          [
+            17,
+            386960,
+            172563,
+            0,
+            0
+          ],
+          [
+            16,
+            501734,
+            117858,
+            0,
+            0
+          ],
+          [
+            15,
+            489525,
+            130812,
+            0,
+            0
+          ],
+          [
+            14,
+            449532,
+            59842,
+            0,
+            0
+          ],
+          [
+            13,
+            333439,
+            54728,
+            0,
+            0
+          ],
+          [
+            12,
+            240187,
+            17185,
+            0,
+            0
+          ],
+          [
+            11,
+            143234,
+            13971,
+            0,
+            0
+          ],
+          [
+            10,
+            83638,
+            2782,
+            0,
+            0
+          ],
+          [
+            9,
+            41335,
+            2170,
+            0,
+            0
+          ],
+          [
+            8,
+            19867,
+            221,
+            0,
+            0
+          ],
+          [
+            7,
+            8155,
+            170,
+            0,
+            0
+          ],
+          [
+            6,
+            3230,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            1070,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            345,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial_result": "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal."
+      },
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nCouches (affichées du pli le plus profond vers le pli 0) :\nPli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n  pli     non terminales gagnées dernier coup  gagnées adversaire         nulles\n   20                  0                26434                    0          37334\n   19             127232                94848                    0              0\n   18             270770               114414                    0              0\n   17             386960               172563                    0              0\n   16             501734               117858                    0              0\n   15             489525               130812                    0              0\n   14             449532                59842                    0              0\n   13             333439                54728                    0              0\n   12             240187                17185                    0              0\n   11             143234                13971                    0              0\n   10              83638                 2782                    0              0\n    9              41335                 2170                    0              0\n    8              19867                  221                    0              0\n    7               8155                  170                    0              0\n    6               3230                    0                    0              0\n    5               1070                    0                    0              0\n    4                345                    0                    0              0\n    3                 95                    0                    0              0\n    2                 25                    0                    0              0\n    1                  5                    0                    0              0\n    0                  1                    0                    0              0\nNEGAMAX (positions non terminales classées) => won:    903526 lost:    930551 draw:   1266302\nRésultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n",
+      "stderr": "",
+      "host_cpu_counters": {
+        "cpu8": {
+          "total_seconds": 25.12999999988824,
+          "busy_seconds": 15.940000000002328,
+          "steal_seconds": 0.0
+        },
+        "cpu9": {
+          "total_seconds": 25.080000000074506,
+          "busy_seconds": 2.779999999998836,
+          "steal_seconds": 0.0
+        },
+        "cpu10": {
+          "total_seconds": 25.010000000009313,
+          "busy_seconds": 11.440000000002328,
+          "steal_seconds": 0.0
+        },
+        "cpu11": {
+          "total_seconds": 24.959999999962747,
+          "busy_seconds": 2.1999999999970896,
+          "steal_seconds": 0.0
+        }
+      },
+      "load_average_after": [
+        4.3740234375,
+        4.50341796875,
+        4.2119140625
+      ]
+    },
+    {
+      "backend": "c68",
+      "encoding": "bock-columns",
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 11.537588865,
+      "cpu_seconds": 11.534837,
+      "peak_rss_kib": 631836,
+      "state_variables": 25,
+      "variables": 50,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256"
+      ],
+      "solution": {
+        "layers": [
+          [
+            20,
+            0,
+            26434,
+            0,
+            37334
+          ],
+          [
+            19,
+            127232,
+            94848,
+            0,
+            0
+          ],
+          [
+            18,
+            270770,
+            114414,
+            0,
+            0
+          ],
+          [
+            17,
+            386960,
+            172563,
+            0,
+            0
+          ],
+          [
+            16,
+            501734,
+            117858,
+            0,
+            0
+          ],
+          [
+            15,
+            489525,
+            130812,
+            0,
+            0
+          ],
+          [
+            14,
+            449532,
+            59842,
+            0,
+            0
+          ],
+          [
+            13,
+            333439,
+            54728,
+            0,
+            0
+          ],
+          [
+            12,
+            240187,
+            17185,
+            0,
+            0
+          ],
+          [
+            11,
+            143234,
+            13971,
+            0,
+            0
+          ],
+          [
+            10,
+            83638,
+            2782,
+            0,
+            0
+          ],
+          [
+            9,
+            41335,
+            2170,
+            0,
+            0
+          ],
+          [
+            8,
+            19867,
+            221,
+            0,
+            0
+          ],
+          [
+            7,
+            8155,
+            170,
+            0,
+            0
+          ],
+          [
+            6,
+            3230,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            1070,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            345,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial_result": "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal."
+      },
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nCouches (affichées du pli le plus profond vers le pli 0) :\nPli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n  pli     non terminales gagnées dernier coup  gagnées adversaire         nulles\n   20                  0                26434                    0          37334\n   19             127232                94848                    0              0\n   18             270770               114414                    0              0\n   17             386960               172563                    0              0\n   16             501734               117858                    0              0\n   15             489525               130812                    0              0\n   14             449532                59842                    0              0\n   13             333439                54728                    0              0\n   12             240187                17185                    0              0\n   11             143234                13971                    0              0\n   10              83638                 2782                    0              0\n    9              41335                 2170                    0              0\n    8              19867                  221                    0              0\n    7               8155                  170                    0              0\n    6               3230                    0                    0              0\n    5               1070                    0                    0              0\n    4                345                    0                    0              0\n    3                 95                    0                    0              0\n    2                 25                    0                    0              0\n    1                  5                    0                    0              0\n    0                  1                    0                    0              0\nNEGAMAX (positions non terminales classées) => won:    903526 lost:    930551 draw:   1266302\nRésultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n",
+      "stderr": "",
+      "host_cpu_counters": {
+        "cpu8": {
+          "total_seconds": 11.510000000009313,
+          "busy_seconds": 5.6600000000034925,
+          "steal_seconds": 0.0
+        },
+        "cpu9": {
+          "total_seconds": 11.479999999981374,
+          "busy_seconds": 7.169999999983702,
+          "steal_seconds": 0.0
+        },
+        "cpu10": {
+          "total_seconds": 11.5,
+          "busy_seconds": 1.3699999999953434,
+          "steal_seconds": 0.0
+        },
+        "cpu11": {
+          "total_seconds": 11.389999999897555,
+          "busy_seconds": 0.9799999999959255,
+          "steal_seconds": 0.0
+        }
+      },
+      "load_average_after": [
+        5.5341796875,
+        4.75,
+        4.2958984375
+      ]
+    },
+    {
+      "backend": "c68mt",
+      "encoding": "classic",
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 11.778531774,
+      "cpu_seconds": 32.847815,
+      "peak_rss_kib": 1275304,
+      "state_variables": 40,
+      "variables": 80,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "classic",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256"
+      ],
+      "solution": {
+        "layers": [
+          [
+            20,
+            0,
+            26434,
+            0,
+            37334
+          ],
+          [
+            19,
+            127232,
+            94848,
+            0,
+            0
+          ],
+          [
+            18,
+            270770,
+            114414,
+            0,
+            0
+          ],
+          [
+            17,
+            386960,
+            172563,
+            0,
+            0
+          ],
+          [
+            16,
+            501734,
+            117858,
+            0,
+            0
+          ],
+          [
+            15,
+            489525,
+            130812,
+            0,
+            0
+          ],
+          [
+            14,
+            449532,
+            59842,
+            0,
+            0
+          ],
+          [
+            13,
+            333439,
+            54728,
+            0,
+            0
+          ],
+          [
+            12,
+            240187,
+            17185,
+            0,
+            0
+          ],
+          [
+            11,
+            143234,
+            13971,
+            0,
+            0
+          ],
+          [
+            10,
+            83638,
+            2782,
+            0,
+            0
+          ],
+          [
+            9,
+            41335,
+            2170,
+            0,
+            0
+          ],
+          [
+            8,
+            19867,
+            221,
+            0,
+            0
+          ],
+          [
+            7,
+            8155,
+            170,
+            0,
+            0
+          ],
+          [
+            6,
+            3230,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            1070,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            345,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial_result": "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal."
+      },
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nCouches (affichées du pli le plus profond vers le pli 0) :\nPli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n  pli     non terminales gagnées dernier coup  gagnées adversaire         nulles\n   20                  0                26434                    0          37334\n   19             127232                94848                    0              0\n   18             270770               114414                    0              0\n   17             386960               172563                    0              0\n   16             501734               117858                    0              0\n   15             489525               130812                    0              0\n   14             449532                59842                    0              0\n   13             333439                54728                    0              0\n   12             240187                17185                    0              0\n   11             143234                13971                    0              0\n   10              83638                 2782                    0              0\n    9              41335                 2170                    0              0\n    8              19867                  221                    0              0\n    7               8155                  170                    0              0\n    6               3230                    0                    0              0\n    5               1070                    0                    0              0\n    4                345                    0                    0              0\n    3                 95                    0                    0              0\n    2                 25                    0                    0              0\n    1                  5                    0                    0              0\n    0                  1                    0                    0              0\nNEGAMAX (positions non terminales classées) => won:    903526 lost:    930551 draw:   1266302\nRésultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n",
+      "stderr": "",
+      "host_cpu_counters": {
+        "cpu8": {
+          "total_seconds": 10.979999999981374,
+          "busy_seconds": 8.010000000009313,
+          "steal_seconds": 0.0
+        },
+        "cpu9": {
+          "total_seconds": 11.179999999934807,
+          "busy_seconds": 8.460000000020955,
+          "steal_seconds": 0.0
+        },
+        "cpu10": {
+          "total_seconds": 11.059999999823049,
+          "busy_seconds": 8.200000000011642,
+          "steal_seconds": 0.0
+        },
+        "cpu11": {
+          "total_seconds": 11.040000000037253,
+          "busy_seconds": 8.0,
+          "steal_seconds": 0.0
+        }
+      },
+      "load_average_after": [
+        5.46484375,
+        4.77734375,
+        4.31201171875
+      ]
+    },
+    {
+      "backend": "c68mt",
+      "encoding": "bock",
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 12.503986825,
+      "cpu_seconds": 34.394889,
+      "peak_rss_kib": 1351516,
+      "state_variables": 25,
+      "variables": 50,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256"
+      ],
+      "solution": {
+        "layers": [
+          [
+            20,
+            0,
+            26434,
+            0,
+            37334
+          ],
+          [
+            19,
+            127232,
+            94848,
+            0,
+            0
+          ],
+          [
+            18,
+            270770,
+            114414,
+            0,
+            0
+          ],
+          [
+            17,
+            386960,
+            172563,
+            0,
+            0
+          ],
+          [
+            16,
+            501734,
+            117858,
+            0,
+            0
+          ],
+          [
+            15,
+            489525,
+            130812,
+            0,
+            0
+          ],
+          [
+            14,
+            449532,
+            59842,
+            0,
+            0
+          ],
+          [
+            13,
+            333439,
+            54728,
+            0,
+            0
+          ],
+          [
+            12,
+            240187,
+            17185,
+            0,
+            0
+          ],
+          [
+            11,
+            143234,
+            13971,
+            0,
+            0
+          ],
+          [
+            10,
+            83638,
+            2782,
+            0,
+            0
+          ],
+          [
+            9,
+            41335,
+            2170,
+            0,
+            0
+          ],
+          [
+            8,
+            19867,
+            221,
+            0,
+            0
+          ],
+          [
+            7,
+            8155,
+            170,
+            0,
+            0
+          ],
+          [
+            6,
+            3230,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            1070,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            345,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial_result": "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal."
+      },
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nCouches (affichées du pli le plus profond vers le pli 0) :\nPli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n  pli     non terminales gagnées dernier coup  gagnées adversaire         nulles\n   20                  0                26434                    0          37334\n   19             127232                94848                    0              0\n   18             270770               114414                    0              0\n   17             386960               172563                    0              0\n   16             501734               117858                    0              0\n   15             489525               130812                    0              0\n   14             449532                59842                    0              0\n   13             333439                54728                    0              0\n   12             240187                17185                    0              0\n   11             143234                13971                    0              0\n   10              83638                 2782                    0              0\n    9              41335                 2170                    0              0\n    8              19867                  221                    0              0\n    7               8155                  170                    0              0\n    6               3230                    0                    0              0\n    5               1070                    0                    0              0\n    4                345                    0                    0              0\n    3                 95                    0                    0              0\n    2                 25                    0                    0              0\n    1                  5                    0                    0              0\n    0                  1                    0                    0              0\nNEGAMAX (positions non terminales classées) => won:    903526 lost:    930551 draw:   1266302\nRésultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n",
+      "stderr": "",
+      "host_cpu_counters": {
+        "cpu8": {
+          "total_seconds": 12.399999999906868,
+          "busy_seconds": 8.819999999977881,
+          "steal_seconds": 0.0
+        },
+        "cpu9": {
+          "total_seconds": 12.25,
+          "busy_seconds": 8.5,
+          "steal_seconds": 0.0
+        },
+        "cpu10": {
+          "total_seconds": 12.390000000130385,
+          "busy_seconds": 8.839999999996508,
+          "steal_seconds": 0.0
+        },
+        "cpu11": {
+          "total_seconds": 12.28000000002794,
+          "busy_seconds": 9.009999999994761,
+          "steal_seconds": 0.0
+        }
+      },
+      "load_average_after": [
+        6.0888671875,
+        4.93359375,
+        4.3681640625
+      ]
+    },
+    {
+      "backend": "c68mt",
+      "encoding": "bock-columns",
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 5.716741225,
+      "cpu_seconds": 16.448238,
+      "peak_rss_kib": 722516,
+      "state_variables": 25,
+      "variables": 50,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256"
+      ],
+      "solution": {
+        "layers": [
+          [
+            20,
+            0,
+            26434,
+            0,
+            37334
+          ],
+          [
+            19,
+            127232,
+            94848,
+            0,
+            0
+          ],
+          [
+            18,
+            270770,
+            114414,
+            0,
+            0
+          ],
+          [
+            17,
+            386960,
+            172563,
+            0,
+            0
+          ],
+          [
+            16,
+            501734,
+            117858,
+            0,
+            0
+          ],
+          [
+            15,
+            489525,
+            130812,
+            0,
+            0
+          ],
+          [
+            14,
+            449532,
+            59842,
+            0,
+            0
+          ],
+          [
+            13,
+            333439,
+            54728,
+            0,
+            0
+          ],
+          [
+            12,
+            240187,
+            17185,
+            0,
+            0
+          ],
+          [
+            11,
+            143234,
+            13971,
+            0,
+            0
+          ],
+          [
+            10,
+            83638,
+            2782,
+            0,
+            0
+          ],
+          [
+            9,
+            41335,
+            2170,
+            0,
+            0
+          ],
+          [
+            8,
+            19867,
+            221,
+            0,
+            0
+          ],
+          [
+            7,
+            8155,
+            170,
+            0,
+            0
+          ],
+          [
+            6,
+            3230,
+            0,
+            0,
+            0
+          ],
+          [
+            5,
+            1070,
+            0,
+            0,
+            0
+          ],
+          [
+            4,
+            345,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            95,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial_result": "Résultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal."
+      },
+      "stdout": "Positions cohérentes sur le plateau courant : 28629151\nPositions où le premier joueur a déjà gagné : 9177046\nPositions terminales nulles : 124318\nPositions terminales (victoire ou nul) : 15054726\nTransitions légales du premier joueur (état courant vers suivant) : 69264075\nExploration du pli 0 : 1 positions non terminales\nExploration du pli 1 : 5 positions non terminales\nExploration du pli 2 : 25 positions non terminales\nExploration du pli 3 : 95 positions non terminales\nExploration du pli 4 : 345 positions non terminales\nExploration du pli 5 : 1070 positions non terminales\nExploration du pli 6 : 3230 positions non terminales\nExploration du pli 7 : 8155 positions non terminales\nExploration du pli 8 : 19867 positions non terminales\nExploration du pli 9 : 41335 positions non terminales\nExploration du pli 10 : 83638 positions non terminales\nExploration du pli 11 : 143234 positions non terminales\nExploration du pli 12 : 240187 positions non terminales\nExploration du pli 13 : 333439 positions non terminales\nExploration du pli 14 : 449532 positions non terminales\nExploration du pli 15 : 489525 positions non terminales\nExploration du pli 16 : 501734 positions non terminales\nExploration du pli 17 : 386960 positions non terminales\nExploration du pli 18 : 270770 positions non terminales\nExploration du pli 19 : 127232 positions non terminales\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 0, nulles : 0\nNégamax, couches plus profondes déjà classées — gagnantes : 0, perdantes : 33855, nulles : 93377\nNégamax, couches plus profondes déjà classées — gagnantes : 102890, perdantes : 53083, nulles : 242029\nNégamax, couches plus profondes déjà classées — gagnantes : 138121, perdantes : 223099, nulles : 423742\nNégamax, couches plus profondes déjà classées — gagnantes : 365224, perdantes : 294774, nulles : 626698\nNégamax, couches plus profondes déjà classées — gagnantes : 442245, perdantes : 521883, nulles : 812093\nNégamax, couches plus profondes déjà classées — gagnantes : 655714, perdantes : 602245, nulles : 967794\nNégamax, couches plus profondes déjà classées — gagnantes : 714631, perdantes : 762887, nulles : 1081674\nNégamax, couches plus profondes déjà classées — gagnantes : 827509, perdantes : 810661, nulles : 1161209\nNégamax, couches plus profondes déjà classées — gagnantes : 851710, perdantes : 881614, nulles : 1209289\nNégamax, couches plus profondes déjà classées — gagnantes : 888637, perdantes : 899190, nulles : 1238424\nNégamax, couches plus profondes déjà classées — gagnantes : 894314, perdantes : 920446, nulles : 1252826\nNégamax, couches plus profondes déjà classées — gagnantes : 901839, perdantes : 924798, nulles : 1260816\nNégamax, couches plus profondes déjà classées — gagnantes : 902558, perdantes : 929119, nulles : 1263931\nNégamax, couches plus profondes déjà classées — gagnantes : 903441, perdantes : 929834, nulles : 1265563\nNégamax, couches plus profondes déjà classées — gagnantes : 903482, perdantes : 930424, nulles : 1266002\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930494, nulles : 1266233\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930547, nulles : 1266275\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930549, nulles : 1266298\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266301\nNégamax, couches plus profondes déjà classées — gagnantes : 903526, perdantes : 930551, nulles : 1266302\nCouches (affichées du pli le plus profond vers le pli 0) :\nPli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n  pli     non terminales gagnées dernier coup  gagnées adversaire         nulles\n   20                  0                26434                    0          37334\n   19             127232                94848                    0              0\n   18             270770               114414                    0              0\n   17             386960               172563                    0              0\n   16             501734               117858                    0              0\n   15             489525               130812                    0              0\n   14             449532                59842                    0              0\n   13             333439                54728                    0              0\n   12             240187                17185                    0              0\n   11             143234                13971                    0              0\n   10              83638                 2782                    0              0\n    9              41335                 2170                    0              0\n    8              19867                  221                    0              0\n    7               8155                  170                    0              0\n    6               3230                    0                    0              0\n    5               1070                    0                    0              0\n    4                345                    0                    0              0\n    3                 95                    0                    0              0\n    2                 25                    0                    0              0\n    1                  5                    0                    0              0\n    0                  1                    0                    0              0\nNEGAMAX (positions non terminales classées) => won:    903526 lost:    930551 draw:   1266302\nRésultat depuis la position initiale (plateau vide, premier joueur aux traits) : la partie est nulle avec un jeu optimal.\n",
+      "stderr": "",
+      "host_cpu_counters": {
+        "cpu8": {
+          "total_seconds": 5.6100000001024455,
+          "busy_seconds": 4.050000000017462,
+          "steal_seconds": 0.0
+        },
+        "cpu9": {
+          "total_seconds": 5.709999999962747,
+          "busy_seconds": 4.289999999979045,
+          "steal_seconds": 0.0
+        },
+        "cpu10": {
+          "total_seconds": 5.689999999944121,
+          "busy_seconds": 4.099999999991269,
+          "steal_seconds": 0.0
+        },
+        "cpu11": {
+          "total_seconds": 5.590000000083819,
+          "busy_seconds": 4.2000000000116415,
+          "steal_seconds": 0.0
+        }
+      },
+      "load_average_after": [
+        5.76123046875,
+        4.884765625,
+        4.35498046875
+      ]
+    }
+  ],
+  "verification": {
+    "expected_runs": 6,
+    "complete_runs": 6,
+    "all_runs_complete": true,
+    "complete_results_equal": true,
+    "comparison": "every layer row, all three negamax totals, and initial result"
+  }
+}

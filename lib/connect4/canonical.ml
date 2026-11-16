@@ -1,7 +1,7 @@
 let default_strategy = Robdds.Quotient.Uncanonicalized
-module Make(B:Robdds.Intf.S with type var=Case.t)=struct
+module Make_with_encoding(Encoding:Encoding.S)(B:Robdds.Intf.S with type var=Case.t)=struct
   module Q=Robdds.Quotient.Make(B)
-  open B
+  module E=Encoding.Make(B)
   let create ~gravity ~width ~height ~variables ~domain =
     let started=Unix.gettimeofday () in
     let id x y=x,y and horizontal x y=width-1-x,y
@@ -15,11 +15,13 @@ module Make(B:Robdds.Intf.S with type var=Case.t)=struct
     ) ([],[]) transforms in
     let observations transform=Array.of_list (List.concat (List.init height (fun y->
       List.concat (List.init width (fun x->let a,b=transform x y in
-        let white=asserttrue(Case.make 0 true a b) and black=asserttrue(Case.make 0 false a b) in
-        [white ||| black;white]))))) in
+        let occupied=E.occupied width height 0 a b and white=E.piece width height 0 true a b in
+        [occupied;white]))))) in
     let original=observations id in
     let c=Q.create ~variables ~domain ~observations:original
       ~images:(List.map observations transforms) ~prefer_true:(Array.make (Array.length original) false) in
     c.stats.relation_seconds <- c.stats.relation_seconds +. Unix.gettimeofday () -. started;
     List.length transforms,c
 end
+
+module Make = Make_with_encoding(Encoding.Classic)

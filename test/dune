@@ -263,3 +263,12 @@
  (alias test-chessrules-backends)
  (deps test_chessrules_report.py ../bin/chessrules.exe)
  (action (run python3 %{dep:test_chessrules_report.py} %{dep:../bin/chessrules.exe} --representative)))
+
+(test
+ (name test_connect4_encoding)
+ (libraries robdds connect4))
+
+(rule
+ (alias runtest)
+ (deps test_connect4_encoding_cli.py ../bin/main.exe)
+ (action (run python3 %{dep:test_connect4_encoding_cli.py} %{dep:../bin/main.exe})))

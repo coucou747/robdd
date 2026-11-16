@@ -755,3 +755,54 @@ Voir les [invariants et commandes de validation](lib/robdd/c/C68MT.md).
 Il reprend la représentation et les algorithmes natifs de C68 : valeurs de
 16 octets et nœuds de 40 octets sur x86-64. Les adaptations multithread portent
 sur les tables partagées, la durée de vie des références, le GC et l'ordonnanceur.
+
+### Encodages de Puissance 4
+
+`--encoding classic|bock|bock-columns` sélectionne la représentation (`classic` par défaut).
+Les règles, l'exploration, la canonisation et le négamax sont communs.
+`classic` conserve deux variables par case et fonctionne avec ou sans gravité.
+`bock` exige explicitement `--gravity` et utilise exactement `W(H+1)` variables
+par état, sans bit global : chaque colonne non nulle porte une sentinelle à
+son bit à 1 le plus haut ; les bits inférieurs donnent les couleurs des pièces
+(1 pour le premier joueur, 0 pour le second). Une colonne vide a seulement
+son bit du bas à 1 ; une colonne entièrement nulle est invalide.
+
+```sh
+dune exec bin/main.exe -- --encoding bock --gravity --width 5 --height 4 --align 4 --implementation c68
+```
+
+Pour `classic` et `bock`, l'ordre Morton est conservé. Les deux ou trois
+copies restent entrelacées dans les trois variantes.
+Les modes `--perft`, `--profile` et les stratégies `--canonicalization` restent
+disponibles avec leurs restrictions de backend habituelles. La construction
+symbolique ne stocke pas le plateau dans un entier machine ; les limites du
+backend choisi continuent de s'appliquer.
+
+`bock-columns` fournit la même représentation Böck sans ordre Morton : les
+variables sont ordonnées par colonne, puis par hauteur du bas vers le haut,
+sentinelle comprise. Les copies restent entrelacées à chaque hauteur. Cette
+variante exige aussi `--gravity` et conserve exactement `W(H+1)` variables par
+état. Les règles, le solveur et la canonisation restent communs.
+
+```sh
+dune exec bin/main.exe -- --encoding bock-columns --gravity --width 5 --height 4 --align 4 --implementation c68
+```
+
+Les tests dédiés comparent les plateaux décodés, les transitions, les couches
+et les résultats W/D/L à un oracle explicite. Ils couvrent les sentinelles,
+les diagonales, les dimensions égales à un et toutes les stratégies canoniques.
+Ils corrigent aussi une inversion préexistante dans la remontée négamax des
+victoires terminales intermédiaires : sur 3×2 avec gravité et alignement 3,
+la position initiale est nulle.
+
+La campagne dédiée contient six mesures 5×4 : les trois variantes avec C68
+et C68MT à quatre workers.
+[rapport Markdown](bench/connect4_encoding_comparison.md),
+[graphique SVG](bench/connect4_encoding_comparison.svg),
+[données et sorties JSON](bench/connect4_encoding_comparison.json).
+Pour lancer une nouvelle campagne (cela remplace ces trois rapports) :
+
+```sh
+dune build bin/main.exe bench/rss_monitor.exe
+python3 bench/connect4_encoding_benchmark.py _build/default/bin/main.exe _build/default/bench/rss_monitor.exe bench/connect4_encoding_comparison
+```

@@ -1,4 +1,4 @@
-module Make_with_options (B : Robdds.Intf.S with type var = Case.t)
+module Make_with_encoding (Encoding:Encoding.S) (B : Robdds.Intf.S with type var = Case.t)
   (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) : sig
   type layer = B.t * B.t * B.t * B.t * B.t
   type perft_layer = { ply : int; positions : int; expansion_seconds : float }
@@ -17,7 +17,9 @@ module Make_with_options (B : Robdds.Intf.S with type var = Case.t)
       Chaque couche est (transition à jouer depuis ce pli, positions non
       terminales, victoires du joueur qui vient de jouer, victoires de son
       adversaire, nulles). Les trois ensembles terminaux sont ceux découverts
-      à ce pli ; les positions non terminales sont classées par négamax. La
+      à ce pli ; les positions non terminales sont classées par négamax.
+      Les trois ensembles finaux sont relatifs au premier joueur : victoire
+      du premier joueur, victoire du second, puis nul. La
       dernière couche de la liste décrit le pli 0, le plateau vide. *)
   val won : bool -> int -> int -> int ->
     (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t)
@@ -38,6 +40,10 @@ module Make_with_options (B : Robdds.Intf.S with type var = Case.t)
       dans les primitives du backend C68. *)
   val profile : bool -> int -> int -> int -> profile_report
 end
+
+module Make_with_options (B:Robdds.Intf.S with type var=Case.t)
+ (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) :
+ module type of Make_with_encoding(Encoding.Classic)(B)(O)
 
 module Make(B:Robdds.Intf.S with type var=Case.t) : module type of Make_with_options(B)(struct
   let strategy=Canonical.default_strategy let copies=Robdds.Quotient.copies strategy end)
