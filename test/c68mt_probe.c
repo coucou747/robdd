@@ -112,7 +112,7 @@ static int mt_probe_cond_signal(pthread_cond_t *condition) {
 _Static_assert(MT_PARALLEL_THRESHOLD>=7 && MT_PARALLEL_THRESHOLD<61,"64-bit test assignment domain");
 static int evaluate_mt_body(mt_bdd a,uint64_t bits) {
   if(a.i==table) return (a.r.table>>(bits&63))&1;
-  mt_bdd child=(bits&(UINT64_C(1)<<robdd_var(a.r.binary))) ? a.r.binary->true : a.r.binary->false;
+  mt_bdd child=(bits&(UINT64_C(1)<<robdd_var(a.r.binary))) ? robdd_high(a.r.binary) : robdd_low(a.r.binary);
   return evaluate_mt_body(child,bits)^a.not;
 }
 static int evaluate_mt(mt_bdd a,uint64_t bits) {
@@ -516,7 +516,7 @@ static void test_parked_join_mt(void) {
 static int evaluate_wide_mt(mt_bdd a,const uint64_t bits[4]) {
   if(a.i==table) return (a.r.table>>(bits[0]&63))&1;
   unsigned var=robdd_var(a.r.binary);
-  mt_bdd child=((bits[var/64]>>(var%64))&1) ? a.r.binary->true : a.r.binary->false;
+  mt_bdd child=((bits[var/64]>>(var%64))&1) ? robdd_high(a.r.binary) : robdd_low(a.r.binary);
   return evaluate_wide_mt(child,bits)^a.not;
 }
 static void test_deep_join_mt(void) {
@@ -760,6 +760,41 @@ static void test_cache_alignment_mt(void) {
   void *blocks[]={mt.shards_storage,mt.threads,mt.worker_stats,mt.worker_wakes_storage,mt.worker_metrics,mt.worker_cpus};
   for(unsigned i=0;i<sizeof(blocks)/sizeof(*blocks);i++) expected+=allocation_bytes_mt(blocks[i]);
   assert(mt.used==expected);
+}
+/* Packed edges must hide collector bits; packed cache results must retain
+   both value tags when the slot changes state or ownership is transferred. */
+static void test_compact_layout_mt(void) {
+  assert(sizeof(struct robdd_s)==32 && sizeof(struct mt_entry)==40);
+  backend_68mt_collect(); mt_enter();
+  struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd root=mt_make(9,mt_table(UINT64_MAX),mt_table(0),&ctx);
+  mt_bdd values[]={mt_table(0),mt_table(UINT64_MAX),mt_table(UINT64_C(0xa53ac981f07b246d)),root,mt_not(root)};
+  struct mt_generation source={.slots=mt_alloc(16*sizeof(struct mt_entry)),.cap=16};
+  struct mt_generation target={.slots=mt_alloc(32*sizeof(struct mt_entry)),.cap=32};
+  assert(source.slots && target.slots);
+  for(unsigned i=0;i<sizeof(values)/sizeof(*values);i++) {
+    struct robdd_s node={0};
+    mt_candidate_init(&node,10,values[i],values[(i+1)%5]);
+    node.high_flags|=MT_MARK|MT_PUBLISHED;
+    assert(mt_eq(robdd_high(&node),values[i]) && robdd_high(&node).flags==(values[i].flags&3));
+    assert(mt_eq(robdd_low(&node),values[(i+1)%5]));
+    struct mt_key key={.a=i,.b=123,.tags=UINT32_MAX-i};
+    uint64_t hash=mt_key_hash(&key);
+    mt_gen_add(&source,&key,hash,values[i]);
+    size_t k=mt_gen_pos(&source,&key,hash);
+    assert(source.slots[k].tags==key.tags);
+    mt_gen_move(&target,&source.slots[k]);
+    source.slots[k].used=2; --source.count;
+    assert(mt_eq(mt_entry_result(&source.slots[k]),values[i]));
+    k=mt_gen_pos(&target,&key,hash);
+    mt_bdd result=mt_entry_result(&target.slots[k]);
+    assert(mt_eq(result,values[i]) && result.flags==(values[i].flags&3));
+  }
+  assert(robdd_refcount(root.r.binary)==3);
+  mt_drop_generation(&source); /* Tombstones must not release transferred pins. */
+  assert(robdd_refcount(root.r.binary)==3);
+  mt_drop_generation(&target); assert(robdd_refcount(root.r.binary)==1);
+  mt_unpin(root); mt_leave(); backend_68mt_collect();
 }
 /* Rehash transfers cache ownership instead of retaining and releasing every
    moved result. Verify exact reference/counter deltas and survival after GC. */
@@ -1141,7 +1176,7 @@ static void test_local_intern_mt(void) {
     mt_lock(shard); struct mt_unique *u=&shard->unique; assert(u->count<64);
     for(size_t i=0;i<u->cap;i++) if(u->slots[i]) {
       struct robdd_s *n=mt_unique_node(u->slots[i]);
-      size_t k=(mt_node_hash(robdd_var(n),n->true,n->false)>>mt.segment_shift)&127;
+      size_t k=(mt_node_hash(robdd_var(n),robdd_high(n),robdd_low(n))>>mt.segment_shift)&127;
       while(slots[k]) k=(k+1)&127;
       slots[k]=u->slots[i];
     }
@@ -1200,8 +1235,8 @@ static void test_local_intern_mt(void) {
   mt_leave(); backend_68mt_collect(); mt_enter();
   for(unsigned i=0;i<5;i++) {
     assert(held[i].i==binary && !held[i].not && robdd_var(held[i].r.binary)==(int)(6+i));
-    assert(mt_eq(held[i].r.binary->true,mt_table(UINT64_C(0x8888888888888888))));
-    assert(mt_eq(held[i].r.binary->false,mt_table(UINT64_C(0xc0c0c0c0c0c0c0c0))));
+    assert(mt_eq(robdd_high(held[i].r.binary),mt_table(UINT64_C(0x8888888888888888))));
+    assert(mt_eq(robdd_low(held[i].r.binary),mt_table(UINT64_C(0xc0c0c0c0c0c0c0c0))));
     mt_unpin(held[i]);
   }
   mt_leave(); backend_68mt_collect();
@@ -1300,6 +1335,7 @@ static void test_c68mt(unsigned workers) {
   test_failed_cache_mt();
   test_cache_hash_collisions_mt();
   test_unique_fingerprints_mt();
+  test_compact_layout_mt();
   test_cache_rehash_ownership_mt();
   test_local_rotation_mt();
   test_empty_old_recovery_mt();

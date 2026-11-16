@@ -25,7 +25,7 @@ static int mt_top(const void *p) {
 }
 static int mt_children(const void *p,void **t,void **f) {
   mt_enter(); mt_bdd a=*(const mt_bdd *)p,high,low;
-  if(a.i==binary) { high=a.r.binary->true; low=a.r.binary->false; if(a.not) { high=mt_not(high); low=mt_not(low); } }
+  if(a.i==binary) { high=robdd_high(a.r.binary); low=robdd_low(a.r.binary); if(a.not) { high=mt_not(high); low=mt_not(low); } }
   else { int v=table_top(a.r.table); if(v<0) { *t=*f=NULL; mt_leave(); return 0; }
     high=mt_table(table_branch(a.r.table,v,1)); low=mt_table(table_branch(a.r.table,v,0)); }
   /* Pin both children before an allocation may collect. */
@@ -352,8 +352,8 @@ static void logical_children(robdd value, robdd *yes, robdd *no) {
     *yes = robdd_of_table(table_branch(value.r.table, var, 1));
     *no = robdd_of_table(table_branch(value.r.table, var, 0));
   } else {
-    *yes = value.r.binary->true;
-    *no = value.r.binary->false;
+    *yes = robdd_high(value.r.binary);
+    *no = robdd_low(value.r.binary);
     if (value.not) {
       *yes = not(*yes);
       *no = not(*no);

@@ -333,7 +333,7 @@ def check_data(data):
 def cache_access_markdown(data):
     if data['metadata'].get('cache_access_policy')!='stored_hash_aligned':return ''
     lines=['### Hash mémorisés et alignement des caches\n',
-           'Les entrées de 48 octets mémorisent le hash complet. Le préfixe hash/état occupe 16 octets ; une égalité de hash est toujours suivie de la comparaison complète de la clé. Les corps AND, AndExists et polarity_flip réutilisent le hash entre recherche et insertion, et le rehash déplace les entrées avec ce hash. Les conteneurs de caches et leur tableau de segments sont alignés sur 64 octets avec une allocation compatible et un padding comptabilisé.\n']
+           'Les entrées de 40 octets mémorisent le hash complet. Le préfixe hash/état occupe 16 octets ; une égalité de hash est toujours suivie de la comparaison complète de la clé. Les corps AND, AndExists et polarity_flip réutilisent le hash entre recherche et insertion, et le rehash déplace les entrées avec ce hash. Les conteneurs de caches et leur tableau de segments sont alignés sur 64 octets avec une allocation compatible et un padding comptabilisé.\n']
     def table(headers,rows):
         lines.append('| '+' | '.join(headers)+' |');lines.append('| '+' | '.join('---' for _ in headers)+' |')
         lines.extend('| '+' | '.join(map(str,row))+' |' for row in rows);lines.append('')

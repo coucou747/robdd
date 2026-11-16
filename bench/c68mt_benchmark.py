@@ -142,7 +142,7 @@ def main():
                               max_plies=None if args.full else args.max_plies,
                               native_timing='apply_seconds measures 8 operations excluding validation; seconds includes validation and diagnostic snapshots, excludes construction; apply_worker_details covers only count/rename operations',
                               dispatch_policy='multi: nonempty batches, >=2 operands per partition, singleton direct, single pool task for final reduction, per-worker notifications; AND/AndExists: var > 30',
-                              engine='adapted C68; value=16 bytes; node=40 bytes',
+                              engine='adapted C68; value=16 bytes; C68 node=40 bytes; C68MT node=32 bytes',
                               recorded_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())), results=[])
     references = {}
     monitor = args.build.resolve() / 'bench/rss_monitor.exe'

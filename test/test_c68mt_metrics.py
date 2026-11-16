@@ -105,9 +105,9 @@ class MetricsTest(unittest.TestCase):
                 self.assertLessEqual(sum(f['percent'] for f in p['functions']),100.00001)
             if 'metrics' in row and row['metrics']['engine']=='c68mt':
                 m=row['metrics']
-                self.assertEqual(m['node_bytes'],40)
+                self.assertEqual(m['node_bytes'],32)
                 if m.get('layout'):
-                    layout=m['layout'];self.assertEqual(layout['entry_bytes'],48)
+                    layout=m['layout'];self.assertEqual(layout['entry_bytes'],40)
                     self.assertEqual(layout['key_bytes'],24);self.assertEqual(layout['hash_prefix_bytes'],16)
                     self.assertEqual(layout['alignment'],64);self.assertEqual(layout['locks_aligned'],1)
                     self.assertEqual(layout['cache_bytes']%layout['alignment'],0)
@@ -120,7 +120,7 @@ class MetricsTest(unittest.TestCase):
                     self.assertEqual(len(cpus),len(m['workers']))
                     self.assertEqual(len(set(cpus)),min(len(cpus),placement['logical_cpus']))
                     self.assertTrue(all(cpu>=0 for cpu in cpus))
-                for cache in m['caches']:self.assertEqual(cache['bytes']%48,0)
+                for cache in m['caches']:self.assertEqual(cache['bytes']%40,0)
                 for activity in [m['caller'],*m['workers']]:
                     work=activity['work'];self.assertLessEqual(work['preflight_hits'],work['preflight_lookups'])
                     self.assertLessEqual(work['preflight_lookups'],work['preflight_calls'])

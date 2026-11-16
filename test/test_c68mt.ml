@@ -37,7 +37,7 @@ let test () =
   let renamed = rename_variables (VarsMap.from_list [0,2;1,3]) root in
   assert(count [2;3;250;255] renamed = count vars root);
   let before=Robdds.C68MT.stats () in
-  assert(before.node_bytes=40L);
+  assert(before.node_bytes=32L);
   assert(Array.for_all (fun (s:Robdds.C68MT.segment_stats) -> Array.length s.caches=3) before.segments);
   Robdds.C68MT.collect(); check root reference;
   for i=0 to 29 do

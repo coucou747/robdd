@@ -321,11 +321,11 @@ static mt_bdd mt_walk_callback(void *context,mt_bdd value) {
     int inserted=mt_walk_put(job,value.r.binary->uid,0,0,0);
     if(inserted<=0) goto done;
     job->cache.lanes[mt_worker_id].support[var/64]|=UINT64_C(1)<<(var%64);
-    high=value.r.binary->true; low=value.r.binary->false;
+    high=robdd_high(value.r.binary); low=robdd_low(value.r.binary);
     mt_walk_pair(job,high,low,var,&a,&b); out=mt_table(1); goto done;
   }
   if(job->mode==MT_WALK_COUNT) {
-    high=value.r.binary->true; low=value.r.binary->false;
+    high=robdd_high(value.r.binary); low=robdd_low(value.r.binary);
     mt_walk_pair(job,high,low,var,&a,&b);
     if(atomic_load(&job->ctx->failed)) goto done;
     unsigned vh=high.i==table ? 5 : robdd_var(high.r.binary),vl=low.i==table ? 5 : robdd_var(low.r.binary);

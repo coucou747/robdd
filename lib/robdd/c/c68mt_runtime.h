@@ -36,16 +36,23 @@ static inline struct robdd_s *mt_unique_node(uintptr_t slot) {
   return (struct robdd_s *)(slot&~MT_UNIQUE_TAG_MASK);
 }
 struct mt_key { uint64_t a, b; unsigned tags, op; };
-/* Operation is implicit in the selected cache. Its old field and padding
-   now hold the full hash, keeping each persistent entry at 48 bytes. */
+/* Operation is implicit in the selected cache. Store result flags alongside
+   the slot state, rather than the seven padding bytes of a public value. */
 struct mt_entry {
   /* Reject an empty slot or mismatching hash from this 16-byte prefix. */
-  uint64_t hash; unsigned used,tags;
-  uint64_t a,b; mt_bdd result;
+  uint64_t hash;
+  unsigned used : 2;
+  unsigned result_flags : 2;
+  unsigned reserved : 28;
+  unsigned tags;
+  uint64_t a,b; union robdd_content result_payload;
 };
 _Static_assert(sizeof(struct mt_key)==24,"compact cache key");
-_Static_assert(sizeof(struct mt_entry)==48,"compact cache entry");
+_Static_assert(sizeof(struct mt_entry)==40,"compact cache entry");
 _Static_assert(offsetof(struct mt_entry,a)==16,"compact hash/state prefix");
+static inline mt_bdd mt_entry_result(const struct mt_entry *entry) {
+  return (mt_bdd){.r=entry->result_payload,.flags=entry->result_flags};
+}
 struct mt_generation { struct mt_entry *slots; size_t cap, count; };
 struct mt_cache {
   _Alignas(MT_CACHE_LINE) pthread_mutex_t lock;
@@ -168,11 +175,11 @@ static void mt_unpin(mt_bdd a) { release(a); }
 #define MT_MARK 4u
 #define MT_PUBLISHED 8u
 static int mt_used(const struct robdd_s *n) { return atomic_load(&n->nref_var)!=0; }
-static int mt_marked(const struct robdd_s *n) { return !!(n->true.flags&MT_MARK); }
-static int mt_published(const struct robdd_s *n) { return !!(n->true.flags&MT_PUBLISHED); }
+static int mt_marked(const struct robdd_s *n) { return !!(n->high_flags&MT_MARK); }
+static int mt_published(const struct robdd_s *n) { return !!(n->high_flags&MT_PUBLISHED); }
 /* Unused slots overlay the low edge, as C68 NOMALLOC overlays free nodes. */
-static struct robdd_s *mt_next(const struct robdd_s *n) { return n->false.r.binary; }
-static void mt_set_next(struct robdd_s *n,struct robdd_s *next) { n->false.r.binary=next; }
+static struct robdd_s *mt_next(const struct robdd_s *n) { return n->low_payload.binary; }
+static void mt_set_next(struct robdd_s *n,struct robdd_s *next) { n->low_payload.binary=next; }
 static mt_bdd mt_copy(mt_bdd a) { mt_pin(a); return a; }
 static uint64_t mt_mix(uint64_t x) {
   x+=UINT64_C(0x9e3779b97f4a7c15); x=(x^(x>>30))*UINT64_C(0xbf58476d1ce4e5b9);
@@ -250,7 +257,7 @@ static void mt_free(void *p) {
   pthread_mutex_unlock(&mt.memory_lock);
 }
 static void mt_drop_generation(struct mt_generation *g) {
-  for(size_t i=0;i<g->cap;i++) if(g->slots[i].used==1) mt_unpin(g->slots[i].result);
+  for(size_t i=0;i<g->cap;i++) if(g->slots[i].used==1) mt_unpin(mt_entry_result(&g->slots[i]));
   mt_free(g->slots); memset(g,0,sizeof(*g));
 }
 /* Caller holds the cache lock, or all mutators are stopped. Detached storage
@@ -264,9 +271,9 @@ static void mt_cache_set_old(struct mt_cache *cache,struct mt_generation generat
 }
 static void mt_mark(struct robdd_s *n) {
   if(!n || mt_marked(n)) return;
-  n->true.flags|=MT_MARK;
-  if(n->true.i==binary) mt_mark(n->true.r.binary);
-  if(n->false.i==binary) mt_mark(n->false.r.binary);
+  n->high_flags|=MT_MARK;
+  if((n->high_flags&1)==binary) mt_mark(n->high_payload.binary);
+  if((n->low_flags&1)==binary) mt_mark(n->low_payload.binary);
 }
 /* All mutators are parked. GC never allocates and never needs segment locks. */
 static void mt_collect_world(int full) {
@@ -304,9 +311,9 @@ static void mt_collect_world(int full) {
       for(unsigned i=0;i<MT_SLAB_N;i++) {
         struct robdd_s *n=&s->nodes[i];
         if(mt_used(n) && mt_marked(n)) {
-          n->true.flags&=~MT_MARK;
+          n->high_flags&=~MT_MARK;
           if(!mt_published(n)) continue; /* pinned reservation, not published yet */
-          uint64_t h=mt_node_hash(robdd_var(n),n->true,n->false);
+          uint64_t h=mt_node_hash(robdd_var(n),robdd_high(n),robdd_low(n));
           struct mt_unique *u=&mt.shards[h&(mt.segments-1)].unique;
           size_t k=(h>>mt.segment_shift)&(u->cap-1);
           while(u->slots[k]) k=(k+1)&(u->cap-1);
@@ -416,8 +423,8 @@ static void mt_return_slot(struct robdd_s *n) {
   pthread_mutex_unlock(&mt.slab_lock);
 }
 static inline void mt_candidate_init(struct robdd_s *node,unsigned var,mt_bdd high,mt_bdd low) {
-  node->true=high; node->false=low;
-  node->true.flags&=3; node->false.flags&=3;
+  node->high_payload=high.r; node->low_payload=low.r;
+  node->high_flags=high.flags&3; node->low_flags=low.flags&3;
   robdd_set_header(node,var,1);
 }
 static mt_bdd mt_intern(unsigned var,mt_bdd high,mt_bdd low,unsigned neg,struct mt_context *ctx) {
@@ -435,7 +442,7 @@ static mt_bdd mt_intern(unsigned var,mt_bdd high,mt_bdd low,unsigned neg,struct 
       uintptr_t slot=u->slots[k]; ++probes;
       if((slot&MT_UNIQUE_TAG_MASK)==fingerprint) {
         struct robdd_s *n=mt_unique_node(slot);
-        if(robdd_var(n)==(int)var && mt_eq(n->true,high) && mt_eq(n->false,low)) {
+        if(robdd_var(n)==(int)var && mt_eq(robdd_high(n),high) && mt_eq(robdd_low(n),low)) {
           mt_bdd out={.r.binary=n,.i=binary,.not=neg}; mt_pin(out); ++s->unique_hits;
           s->probes+=probes; if(probes>s->max_probe) s->max_probe=probes;
           pthread_mutex_unlock(&s->lock);
@@ -484,17 +491,17 @@ static mt_bdd mt_intern(unsigned var,mt_bdd high,mt_bdd low,unsigned neg,struct 
       }
       for(size_t j=0;j<u->cap;j++) if(u->slots[j]) {
         struct robdd_s *n=mt_unique_node(u->slots[j]);
-        size_t pos=(mt_node_hash(robdd_var(n),n->true,n->false)>>mt.segment_shift)&(replacement_cap-1);
+        size_t pos=(mt_node_hash(robdd_var(n),robdd_high(n),robdd_low(n))>>mt.segment_shift)&(replacement_cap-1);
         while(replacement[pos]) pos=(pos+1)&(replacement_cap-1);
         replacement[pos]=u->slots[j];
       }
       uintptr_t *old=u->slots; u->slots=replacement; u->cap=replacement_cap;
       replacement=NULL; replacement_cap=0;
       k=(hash>>mt.segment_shift)&(u->cap-1); while(u->slots[k]) k=(k+1)&(u->cap-1);
-      candidate->true.flags|=MT_PUBLISHED; u->slots[k]=mt_unique_pack(candidate,hash); ++u->count; ++s->inserts;
+      candidate->high_flags|=MT_PUBLISHED; u->slots[k]=mt_unique_pack(candidate,hash); ++u->count; ++s->inserts;
       pthread_mutex_unlock(&s->lock); mt_free(old);
     } else {
-      candidate->true.flags|=MT_PUBLISHED; u->slots[k]=mt_unique_pack(candidate,hash); ++u->count; ++s->inserts; pthread_mutex_unlock(&s->lock);
+      candidate->high_flags|=MT_PUBLISHED; u->slots[k]=mt_unique_pack(candidate,hash); ++u->count; ++s->inserts; pthread_mutex_unlock(&s->lock);
     }
     mt_free(replacement); return (mt_bdd){.r.binary=candidate,.i=binary,.not=neg};
   }
@@ -508,7 +515,9 @@ static mt_bdd mt_intern(unsigned var,mt_bdd high,mt_bdd low,unsigned neg,struct 
 static void mt_gen_add(struct mt_generation *g,const struct mt_key *key,uint64_t h,mt_bdd result) {
   size_t k=mt_gen_pos(g,key,h);
   if(!g->slots[k].used) {
-    g->slots[k]=(struct mt_entry){.a=key->a,.b=key->b,.hash=h,.tags=key->tags,.result=mt_copy(result),.used=1}; ++g->count;
+    mt_bdd retained=mt_copy(result);
+    g->slots[k]=(struct mt_entry){.a=key->a,.b=key->b,.hash=h,.tags=key->tags,
+      .result_payload=retained.r,.result_flags=retained.flags&3,.used=1}; ++g->count;
   }
 }
 /* Transfer an existing cache reference. The caller retires only the source
@@ -525,13 +534,13 @@ static int mt_cache_find_hashed(const struct mt_key *key,uint64_t h,mt_bdd *out)
   struct mt_cache *c=&s->cache[key->op]; mt_cache_lock(c);
   if(c->recent.cap) {
     size_t k=mt_gen_pos(&c->recent,key,h);
-    if(c->recent.slots[k].used==1) { *out=mt_copy(c->recent.slots[k].result); ++c->hits_new;
+    if(c->recent.slots[k].used==1) { *out=mt_copy(mt_entry_result(&c->recent.slots[k])); ++c->hits_new;
       pthread_mutex_unlock(&c->lock); return 1; }
   }
   if(c->old.cap) {
     size_t k=mt_gen_pos(&c->old,key,h);
     if(c->old.slots[k].used==1) {
-      *out=mt_copy(c->old.slots[k].result); ++c->hits_old;
+      *out=mt_copy(mt_entry_result(&c->old.slots[k])); ++c->hits_old;
       /* Tombstones preserve old probing chains after a promotion. */
       if(c->recent.cap && (c->recent.count+1)*4<c->recent.cap*3) {
         mt_gen_move(&c->recent,&c->old.slots[k]); ++c->promotions;

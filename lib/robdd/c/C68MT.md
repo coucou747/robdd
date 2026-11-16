@@ -32,8 +32,12 @@ le renommage et la collecte du support utilisent les parcours parallèles de
 `c68mt_walk.h`, avec les mêmes conventions fonctionnelles que C68.
 
 Sur la cible x86-64, une valeur `robdd_i` occupe **16 octets** et un nœud
-`robdd_s` **40 octets**, comme C68. Des assertions à la compilation et un
-contrôle via `stats.node_bytes` empêchent de réintroduire le format 88 octets.
+`robdd_s` **32 octets**. Les deux charges utiles de branche restent alignées
+sur 8 octets ; leurs deux octets de tags sont regroupés après les charges
+utiles. Cela évite le padding des deux valeurs de 16 octets imbriquées dans
+les nœuds de C68, qui restent à 40 octets. Les accesseurs reconstruisent une
+valeur sans indirection supplémentaire et masquent les bits internes du GC.
+Des assertions à la compilation et `stats.node_bytes` contrôlent ce format.
 Le compteur et l’indice de variable restent réunis dans `nref_var` (24/8 bits),
 avec des accès atomiques. `uid` reste sur 32 bits, non recyclé ; l’épuisement
 remonte comme échec contrôlé avant tout débordement.
@@ -105,7 +109,7 @@ d’un sondage. Après correspondance de l’empreinte, la variable et les deux
 branches sont comparées complètement pour préserver l’identité canonique.
 Les pointeurs de BDD restent ordinaires ; les mots de la table sont décodés
 avant accès au nœud. Les croissances conservent l’empreinte et le GC la
-recalcule lors de la reconstruction. Les nœuds restent à 40 octets.
+recalcule lors de la reconstruction. Les nœuds occupent 32 octets.
 
 AND et AndExists ne soumettent du travail au pool que lorsque l'indice maximal
 des opérandes dépasse strictement 30 (`MT_PARALLEL_THRESHOLD`, défini une seule
@@ -244,10 +248,14 @@ Les backends historiques conservent leur verrou et leur comportement.
 Trois caches distincts AND, AndExists et polarity_flip possèdent chacun deux
 générations par segment. La clé temporaire de requête fait **24 octets** :
 identités non recyclées des opérandes, polarités et opération. L’entrée
-persistante fait toujours **48 octets**, avec le hash complet, l’état, les
+persistante fait **40 octets**, avec le hash complet, l’état, les
 polarités, les deux identités et le résultat. L’opération est implicite dans
 le cache choisi et n’est plus dupliquée dans les entrées. Aucun bitmap ni
-identifiant de contexte n’est stocké ou comparé dans les entrées.
+identifiant de contexte n’est stocké ou comparé dans les entrées. Les deux
+bits de tags du résultat partagent le mot de contrôle avec l’état du slot ;
+seule sa charge utile de 8 octets est stockée après les identités. Les tags
+de clé gardent leurs 32 bits. Les transferts et tombstones préservent les
+tags du résultat et la propriété de sa référence protégée.
 
 Le hash et l’état occupent le préfixe de contrôle de 16 octets. Le sondage
 rejette d’abord un hash différent, puis vérifie la clé complète afin de gérer
@@ -260,7 +268,7 @@ L’allocation du tableau des segments réserve aussi le padding nécessaire et
 conserve son pointeur d’origine pour la libération et la comptabilité. Les
 caches passent de 160 à 192 octets et les segments de 608 à 704 sur la cible
 x86-64 ; le surcoût fixe est d’environ 24 Kio pour 256 segments. Les entrées
-restent à 48 octets et les nœuds à 40. Une simple déclaration d’alignement sans
+occupent 40 octets et les nœuds 32. Une simple déclaration d’alignement sans
 allocation compatible ne suffirait pas.
 
 À l’entrée d’AndExists, l’ensemble de variables est normalisé et comparé une
@@ -338,12 +346,12 @@ Les slabs ont 256 emplacements. Chaque travailleur peut réserver localement
 au plus 15 emplacements libres ; le collecteur révoque ces réserves avant de
 reconstruire les listes libres. Les identifiants 32 bits ne sont pas réutilisés,
 même lorsque les adresses le sont. Ils sont distribués par blocs aux travailleurs.
-Le format compact du nœud est celui de C68. Deux bits inutilisés du tag de
-la branche `true` portent les états interne « publié » et « marqué ». Ils ne
+Les deux charges utiles et les tags du nœud sont stockés séparément.
+Deux bits inutilisés du tag de la branche haute portent les états interne « publié » et « marqué ». Ils ne
 modifient pas les deux bits logiques table/binaire et négation. La marque est
 modifiée uniquement pendant l’arrêt global ; les tags des deux branches sont
 nettoyés avant publication d’un nœud. Les slots libres réutilisent le stockage
-de la branche `false` pour leur chaînage et gardent un en-tête nul. Aucun champ
+de la branche basse pour leur chaînage et gardent un en-tête nul. Aucun champ
 supplémentaire n’est ajouté au nœud vivant. Tout parcours brut, y compris les
 oracles C de test, doit participer au protocole `mt_enter`/`mt_leave`.
 

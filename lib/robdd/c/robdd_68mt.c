@@ -1,7 +1,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-/* Adapted copy of robdd_68.c. Keep C68's values, packed 40-byte nodes,
+/* Adapted copy of robdd_68.c. Keep C68's values, use packed 32-byte nodes,
    normalization and recursive algorithms; concurrency hooks are explicit.
    See C68MT.md for the lifetime changes required by shared unique tables. */
 #include <stdlib.h>
@@ -80,9 +80,19 @@ struct robdd_s {
   /* nref occupe les 24 bits bas, var les 8 bits hauts. */
   _Atomic uint32_t nref_var;
   uint32_t uid;
-  struct robdd_i true;
-  struct robdd_i false;
+  union robdd_content high_payload, low_payload;
+  uint8_t high_flags, low_flags;
 };
+
+/* Keep edge payloads aligned and flags together, avoiding the seven padding
+   bytes of each public value. Reconstruct values without pointer indirection.
+   The remaining high flag bits belong to the collector, not to the edge. */
+static inline struct robdd_i robdd_high(const struct robdd_s *node) {
+  return (struct robdd_i){.r=node->high_payload,.flags=node->high_flags&3};
+}
+static inline struct robdd_i robdd_low(const struct robdd_s *node) {
+  return (struct robdd_i){.r=node->low_payload,.flags=node->low_flags&3};
+}
 
 #define ROBDD68_NREF_MASK UINT32_C(0x00ffffff)
 #define ROBDD68_MAX_NREF ROBDD68_NREF_MASK
@@ -109,7 +119,7 @@ static inline void robdd_set_refcount(struct robdd_s *node, uint32_t refs) {
 _Static_assert(sizeof(struct robdd_i) == 16, "robdd_i doit rester à 16 octets");
 _Static_assert(offsetof(struct robdd_i, flags) == sizeof(union robdd_content),
                "les tags robdd_i doivent tenir après la charge utile");
-_Static_assert(sizeof(struct robdd_s) == 40, "robdd_s compact doit faire 40 octets");
+_Static_assert(sizeof(struct robdd_s) == 32, "robdd_s compact doit faire 32 octets");
 
 typedef struct robdd_i robdd;
 typedef robdd mt_bdd;
@@ -177,17 +187,17 @@ static uint64_t hash_node68(uint64_t a, uint64_t b, int var,
 }
 
 static uint64_t node_hash68(struct robdd_s *n) {
-  robdd t = n->true, f = n->false;
+  robdd t = robdd_high(n), f = robdd_low(n);
   return hash_node68(t.i == table ? t.r.table : t.r.binary->uid,
                      f.i == table ? f.r.table : f.r.binary->uid,
                      robdd_var(n), t.i == binary, f.i == binary, t.not);
 }
 static int node_equal68(struct robdd_s *a, struct robdd_s *b) {
   return robdd_var(a) == robdd_var(b) &&
-         robdd_eq(a->true, b->true) && robdd_eq(a->false, b->false);
+         robdd_eq(robdd_high(a), robdd_high(b)) && robdd_eq(robdd_low(a), robdd_low(b));
 }
 _Static_assert(sizeof(robdd)==16,"C68 value layout");
-_Static_assert(sizeof(struct robdd_s)==40,"C68 node layout");
+_Static_assert(sizeof(struct robdd_s)==32,"C68 node layout");
 static robdd true={.r.table=UINT64_MAX,.i=table};
 static robdd false={.r.table=0,.i=table};
 #include "c68mt_runtime.h"
@@ -264,11 +274,11 @@ static inline robdd and_body68(robdd a, robdd b) {
   int var = va > vb ? va : vb;
   robdd ta = a, fa = a, tb = b, fb = b;
   if (va == var) {
-    ta = a.r.binary->true; fa = a.r.binary->false;
+    ta = robdd_high(a.r.binary); fa = robdd_low(a.r.binary);
     if (a.not) { ta = not(ta); fa = not(fa); }
   }
   if (vb == var) {
-    tb = b.r.binary->true; fb = b.r.binary->false;
+    tb = robdd_high(b.r.binary); fb = robdd_low(b.r.binary);
     if (b.not) { tb = not(tb); fb = not(fb); }
   }
   robdd t,f; mt_pair(ta,tb,fa,fb,var,0,&t,&f);
@@ -384,11 +394,11 @@ static robdd and_exists_body68(robdd a, robdd b) {
   mt_safe(); /* expanded quantification; bounded cases above need no poll */
   robdd ta = a, fa = a, tb = b, fb = b;
   if (va == var) {
-    ta = a.r.binary->true; fa = a.r.binary->false;
+    ta = robdd_high(a.r.binary); fa = robdd_low(a.r.binary);
     if (a.not) { ta = not(ta); fa = not(fa); }
   }
   if (vb == var) {
-    tb = b.r.binary->true; fb = b.r.binary->false;
+    tb = robdd_high(b.r.binary); fb = robdd_low(b.r.binary);
     if (b.not) { tb = not(tb); fb = not(fb); }
   }
   robdd t,f; mt_pair(ta,tb,fa,fb,var,1,&t,&f);
@@ -491,8 +501,8 @@ static robdd polarity_flip_rec68(robdd a) {
   struct mt_key key=mt_key_make(a,robdd_of_table(0),2); uint64_t hash=mt_key_hash(&key);
   robdd out;
   if (!mt_cache_find_hashed(&key,hash,&out)) {
-    robdd yes = polarity_flip_rec68(a.r.binary->true);
-    robdd no = polarity_flip_rec68(a.r.binary->false);
+    robdd yes = polarity_flip_rec68(robdd_high(a.r.binary));
+    robdd no = polarity_flip_rec68(robdd_low(a.r.binary));
     out = polarity_flip_selected68(var) ? make(var, no, yes) : make(var, yes, no);
     release(yes); release(no);
     mt_cache_insert_hashed(&key,hash,out);
@@ -564,11 +574,11 @@ static uint64_t count_positions_cached68(robdd a, int countTrue,
   uint64_t cached;
   if (count_positions_cache_find68(cache, a.r.binary, countTrue, &cached))
     return cached;
-  uint64_t t = count_positions_cached68(a.r.binary->true, countTrue, cache, domain);
-  uint64_t f = count_positions_cached68(a.r.binary->false, countTrue, cache, domain);
+  uint64_t t = count_positions_cached68(robdd_high(a.r.binary), countTrue, cache, domain);
+  uint64_t f = count_positions_cached68(robdd_low(a.r.binary), countTrue, cache, domain);
   if (domain && domain->missing) return 0;
-  int vt = a.r.binary->true.i == table ? 5 : robdd_var(a.r.binary->true.r.binary);
-  int vf = a.r.binary->false.i == table ? 5 : robdd_var(a.r.binary->false.r.binary);
+  int vt = robdd_high(a.r.binary).i == table ? 5 : robdd_var(robdd_high(a.r.binary).r.binary);
+  int vf = robdd_low(a.r.binary).i == table ? 5 : robdd_var(robdd_low(a.r.binary).r.binary);
   assert(var > vt && var > vf);
   size_t level = domain ? domain->levels[var] : (size_t)var + 1;
   size_t lt = domain ? domain->levels[vt] : (size_t)vt + 1;
