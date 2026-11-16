@@ -272,3 +272,16 @@
  (alias runtest)
  (deps test_connect4_encoding_cli.py ../bin/main.exe)
  (action (run python3 %{dep:test_connect4_encoding_cli.py} %{dep:../bin/main.exe})))
+
+(test
+ (name test_count_nodes)
+ (libraries robdds))
+
+(test
+ (name test_swap_adjacent)
+ (libraries robdds))
+
+(rule
+ (alias runtest)
+ (deps test_symbolic_methods_cli.py ../bin/main.exe)
+ (action (run python3 %{dep:test_symbolic_methods_cli.py} %{dep:../bin/main.exe})))

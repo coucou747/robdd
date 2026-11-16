@@ -40,6 +40,12 @@ module type S = sig
   (** [count] et [iter] prennent la liste, sans doublons, de toutes les
       variables du diagramme et éventuellement de variables supplémentaires. *)
   val count : var list -> t -> int
+
+  (** Distinct reachable physical decision nodes, excluding terminals and
+      compact truth-table leaves. Sharing and complemented edges count once.
+      Uses a cache local to the call, released before returning. *)
+  val count_nodes : t -> int
+
   val iter : ((var * bool) list -> unit) -> var list -> t -> unit
   module VarsSet : sig
     include Set.S with type elt = var
@@ -54,6 +60,10 @@ module type S = sig
       et ne pas fusionner deux variables. Les variables absentes de la table
       restent inchangées. *)
   val rename_variables : var VarsMap.t -> t -> t
+
+  (** Simultaneous exchange of adjacent variable pairs. The explicit map must
+      cover the diagram and be reciprocal; C68MT requires index xor 1. *)
+  val swap_adjacent : var VarsMap.t -> t -> t
 
   (** [polarity_flip vars bdd] remplace simultanément chaque variable de [vars]
       par sa négation : le résultat en [get] vaut [fetch get' bdd], où [get']

@@ -1,0 +1,3363 @@
+{
+  "metadata": {
+    "date_utc": "2026-11-16T15:08:44.022992+00:00",
+    "platform": "Linux-6.12.113+deb13-amd64-x86_64-with-glibc2.41",
+    "ocaml": "5.4.1",
+    "git_head": "1b2a157aef25fb70bb5c258ed59d71f2b6757a83",
+    "git_diff": "diff --git a/README.md b/README.md\nindex 9912900..a70fe58 100644\n--- a/README.md\n+++ b/README.md\n@@ -788,6 +788,47 @@ variante exige aussi `--gravity` et conserve exactement `W(H+1)` variables par\n dune exec bin/main.exe -- --encoding bock-columns --gravity --width 5 --height 4 --align 4 --implementation c68\n ```\n \n+`--col-tables` construit une relation de transition par colonne et par joueur.\n+Pour chaque image ou préimage, le solveur applique `AndExists` séparément à\n+chaque relation, puis fusionne les ensembles obtenus par OU. Cette partition\n+sert à la fois à l'exploration et au négamax, avec les trois encodages et les\n+stratégies de canonisation. Elle fonctionne aussi sans gravité avec `classic`.\n+Sans cette option, chaque joueur conserve une seule relation de transition.\n+Les modes `--perft` et `--profile` permettent de comparer les deux approches.\n+\n+```sh\n+./run.sh --width 6 --height 5 --align 4 --gravity --implementation c68mt --workers 4 --encoding bock-columns --col-tables\n+```\n+\n+La bibliothèque expose cette variante par\n+`Solver.Make_with_transition_tables(Encoding)(B)(Options)`, avec\n+`Options.col_tables`. Le premier champ de chaque couche contient la liste des\n+relations. Les foncteurs existants conservent leurs signatures et la relation\n+unique.\n+\n+`count_nodes : B.t -> int` compte les nœuds de décision physiques distincts\n+accessibles depuis une racine. Les sous-graphes partagés et les liens\n+complémentés sont comptés une seule fois ; les terminaux et les feuilles en\n+table compacte sont exclus. `Robdds.Count_nodes.Make` fournit le parcours\n+générique OCaml avec cache local. C68MT utilise un parcours parallèle avec un\n+cache de visite propre à l'appel, libéré après jonction de toutes les tâches.\n+\n+Le solveur affiche ces tailles avec les nombres de possibilités. En mode\n+`--col-tables`, il détaille chaque relation de colonne, sans reconstruire leur\n+union pour l'affichage. Les lignes « Nœuds du pli » donnent les tailles des\n+quatre ensembles de la couche ; en perft, la taille correspond au ROBDD\n+regroupant les positions accessibles du pli.\n+\n+`Robdds.Monitored_robdd.Make(B)` conserve les types et opérations de `B`, et\n+ajoute `snapshot ()` et `reset ()`. Il mesure les appels publics (AND, OR,\n+AndExists, renommage, quantification, comptages, etc.) avec leurs appels et\n+temps muraux cumulés, y compris les appels qui lèvent une exception. Les\n+opérations internes de `B` ne sont pas comptées une seconde fois. La CLI\n+Puissance 4 utilise ce foncteur et affiche le bilan trié par temps décroissant\n+à la fin, pour tous les backends. Les lignes `count` et `count_nodes` incluent\n+le coût des diagnostics d'affichage ; le temps C68MT mesure l'attente de\n+l'opération entière et non la somme des temps CPU de ses workers.\n+\n Les tests dédiés comparent les plateaux décodés, les transitions, les couches\n et les résultats W/D/L à un oracle explicite. Ils couvrent les sentinelles,\n les diagonales, les dimensions égales à un et toutes les stratégies canoniques.\n@@ -806,3 +847,36 @@ Pour lancer une nouvelle campagne (cela remplace ces trois rapports) :\n dune build bin/main.exe bench/rss_monitor.exe\n python3 bench/connect4_encoding_benchmark.py _build/default/bin/main.exe _build/default/bench/rss_monitor.exe bench/connect4_encoding_comparison\n ```\n+\n+### Méthodes symboliques Puissance 4\n+\n+`--symbolic-method rename|swap|alternating` choisit la méthode ; `rename` reste\n+le défaut. `swap` remplace les transferts entre copies par une permutation des\n+paires adjacentes. `alternating` prépare les relations avec source et destination\n+échangées, puis conserve chaque pli dans la copie `pli mod 2`. Ses boucles\n+d'exploration et de négamax n'effectuent aucun renommage ni permutation. Les\n+prédicats terminaux sont construits directement pour chaque copie et les\n+résultats sont normalisés vers la copie 0 après le négamax.\n+\n+`swap` et `alternating` nécessitent `--implementation c68mt --copies 2\n+--canonicalization none`. Ils acceptent `--col-tables` ; chaque partition est\n+quantifiée avant fusion par OU. L'inversion des relations ne change ni le\n+joueur ni les règles.\n+\n+`--symbolic-benchmark` exécute le solveur silencieusement et émet des lignes\n+JSON `SYMBOLIC_PHASE` et `SYMBOLIC_RESULT`. Construction, exploration, négamax,\n+normalisation, validation et diagnostics sont mesurés séparément, avec appels\n+et temps ROBDD. Les comptages et tailles des graphes sont réservés aux diagnostics.\n+\n+La campagne reproductible et ses résultats sont décrits dans\n+[bench/connect4_symbolic.md](bench/connect4_symbolic.md). Après compilation release\n+et vérification, lancer :\n+\n+```sh\n+python3 bench/connect4_symbolic_benchmark.py \\\n+  _build/default/bin/main.exe _build/default/bench/rss_monitor.exe \\\n+  bench/connect4_symbolic\n+```\n+\n+Le script réalise exactement six mesures successives, sans répétition ni\n+échauffement, et sauvegarde Markdown, SVG et JSON après chacune.\ndiff --git a/bin/main.ml b/bin/main.ml\nindex 66afe99..b30f2e0 100644\n--- a/bin/main.ml\n+++ b/bin/main.ml\n@@ -11,8 +11,14 @@ let implementation = ref \"table\"\n let report_c_stats = ref false\n let perft = ref false\n let profile_c68 = ref false\n+let col_tables = ref false\n+let symbolic_method=ref \"rename\"\n+let symbolic_benchmark=ref false\n \n let options = [\n+  \"--symbolic-method\", Arg.Symbol ([\"rename\";\"swap\";\"alternating\"],(:=) symbolic_method), \"Méthode symbolique (défaut rename)\";\n+  \"--symbolic-benchmark\", Arg.Set symbolic_benchmark, \"Calcul silencieux et mesures JSON séparées des diagnostics\";\n+  \"--col-tables\", Arg.Set col_tables, \"Une relation de transition par colonne, fusion des images par OU\";\n   \"--encoding\", Arg.Symbol ([\"classic\";\"bock\";\"bock-columns\"], (:=) encoding), \"Encodage classic, bock (Morton) ou bock-columns (par colonnes ; défaut : classic)\";\n     \"--workers\", Arg.Set_int workers, \"Travailleurs c68MT (défaut : 4)\";\n     \"--segments\", Arg.Set_int segments, \"Segments c68MT (défaut : 256)\";\n@@ -54,12 +60,17 @@ let () =\n   if Encoding.requires_gravity && not !gravity then\n     (prerr_endline (\"L'encodage \" ^ !encoding ^ \" nécessite --gravity\"); exit 2);\n   let module Options=struct\n+    let symbolic_method = !symbolic_method\n+    let col_tables = !col_tables\n     let strategy=if !canonicalization=\"auto\" then Connect4.Canonical.default_strategy else Robdds.Quotient.of_string !canonicalization\n     let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies\n   end in\n   if (Options.copies<>2 && Options.copies<>3) || (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) then\n     (prerr_endline \"Copies incompatibles avec la canonisation\";exit 2);\n-  let module B = (val (match !implementation with\n+  if !symbolic_method<>\"rename\" && (!implementation<>\"c68mt\" || Options.copies<>2 ||\n+      Options.strategy<>Robdds.Quotient.Uncanonicalized || !perft || !profile_c68) then\n+    (prerr_endline \"--symbolic-method swap/alternating nécessite C68MT, deux copies et aucune canonisation (sans --perft/--profile)\";exit 2);\n+  let module Backend = (val (match !implementation with\n     | \"plain\" -> (module Robdds.Plain.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)\n     | \"complemented\" -> (module Robdds.Complemented.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)\n     | \"table\" -> (module Robdds.Table.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)\n@@ -76,9 +87,42 @@ let () =\n         | \"c68-noalloc\" -> (module Robdds.C68_noalloc.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)\n         | _ -> assert false)\n     | _ -> assert false)) in\n-  let module Solver = Connect4.Solver.Make_with_encoding (Encoding)(B)(Options) in\n+  let module B = Robdds.Monitored_robdd.Make(Backend) in\n+  let module Solver = Connect4.Solver.Make_with_symbolic_method (Encoding)(B)(Options) in\n+  B.reset ();\n   let c_calls_before = Robdds.C_stats.external_calls () in\n-  if !profile_c68 then begin\n+  if !symbolic_benchmark then begin\n+    let print_phase (p:Solver.profile_phase) =\n+      Printf.printf \"SYMBOLIC_PHASE {\\\"phase\\\":%S,\\\"wall_seconds\\\":%.9f,\\\"primitives\\\":[%s]}\\n%!\"\n+        p.phase p.wall_seconds (String.concat \",\" (List.map (fun (r:Solver.primitive_stat)->\n+          Printf.sprintf \"{\\\"operation\\\":%S,\\\"calls\\\":%Ld,\\\"seconds\\\":%.9f}\" r.primitive r.calls r.seconds) p.primitives)) in\n+    let _,vars,layers,(won,lost,draw),_=Solver.benchmark ~on_phase:print_phase !gravity !width !height !aligned in\n+    let phase name fn =\n+      B.reset (); let started=Unix.gettimeofday () in\n+      let result=fn () in\n+      print_phase {phase=name;wall_seconds=Unix.gettimeofday ()-.started;\n+        primitives=List.map (fun (r:B.stat)->{Solver.primitive=r.operation;calls=r.calls;seconds=r.seconds}) (B.snapshot ())};\n+      result in\n+    let initial=phase \"validation\" (fun () ->\n+      let open B in\n+      if not (equals (won &&& lost) f && equals (won &&& draw) f && equals (lost &&& draw) f) then\n+        failwith \"Résultats négamax non disjoints\";\n+      let nonterminal=List.fold_left (fun acc (_,s,_,_,_)->acc ||| s) f layers in\n+      if not (equals nonterminal (disj [won;lost;draw])) then failwith \"Classement négamax incomplet\";\n+      if fetch Encoding.empty_assignment won then \"won\"\n+      else if fetch Encoding.empty_assignment lost then \"lost\"\n+      else if fetch Encoding.empty_assignment draw then \"draw\"\n+      else failwith \"Position initiale non classée\") in\n+    let rows,totals=phase \"diagnostics\" (fun () ->\n+      let rows=List.mapi (fun row (_,s,w,l,d)->\n+        let counts=List.map (B.count vars) [s;w;l;d] in\n+        let nodes=List.map B.count_nodes [s;w;l;d] in\n+        Printf.sprintf \"{\\\"ply\\\":%d,\\\"counts\\\":[%s],\\\"nodes\\\":[%s]}\" (List.length layers-1-row)\n+          (String.concat \",\" (List.map string_of_int counts)) (String.concat \",\" (List.map string_of_int nodes))) layers in\n+      rows,List.map (B.count vars) [won;lost;draw]) in\n+    Printf.printf \"SYMBOLIC_RESULT {\\\"layers\\\":[%s],\\\"negamax\\\":[%s],\\\"initial\\\":%S}\\n%!\"\n+      (String.concat \",\" rows) (String.concat \",\" (List.map string_of_int totals)) initial\n+  end else if !profile_c68 then begin\n     let report = Solver.profile !gravity !width !height !aligned in\n     Format.printf \"Profil du solveur %s : temps mural et durées par primitive\\n\"\n       !implementation;\n@@ -110,10 +154,11 @@ let () =\n   end else if !perft then begin\n     let report = Solver.perft !gravity !width !height !aligned in\n     Format.printf \"PERFT ROBDD C68 : positions distinctes par pli (transpositions fusionnées)\\n\";\n+    Format.printf \"Nœuds du ROBDD regroupant les positions de chaque pli, hors terminaux et tables compactes.\\n\";\n     Format.printf \"Construction des contraintes et transitions : %.3f s\\n\" report.setup_seconds;\n-    Format.printf \"%5s %20s %24s\\n\" \"pli\" \"positions accessibles\" \"temps génération (s)\";\n+    Format.printf \"%5s %20s %16s %24s\\n\" \"pli\" \"positions accessibles\" \"nœuds\" \"temps génération (s)\";\n     List.iter (fun layer ->\n-      Format.printf \"%5d %20d %24.6f\\n\" layer.Solver.ply layer.Solver.positions\n+      Format.printf \"%5d %20d %16d %24.6f\\n\" layer.Solver.ply layer.Solver.positions layer.Solver.nodes\n         layer.Solver.expansion_seconds\n     ) report.layers;\n     Format.printf \"Temps cumulé d'expansion : %.3f s ; négamax non exécuté.\\n\"\n@@ -121,21 +166,26 @@ let () =\n   end else begin\n     let _, allvars, layers, (won, lost, draw),canonical_stats = Solver.won_with_stats !gravity !width !height !aligned in\n     if !report_c_stats then Option.iter(fun (s:Solver.canonical_stats)->\n-      Format.printf \"CANONICAL_STATS {\\\"relation_seconds\\\":%.6f,\\\"raw_transition_seconds\\\":%.6f,\\\"transition_seconds\\\":%.6f,\\\"expansion_seconds\\\":%.6f,\\\"canonical_domain_positions\\\":%d,\\\"group_size\\\":%d}\\n\"\n-        s.relation_seconds s.raw_transition_seconds s.transition_seconds s.expansion_seconds s.canonical_domain_positions s.group_size\n+      Format.printf \"CANONICAL_STATS {\\\"relation_seconds\\\":%.6f,\\\"raw_transition_seconds\\\":%.6f,\\\"transition_seconds\\\":%.6f,\\\"expansion_seconds\\\":%.6f,\\\"canonical_domain_positions\\\":%d,\\\"canonical_domain_nodes\\\":%d,\\\"group_size\\\":%d}\\n\"\n+        s.relation_seconds s.raw_transition_seconds s.transition_seconds s.expansion_seconds s.canonical_domain_positions s.canonical_domain_nodes s.group_size\n     ) canonical_stats;\n     Format.printf \"Couches (affichées du pli le plus profond vers le pli 0) :\\n\";\n     Format.printf \"Pli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\\n\";\n+    Format.printf \"Nœuds = nœuds de décision physiques distincts, hors terminaux et tables compactes.\\n\";\n     Format.printf \"%5s %18s %20s %20s %14s\\n\"\n       \"pli\" \"non terminales\" \"gagnées dernier coup\" \"gagnées adversaire\" \"nulles\";\n     let last_ply = List.length layers - 1 in\n     List.iteri (fun row (_, states, won, lost, draw) ->\n       let ply = last_ply - row in\n       Format.printf \"%5d %18d %20d %20d %14d\\n\" ply (B.count allvars states)\n-        (B.count allvars won) (B.count allvars lost) (B.count allvars draw)\n+        (B.count allvars won) (B.count allvars lost) (B.count allvars draw);\n+      Format.printf \"Nœuds du pli %d : non terminales:%d gagnées dernier coup:%d gagnées adversaire:%d nulles:%d\\n\"\n+        ply (B.count_nodes states) (B.count_nodes won) (B.count_nodes lost) (B.count_nodes draw)\n     ) layers;\n     Format.printf \"NEGAMAX (positions non terminales classées) => won:%10d lost:%10d draw:%10d\\n\"\n       (B.count allvars won) (B.count allvars lost) (B.count allvars draw);\n+    Format.printf \"Nœuds NEGAMAX => won:%d lost:%d draw:%d\\n\"\n+      (B.count_nodes won) (B.count_nodes lost) (B.count_nodes draw);\n     (* Le ROBDD résultat est évalué sur l'affectation vide de l'état courant,\n        exactement la graine passée à Solver.won, dans cet encodage. *)\n     let empty_board = Encoding.empty_assignment in\n@@ -148,6 +198,14 @@ let () =\n     else\n       failwith \"Le plateau initial n'appartient à aucun résultat du solveur\"\n   end;\n+  let timings=B.snapshot () in\n+  let measured=List.fold_left (fun total (row:B.stat) -> total+.row.seconds) 0. timings in\n+  Format.printf \"\\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\\n\";\n+  Format.printf \"%22s %14s %14s %10s\\n\" \"opération\" \"appels\" \"secondes\" \"% mesuré\";\n+  List.iter (fun (row:B.stat) ->\n+    Format.printf \"%22s %14Ld %14.6f %9.2f%%\\n\" row.operation row.calls row.seconds\n+      (if measured=0. then 0. else 100.*.row.seconds/.measured)) timings;\n+  Format.printf \"Les opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\\n%!\";\n   if !report_c_stats then begin\n     Format.printf \"BENCH_C_CALLS_TOTAL %d\\n\" (Robdds.C_stats.external_calls () - c_calls_before);\n     let backend = match !implementation with\ndiff --git a/lib/connect4/rules.ml b/lib/connect4/rules.ml\nindex 297e2d4..10b2456 100644\n--- a/lib/connect4/rules.ml\n+++ b/lib/connect4/rules.ml\n@@ -1,19 +1,19 @@\n let rec (--) a b = if a>b then [] else a :: ((a+1)--b)\n module Make(Encoding:Encoding.S)(F:Robdds.Intf.S with type var=Case.t) = struct\n  module E=Encoding.Make(F)\n- let create gravity sx sy aligned =\n+ let create_with_tables ?(board=0) ~col_tables gravity sx sy aligned =\n   if Encoding.requires_gravity && not gravity then invalid_arg \"Bock nécessite --gravity\";\n   let open F in\n   let allx=0--(sx-1) and ally=0--(sy-1) in\n   let allcases=List.concat (List.map (fun x -> List.map (fun y -> x,y) ally) allx) in\n-  let whites=Array.init sx (fun x -> Array.init sy (E.piece sx sy 0 true x))\n-  and blacks=Array.init sx (fun x -> Array.init sy (E.piece sx sy 0 false x)) in\n+  let whites=Array.init sx (fun x -> Array.init sy (E.piece sx sy board true x))\n+  and blacks=Array.init sx (fun x -> Array.init sy (E.piece sx sy board false x)) in\n   let coherent board =\n     E.domain sx sy board &&&\n     (if not gravity then t else conj (t :: List.concat (List.map (fun x ->\n       List.map (fun y -> not' (E.occupied sx sy board x (y+1)) ||| E.occupied sx sy board x y)\n         (0--(sy-2))) allx))) in\n-  let coherent0=coherent 0 in\n+  let coherent0=coherent board in\n   let start_aligned_y = 0 -- (sy - aligned) in\n   let start_aligned_x = 0 -- (sx - aligned) in\n   let won_horizontal color =\n@@ -40,7 +40,7 @@ module Make(Encoding:Encoding.S)(F:Robdds.Intf.S with type var=Case.t) = struct\n              ) start_aligned_x |> List.flatten in\n   let won color = coherent0 &&& disj ( List.flatten\n       [ won_horizontal color; won_vertical color; won_diag1 color; won_diag2 color]) in\n-  let prop_full = coherent0 &&& (List.map (fun (x, y) -> E.occupied sx sy 0 x y) allcases |> conj) in\n+  let prop_full = coherent0 &&& (List.map (fun (x, y) -> E.occupied sx sy board x y) allcases |> conj) in\n   let won_whites0 = won whites in\n   let won_blacks0 = won blacks in\n   let won_whites = won_whites0 &&& not' won_blacks0 in\n@@ -49,10 +49,20 @@ module Make(Encoding:Encoding.S)(F:Robdds.Intf.S with type var=Case.t) = struct\n   let ended = prop_full ||| won_whites ||| won_blacks in\n \n   let transition_between after before color =\n-    let moves=List.map (fun (x,y) ->\n+    let move (x,y) =\n       not' (E.occupied sx sy before x y) &&&\n       (if gravity && y>0 then E.occupied sx sy before x (y-1) else t) &&&\n-      E.place sx sy after before color x y) allcases in\n-    coherent after &&& coherent before &&& disj moves in\n+      E.place sx sy after before color x y in\n+    let domain=coherent after &&& coherent before in\n+    let groups=if col_tables then\n+      List.map (fun x -> List.map (fun y -> x,y) ally) allx else [allcases] in\n+    List.map (fun cells -> domain &&& disj (List.map move cells)) groups in\n   coherent0,won_whites0,won_whites,won_blacks,draw,ended,transition_between\n+\n+ let create gravity sx sy aligned =\n+   let coherent,won0,won,lost,draw,ended,transitions=\n+     create_with_tables ~col_tables:false gravity sx sy aligned in\n+   let transition after before color=match transitions after before color with\n+     | [relation] -> relation | _ -> assert false in\n+   coherent,won0,won,lost,draw,ended,transition\n end\ndiff --git a/lib/connect4/solver.ml b/lib/connect4/solver.ml\nindex c012433..989433d 100644\n--- a/lib/connect4/solver.ml\n+++ b/lib/connect4/solver.ml\n@@ -1,16 +1,20 @@\n-module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var = Case.t)\n-  (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) = struct\n+module Make_with_symbolic_method (Encoding:Encoding.S) (Backend : Robdds.Intf.S with type var = Case.t)\n+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int val col_tables:bool val symbolic_method:string end) = struct\n+  module F=Robdds.Monitored_robdd.Make(Backend)\n+  let alternating=O.symbolic_method=\"alternating\"\n+  let ()=if not (List.mem O.symbolic_method [\"rename\";\"swap\";\"alternating\"]) then invalid_arg \"symbolic_method\"\n+  let ()=if O.symbolic_method<>\"rename\" && (O.copies<>2 || O.strategy<>Robdds.Quotient.Uncanonicalized) then invalid_arg \"Méthode symbolique : deux copies sans canonisation requises\"\n   let () = if (O.copies<>2 && O.copies<>3) ||\n     (O.strategy<>Robdds.Quotient.Uncanonicalized && O.copies<>3) then\n     invalid_arg \"La canonisation nécessite trois copies (sinon deux ou trois)\"\n \n-  type perft_layer = { ply : int; positions : int; expansion_seconds : float }\n+  type perft_layer = { ply : int; positions : int; nodes : int; expansion_seconds : float }\n   type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }\n   type primitive_stat = { primitive : string; calls : int64; seconds : float }\n   type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }\n   type profile_report = { phases : profile_phase list }\n   type canonical_stats={relation_seconds:float;raw_transition_seconds:float;transition_seconds:float;\n-                        expansion_seconds:float;canonical_domain_positions:int;group_size:int}\n+                        expansion_seconds:float;canonical_domain_positions:int;canonical_domain_nodes:int;group_size:int}\n \n   let profile_phase phase wall_seconds before after ocaml_before ocaml_after =\n     let backend_primitives = Array.to_list (Array.mapi (fun i name -> {\n@@ -41,12 +45,22 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n      [states] contient les positions non terminales, et les trois derniers\n      champs les positions terminales découvertes à ce pli. [won] et [lost]\n      sont relatifs au joueur qui vient de jouer pour atteindre ce pli. *)\n-  type layer = F.t * F.t * F.t * F.t * F.t\n-  let solve ~compute_outcome ~profile ~report_progress gravity sx sy aligned =\n+  type layer = F.t list * F.t * F.t * F.t * F.t\n+  let solve ?(on_phase=fun _ -> ()) ?(measured=false) ~compute_outcome ~profile ~report_progress gravity sx sy aligned =\n   if profile then begin\n     Robdds.C_stats.c68_profile_reset ();\n     Robdds.C_stats.ocaml_remove_profile_reset ();\n   end;\n+  F.reset ();\n+  let measured_phases=ref [] in\n+  let phase_started=ref (Unix.gettimeofday ()) in\n+  let finish_phase phase =\n+    let now=Unix.gettimeofday () in\n+    let primitives=List.map (fun (r:F.stat)->{primitive=r.operation;calls=r.calls;seconds=r.seconds}) (F.snapshot ()) in\n+    let row={phase;wall_seconds=now -. !phase_started;primitives} in\n+    measured_phases := row :: !measured_phases;\n+    if measured then on_phase row;\n+    F.reset (); phase_started:=Unix.gettimeofday () in\n   let started_at = Unix.gettimeofday () in\n   let open F in\n   let module E=Encoding.Make(F) in\n@@ -56,32 +70,53 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n   let count_transition_solutions=count (allvars @ board_vars 1) in\n   let module R=Rules.Make(Encoding)(F) in\n   let coherent0,won_whites0,won_whites,won_blacks,draw,ended,transition_between=\n-    R.create gravity sx sy aligned in\n+    R.create_with_tables ~col_tables:O.col_tables gravity sx sy aligned in\n   if report_progress then begin\n-    Format.printf \"Positions cohérentes sur le plateau courant : %d\\n%!\" (count_solutions coherent0);\n-    Format.printf \"Positions où le premier joueur a déjà gagné : %d\\n%!\" (count_solutions won_whites0);\n-    Format.printf \"Positions terminales nulles : %d\\n%!\" (count_solutions draw);\n-    Format.printf \"Positions terminales (victoire ou nul) : %d\\n%!\" (count_solutions ended)\n+    Format.printf \"Positions cohérentes sur le plateau courant : %d ; %d nœuds\\n%!\" (count_solutions coherent0) (count_nodes coherent0);\n+    Format.printf \"Positions où le premier joueur a déjà gagné : %d ; %d nœuds\\n%!\" (count_solutions won_whites0) (count_nodes won_whites0);\n+    Format.printf \"Positions terminales nulles : %d ; %d nœuds\\n%!\" (count_solutions draw) (count_nodes draw);\n+    Format.printf \"Positions terminales (victoire ou nul) : %d ; %d nœuds\\n%!\" (count_solutions ended) (count_nodes ended)\n   end;\n   let vars_toremove board=VarsSet.from_list (board_vars board) in\n   let vars_rename_map from to_=VarsMap.from_list (Encoding.renaming sx sy from to_) in\n   let vars_rename_map1to0 = vars_rename_map 1 0 in\n   let vars_rename_map0to1 = vars_rename_map 0 1 in\n+  let swap_map=VarsMap.from_list (Encoding.renaming sx sy 0 1 @ Encoding.renaming sx sy 1 0) in\n+  let transfer map state=if O.symbolic_method=\"swap\" then swap_adjacent swap_map state\n+    else rename_variables map state in\n+  let terminal0=won_whites,won_blacks,draw,ended in\n+  let terminal1=if alternating then\n+    let _,_,w,l,d,e,_=R.create_with_tables ~board:1 ~col_tables:O.col_tables gravity sx sy aligned in\n+    w,l,d,e else terminal0 in\n+  let terminals=[|terminal0;terminal1|] in\n   let vars_toremove0 = vars_toremove 0 in\n   let vars_toremove1 = vars_toremove 1 in\n   (* Préimage d'un ensemble de positions : joindre l'état courant à la\n      transition, éliminer ses variables, puis renommer l'état suivant en état\n      courant. [ended] empêche de jouer après une victoire ou un nul. *)\n-  let raw_before transition state =\n+  let union_images image = function\n+    | [] -> f\n+    | [relation] -> image relation\n+    | relations ->\n+        (* Quantify every partition before the grouped union. On the native\n+           backends disj uses De Morgan and a single multi_and call. *)\n+        let images=List.map image relations in\n+        disj images in\n+  let raw_before relations state =\n     not' ended &&&\n-    rename_variables vars_rename_map1to0\n-      (and_exists vars_toremove0 state transition) in\n+    transfer vars_rename_map1to0\n+      (union_images (and_exists vars_toremove0 state) relations) in\n   (* Image directe : renommer l'état courant en état suivant, joindre la\n      transition, puis éliminer l'ancien état. *)\n-  let raw_after transition state = and_exists vars_toremove1\n-      (rename_variables vars_rename_map0to1 state) transition in\n-  let transition_whites = transition_between 0 1 true\n-  and transition_blacks = transition_between 0 1 false in\n+  let raw_after relations state =\n+    let state=transfer vars_rename_map0to1 state in\n+    union_images (and_exists vars_toremove1 state) relations in\n+  let transitions=[|transition_between 0 1 true; transition_between 0 1 false|] in\n+  let reverse_transitions=if alternating then Array.map (List.map (swap_adjacent swap_map)) transitions else transitions in\n+  let oriented source player=if source=0 then reverse_transitions.(player) else transitions.(player) in\n+  (* Layers retain the player index internally; no merged transition is built\n+     for progress counts, canonical arcs, or the returned partitioned layers. *)\n+  let transition_whites=0 and transition_blacks=1 in\n   let module Q=Robdds.Quotient.Make(F) in\n   let canonical=O.strategy<>Robdds.Quotient.Uncanonicalized in\n   let group_size,context=if not canonical then 1,None else\n@@ -90,23 +125,43 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n     group_size,Some c in\n   let expand value=match context with None->value | Some c->Q.expand c value in\n   let restrict value=match context with None->value | Some c->value &&& Q.is_canonical c 0 in\n-  let arcs=match context with None->None | Some c->Some (Array.init 2 (fun i->\n-    Q.arc O.strategy ~source:c ~target:c ~relation:(lazy (\n-      transition_between 1 2 (i=0) &&& rename_variables (vars_rename_map 0 2) (not' ended))))) in\n-  let arc transition=match arcs with None->assert false | Some a->a.(if equals transition transition_whites then 0 else 1) in\n+  let arcs=match context with None->None | Some c->\n+    let playable=lazy (rename_variables (vars_rename_map 0 2) (not' ended)) in\n+    Some (Array.init 2 (fun i->\n+      let relations=lazy (transition_between 1 2 (i=0)) in\n+      List.mapi (fun column _ ->\n+        Q.arc O.strategy ~source:c ~target:c ~relation:(lazy (\n+          List.nth (Lazy.force relations) column &&& Lazy.force playable))) transitions.(i))) in\n+  let arcs_for player=match arcs with None->assert false | Some a->a.(player) in\n   let before transition state=match context with\n-    | None->raw_before transition state\n-    | Some _->restrict (not' ended &&& (arc transition).before state) in\n+    | None->if alternating then\n+        let source=transition mod 2 in\n+        let _,_,_,ended=terminals.(source) in\n+        not' ended &&& union_images (and_exists (vars_toremove (1-source)) state) (oriented source transition)\n+      else raw_before transitions.(transition) state\n+    | Some _->restrict (not' ended &&& union_images (fun arc -> arc.Q.before state) (arcs_for transition)) in\n   let after transition state=match context with\n-    | None->raw_after transition state\n-    | Some _->(arc transition).after state in\n-  if report_progress then\n-    Format.printf \"Transitions légales du premier joueur (état courant vers suivant) : %d\\n%!\"\n-      (count_transition_solutions transition_whites);\n+    | None->if alternating then\n+        let source=transition mod 2 in\n+        union_images (and_exists (vars_toremove source) state) (oriented source transition)\n+      else raw_after transitions.(transition) state\n+    | Some _->union_images (fun arc -> arc.Q.after state) (arcs_for transition) in\n+  if report_progress then begin\n+    if O.col_tables then begin\n+      Format.printf \"Transitions légales du premier joueur : %d relations, une par colonne\\n%!\" sx;\n+      List.iteri (fun column relation ->\n+        Format.printf \"  Colonne %d : %d transitions ; %d nœuds\\n%!\"\n+          (column+1) (count_transition_solutions relation) (count_nodes relation)) transitions.(transition_whites)\n+    end else match transitions.(transition_whites) with\n+      | [relation] -> Format.printf \"Transitions légales du premier joueur (état courant vers suivant) : %d ; %d nœuds\\n%!\"\n+          (count_transition_solutions relation) (count_nodes relation)\n+      | _ -> assert false\n+  end;\n   let initial_board = E.empty sx sy 0 in\n   let setup_seconds = Unix.gettimeofday () -. started_at in\n   let setup_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in\n   let setup_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in\n+  finish_phase \"construction\";\n   let layer_times = ref [] in\n   (* Explore les positions par nombre de coups. Les positions terminales sont\n      sorties de [next] et gardées à part ; seules les positions non terminales\n@@ -115,10 +170,14 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n      à la position initiale. *)\n   let rec allstates ply current current_transition next_transition won_current won_other draw out =\n       if report_progress then\n-        Printf.printf \"Exploration du pli %d : %d positions non terminales\\n%!\"\n-          ply (count_solutions (expand current));\n+        Printf.printf \"Exploration du pli %d : %d positions non terminales ; %d nœuds\\n%!\"\n+          ply (count (board_vars (if alternating then ply mod 2 else 0)) (expand current)) (count_nodes (expand current));\n       let expansion_started = Unix.gettimeofday () in\n       let next = after current_transition current in\n+      let won_current,won_other,draw=if alternating then\n+        let w,l,d,_=terminals.((ply+1) mod 2) in\n+        if current_transition=0 then w,l,d else l,w,d\n+        else won_current,won_other,draw in\n       let next_and_won_current = next &&& won_current in\n       let next_and_won_other = next &&& won_other in\n       let next_and_draw = next &&& draw in\n@@ -144,9 +203,10 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n      est nul s'il peut mener à un nul et qu'aucun coup ne gagne ; sinon il est\n      perdant. Les rôles gagnant/perdant s'inversent à chaque pli. *)\n   let negamax layers =\n+    let totals=Array.make 2 (f,f,f) in\n     let last_ply=List.length layers-1 in\n-    let _,_,_,allwon,alllost,alldraw,_ = List.fold_left\n-      (fun (_nextwon,nextlost,nextdraw,allwon,alllost,alldraw,ply)\n+    let _ = List.fold_left\n+      (fun (_nextwon,nextlost,nextdraw,ply)\n            (transition,states,won,lost,draw) ->\n         (* Terminal [won] is a win for the previous mover, hence a loss\n            for the player to move. Keep this convention at every layer. *)\n@@ -154,15 +214,20 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n         let states_draw=states &&& before transition nextdraw &&& not' states_won in\n         let states_lost=states &&& not' (states_won ||| states_draw) in\n         let first_won,first_lost=if ply mod 2=0 then states_won,states_lost else states_lost,states_won in\n-        let allwon=allwon ||| first_won and alllost=alllost ||| first_lost\n-        and alldraw=alldraw ||| states_draw in\n+        let copy=if alternating then ply mod 2 else 0 in\n+        let aw,al,ad=totals.(copy) in\n+        totals.(copy)<-(aw ||| first_won,al ||| first_lost,ad ||| states_draw);\n+        let allwon,alllost,alldraw=totals.(copy) in\n+        let count_solutions=count (board_vars copy) in\n         if report_progress then\n-          Printf.printf \"Négamax, couches plus profondes déjà classées — gagnantes : %d, perdantes : %d, nulles : %d\\n%!\"\n-            (count_solutions (expand allwon)) (count_solutions (expand alllost)) (count_solutions (expand alldraw));\n+          Printf.printf \"Négamax, couches plus profondes déjà classées — gagnantes : %d (%d nœuds), perdantes : %d (%d nœuds), nulles : %d (%d nœuds)\\n%!\"\n+            (count_solutions (expand allwon)) (count_nodes (expand allwon))\n+            (count_solutions (expand alllost)) (count_nodes (expand alllost))\n+            (count_solutions (expand alldraw)) (count_nodes (expand alldraw));\n         lost ||| states_won,won ||| states_lost,draw ||| states_draw,\n-        allwon,alllost,alldraw,ply-1)\n-      (f,f,f,f,f,f,last_ply) layers in\n-    allwon,alllost,alldraw\n+        ply-1)\n+      (f,f,f,last_ply) layers in\n+    totals\n   in\n   (* La graine est bien la position vide, avec le premier joueur aux traits. *)\n   let expansion_started = Unix.gettimeofday () in\n@@ -171,20 +236,24 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n   let expansion_seconds = Unix.gettimeofday () -. expansion_started in\n   let expansion_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in\n   let expansion_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in\n+  finish_phase \"exploration\";\n   let last_ply = List.length li - 1 in\n   let perft_layers = if compute_outcome then [] else List.mapi (fun row (_, states, won, lost, draw) ->\n     let ply = last_ply - row in\n-    let positions = count_solutions (expand states) + count_solutions (expand won) +\n-                    count_solutions (expand lost) + count_solutions (expand draw) in\n+    let count_layer=count (board_vars (if alternating then ply mod 2 else 0)) in\n+    let positions = count_layer (expand states) + count_layer (expand won) +\n+                    count_layer (expand lost) + count_layer (expand draw) in\n+    let nodes=count_nodes (disj (List.map expand [states;won;lost;draw])) in\n     let expansion_seconds = match List.assoc_opt ply !layer_times with\n       | Some seconds -> seconds\n       | None -> 0.\n-    in { ply; positions; expansion_seconds }) li |> List.rev in\n+    in { ply; positions; nodes; expansion_seconds }) li |> List.rev in\n   let negamax_started = Unix.gettimeofday () in\n-  let outcomes = if compute_outcome then negamax li else f, f, f in\n+  let outcomes = if compute_outcome then negamax li else Array.make 2 (f,f,f) in\n   let negamax_seconds = if compute_outcome then Unix.gettimeofday () -. negamax_started else 0. in\n   let negamax_stats = if profile then Robdds.C_stats.c68_profile_snapshot () else [||] in\n   let negamax_ocaml_stats = if profile then Robdds.C_stats.ocaml_remove_profile_snapshot () else [||] in\n+  finish_phase \"negamax\";\n   if profile then Robdds.C_stats.ocaml_remove_profile_stop ();\n   let profile_report = if profile then {\n     phases = [\n@@ -197,16 +266,28 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n         expansion_stats negamax_stats expansion_ocaml_stats negamax_ocaml_stats\n     ]\n   } else { phases = [] } in\n-  let li=List.map (fun (r,s,w,l,d)->r,expand s,expand w,expand l,expand d) li in\n-  let w,l,d=outcomes in\n-  let outcomes=expand w,expand l,expand d in\n+  let normalize copy value=expand (if alternating && copy=1 then rename_variables vars_rename_map1to0 value else value) in\n+  let li=List.map (fun (player,s,w,l,d)->\n+    let norm=normalize (if alternating then player else 0) in\n+    transitions.(player),norm s,norm w,norm l,norm d) li in\n+  let w,l,d=outcomes.(0) and w1,l1,d1=outcomes.(1) in\n+  let outcomes=if alternating then\n+    w ||| normalize 1 w1,l ||| normalize 1 l1,d ||| normalize 1 d1 else expand w,expand l,expand d in\n+  finish_phase \"normalisation\";\n+  let profile_report=if measured then {phases=List.rev !measured_phases} else profile_report in\n   let canonical_stats=Option.map(fun c->\n     {relation_seconds=c.Q.stats.relation_seconds;raw_transition_seconds=c.stats.raw_transition_seconds;\n      transition_seconds=c.stats.transition_seconds;expansion_seconds=c.stats.expansion_seconds;\n-     canonical_domain_positions=count_solutions c.canonical;group_size}) context in\n+     canonical_domain_positions=count_solutions c.canonical;\n+     canonical_domain_nodes=count_nodes c.canonical;group_size}) context in\n   debug, allvars, li, outcomes,\n   { setup_seconds; expansion_seconds; layers = perft_layers }, profile_report,canonical_stats\n \n+  let benchmark ?(on_phase=fun _ -> ()) gravity sx sy aligned =\n+    let debug,vars,layers,outcomes,_,report,_ =\n+      solve ~on_phase ~measured:true ~compute_outcome:true ~profile:false ~report_progress:false gravity sx sy aligned in\n+    debug,vars,layers,outcomes,report\n+\n   let won gravity sx sy aligned =\n     let debug, vars, layers, outcomes, _, _,_ =\n       solve ~compute_outcome:true ~profile:false ~report_progress:true gravity sx sy aligned in\n@@ -229,6 +310,29 @@ module Make_with_encoding (Encoding:Encoding.S) (F : Robdds.Intf.S with type var\n \n end\n \n+module Make_with_transition_tables (Encoding:Encoding.S) (F:Robdds.Intf.S with type var=Case.t)\n+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int val col_tables:bool end) =\n+  Make_with_symbolic_method(Encoding)(F)(struct include O let symbolic_method=\"rename\" end)\n+\n+(* Preserve the historical public layers, whose first field is one ROBDD. *)\n+module Make_with_encoding (Encoding:Encoding.S) (F:Robdds.Intf.S with type var=Case.t)\n+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) = struct\n+  module Core=Make_with_transition_tables(Encoding)(F)(struct include O let col_tables=false end)\n+  include (Core : module type of Core with type layer := Core.layer\n+    and type perft_layer = Core.perft_layer and type perft_report = Core.perft_report\n+    and type primitive_stat = Core.primitive_stat and type profile_phase = Core.profile_phase\n+    and type profile_report = Core.profile_report and type canonical_stats = Core.canonical_stats)\n+  type layer=F.t * F.t * F.t * F.t * F.t\n+  let single_layers layers=List.map (fun (relations,s,w,l,d) -> match relations with\n+    | [relation] -> relation,s,w,l,d | _ -> assert false) layers\n+  let won gravity sx sy aligned =\n+    let debug,vars,layers,outcomes=Core.won gravity sx sy aligned in\n+    debug,vars,single_layers layers,outcomes\n+  let won_with_stats gravity sx sy aligned =\n+    let debug,vars,layers,outcomes,stats=Core.won_with_stats gravity sx sy aligned in\n+    debug,vars,single_layers layers,outcomes,stats\n+end\n+\n module Make_with_options = Make_with_encoding(Encoding.Classic)\n \n module Make(F:Robdds.Intf.S with type var=Case.t)=Make_with_options(F)(struct\ndiff --git a/lib/connect4/solver.mli b/lib/connect4/solver.mli\nindex 46bd80a..dde4449 100644\n--- a/lib/connect4/solver.mli\n+++ b/lib/connect4/solver.mli\n@@ -1,13 +1,109 @@\n+(** [col_tables=true] keeps one transition ROBDD per column and player.\n+    Images and preimages quantify each partition before merging their results.\n+    Without partitioning, the transition list contains exactly one ROBDD. *)\n+module Make_with_symbolic_method (Encoding:Encoding.S) (B : Robdds.Intf.S with type var = Case.t)\n+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int val col_tables:bool val symbolic_method:string end) : sig\n+  type layer = B.t list * B.t * B.t * B.t * B.t\n+  type perft_layer = { ply : int; positions : int; nodes : int; expansion_seconds : float }\n+  type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }\n+  type primitive_stat = { primitive : string; calls : int64; seconds : float }\n+  type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }\n+  type profile_report = { phases : profile_phase list }\n+  type canonical_stats={relation_seconds:float;raw_transition_seconds:float;transition_seconds:float;\n+                        expansion_seconds:float;canonical_domain_positions:int;canonical_domain_nodes:int;group_size:int}\n+\n+  (** [won gravity width height aligned] calcule les positions accessibles et\n+      leur classement. La recherche part du plateau vide, avec le premier\n+      joueur aux traits. Le résultat contient une fonction d'affichage, les\n+      variables du plateau, les couches dans l'ordre inverse de leur découverte\n+      (du pli le plus profond au pli 0) et les ensembles classés par négamax.\n+      Chaque couche est (liste de transitions à jouer depuis ce pli, positions non\n+      terminales, victoires du joueur qui vient de jouer, victoires de son\n+      adversaire, nulles). Les trois ensembles terminaux sont ceux découverts\n+      à ce pli ; les positions non terminales sont classées par négamax.\n+      Les trois ensembles finaux sont relatifs au premier joueur : victoire\n+      du premier joueur, victoire du second, puis nul. La\n+      dernière couche de la liste décrit le pli 0, le plateau vide. *)\n+  val benchmark : ?on_phase:(profile_phase -> unit) -> bool -> int -> int -> int ->\n+    (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t) * profile_report\n+\n+  val won : bool -> int -> int -> int ->\n+    (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t)\n+\n+  (** [perft gravity width height aligned] explore les positions accessibles\n+      avec ce ROBDD sans exécuter le négamax. Les positions identiques à un\n+      même pli sont fusionnées par le ROBDD : [positions] compte donc des\n+      plateaux distincts, pas des séquences de coups. Les durées mesurent la\n+      génération des transitions, par pli, séparément de la construction du\n+      modèle de jeu. *)\n+  val won_with_stats : bool -> int -> int -> int ->\n+    (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t) * canonical_stats option\n+  val perft : bool -> int -> int -> int -> perft_report\n+\n+  (** [profile gravity width height aligned] exécute le solveur complet et\n+      sépare construction, exploration avant négamax et négamax. Pour chaque\n+      phase, le temps mural total est donné avec les durées inclusives mesurées\n+      dans les primitives du backend C68. *)\n+  val profile : bool -> int -> int -> int -> profile_report\n+end\n+\n+(** [col_tables=true] keeps one transition ROBDD per column and player.\n+    Images and preimages quantify each partition before merging their results.\n+    Without partitioning, the transition list contains exactly one ROBDD. *)\n+module Make_with_transition_tables (Encoding:Encoding.S) (B : Robdds.Intf.S with type var = Case.t)\n+  (O:sig val strategy:Robdds.Quotient.strategy val copies:int val col_tables:bool end) : sig\n+  type layer = B.t list * B.t * B.t * B.t * B.t\n+  type perft_layer = { ply : int; positions : int; nodes : int; expansion_seconds : float }\n+  type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }\n+  type primitive_stat = { primitive : string; calls : int64; seconds : float }\n+  type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }\n+  type profile_report = { phases : profile_phase list }\n+  type canonical_stats={relation_seconds:float;raw_transition_seconds:float;transition_seconds:float;\n+                        expansion_seconds:float;canonical_domain_positions:int;canonical_domain_nodes:int;group_size:int}\n+\n+  (** [won gravity width height aligned] calcule les positions accessibles et\n+      leur classement. La recherche part du plateau vide, avec le premier\n+      joueur aux traits. Le résultat contient une fonction d'affichage, les\n+      variables du plateau, les couches dans l'ordre inverse de leur découverte\n+      (du pli le plus profond au pli 0) et les ensembles classés par négamax.\n+      Chaque couche est (liste de transitions à jouer depuis ce pli, positions non\n+      terminales, victoires du joueur qui vient de jouer, victoires de son\n+      adversaire, nulles). Les trois ensembles terminaux sont ceux découverts\n+      à ce pli ; les positions non terminales sont classées par négamax.\n+      Les trois ensembles finaux sont relatifs au premier joueur : victoire\n+      du premier joueur, victoire du second, puis nul. La\n+      dernière couche de la liste décrit le pli 0, le plateau vide. *)\n+  val won : bool -> int -> int -> int ->\n+    (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t)\n+\n+  (** [perft gravity width height aligned] explore les positions accessibles\n+      avec ce ROBDD sans exécuter le négamax. Les positions identiques à un\n+      même pli sont fusionnées par le ROBDD : [positions] compte donc des\n+      plateaux distincts, pas des séquences de coups. Les durées mesurent la\n+      génération des transitions, par pli, séparément de la construction du\n+      modèle de jeu. *)\n+  val won_with_stats : bool -> int -> int -> int ->\n+    (B.t -> unit) * Case.t list * layer list * (B.t * B.t * B.t) * canonical_stats option\n+  val perft : bool -> int -> int -> int -> perft_report\n+\n+  (** [profile gravity width height aligned] exécute le solveur complet et\n+      sépare construction, exploration avant négamax et négamax. Pour chaque\n+      phase, le temps mural total est donné avec les durées inclusives mesurées\n+      dans les primitives du backend C68. *)\n+  val profile : bool -> int -> int -> int -> profile_report\n+end\n+\n+\n module Make_with_encoding (Encoding:Encoding.S) (B : Robdds.Intf.S with type var = Case.t)\n   (O:sig val strategy:Robdds.Quotient.strategy val copies:int end) : sig\n   type layer = B.t * B.t * B.t * B.t * B.t\n-  type perft_layer = { ply : int; positions : int; expansion_seconds : float }\n+  type perft_layer = { ply : int; positions : int; nodes : int; expansion_seconds : float }\n   type perft_report = { setup_seconds : float; expansion_seconds : float; layers : perft_layer list }\n   type primitive_stat = { primitive : string; calls : int64; seconds : float }\n   type profile_phase = { phase : string; wall_seconds : float; primitives : primitive_stat list }\n   type profile_report = { phases : profile_phase list }\n   type canonical_stats={relation_seconds:float;raw_transition_seconds:float;transition_seconds:float;\n-                        expansion_seconds:float;canonical_domain_positions:int;group_size:int}\n+                        expansion_seconds:float;canonical_domain_positions:int;canonical_domain_nodes:int;group_size:int}\n \n   (** [won gravity width height aligned] calcule les positions accessibles et\n       leur classement. La recherche part du plateau vide, avec le premier\ndiff --git a/lib/robdd/c/C68MT.md b/lib/robdd/c/C68MT.md\nindex 2b69b67..97cf2ea 100644\n--- a/lib/robdd/c/C68MT.md\n+++ b/lib/robdd/c/C68MT.md\n@@ -225,6 +225,16 @@ Les tableaux peuvent ainsi être vidés par un GC complet, même au milieu du\n comptage. Leur agrandissement et leur remplacement allouent hors verrou ; un\n refus d’agrandissement peut conduire à une petite table et à des recalculs.\n \n+`count_nodes` utilise aussi le pool existant et un cache partagé propre à\n+l'appel, mais mémorise les identifiants des nœuds déjà visités. Une insertion\n+atomique réussie autorise un seul worker à compter et parcourir ce nœud ; les\n+compteurs privés des workers sont additionnés après jonction. Les polarités\n+d'une même adresse comptent une seule fois, les terminaux et tables compactes\n+ne comptent pas. Le cache et ses blocs sont libérés à la fin de l'appel, y\n+compris en cas d'échec. Contrairement au mémo numérique de `count`, ce cache\n+de visite reste intact pendant les GC : le purger pourrait compter deux fois\n+un sous-graphe. Ses allocations participent au budget natif.\n+\n La collecte du support visite chaque nœud physique une fois et fusionne les\n bitsets locaux après jonction. Le comptage mémorise le nombre d’affectations\n du nœud physique ; les arêtes complémentaires en déduisent leur compte par\n@@ -543,3 +553,19 @@ les jeux complets.\n Pour une campagne composée uniquement de jeux, le lanceur choisit par défaut\n 45 secondes et MT 4/8/16, avec C68 comme référence. Le graphique des jeux exclut\n MT 1 et MT 2 et affiche le CPU cumulé en complément du temps écoulé.\n+\n+### Permutation simultanée des paires\n+\n+`swap_adjacent` échange les indices `i` et `i xor 1`. La correspondance OCaml\n+est explicite, réciproque et doit couvrir le support ; elle reconstruit les\n+métadonnées, sans modifier le contrat ordonné de `rename_variables`.\n+Le noyau réutilise le pool et le parcours parallèle, sans collecte préalable\n+du support. Il transpose les quatre cofacteurs de chaque paire, puis reconstruit\n+les deux niveaux dans l'ordre décroissant. Trois masques fixes permutent les\n+six variables des tables compactes. Les liens complémentés sont normalisés\n+pour la mémoïsation, puis réappliqués au résultat.\n+\n+Le cache partagé appartient à cet appel uniquement. Chaque résultat publié\n+possède une référence ; les générations, blocs et références sont libérés\n+après jonction de toutes les tâches, même après un échec d'allocation. Ce cache\n+ne participe pas aux purges de récupération mémoire.\ndiff --git a/lib/robdd/c/backend.h b/lib/robdd/c/backend.h\nindex 0aa8ec4..8395a89 100644\n--- a/lib/robdd/c/backend.h\n+++ b/lib/robdd/c/backend.h\n@@ -52,6 +52,8 @@ static void *robdd_multi_and_fallback(const struct robdd_backend *backend,\n    résultats suivent l'arithmétique modulaire des entiers OCaml. */\n enum robdd_count_status robdd_count(const struct robdd_backend *, const void *,\n                                     const int *, size_t, uintptr_t *);\n+void *backend_68mt_swap_adjacent(const void *);\n+enum robdd_count_status backend_68mt_count_nodes(const void *, uintptr_t *);\n /* Les six variables de poids faible sont encodées dans la table. */\n static int table_top(uint64_t t) {\n   int v;\ndiff --git a/lib/robdd/c/backend_68mt.c b/lib/robdd/c/backend_68mt.c\nindex 9619cb3..ba13c31 100644\n--- a/lib/robdd/c/backend_68mt.c\n+++ b/lib/robdd/c/backend_68mt.c\n@@ -580,6 +580,18 @@ static int mt_rename_impl(const void *root,const int *from,const int *to,size_t\n   *out=boxed; *support=original; *support_count=count; return 0;\n }\n \n+void *backend_68mt_swap_adjacent(const void *root) {\n+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);\n+  struct mt_context *saved=mt_current_context; mt_current_context=&ctx;\n+  struct mt_walk_job job={.ctx=&ctx,.mode=MT_WALK_SWAP}; atomic_init(&job.error,0);\n+  mt_bdd result=mt_table(0);\n+  if(mt_walk_cache_init(&job,MT_WALK_SWAP)) result=mt_walk_run(&job,*(const mt_bdd *)root);\n+  mt_walk_cache_clear(&job.cache);\n+  void *out=NULL;\n+  if(!atomic_load(&ctx.failed)) out=mt_box(result); else mt_unpin(result);\n+  mt_current_context=saved; mt_leave(); return out;\n+}\n+\n static void *mt_remove_native(const void *root,const int *vars,size_t n) {\n   mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);\n   struct mt_context *saved=mt_current_context; mt_current_context=&ctx;\n@@ -622,6 +634,24 @@ static enum robdd_count_status mt_count_native(const void *root,const int *vars,\n   mt_current_context=saved; mt_leave(); return status;\n }\n \n+enum robdd_count_status backend_68mt_count_nodes(const void *root,uintptr_t *out) {\n+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);\n+  struct mt_context *saved=mt_current_context; mt_current_context=&ctx;\n+  struct mt_walk_job job={.ctx=&ctx,.mode=MT_WALK_NODES}; atomic_init(&job.error,0);\n+  mt_bdd value=*(const mt_bdd *)root;\n+  uintptr_t total=0;\n+  if(value.i==binary) {\n+    if(mt_walk_cache_init(&job,MT_WALK_NODES)) {\n+      (void)mt_walk_run(&job,value);\n+      for(unsigned i=0;i<=mt.workers;i++) total+=job.cache.lanes[i].node_count;\n+    }\n+    mt_walk_cache_clear(&job.cache);\n+  }\n+  enum robdd_count_status status=atomic_load(&ctx.failed) ? COUNT_OUT_OF_MEMORY : COUNT_OK;\n+  if(status==COUNT_OK) *out=total;\n+  mt_current_context=saved; mt_leave(); return status;\n+}\n+\n void backend_68mt_collect(void) {\n   pthread_mutex_lock(&mt.init_lock);\n   if(mt.initialized) { mt_enter(); mt_recover(1); mt_leave(); }\ndiff --git a/lib/robdd/c/c68mt_walk.h b/lib/robdd/c/c68mt_walk.h\nindex 3d3cf1d..b9a5b47 100644\n--- a/lib/robdd/c/c68mt_walk.h\n+++ b/lib/robdd/c/c68mt_walk.h\n@@ -1,7 +1,7 @@\n /* Per-call parallel walks. Support/rename entries are immutable after CAS\n    publication; hazards protect their resized slot arrays. Count uses numeric\n    arrays that may be purged during a complete memory recovery. */\n-enum mt_walk_mode { MT_WALK_SUPPORT, MT_WALK_RENAME, MT_WALK_COUNT };\n+enum mt_walk_mode { MT_WALK_SUPPORT, MT_WALK_RENAME, MT_WALK_SWAP, MT_WALK_COUNT, MT_WALK_NODES };\n struct mt_walk_entry { uint64_t identity,data; uint32_t tags,hash; };\n _Static_assert(sizeof(struct mt_walk_entry)==24,\"compact walk memo entry\");\n struct mt_walk_generation {\n@@ -23,6 +23,7 @@ struct mt_walk_lane {\n   struct mt_walk_block *block;\n   size_t used;\n   uint64_t support[4];\n+  uint64_t node_count;\n };\n /* Count memos contain scalar results only. Keep entries in each slot array\n    so a full collection can reclaim them without retaining separate blocks.\n@@ -111,6 +112,7 @@ static int mt_walk_cache_init(struct mt_walk_job *job,enum mt_walk_mode mode) {\n   for(unsigned i=0;i<=mt.workers;i++) {\n     atomic_init(&c->lanes[i].hazard,NULL); c->lanes[i].block=NULL; c->lanes[i].used=MT_WALK_BLOCK_ENTRIES;\n     memset(c->lanes[i].support,0,sizeof(c->lanes[i].support));\n+    c->lanes[i].node_count=0;\n   }\n   return 1;\n }\n@@ -125,7 +127,7 @@ static void mt_walk_cache_clear(struct mt_walk_cache *c) {\n   for(unsigned s=0;s<c->ready;s++) {\n     mt_safe(); struct mt_walk_generation *g=atomic_load(&c->shards[s].current);\n     if(!g) continue;\n-    if(c->mode==MT_WALK_RENAME) for(size_t i=0;i<g->cap;i++) {\n+    if((c->mode==MT_WALK_RENAME || c->mode==MT_WALK_SWAP)) for(size_t i=0;i<g->cap;i++) {\n       struct mt_walk_entry *e=atomic_load_explicit(&g->slots[i],memory_order_relaxed);\n       if(e) mt_unpin(mt_walk_decode(e->data,e->tags));\n       if(!(i&1023)) mt_safe();\n@@ -327,7 +329,7 @@ static int mt_walk_put(struct mt_walk_job *job,uint64_t identity,unsigned tags,u\n       candidate=mt_walk_entry_new(job); if(!candidate) break;\n       candidate->identity=identity; candidate->data=data;\n       candidate->tags=tags|(result_tags<<2); candidate->hash=hash;\n-      if(c->mode==MT_WALK_RENAME) { pinned=mt_walk_decode(data,candidate->tags); mt_pin(pinned); owns_pin=1; }\n+      if((c->mode==MT_WALK_RENAME || c->mode==MT_WALK_SWAP)) { pinned=mt_walk_decode(data,candidate->tags); mt_pin(pinned); owns_pin=1; }\n     }\n     struct mt_walk_generation *g=mt_walk_enter_shard(job,index);\n     if(!g) continue;\n@@ -386,19 +388,34 @@ static int mt_walk_normalize(mt_bdd *value) {\n   if(value->r.table>~value->r.table) { value->r.table=~value->r.table; return 1; }\n   return 0;\n }\n+/* Permute the assignment bits inside each compact truth table. */\n+static uint64_t mt_swap_table(uint64_t bits) {\n+  const uint64_t masks[3]={UINT64_C(0x2222222222222222),\n+    UINT64_C(0x00f000f000f000f0),UINT64_C(0x00000000ffff0000)};\n+  const unsigned shifts[3]={1,4,16};\n+  for(unsigned i=0;i<3;i++) {\n+    uint64_t m=masks[i]; unsigned d=shifts[i];\n+    bits=(bits&~(m|(m<<d)))|((bits&m)<<d)|((bits>>d)&m);\n+  }\n+  return bits;\n+}\n static int mt_walk_ready(struct mt_walk_job *job,mt_bdd value,mt_bdd *out) {\n   uint64_t data; unsigned tags; unsigned key_tags; uint64_t identity;\n   if(atomic_load(&job->ctx->failed)) { *out=mt_table(0); return 1; }\n-  if(job->mode==MT_WALK_SUPPORT) {\n+  if(job->mode==MT_WALK_SUPPORT || job->mode==MT_WALK_NODES) {\n     if(value.i==table) {\n-      job->cache.lanes[mt_worker_id].support[0]|=mt_walk_leaf_support(value.r.table);\n+      if(job->mode==MT_WALK_SUPPORT)\n+        job->cache.lanes[mt_worker_id].support[0]|=mt_walk_leaf_support(value.r.table);\n       *out=mt_table(1); return 1;\n     }\n     if(mt_walk_get(job,value.r.binary->uid,0,&data,&tags)) { *out=mt_table(1); return 1; }\n     return 0;\n   }\n+  if(job->mode==MT_WALK_SWAP && value.i==table) {\n+    *out=mt_table(mt_swap_table(value.r.table)); return 1;\n+  }\n   int negate=0;\n-  if(job->mode==MT_WALK_RENAME) {\n+  if(job->mode==MT_WALK_RENAME || job->mode==MT_WALK_SWAP) {\n     negate=mt_walk_normalize(&value);\n     if(value.i==table && table_top(value.r.table)<0) { *out=negate ? mt_not(value) : value; return 1; }\n     identity=value.i==table ? value.r.table : value.r.binary->uid;\n@@ -431,10 +448,11 @@ static mt_bdd mt_walk_callback(void *context,mt_bdd value) {\n   ++mt_current_depth;\n   unsigned var=value.i==table ? (unsigned)table_top(value.r.table) : (unsigned)robdd_var(value.r.binary);\n   mt_bdd high,low,a,b,out=mt_table(0);\n-  if(job->mode==MT_WALK_SUPPORT) {\n+  if(job->mode==MT_WALK_SUPPORT || job->mode==MT_WALK_NODES) {\n     int inserted=mt_walk_put(job,value.r.binary->uid,0,0,0);\n     if(inserted<=0) goto done;\n-    job->cache.lanes[mt_worker_id].support[var/64]|=UINT64_C(1)<<(var%64);\n+    if(job->mode==MT_WALK_SUPPORT) job->cache.lanes[mt_worker_id].support[var/64]|=UINT64_C(1)<<(var%64);\n+    else ++job->cache.lanes[mt_worker_id].node_count;\n     high=robdd_high(value.r.binary); low=robdd_low(value.r.binary);\n     mt_walk_pair(job,high,low,var,&a,&b); out=mt_table(1); goto done;\n   }\n@@ -451,9 +469,25 @@ static mt_bdd mt_walk_callback(void *context,mt_bdd value) {\n   }\n   int negate=mt_walk_normalize(&value);\n   logical_children(value,&high,&low);\n-  mt_walk_pair(job,high,low,var,&a,&b);\n-  if(atomic_load(&job->ctx->failed)) { mt_unpin(a); mt_unpin(b); goto done; }\n-  out=make(job->map[var],a,b); mt_unpin(a); mt_unpin(b);\n+  if(job->mode==MT_WALK_SWAP && (var&1)) {\n+    /* Original cofactors indexed by (upper,lower). After exchange the\n+       lower variable becomes the upper decision. Missing cofactors repeat. */\n+    mt_bdd hh=high,hl=high,lh=low,ll=low,c,d;\n+    if(high.i==binary && robdd_var(high.r.binary)==var-1) logical_children(high,&hh,&hl);\n+    if(low.i==binary && robdd_var(low.r.binary)==var-1) logical_children(low,&lh,&ll);\n+    mt_walk_pair(job,hh,hl,var,&a,&b);\n+    mt_walk_pair(job,lh,ll,var,&c,&d);\n+    if(!atomic_load(&job->ctx->failed)) {\n+      mt_bdd upper=make(var-1,a,c),lower=make(var-1,b,d);\n+      if(!atomic_load(&job->ctx->failed)) out=make(var,upper,lower);\n+      mt_unpin(upper); mt_unpin(lower);\n+    }\n+    mt_unpin(a); mt_unpin(b); mt_unpin(c); mt_unpin(d);\n+  } else {\n+    mt_walk_pair(job,high,low,var,&a,&b);\n+    if(!atomic_load(&job->ctx->failed)) out=make(job->mode==MT_WALK_SWAP ? var+1 : job->map[var],a,b);\n+    mt_unpin(a); mt_unpin(b);\n+  }\n   if(atomic_load(&job->ctx->failed)) { mt_unpin(out); out=mt_table(0); goto done; }\n   uint64_t data=out.i==table ? out.r.table : (uint64_t)(uintptr_t)out.r.binary;\n   mt_walk_put(job,value.i==table ? value.r.table : value.r.binary->uid,value.i==table ? 1 : 0,data,out.flags&3);\ndiff --git a/lib/robdd/c/stubs.c b/lib/robdd/c/stubs.c\nindex fd9e4c2..ab9e5de 100644\n--- a/lib/robdd/c/stubs.c\n+++ b/lib/robdd/c/stubs.c\n@@ -255,6 +255,28 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {\n   CAMLreturn(Val_long((intnat)(result & (UINTPTR_MAX >> 1))));\n }\n \n+CAMLprim value caml_robdd_node_id(value vv) {\n+  CAMLparam1(vv);\n+  COUNT_EXTERNAL_CALL();\n+  struct handle *h=Handle(vv);\n+  pthread_mutex_lock(&mutex);\n+  struct robdd_key key=h->backend->key(h->node);\n+  pthread_mutex_unlock(&mutex);\n+  CAMLreturn(caml_copy_nativeint(key.kind ? (intnat)key.pointer : 0));\n+}\n+CAMLprim value caml_robdd_count_nodes(value vv) {\n+  CAMLparam1(vv);\n+  COUNT_EXTERNAL_CALL();\n+  if(Handle(vv)->version!=7) caml_invalid_argument(\"count_nodes : backend C68MT attendu\");\n+  const void *root=Handle(vv)->node;\n+  uintptr_t result=0;\n+  caml_enter_blocking_section();\n+  enum robdd_count_status status=backend_68mt_count_nodes(root,&result);\n+  caml_leave_blocking_section();\n+  if(status!=COUNT_OK || result>(UINTPTR_MAX>>1)) caml_raise_out_of_memory();\n+  CAMLreturn(Val_long((intnat)result));\n+}\n+\n CAMLprim value caml_robdd_live_handles(value unit) {\n   CAMLparam1(unit);\n   long count;\n@@ -695,3 +717,18 @@ CAMLprim value caml_robdd_c68mt_stats(value unit) {\n   for(size_t i=0;i<n;i++) { item=caml_copy_int64((int64_t)data[i]); Store_field(out,i,item); }\n   free(data); CAMLreturn(out);\n }\n+\n+CAMLprim value caml_robdd_swap_adjacent(value va) {\n+  CAMLparam1(va); CAMLlocal1(out);\n+  COUNT_EXTERNAL_CALL();\n+  if (Handle(va)->version != 7) caml_invalid_argument(\"swap_adjacent : C68MT requis\");\n+  out = empty_handle(7);\n+  const void *root = Handle(va)->node;\n+  caml_enter_blocking_section();\n+  void *result = backend_68mt_swap_adjacent(root);\n+  caml_leave_blocking_section();\n+  Handle(out)->node = result;\n+  if (!result) caml_raise_out_of_memory();\n+  ++live_handles;\n+  CAMLreturn(out);\n+}\ndiff --git a/lib/robdd/c_adapter.ml b/lib/robdd/c_adapter.ml\nindex 464231b..0320f7d 100644\n--- a/lib/robdd/c_adapter.ml\n+++ b/lib/robdd/c_adapter.ml\n@@ -23,6 +23,17 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)\n   let children = C_native.children\n   let truth = C_native.truth\n \n+  module Node_count = Count_nodes.Make(struct\n+    type t=C_native.t\n+    type key=nativeint\n+    let key root =\n+      let id=C_native.node_id root in\n+      if id=Nativeint.zero then None else Some id\n+    let children=C_native.children\n+  end)\n+  let count_nodes bdd =\n+    if version=7 then C_native.count_nodes bdd.root else Node_count.count_nodes bdd.root\n+\n   let node var yes no =\n     if yes = no then yes else C_native.node version var yes no\n \n@@ -163,6 +174,41 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)\n     { vars = !variables; root = if unchanged then bdd.root else reindex !indices bdd.root }\n     end\n \n+  let swap_adjacent map bdd =\n+    VarsMap.iter (fun v w ->\n+      match VarsMap.find_opt w map with\n+      | Some back when Var.equal back v && (version<>7 || index w = (index v lxor 1)) -> ()\n+      | _ -> invalid_arg \"swap_adjacent : correspondance non réciproque ou indices invalides\") map;\n+    (* Metadata can contain eliminated variables. Only inspect the physical\n+       support if the supplied map omits one of those metadata entries. The\n+       native permutation itself never performs a support prepass. *)\n+    if not (IntMap.for_all (fun _ v -> VarsMap.mem v map) bdd.vars) then begin\n+      let seen=Hashtbl.create 128 in\n+      let rec check root =\n+        let i=top root in\n+        if i>=0 && not (Hashtbl.mem seen root) then begin\n+          Hashtbl.add seen root ();\n+          if not (VarsMap.mem (IntMap.find i bdd.vars) map) then\n+            invalid_arg \"swap_adjacent : variable sans correspondance\";\n+          let yes,no=children root in check yes; check no\n+        end in\n+      check bdd.root\n+    end;\n+    let variables = IntMap.fold (fun _ v acc ->\n+      match VarsMap.find_opt v map with None -> acc\n+      | Some w -> add_var (index w) w acc) bdd.vars IntMap.empty in\n+    validate_order variables;\n+    let root = if version=7 then C_native.swap_adjacent bdd.root else\n+      let rebuild=rec_with_cache (fun loop a ->\n+        let v=top a in\n+        if v<0 then a else\n+        let yes,no=children a in\n+        let w=VarsMap.find (IntMap.find v bdd.vars) map in\n+        let selector=node (index w) ctrue cfalse in\n+        either (both selector (loop yes)) (both (neg selector) (loop no))) in\n+      rebuild bdd.root in\n+    {vars=variables;root}\n+\n   let polarity_flip vars bdd =\n     let selected = VarsSet.from_list vars in\n     if VarsSet.is_empty selected then bdd else\ndiff --git a/lib/robdd/c_native.ml b/lib/robdd/c_native.ml\nindex 014c557..b5048b5 100644\n--- a/lib/robdd/c_native.ml\n+++ b/lib/robdd/c_native.ml\n@@ -6,6 +6,8 @@ external top : t -> int = \"caml_robdd_top\"\n external truth : t -> bool = \"caml_robdd_truth\"\n external children : t -> t * t = \"caml_robdd_children\"\n external count : int array -> t -> int = \"caml_robdd_count\"\n+external node_id : t -> nativeint = \"caml_robdd_node_id\"\n+external count_nodes : t -> int = \"caml_robdd_count_nodes\"\n external live_handles : unit -> int = \"caml_robdd_live_handles\"\n external not_ : t -> t = \"caml_robdd_not\"\n external boolean : int -> t -> t -> t = \"caml_robdd_boolean\"\n@@ -30,3 +32,5 @@ external polarity_flip : int -> t -> int array -> t = \"caml_robdd_polarity_flip\"\n external c68mt_init : int -> int -> unit = \"caml_robdd_c68mt_init\"\n external c68mt_collect : unit -> unit = \"caml_robdd_c68mt_collect\"\n external c68mt_stats : unit -> int64 array = \"caml_robdd_c68mt_stats\"\n+\n+external swap_adjacent : t -> t = \"caml_robdd_swap_adjacent\"\ndiff --git a/lib/robdd/complemented_core.ml b/lib/robdd/complemented_core.ml\nindex bccbbb7..e565127 100644\n--- a/lib/robdd/complemented_core.ml\n+++ b/lib/robdd/complemented_core.ml\n@@ -29,6 +29,14 @@ module Make (Var : Intf.Variable) = struct\n \n   type t = { not : bool; t:t0 }\n \n+  module Node_count = Count_nodes.Make(struct\n+    type t=t0\n+    type key=int\n+    let key=function True -> None | Tree(id,_,_,_,_) -> Some id\n+    let children=function Tree(_,_,yes,_,no) -> yes,no | True -> assert false\n+  end)\n+  let count_nodes a = Node_count.count_nodes a.t\n+\n   let equals a b =\n     a.not = b.not &&\n     match a.t, b.t with\n@@ -207,6 +215,27 @@ module Make (Var : Intf.Variable) = struct\n       end\n     in transform l.not l.t\n \n+  let swap_adjacent map l =\n+    VarsMap.iter (fun v w -> match VarsMap.find_opt w map with\n+      | Some back when Var.equal back v -> ()\n+      | _ -> invalid_arg \"swap_adjacent : correspondance non réciproque\") map;\n+    let cache = Hashtbl.create hashtbl_size in\n+    let rec transform n l = match l with\n+    | True -> if n then f else t\n+    | Tree(id, v, iftrue, treenot, iffalse) -> try Hashtbl.find cache (n, id)\n+    with Not_found ->\n+      let iftrue = transform n iftrue\n+      and iffalse = transform (n <> treenot) iffalse in\n+      let o =\n+        let v' = try VarsMap.find v map\n+        with Not_found -> invalid_arg \"swap_adjacent : variable sans correspondance\" in\n+        (asserttrue v' &&& iftrue) ||| (assertfalse v' &&& iffalse)\n+      in begin\n+        Hashtbl.add cache (n, id) o;\n+        o\n+      end\n+    in transform l.not l.t\n+\n   let polarity_flip vars bdd =\n     let selected = VarsSet.from_list vars in\n     if VarsSet.is_empty selected then bdd else\n@@ -269,19 +298,6 @@ module Make (Var : Intf.Variable) = struct\n     end;\n     result\n \n-  let count_nodes t =\n-    let cache = Hashtbl.create hashtbl_size in\n-    let rec transform t = match t with\n-    | True -> 0\n-    | Tree(id, _, iftrue, _, iffalse) ->\n-        if Hashtbl.mem cache id\n-        then 0\n-        else begin\n-          Hashtbl.add cache id 0;\n-          1 + transform iftrue + transform iffalse\n-        end\n-    in transform t.t\n-\n   let count vars t =\n     let cache = Hashtbl.create hashtbl_size in\n     let vars = List.sort Var.compare vars in\ndiff --git a/lib/robdd/intf.mli b/lib/robdd/intf.mli\nindex 1e7424a..70b4a09 100644\n--- a/lib/robdd/intf.mli\n+++ b/lib/robdd/intf.mli\n@@ -40,6 +40,12 @@ module type S = sig\n   (** [count] et [iter] prennent la liste, sans doublons, de toutes les\n       variables du diagramme et éventuellement de variables supplémentaires. *)\n   val count : var list -> t -> int\n+\n+  (** Distinct reachable physical decision nodes, excluding terminals and\n+      compact truth-table leaves. Sharing and complemented edges count once.\n+      Uses a cache local to the call, released before returning. *)\n+  val count_nodes : t -> int\n+\n   val iter : ((var * bool) list -> unit) -> var list -> t -> unit\n   module VarsSet : sig\n     include Set.S with type elt = var\n@@ -55,6 +61,10 @@ module type S = sig\n       restent inchangées. *)\n   val rename_variables : var VarsMap.t -> t -> t\n \n+  (** Simultaneous exchange of adjacent variable pairs. The explicit map must\n+      cover the diagram and be reciprocal; C68MT requires index xor 1. *)\n+  val swap_adjacent : var VarsMap.t -> t -> t\n+\n   (** [polarity_flip vars bdd] remplace simultanément chaque variable de [vars]\n       par sa négation : le résultat en [get] vaut [fetch get' bdd], où [get']\n       inverse les variables indiquées. Les doublons sont ignorés, les variables\ndiff --git a/lib/robdd/plain.ml b/lib/robdd/plain.ml\nindex e2c2cf0..23127f1 100644\n--- a/lib/robdd/plain.ml\n+++ b/lib/robdd/plain.ml\n@@ -20,6 +20,14 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct\n \n   type var = Var.t\n \n+  module Node_count = Count_nodes.Make(struct\n+    type nonrec t=t\n+    type key=int\n+    let key a=match a.t with Tree _ -> Some a.id | True | False -> None\n+    let children a=match a.t with Tree (_,yes,no) -> yes,no | _ -> assert false\n+  end)\n+  let count_nodes = Node_count.count_nodes\n+\n   let rec fetch get x = match x.t with\n   | True -> true\n   | False -> false\n@@ -169,6 +177,29 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct\n           end\n     in transform l\n \n+  let swap_adjacent map l =\n+    VarsMap.iter (fun v w -> match VarsMap.find_opt w map with\n+      | Some back when Var.equal back v -> ()\n+      | _ -> invalid_arg \"swap_adjacent : correspondance non réciproque\") map;\n+    let cache = Hashtbl.create hashtbl_size in\n+    let rec transform l = match l.t with\n+    | True -> t\n+    | False -> f\n+    | Tree(v, iftrue, iffalse) ->\n+        try Hashtbl.find cache l.id\n+        with Not_found ->\n+          let iftrue = transform iftrue\n+          and iffalse = transform iffalse in\n+          let o =\n+            let v' = try VarsMap.find v map\n+            with Not_found -> invalid_arg \"swap_adjacent : variable sans correspondance\" in\n+            (asserttrue v' &&& iftrue) ||| (assertfalse v' &&& iffalse)\n+          in begin\n+            Hashtbl.add cache l.id o;\n+            o\n+          end\n+    in transform l\n+\n   let polarity_flip vars bdd =\n     let selected = VarsSet.from_list vars in\n     if VarsSet.is_empty selected then bdd else\ndiff --git a/lib/robdd/table.ml b/lib/robdd/table.ml\nindex fd9487d..a6395b9 100644\n--- a/lib/robdd/table.ml\n+++ b/lib/robdd/table.ml\n@@ -10,6 +10,8 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct\n   type var = Var.t\n   type t = Int64 of var list * int64 | Tree of Core.t\n \n+  let count_nodes = function Int64 _ -> 0 | Tree bdd -> Core.count_nodes bdd\n+\n   let table_bit table i =\n     Int64.logand table (Int64.shift_left 1L i) <> 0L\n \n@@ -124,6 +126,7 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct\n   let count vars bdd = Core.count vars (to_core bdd)\n   let iter fn vars bdd = Core.iter fn vars (to_core bdd)\n   let rename_variables map bdd = of_core (Core.rename_variables map (to_core bdd))\n+  let swap_adjacent map bdd = of_core (Core.swap_adjacent map (to_core bdd))\n   let polarity_flip vars bdd = of_core (Core.polarity_flip vars (to_core bdd))\n   let remove_variables set bdd = of_core (Core.remove_variables set (to_core bdd))\n   let and_exists vars a b = remove_variables vars (a &&& b)\ndiff --git a/test/c68mt_probe.c b/test/c68mt_probe.c\nindex 208f267..ec8d36f 100644\n--- a/test/c68mt_probe.c\n+++ b/test/c68mt_probe.c\n@@ -341,7 +341,17 @@ static void test_count_memo_purge_mt(void) {\n   pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);\n   mt_leave();\n }\n-struct count_gc_mt { mt_bdd root; uint64_t expected; pthread_barrier_t barrier; };\n+static size_t node_count_reference_mt(mt_bdd value,unsigned char *seen) {\n+  if(value.i==table || seen[value.r.binary->uid]) return 0;\n+  seen[value.r.binary->uid]=1;\n+  return 1+node_count_reference_mt(robdd_high(value.r.binary),seen)+\n+    node_count_reference_mt(robdd_low(value.r.binary),seen);\n+}\n+static size_t node_count_oracle_mt(mt_bdd value) {\n+  unsigned char *seen=calloc(mt.next_uid+1,1); assert(seen);\n+  size_t nodes=node_count_reference_mt(value,seen); free(seen); return nodes;\n+}\n+struct count_gc_mt { mt_bdd root; uint64_t expected; size_t nodes; pthread_barrier_t barrier; };\n static void *count_gc_client_mt(void *arg) {\n   struct count_gc_mt *test=arg; int vars[40];\n   for(unsigned i=0;i<40;i++) vars[i]=39-i;\n@@ -349,12 +359,14 @@ static void *count_gc_client_mt(void *arg) {\n   for(unsigned i=0;i<8;i++) {\n     uintptr_t result;\n     assert(mt_count_native(&test->root,vars,40,&result)==COUNT_OK && result==test->expected);\n+    assert(backend_68mt_count_nodes(&test->root,&result)==COUNT_OK && result==test->nodes);\n   }\n   return NULL;\n }\n static void test_count_concurrent_gc_mt(void) {\n   backend_68mt_collect(); mt_enter();\n   struct count_gc_mt test={.root=build_walk_mt(128,40)};\n+  test.nodes=node_count_oracle_mt(test.root);\n   int vars[40]; for(unsigned i=0;i<40;i++) vars[i]=39-i;\n   assert(count_positions_domain68(test.root,vars,40,&test.expected)); mt_leave();\n   pthread_t clients[3]; assert(!pthread_barrier_init(&test.barrier,NULL,4));\n@@ -368,6 +380,8 @@ static void test_count_concurrent_gc_mt(void) {\n static void test_parallel_walks_mt(void) {\n   backend_68mt_collect(); mt_enter();\n   mt_bdd root=build_walk_mt(256,45),negated=mt_not(root);\n+  size_t expected_nodes=node_count_oracle_mt(root),memory_before=mt.used;\n+  assert(expected_nodes>256);\n   int vars[47]; vars[0]=300; vars[1]=270;\n   for(unsigned i=0;i<45;i++) vars[i+2]=44-i;\n   uint64_t reference,opposite;\n@@ -375,6 +389,13 @@ static void test_parallel_walks_mt(void) {\n   assert(count_positions_domain68(negated,vars+2,45,&opposite));\n   assert(reference+opposite==(UINT64_C(1)<<45));\n   mt_leave();\n+  uintptr_t nodes; uint64_t node_tasks=atomic_load(&mt.tasks);\n+  assert(backend_68mt_count_nodes(&root,&nodes)==COUNT_OK && nodes==expected_nodes);\n+  if(mt.workers>1) assert(atomic_load(&mt.tasks)>node_tasks+1);\n+  assert(backend_68mt_count_nodes(&negated,&nodes)==COUNT_OK && nodes==expected_nodes);\n+  mt_enter(); assert(mt.used==memory_before); mt_leave(); /* per-call memo is gone */\n+  mt_bdd node_leaf=mt_table(UINT64_C(0xaaaaaaaaaaaaaaaa));\n+  assert(backend_68mt_count_nodes(&node_leaf,&nodes)==COUNT_OK && nodes==0);\n   uint64_t tasks=atomic_load(&mt.tasks); uintptr_t count=0;\n   assert(mt_count_native(&root,vars+2,45,&count)==COUNT_OK && count==reference);\n   if(mt.workers>1) assert(atomic_load(&mt.tasks)>tasks+1); /* recursive forks, not just a root job */\n@@ -429,6 +450,11 @@ static void test_parallel_walks_mt(void) {\n     assert(status==COUNT_OK || status==COUNT_OUT_OF_MEMORY);\n     if(status==COUNT_OK) assert(count==reference);\n     mt_fail_alloc_persistent=1;mt_fail_alloc_after=fault;\n+    enum robdd_count_status node_status=backend_68mt_count_nodes(&root,&nodes);\n+    mt_fail_alloc_after=-1;mt_fail_alloc_persistent=0;\n+    assert(node_status==COUNT_OK || node_status==COUNT_OUT_OF_MEMORY);\n+    if(node_status==COUNT_OK) assert(nodes==expected_nodes);\n+    mt_fail_alloc_persistent=1;mt_fail_alloc_after=fault;\n     int status_rename=mt_rename_native(&root,from,to,45,&renamed,&support,&n);\n     mt_fail_alloc_after=-1;mt_fail_alloc_persistent=0;\n     assert(status_rename==0 || status_rename==1);\n@@ -439,6 +465,76 @@ static void test_parallel_walks_mt(void) {\n   mt_enter();mt_unpin(root);mt_leave();backend_68mt_collect();\n }\n \n+static uint64_t swap_assignment_mt(uint64_t bits) {\n+  return ((bits&UINT64_C(0x5555555555555555))<<1)|((bits>>1)&UINT64_C(0x5555555555555555));\n+}\n+static void assert_swap_order_mt(mt_bdd value) {\n+  if(value.i==table) return;\n+  unsigned v=robdd_var(value.r.binary);\n+  mt_bdd high=robdd_high(value.r.binary),low=robdd_low(value.r.binary);\n+  assert(high.i==table || robdd_var(high.r.binary)<v);\n+  assert(low.i==table || robdd_var(low.r.binary)<v);\n+  /* Sample this check on a small graph only (no memo needed). */\n+  assert_swap_order_mt(high); assert_swap_order_mt(low);\n+}\n+struct swap_gc_mt { mt_bdd root; };\n+static void *swap_gc_client_mt(void *arg) {\n+  struct swap_gc_mt *data=arg;\n+  for(unsigned i=0;i<12;i++) {\n+    void *out=backend_68mt_swap_adjacent(&data->root); assert(out);\n+    void *back=backend_68mt_swap_adjacent(out); assert(back);\n+    assert(mt_eq(*(mt_bdd *)back,data->root));\n+    for(unsigned j=0;j<64;j++) {\n+      uint64_t bits=mt_mix(j+i*64);\n+      assert(evaluate_mt(*(mt_bdd *)out,bits)==evaluate_mt(data->root,swap_assignment_mt(bits)));\n+    }\n+    mt_destroy(back); mt_destroy(out);\n+  }\n+  return NULL;\n+}\n+static size_t swap_live_nodes_mt(void) {\n+  size_t n=0; for(unsigned i=0;i<mt.segments;i++) n+=mt.shards[i].unique.count; return n;\n+}\n+static void test_swap_adjacent_mt(void) {\n+  backend_68mt_collect(); mt_enter();\n+  mt_bdd root=build_walk_mt(128,44); mt_leave();\n+  void *out=backend_68mt_swap_adjacent(&root); assert(out);\n+  void *back=backend_68mt_swap_adjacent(out); assert(back && mt_eq(root,*(mt_bdd *)back));\n+  mt_destroy(back); mt_destroy(out);\n+  /* Compact tables: every assignment, arbitrary truth tables, complements. */\n+  for(unsigned i=0;i<30;i++) {\n+    mt_bdd leaf=mt_table(mt_mix(i));\n+    out=backend_68mt_swap_adjacent(&leaf); assert(out);\n+    for(unsigned mask=0;mask<64;mask++)\n+      assert(evaluate_mt(*(mt_bdd *)out,mask)==evaluate_mt(leaf,swap_assignment_mt(mask)));\n+    mt_destroy(out);\n+  }\n+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);\n+  mt_bdd small=mt_make(7,mt_table(UINT64_C(0x0123456789abcdef)),mt_table(UINT64_C(0xfedcba9876543210)),&ctx);\n+  mt_leave(); out=backend_68mt_swap_adjacent(&small); assert(out);\n+  assert_swap_order_mt(*(mt_bdd *)out); mt_destroy(out);\n+  mt_enter(); mt_unpin(small); mt_leave();\n+  const int faults[]={0,1,2,3,4,5,6,8,12,16,32,64,128,256,512,1024};\n+  for(unsigned i=0;i<sizeof(faults)/sizeof(*faults);i++) {\n+    mt_fail_alloc_persistent=1; mt_fail_alloc_after=faults[i];\n+    out=backend_68mt_swap_adjacent(&root);\n+    mt_fail_alloc_after=-1; mt_fail_alloc_persistent=0;\n+    if(out) {\n+      back=backend_68mt_swap_adjacent(out); assert(back && mt_eq(root,*(mt_bdd *)back));\n+      mt_destroy(back); mt_destroy(out);\n+    }\n+    backend_68mt_collect();\n+    /* No result/cache reference survives a failed call or completed call. */\n+    mt_enter(); assert(node_count_oracle_mt(root)==swap_live_nodes_mt()); mt_leave();\n+  }\n+  struct swap_gc_mt data={root}; pthread_t clients[3];\n+  for(unsigned i=0;i<3;i++) assert(!pthread_create(&clients[i],NULL,swap_gc_client_mt,&data));\n+  for(unsigned i=0;i<48;i++) {backend_68mt_collect(); sched_yield();}\n+  for(unsigned i=0;i<3;i++) assert(!pthread_join(clients[i],NULL));\n+  mt_enter(); mt_unpin(root); mt_leave(); backend_68mt_collect();\n+  assert(!swap_live_nodes_mt());\n+}\n+\n struct concurrent_mt { mt_bdd a,b,expected; int flip; };\n static void *concurrent_mt(void *arg) {\n   struct concurrent_mt *data=arg;\n@@ -1448,6 +1544,7 @@ static void test_c68mt(unsigned workers) {\n   test_cache_locks_mt();\n   test_transform_hash_pressure_mt();\n   test_transforms_mt();\n+  test_swap_adjacent_mt();\n   test_parallel_walks_mt();\n   test_count_memo_purge_mt();\n   test_count_concurrent_gc_mt();\ndiff --git a/test/dune b/test/dune\nindex c0e91e6..4dccf2b 100644\n--- a/test/dune\n+++ b/test/dune\n@@ -272,3 +272,16 @@\n  (alias runtest)\n  (deps test_connect4_encoding_cli.py ../bin/main.exe)\n  (action (run python3 %{dep:test_connect4_encoding_cli.py} %{dep:../bin/main.exe})))\n+\n+(test\n+ (name test_count_nodes)\n+ (libraries robdds))\n+\n+(test\n+ (name test_swap_adjacent)\n+ (libraries robdds))\n+\n+(rule\n+ (alias runtest)\n+ (deps test_symbolic_methods_cli.py ../bin/main.exe)\n+ (action (run python3 %{dep:test_symbolic_methods_cli.py} %{dep:../bin/main.exe})))\ndiff --git a/test/test_c68mt_cli.py b/test/test_c68mt_cli.py\nindex db5e1bc..89a605c 100644\n--- a/test/test_c68mt_cli.py\n+++ b/test/test_c68mt_cli.py\n@@ -11,7 +11,10 @@ for workers in (1, 2, 4, 8):\n     result = subprocess.run([binary, '--implementation', 'c68mt', '--workers', str(workers),\n                              '--segments', '16', *common],\n                             capture_output=True, text=True, check=True, timeout=10)\n-    assert result.stdout == reference\n+    # Runtime timings differ, while positions and physical node counts agree.\n+    def stable(text):\n+        return text.split('Temps par opération ROBDD', 1)[0]\n+    assert stable(result.stdout) == stable(reference)\n command = [binary, '--implementation', 'c68mt', '--workers', '2', '--segments', '16', *common]\n for value in ('', '0', '-1', 'invalid', '18446744073709551616Go'):\n     result = subprocess.run(command, env={**os.environ, 'ROBDD_C68MT_MEMORY_LIMIT': value},\ndiff --git a/test/test_connect4_encoding.ml b/test/test_connect4_encoding.ml\nindex dbdef66..28d17ce 100644\n--- a/test/test_connect4_encoding.ml\n+++ b/test/test_connect4_encoding.ml\n@@ -66,10 +66,26 @@ let transitions (module E:Encoding.S) w h k =\n       let before=assignment_formula (E.variables w h 1) (E.assignment cells 1) in\n       let next=B.and_exists (B.VarsSet.from_list (E.variables w h 1)) relation before in\n       assert (decoded (module E) w h 0 next=keys (successors cells color))) (boards w h)) [true;false]\n-let solve (module E:Encoding.S) strategy w h k =\n-  let module O=struct let strategy=strategy let copies=Robdds.Quotient.copies strategy end in\n-  let module S=Solver.Make_with_encoding(E)(B)(O) in\n-  let _,_,layers,(win,loss,draw)=S.won true w h k in\n+let partitioned_transitions (module E:Encoding.S) w h k =\n+  let module R=Rules.Make(E)(B) in\n+  let _,_,_,_,_,_,single=R.create true w h k in\n+  let _,_,_,_,_,_,partitioned=R.create_with_tables ~col_tables:true true w h k in\n+  List.iter (fun color ->\n+    let parts=partitioned 0 1 color in\n+    assert (List.length parts=w && B.equals (B.disj parts) (single 0 1 color));\n+    List.iteri (fun x relation ->\n+      List.iteri (fun other r -> if x<>other then assert (B.equals (B.(&&&) relation r) B.f)) parts;\n+      List.iter (fun cells ->\n+        let before=assignment_formula (E.variables w h 1) (E.assignment cells 1) in\n+        let next=B.and_exists (B.VarsSet.from_list (E.variables w h 1)) relation before in\n+        let expected=List.filter (fun board -> board.(x)<>cells.(x)) (successors cells color) in\n+        assert (decoded (module E) w h 0 next=keys expected)) (boards w h)) parts\n+  ) [true;false]\n+let solve ?(symbolic_method=\"rename\") ?(col_tables=false) (module E:Encoding.S) strategy w h k =\n+  let module O=struct let strategy=strategy let copies=Robdds.Quotient.copies strategy let col_tables=col_tables let symbolic_method=symbolic_method end in\n+  let module S=Solver.Make_with_symbolic_method(E)(B)(O) in\n+  let _,_,layers,(win,loss,draw),_=S.benchmark true w h k in\n+  List.iter (fun (relations,_,_,_,_) -> assert (List.length relations=(if col_tables then w else 1))) layers;\n   let outcomes=List.map (decoded (module E) w h 0) [win;loss;draw] in\n   let layers=List.rev_map (fun (_,s,win,l,d)->List.map (decoded (module E) w h 0) [s;win;l;d]) layers in\n   layers,outcomes\n@@ -129,6 +145,9 @@ let () =\n       assert (List.for_all (fun v->get v=Encoding.Bock.assignment cells 0 v) vars)\n   done;\n   assert (Hashtbl.length seen=225);\n+  List.iter (fun encoding ->\n+    List.iter (fun (w,h,k) -> partitioned_transitions encoding w h k) [2,2,2;3,2,3;1,3,3])\n+    [(module Encoding.Classic);(module Encoding.Bock);(module Encoding.Bock_columns)];\n   List.iter (fun (w,h,k) ->\n     transitions (module Encoding.Classic) w h k;\n     transitions (module Encoding.Bock) w h k;\n@@ -139,7 +158,9 @@ let () =\n       if actual<>expected then failwith (Printf.sprintf \"Classic/oracle %dx%d align %d strategy %s\"\n         w h k (Robdds.Quotient.to_string strategy));\n       assert (solve (module Encoding.Bock) strategy w h k=expected);\n-      assert (solve (module Encoding.Bock_columns) strategy w h k=expected))\n+      assert (solve (module Encoding.Bock_columns) strategy w h k=expected);\n+      List.iter (fun encoding -> assert (solve ~col_tables:true encoding strategy w h k=expected))\n+        [(module Encoding.Classic);(module Encoding.Bock);(module Encoding.Bock_columns)])\n       [Robdds.Quotient.Uncanonicalized;Transition;Project;Filter])\n     [2,2,2;3,2,3;3,3,3;1,3,3;3,1,3;1,1,1];\n   (* No machine word stores a board: even empty construction/decoding crosses 64 bits. *)\n@@ -169,3 +190,32 @@ let () =\n   ) [2;3];\n   assert (Encoding.Bock.Variable.compare (Case.make 0 false 0 4) (Case.make 0 false 1 0)>0);\n   assert (Encoding.Bock_columns.Variable.compare (Case.make 0 false 0 4) (Case.make 0 false 1 0)<0)\n+\n+(* Quantify each column separately: prevent a premature union of relations\n+   from silently turning the option back into one monolithic AndExists. *)\n+module Spy = struct\n+  include Robdds.Table.Make(Case)\n+  let calls=ref 0\n+  let and_exists vars a b = incr calls; and_exists vars a b\n+end\n+let () =\n+  let calls col_tables =\n+    let module S=Solver.Make_with_transition_tables(Encoding.Classic)(Spy)(struct\n+      let strategy=Robdds.Quotient.Uncanonicalized let copies=2 let col_tables=col_tables\n+    end) in\n+    Spy.calls:=0;\n+    let report=S.perft true 2 2 2 in\n+    List.map (fun row -> row.S.ply,row.S.positions) report.layers,!Spy.calls in\n+  let mono,mono_calls=calls false and columns,column_calls=calls true in\n+  assert (mono=columns && mono_calls=3 && column_calls=6)\n+\n+let () =\n+  List.iter (fun method_ -> List.iter (fun col_tables ->\n+    List.iter (fun (w,h,k) ->\n+      let expected=Morton.oracle w h k in\n+      List.iter (fun encoding ->\n+        assert (Morton.solve ~symbolic_method:method_ ~col_tables encoding Robdds.Quotient.Uncanonicalized w h k=expected))\n+        [(module Encoding.Classic);(module Encoding.Bock)];\n+      assert (Columns.solve ~symbolic_method:method_ ~col_tables (module Encoding.Bock_columns)\n+        Robdds.Quotient.Uncanonicalized w h k=expected))\n+      [2,2,2;3,2,3;3,3,3;1,3,3;3,1,3;1,1,1]) [false;true]) [\"rename\";\"swap\";\"alternating\"]\ndiff --git a/test/test_connect4_encoding_cli.py b/test/test_connect4_encoding_cli.py\nindex 0ce3f6c..b19497a 100644\n--- a/test/test_connect4_encoding_cli.py\n+++ b/test/test_connect4_encoding_cli.py\n@@ -1,4 +1,5 @@\n \"\"\"Encoding selection, native indexing, initial assignment and existing modes.\"\"\"\n+import re\n import subprocess\n import sys\n \n@@ -8,23 +9,52 @@ common = ['--width', '3', '--height', '2', '--align', '3', '--gravity']\n def run(*args, check=True):\n     return subprocess.run([binary, *args], capture_output=True, text=True, check=check, timeout=20)\n \n+def signature(stdout):\n+    rows = [tuple(map(int, line.split())) for line in stdout.splitlines()\n+            if re.fullmatch(r'\\s*\\d+(?:\\s+\\d+){4}\\s*', line)]\n+    assert rows\n+    totals = next(line for line in stdout.splitlines() if line.startswith('NEGAMAX '))\n+    winner = next(line for line in stdout.splitlines() if line.startswith('Résultat depuis'))\n+    return rows, totals, winner\n+\n for encoding in ('bock', 'bock-columns'):\n     bad = run('--encoding', encoding, '--implementation', 'c68', check=False)\n     assert bad.returncode == 2 and 'nécessite --gravity' in bad.stderr\n     assert not bad.stdout\n-reference = run(*common, '--implementation', 'c68').stdout\n-assert 'la partie est nulle avec un jeu optimal.' in reference\n+reference_output = run(*common, '--implementation', 'c68').stdout\n+reference = signature(reference_output)\n+assert 'la partie est nulle avec un jeu optimal.' in reference_output\n for backend in ('plain', 'complemented', 'table', 'c', 'c64', 'c65', 'c66', 'c67', 'c68', 'c68-noalloc', 'c68mt'):\n     for encoding in ('bock', 'bock-columns'):\n-        assert run(*common, '--encoding', encoding, '--implementation', backend).stdout == reference, (backend, encoding)\n+        for tables in ([], ['--col-tables']):\n+            assert signature(run(*common, '--encoding', encoding, '--implementation', backend, *tables).stdout) == reference, (backend, encoding, tables)\n for strategy in ('none', 'transition', 'project', 'filter'):\n     for encoding in ('classic', 'bock', 'bock-columns'):\n         for copies in ([2, 3] if strategy == 'none' else [3]):\n-            assert run(*common, '--encoding', encoding, '--implementation', 'c68',\n-                       '--canonicalization', strategy, '--copies', str(copies)).stdout == reference\n+            for tables in ([], ['--col-tables']):\n+                assert signature(run(*common, '--encoding', encoding, '--implementation', 'c68',\n+                           '--canonicalization', strategy, '--copies', str(copies), *tables).stdout) == reference\n+# Classic retains floating-piece rules and all spatial symmetries.\n+for backend in ('table', 'c68', 'c68mt'):\n+    args = ['--width', '2', '--height', '2', '--align', '2', '--implementation', backend]\n+    baseline = signature(run(*args).stdout)\n+    for strategy in ('none', 'transition', 'project', 'filter'):\n+        assert signature(run(*args, '--col-tables', '--canonicalization', strategy).stdout) == baseline\n for encoding in ('classic', 'bock', 'bock-columns'):\n-    perft = run(*common, '--encoding', encoding, '--implementation', 'c68', '--perft').stdout\n-    rows = [line.split()[:2] for line in perft.splitlines() if line.split() and line.split()[0].isdigit()]\n-    assert rows == [[str(i), str(n)] for i, n in enumerate([1, 3, 9, 21, 33, 30, 18])]\n-    profile = run(*common, '--encoding', encoding, '--implementation', 'c68', '--profile').stdout\n-    assert all(phase in profile for phase in ('construction', 'exploration avant négamax', 'négamax'))\n+    for tables in ([], ['--col-tables']):\n+        perft = run(*common, '--encoding', encoding, '--implementation', 'c68', '--perft', *tables).stdout\n+        rows = [line.split()[:2] for line in perft.splitlines() if line.split() and line.split()[0].isdigit()]\n+        assert rows == [[str(i), str(n)] for i, n in enumerate([1, 3, 9, 21, 33, 30, 18])]\n+        profile = run(*common, '--encoding', encoding, '--implementation', 'c68', '--profile', *tables).stdout\n+        assert all(phase in profile for phase in ('construction', 'exploration avant négamax', 'négamax'))\n+\n+# Diagnostics describe the actual partition; only solution sets are merged.\n+partitioned = run(*common, '--implementation', 'c68mt', '--encoding', 'bock-columns', '--col-tables').stdout\n+assert '3 relations, une par colonne' in partitioned\n+assert len(re.findall(r'^  Colonne \\d+ : \\d+ transitions ; \\d+ nœuds$', partitioned, re.M)) == 3\n+assert '(état courant vers suivant)' not in partitioned\n+assert len(re.findall(r'^Nœuds du pli \\d+ :', partitioned, re.M)) == 7\n+assert 'Nœuds NEGAMAX' in partitioned\n+assert 'Temps par opération ROBDD' in partitioned\n+for operation in ('AND', 'OR', 'AndExists', 'count', 'count_nodes'):\n+    assert re.search(r'^\\s*'+operation+r'\\s+\\d+\\s+\\d+\\.\\d+\\s+\\d+\\.\\d+%', partitioned, re.M)\n",
+    "build_command": "dune build --profile release -j 1 bin/main.exe bench/rss_monitor.exe test/test_connect4_encoding.exe test/test_solver.exe test/test_swap_adjacent.exe",
+    "dune": "3.23.1",
+    "cc": "cc (Debian 14.2.0-19) 14.2.0",
+    "source_sha256": {
+      "lib/chess/binary_fields.ml": "e040571f415a13db5c5fd445d778804d467f9d53aab58b8319499eb38438dce0",
+      "lib/chess/binary_fields.mli": "6975cafa55efbb2b88b39c34c7aebdef97a178a5a97bd008de72c18bc6c3c3ca",
+      "lib/chess/board.ml": "ea4e00364e31e2b99556c9c262251f1e20b89f0365ca69fd20092df901c574cc",
+      "lib/chess/board.mli": "abaad67c3ec5b5a496ec0512c7a2b8d9b61a452c1dac7a0cbcae8453085cc157",
+      "lib/chess/endgame_rules.ml": "261b6c484a59ce67780b5852b98cb159b8917c77d44be80c323df3a7db57c809",
+      "lib/chess/endgames.ml": "de3f2a9bb141664be5c01a0f64af0ff11c68f103b8855dbc24e8a1e2de7abd33",
+      "lib/chess/endgames.mli": "f15865a8bc0ddcc3cee52744934e2ff0cd7a4184bd1cbd8f4250f9c5897e2d3b",
+      "lib/chess/king_bishop_knight.ml": "d2326e92c12b8b736af2131791af41256459a2a95bc089d7d593da63850c8b99",
+      "lib/chess/king_bishop_knight.mli": "62d49a56e4556bf241fb3c77c7d9298aaf3d42a5b93942e73441e0f5ae6854b3",
+      "lib/chess/king_rook.ml": "0bf56cc234ccf9608eb78fb9bcb8b3a994feb89e9d63c752dbd704fe34002d94",
+      "lib/chess/king_rook.mli": "24ad0be851ec805c8d755280b9d9977ff60e9e00b67d85a58f76412a3dfd41a5",
+      "lib/chess/king_rook_symbolic.ml": "8f161ed2732fcbcde3d829392fe12e3c53f0bc05e4f50e2a2d74fa51a5ca82a9",
+      "lib/chess/king_rook_symbolic.mli": "2d6eedb8ec7e29b3d6a21be4d191c7b97f0cd6c70a2c3141466928b763dac23c",
+      "lib/chess/material_endgames.ml": "6af876671ed8b5b8dad0ef03b15fcfda786cee63a1a69b8a6ade3be832e4a246",
+      "lib/chess/material_endgames.mli": "22b0758632f5ebd54d575f584b299536861154a9c022d3e0998ebefa7706dd3e",
+      "lib/chess/minimax_predecessors.ml": "d089cff15bd29ceb99a47f37cee2d23fbf1428165e30f08cf1b604d4e2a697df",
+      "lib/chess/minimax_predecessors.mli": "542e6e3142e4c9d6751a8095fd7c651c70ab978b58154fc87411aa0a1d4cdeee",
+      "lib/chess/optimal_play.ml": "22e0eda3a08f360262cfd4559d55e5bc56fd99d35324cf728d25d7d111abc198",
+      "lib/chess/optimal_play.mli": "06cebe00eb34d272ec06dc0b621ea7df36c582448a5321a1613c591da7cb2380",
+      "lib/chess/square.ml": "4ea6147adeae48feadc7334db8d3be6a5f7d4a8f4684a7b50d9f9911dfda6fa7",
+      "lib/chess/square.mli": "69ee870c3ff9072690e2813fa7f2efd5e4aeba61265c1111937715808511b645",
+      "lib/chess/symbolic_space.ml": "2f2d993c1b035e0a60e42d7f7c4dff9aa39090ec967dd78b1992ebd142de56e9",
+      "lib/chess/symbolic_space.mli": "1c5e1bbc8e621dbf6fde8bf54e113c2a7e1a60f28312054e8145d90f545558a5",
+      "lib/chess/symetries.ml": "b707905bc584b34d94a9baac8cdbd18cedfa785a540f6f22d5e1c790caf88535",
+      "lib/chess/symetries.mli": "3ba5d0af46f07807374fbe302b51e5a654d7be975ddc6f617a23849a0c91ff36",
+      "lib/connect4/canonical.ml": "13d9dbc98278b09613b5d5763bf2a773b1ffa6289947179e51e73c805a5e887e",
+      "lib/connect4/case.ml": "1dfe12fe226a6b469b3f6d46b1d7493b0a661ed28bbbce5fcf4fe98555880009",
+      "lib/connect4/case.mli": "dad1791ecf9ffa4897f59b2fb70ae4800530e4fea62a5f8c3ce1d40a57c0de24",
+      "lib/connect4/encoding.ml": "ee9be58fe2579bc8262b22bbf8b5e68e9c4913a12511d1c832f8a6bd233fd9dc",
+      "lib/connect4/encoding.mli": "ed201b57743c2d8fa0154258ddd0a7f43e688c15edefa814afed8d03473fd112",
+      "lib/connect4/rules.ml": "11318ed810054834d8dc6a171c437a552f4ea3d51a992db38ed4ed97d5d9e7fd",
+      "lib/connect4/solver.ml": "86972aa6a2517e328157944a6eb082884d7f6cb890ceb83cd8f7c5e28306f97b",
+      "lib/connect4/solver.mli": "fb847dff65e133d4a18500a43f5620dcc2ddb4566dc5f61453b08d873990feac",
+      "lib/robdd/c/backend.h": "7b4ad89948bc163c77afcf87f1f74fa3d088f0e6d5fe364d21cc4c28af2d67e9",
+      "lib/robdd/c/backend_64.c": "d14561798446b1892c6ed037eb978f976fe089210dd3f7a6a4315c8f711297d7",
+      "lib/robdd/c/backend_65.c": "16ce1e3bfed26d6c0a4ee718e91a61915af4b0e428dfbfe35e41e51e189198d4",
+      "lib/robdd/c/backend_66.c": "a1aa8525c603c35398225843cfc08d750571a3ff91eb0e3bedbc7ee099566c8b",
+      "lib/robdd/c/backend_67.c": "4965fe6e9a5a2066979c9d9fe504f35d4ff64c5acad701ba2d470e5bfd0acc2f",
+      "lib/robdd/c/backend_68.c": "0e428c5e5c03fe3640a23003816096744aa539969317eef951f4d482115a1117",
+      "lib/robdd/c/backend_68_noalloc.c": "a086ece54f96674df1ffac20fa652a57394ae1120b99a3910eabc6ea377de704",
+      "lib/robdd/c/backend_68mt.c": "f6119fdeb63022d1d1ca8ef1d9772ad5d58e88a6e14799e268236973ee21b610",
+      "lib/robdd/c/backend_simple.c": "95e620b7e08e3611e19bdd067ed00c932ebe3dc84dd8d25c64e8e757e7c0148c",
+      "lib/robdd/c/c68mt_runtime.h": "ffc6f30281387abea96a933f3493a8eb84a1403353382ab1d0419ad03bc1416f",
+      "lib/robdd/c/c68mt_walk.h": "ea0dddea31db5764d7fc3f63f483413bd7ada6d697f1ee164e06d5247727533f",
+      "lib/robdd/c/count.c": "22a82a3223d5e1ff96a0a86a0170578527c76450790d1386f53ed3f27d19b0e4",
+      "lib/robdd/c/khash.h": "4582c7fd4b98f61339ce677bb1daa7a45a53075b112a494a335525c4bda72074",
+      "lib/robdd/c/robdd.c": "aad9a9eb7cce0686e368e2c85c1a04541bf8d77ad4179188c8124db515a3faf0",
+      "lib/robdd/c/robdd_64.c": "797c53ddf2f8aa77926812cd4fa88bd174ad64d3b6ab2d238fed95d578064fb6",
+      "lib/robdd/c/robdd_65.c": "2bfcd42d5e8586a978100f515ad705cd8100910dcd2fdad333127090eb42f6bf",
+      "lib/robdd/c/robdd_66.c": "ed92f67cedec1296778f0bc5ce32e01543c26c5cf38af5d76b45d9833a8d9ab6",
+      "lib/robdd/c/robdd_67.c": "cb920bc1865811f53d348e721ce1befb1842e8815a7be4f8ec37e90542c35de1",
+      "lib/robdd/c/robdd_68.c": "e0bba1e97348bf9f2d3ea787375ad0e7729a2075a4c61325e1fd0c22c1d830f2",
+      "lib/robdd/c/robdd_68mt.c": "79f2f1737c73c97d9df62e61e09b830f52d141f24e373e29ff0aeffd56d01225",
+      "lib/robdd/c/stubs.c": "6667641e340f5239e3fbaba20f400c150fab7a7e09176c0640ed7113f8cfc70f",
+      "lib/robdd/c64.ml": "99cd5e23cb8247ac62bed519942eda3edf285bfd4d81c7acc40b0886caa4f221",
+      "lib/robdd/c65.ml": "cd772b60cbfa7b958db7e9b2a6df6f7c26cfad60b9ab5d2f710e2ffdc762fe51",
+      "lib/robdd/c66.ml": "994c5ae784f3807128c64b8aabfab5350c1cfc9b10a148580e6605b8b863e72e",
+      "lib/robdd/c67.ml": "3bf4e884a3d6671d85a27bbcf63a96d9cb846aea93aef45c74fe5caf53156bda",
+      "lib/robdd/c68.ml": "0833014ef2e50d36104d904490a41bfb2790b0552d58404dbf6fd46007e30178",
+      "lib/robdd/c68MT.ml": "a112f7b7b630f83dc533b2c13885d468e98cebfd9d42dc73827eb2c3bab12038",
+      "lib/robdd/c68_noalloc.ml": "cec2c246543b921641b8d47c73601d3d7a02a3b246722bed4824cd1896708a86",
+      "lib/robdd/c_adapter.ml": "f44cf563fbd4881d98b25b43908adad78ea5b2e32212ac0b00cfa659c3ea0ebc",
+      "lib/robdd/c_native.ml": "3e824afd5496fc446af576d532b6b322bad480d27dd3f564de4c4fb47d6a0508",
+      "lib/robdd/c_simple.ml": "4f5460c3b386f7c9cff0453f096017f770a5f8b1c64647f74a4105b158e16404",
+      "lib/robdd/c_stats.ml": "c832f161adbb8202b36dae72cb100e3d6ca06b9926e20fc3d015a7de9cfd8d94",
+      "lib/robdd/complemented.ml": "ec78ed5c91430eef0bc6b1d6078fa23497925dfae7f6b745085f62d8be908ea4",
+      "lib/robdd/complemented_core.ml": "64da311ec438952539eb00ddb5627ff4f904b3634c855c3e867ef33387946c56",
+      "lib/robdd/count_nodes.ml": "a742fcca242df5d2db98d3920fd0dcf6c4128557fdb4c229a6b6b62889535102",
+      "lib/robdd/count_nodes.mli": "ab4a80f7f898c4471a7da160b8afadab37983eeb88fb20cb18a99be1655d48d0",
+      "lib/robdd/intf.mli": "d4bc9dfb75eee0dadaf25685f63adc38a18915c008ff170c38def70cfd4667a0",
+      "lib/robdd/monitored_robdd.ml": "fa4f2b9455735510137c752d6f634b80f94c81d2eaa402ca29b8995c3a891698",
+      "lib/robdd/monitored_robdd.mli": "579d66ec4a354d90262ba825afdb2d59939ba5ad858c48bfcf399876f4cd0d03",
+      "lib/robdd/plain.ml": "5553af64adc47e11642ee55dcbfbe2ff3c786d1d2d3a3451b09a64d78670cd85",
+      "lib/robdd/quotient.ml": "ddc1a368b413b88f1f33c3d7f059a89e1f9e03bf0a8bc82585675f8d0299f65b",
+      "lib/robdd/table.ml": "9f83c9cc8b0034915e7d4240aaf06983228cee5ba03cd3610ddc555d603c87f1",
+      "lib/robdd/util.ml": "26f04bdac960da239fc9f1eaacf4fee83c9975797847900c207934f92e931c24",
+      "bin/chessSolve.ml": "c0c9946f38f1a56822fdc2fa06fd4e25ce6d93450c6568b35d50b9a1aa59fdeb",
+      "bin/chessrules.ml": "549579661703ba7260e9c1051fcc49cc56ae2ad70de7a1d80f5ac302b2fd7698",
+      "bin/main.ml": "83fbe2d63a774dc19c12efeed252e75103a1d9458312421362ff323b6f5b3af2"
+    },
+    "binary_sha256": "55898d79a906664b1478a67daa7d3f4ccf020a8b196c89d4a9277c26d71302e5"
+  },
+  "configuration": {
+    "methods": [
+      "rename",
+      "swap",
+      "alternating"
+    ],
+    "col_tables": [
+      false,
+      true
+    ],
+    "width": 5,
+    "height": 4,
+    "align": 4,
+    "gravity": true,
+    "encoding": "bock-columns",
+    "backend": "c68mt",
+    "copies": 2,
+    "canonicalization": "none",
+    "workers": 4,
+    "segments": 256,
+    "cpus": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "timeout_seconds": 90,
+    "native_memory_bytes": 2147483648,
+    "virtual_memory_bytes": 4294967296,
+    "runs_per_configuration": 1,
+    "warmups": 0
+  },
+  "results": [
+    {
+      "method": "rename",
+      "col_tables": false,
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 6.303067129,
+      "cpu_seconds": 16.544037,
+      "peak_rss_kib": 1164064,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256",
+        "--symbolic-method",
+        "rename",
+        "--symbolic-benchmark"
+      ],
+      "phases": [
+        {
+          "phase": "construction",
+          "wall_seconds": 0.073192835,
+          "primitives": [
+            {
+              "operation": "conj",
+              "calls": 86,
+              "seconds": 0.020221472
+            },
+            {
+              "operation": "AND",
+              "calls": 136,
+              "seconds": 0.01682353
+            },
+            {
+              "operation": "disj",
+              "calls": 309,
+              "seconds": 0.013369322
+            },
+            {
+              "operation": "OR",
+              "calls": 78,
+              "seconds": 0.011011362
+            },
+            {
+              "operation": "equal_var",
+              "calls": 920,
+              "seconds": 0.009112835
+            },
+            {
+              "operation": "asserttrue",
+              "calls": 920,
+              "seconds": 0.001724482
+            },
+            {
+              "operation": "assertvar",
+              "calls": 105,
+              "seconds": 0.000238419
+            },
+            {
+              "operation": "not",
+              "calls": 118,
+              "seconds": 7.5817e-05
+            }
+          ]
+        },
+        {
+          "phase": "exploration",
+          "wall_seconds": 0.554647923,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 80,
+              "seconds": 0.272882223
+            },
+            {
+              "operation": "AndExists",
+              "calls": 20,
+              "seconds": 0.190480947
+            },
+            {
+              "operation": "rename_variables",
+              "calls": 20,
+              "seconds": 0.079273462
+            },
+            {
+              "operation": "disj",
+              "calls": 20,
+              "seconds": 0.011857271
+            },
+            {
+              "operation": "equals",
+              "calls": 20,
+              "seconds": 3.0518e-05
+            },
+            {
+              "operation": "not",
+              "calls": 20,
+              "seconds": 2.0504e-05
+            }
+          ]
+        },
+        {
+          "phase": "negamax",
+          "wall_seconds": 4.310342073,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 42,
+              "seconds": 2.006752968
+            },
+            {
+              "operation": "AND",
+              "calls": 126,
+              "seconds": 1.013064146
+            },
+            {
+              "operation": "OR",
+              "calls": 147,
+              "seconds": 0.801524639
+            },
+            {
+              "operation": "rename_variables",
+              "calls": 42,
+              "seconds": 0.488276482
+            },
+            {
+              "operation": "not",
+              "calls": 84,
+              "seconds": 0.000279903
+            }
+          ]
+        },
+        {
+          "phase": "normalisation",
+          "wall_seconds": 3.099e-06,
+          "primitives": []
+        },
+        {
+          "phase": "validation",
+          "wall_seconds": 1.09305501,
+          "primitives": [
+            {
+              "operation": "OR",
+              "calls": 21,
+              "seconds": 0.896755457
+            },
+            {
+              "operation": "disj",
+              "calls": 1,
+              "seconds": 0.11680603
+            },
+            {
+              "operation": "AND",
+              "calls": 3,
+              "seconds": 0.079348803
+            },
+            {
+              "operation": "fetch",
+              "calls": 3,
+              "seconds": 7.391e-05
+            },
+            {
+              "operation": "equals",
+              "calls": 4,
+              "seconds": 7.153e-06
+            }
+          ]
+        },
+        {
+          "phase": "diagnostics",
+          "wall_seconds": 0.13227582,
+          "primitives": [
+            {
+              "operation": "count",
+              "calls": 87,
+              "seconds": 0.086454868
+            },
+            {
+              "operation": "count_nodes",
+              "calls": 84,
+              "seconds": 0.0456357
+            }
+          ]
+        }
+      ],
+      "solution": {
+        "layers": [
+          {
+            "ply": 20,
+            "counts": [
+              0,
+              26434,
+              0,
+              37334
+            ],
+            "nodes": [
+              0,
+              6533,
+              0,
+              7661
+            ]
+          },
+          {
+            "ply": 19,
+            "counts": [
+              127232,
+              94848,
+              0,
+              0
+            ],
+            "nodes": [
+              14893,
+              14886,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 18,
+            "counts": [
+              270770,
+              114414,
+              0,
+              0
+            ],
+            "nodes": [
+              19949,
+              15449,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 17,
+            "counts": [
+              386960,
+              172563,
+              0,
+              0
+            ],
+            "nodes": [
+              20174,
+              18409,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 16,
+            "counts": [
+              501734,
+              117858,
+              0,
+              0
+            ],
+            "nodes": [
+              20462,
+              13818,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 15,
+            "counts": [
+              489525,
+              130812,
+              0,
+              0
+            ],
+            "nodes": [
+              16451,
+              13506,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 14,
+            "counts": [
+              449532,
+              59842,
+              0,
+              0
+            ],
+            "nodes": [
+              13830,
+              8156,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 13,
+            "counts": [
+              333439,
+              54728,
+              0,
+              0
+            ],
+            "nodes": [
+              9566,
+              6900,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 12,
+            "counts": [
+              240187,
+              17185,
+              0,
+              0
+            ],
+            "nodes": [
+              7073,
+              3574,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 11,
+            "counts": [
+              143234,
+              13971,
+              0,
+              0
+            ],
+            "nodes": [
+              4842,
+              3035,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 10,
+            "counts": [
+              83638,
+              2782,
+              0,
+              0
+            ],
+            "nodes": [
+              3448,
+              1392,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 9,
+            "counts": [
+              41335,
+              2170,
+              0,
+              0
+            ],
+            "nodes": [
+              2435,
+              1131,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 8,
+            "counts": [
+              19867,
+              221,
+              0,
+              0
+            ],
+            "nodes": [
+              1737,
+              356,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 7,
+            "counts": [
+              8155,
+              170,
+              0,
+              0
+            ],
+            "nodes": [
+              1218,
+              330,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 6,
+            "counts": [
+              3230,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              704,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 5,
+            "counts": [
+              1070,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              418,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 4,
+            "counts": [
+              345,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              254,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 3,
+            "counts": [
+              95,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              140,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 2,
+            "counts": [
+              25,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              87,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 1,
+            "counts": [
+              5,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              42,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 0,
+            "counts": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              22,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial": "draw"
+      },
+      "stdout": "SYMBOLIC_PHASE {\"phase\":\"construction\",\"wall_seconds\":0.073192835,\"primitives\":[{\"operation\":\"conj\",\"calls\":86,\"seconds\":0.020221472},{\"operation\":\"AND\",\"calls\":136,\"seconds\":0.016823530},{\"operation\":\"disj\",\"calls\":309,\"seconds\":0.013369322},{\"operation\":\"OR\",\"calls\":78,\"seconds\":0.011011362},{\"operation\":\"equal_var\",\"calls\":920,\"seconds\":0.009112835},{\"operation\":\"asserttrue\",\"calls\":920,\"seconds\":0.001724482},{\"operation\":\"assertvar\",\"calls\":105,\"seconds\":0.000238419},{\"operation\":\"not\",\"calls\":118,\"seconds\":0.000075817}]}\nSYMBOLIC_PHASE {\"phase\":\"exploration\",\"wall_seconds\":0.554647923,\"primitives\":[{\"operation\":\"AND\",\"calls\":80,\"seconds\":0.272882223},{\"operation\":\"AndExists\",\"calls\":20,\"seconds\":0.190480947},{\"operation\":\"rename_variables\",\"calls\":20,\"seconds\":0.079273462},{\"operation\":\"disj\",\"calls\":20,\"seconds\":0.011857271},{\"operation\":\"equals\",\"calls\":20,\"seconds\":0.000030518},{\"operation\":\"not\",\"calls\":20,\"seconds\":0.000020504}]}\nSYMBOLIC_PHASE {\"phase\":\"negamax\",\"wall_seconds\":4.310342073,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":42,\"seconds\":2.006752968},{\"operation\":\"AND\",\"calls\":126,\"seconds\":1.013064146},{\"operation\":\"OR\",\"calls\":147,\"seconds\":0.801524639},{\"operation\":\"rename_variables\",\"calls\":42,\"seconds\":0.488276482},{\"operation\":\"not\",\"calls\":84,\"seconds\":0.000279903}]}\nSYMBOLIC_PHASE {\"phase\":\"normalisation\",\"wall_seconds\":0.000003099,\"primitives\":[]}\nSYMBOLIC_PHASE {\"phase\":\"validation\",\"wall_seconds\":1.093055010,\"primitives\":[{\"operation\":\"OR\",\"calls\":21,\"seconds\":0.896755457},{\"operation\":\"disj\",\"calls\":1,\"seconds\":0.116806030},{\"operation\":\"AND\",\"calls\":3,\"seconds\":0.079348803},{\"operation\":\"fetch\",\"calls\":3,\"seconds\":0.000073910},{\"operation\":\"equals\",\"calls\":4,\"seconds\":0.000007153}]}\nSYMBOLIC_PHASE {\"phase\":\"diagnostics\",\"wall_seconds\":0.132275820,\"primitives\":[{\"operation\":\"count\",\"calls\":87,\"seconds\":0.086454868},{\"operation\":\"count_nodes\",\"calls\":84,\"seconds\":0.045635700}]}\nSYMBOLIC_RESULT {\"layers\":[{\"ply\":20,\"counts\":[0,26434,0,37334],\"nodes\":[0,6533,0,7661]},{\"ply\":19,\"counts\":[127232,94848,0,0],\"nodes\":[14893,14886,0,0]},{\"ply\":18,\"counts\":[270770,114414,0,0],\"nodes\":[19949,15449,0,0]},{\"ply\":17,\"counts\":[386960,172563,0,0],\"nodes\":[20174,18409,0,0]},{\"ply\":16,\"counts\":[501734,117858,0,0],\"nodes\":[20462,13818,0,0]},{\"ply\":15,\"counts\":[489525,130812,0,0],\"nodes\":[16451,13506,0,0]},{\"ply\":14,\"counts\":[449532,59842,0,0],\"nodes\":[13830,8156,0,0]},{\"ply\":13,\"counts\":[333439,54728,0,0],\"nodes\":[9566,6900,0,0]},{\"ply\":12,\"counts\":[240187,17185,0,0],\"nodes\":[7073,3574,0,0]},{\"ply\":11,\"counts\":[143234,13971,0,0],\"nodes\":[4842,3035,0,0]},{\"ply\":10,\"counts\":[83638,2782,0,0],\"nodes\":[3448,1392,0,0]},{\"ply\":9,\"counts\":[41335,2170,0,0],\"nodes\":[2435,1131,0,0]},{\"ply\":8,\"counts\":[19867,221,0,0],\"nodes\":[1737,356,0,0]},{\"ply\":7,\"counts\":[8155,170,0,0],\"nodes\":[1218,330,0,0]},{\"ply\":6,\"counts\":[3230,0,0,0],\"nodes\":[704,0,0,0]},{\"ply\":5,\"counts\":[1070,0,0,0],\"nodes\":[418,0,0,0]},{\"ply\":4,\"counts\":[345,0,0,0],\"nodes\":[254,0,0,0]},{\"ply\":3,\"counts\":[95,0,0,0],\"nodes\":[140,0,0,0]},{\"ply\":2,\"counts\":[25,0,0,0],\"nodes\":[87,0,0,0]},{\"ply\":1,\"counts\":[5,0,0,0],\"nodes\":[42,0,0,0]},{\"ply\":0,\"counts\":[1,0,0,0],\"nodes\":[22,0,0,0]}],\"negamax\":[903526,930551,1266302],\"initial\":\"draw\"}\n\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n            opération         appels       secondes  % mesuré\n                 count             87       0.086455     65.45%\n           count_nodes             84       0.045636     34.55%\nLes opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n",
+      "stderr": "",
+      "matches_reference": true,
+      "engine_seconds": 4.864989996
+    },
+    {
+      "method": "swap",
+      "col_tables": false,
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 6.229717237,
+      "cpu_seconds": 16.488043,
+      "peak_rss_kib": 1166844,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256",
+        "--symbolic-method",
+        "swap",
+        "--symbolic-benchmark"
+      ],
+      "phases": [
+        {
+          "phase": "construction",
+          "wall_seconds": 0.071131945,
+          "primitives": [
+            {
+              "operation": "conj",
+              "calls": 86,
+              "seconds": 0.019444942
+            },
+            {
+              "operation": "AND",
+              "calls": 136,
+              "seconds": 0.016715765
+            },
+            {
+              "operation": "disj",
+              "calls": 309,
+              "seconds": 0.012539864
+            },
+            {
+              "operation": "OR",
+              "calls": 78,
+              "seconds": 0.011134148
+            },
+            {
+              "operation": "equal_var",
+              "calls": 920,
+              "seconds": 0.008878946
+            },
+            {
+              "operation": "asserttrue",
+              "calls": 920,
+              "seconds": 0.001580238
+            },
+            {
+              "operation": "assertvar",
+              "calls": 105,
+              "seconds": 0.000204802
+            },
+            {
+              "operation": "not",
+              "calls": 118,
+              "seconds": 7.0095e-05
+            }
+          ]
+        },
+        {
+          "phase": "exploration",
+          "wall_seconds": 0.676593065,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 80,
+              "seconds": 0.258616686
+            },
+            {
+              "operation": "swap_adjacent",
+              "calls": 20,
+              "seconds": 0.217978477
+            },
+            {
+              "operation": "AndExists",
+              "calls": 20,
+              "seconds": 0.188748121
+            },
+            {
+              "operation": "disj",
+              "calls": 20,
+              "seconds": 0.011092901
+            },
+            {
+              "operation": "equals",
+              "calls": 20,
+              "seconds": 3.0279e-05
+            },
+            {
+              "operation": "not",
+              "calls": 20,
+              "seconds": 2.5988e-05
+            }
+          ]
+        },
+        {
+          "phase": "negamax",
+          "wall_seconds": 4.186844826,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 42,
+              "seconds": 2.088857412
+            },
+            {
+              "operation": "AND",
+              "calls": 126,
+              "seconds": 0.971796989
+            },
+            {
+              "operation": "OR",
+              "calls": 147,
+              "seconds": 0.768942833
+            },
+            {
+              "operation": "swap_adjacent",
+              "calls": 42,
+              "seconds": 0.356532812
+            },
+            {
+              "operation": "not",
+              "calls": 84,
+              "seconds": 0.000246048
+            }
+          ]
+        },
+        {
+          "phase": "normalisation",
+          "wall_seconds": 5.007e-06,
+          "primitives": []
+        },
+        {
+          "phase": "validation",
+          "wall_seconds": 1.023395061,
+          "primitives": [
+            {
+              "operation": "OR",
+              "calls": 21,
+              "seconds": 0.767493725
+            },
+            {
+              "operation": "disj",
+              "calls": 1,
+              "seconds": 0.156625032
+            },
+            {
+              "operation": "AND",
+              "calls": 3,
+              "seconds": 0.099071026
+            },
+            {
+              "operation": "fetch",
+              "calls": 3,
+              "seconds": 8.7976e-05
+            },
+            {
+              "operation": "equals",
+              "calls": 4,
+              "seconds": 7.868e-06
+            }
+          ]
+        },
+        {
+          "phase": "diagnostics",
+          "wall_seconds": 0.137518167,
+          "primitives": [
+            {
+              "operation": "count",
+              "calls": 87,
+              "seconds": 0.089257717
+            },
+            {
+              "operation": "count_nodes",
+              "calls": 84,
+              "seconds": 0.048071146
+            }
+          ]
+        }
+      ],
+      "solution": {
+        "layers": [
+          {
+            "ply": 20,
+            "counts": [
+              0,
+              26434,
+              0,
+              37334
+            ],
+            "nodes": [
+              0,
+              6533,
+              0,
+              7661
+            ]
+          },
+          {
+            "ply": 19,
+            "counts": [
+              127232,
+              94848,
+              0,
+              0
+            ],
+            "nodes": [
+              14893,
+              14886,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 18,
+            "counts": [
+              270770,
+              114414,
+              0,
+              0
+            ],
+            "nodes": [
+              19949,
+              15449,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 17,
+            "counts": [
+              386960,
+              172563,
+              0,
+              0
+            ],
+            "nodes": [
+              20174,
+              18409,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 16,
+            "counts": [
+              501734,
+              117858,
+              0,
+              0
+            ],
+            "nodes": [
+              20462,
+              13818,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 15,
+            "counts": [
+              489525,
+              130812,
+              0,
+              0
+            ],
+            "nodes": [
+              16451,
+              13506,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 14,
+            "counts": [
+              449532,
+              59842,
+              0,
+              0
+            ],
+            "nodes": [
+              13830,
+              8156,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 13,
+            "counts": [
+              333439,
+              54728,
+              0,
+              0
+            ],
+            "nodes": [
+              9566,
+              6900,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 12,
+            "counts": [
+              240187,
+              17185,
+              0,
+              0
+            ],
+            "nodes": [
+              7073,
+              3574,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 11,
+            "counts": [
+              143234,
+              13971,
+              0,
+              0
+            ],
+            "nodes": [
+              4842,
+              3035,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 10,
+            "counts": [
+              83638,
+              2782,
+              0,
+              0
+            ],
+            "nodes": [
+              3448,
+              1392,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 9,
+            "counts": [
+              41335,
+              2170,
+              0,
+              0
+            ],
+            "nodes": [
+              2435,
+              1131,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 8,
+            "counts": [
+              19867,
+              221,
+              0,
+              0
+            ],
+            "nodes": [
+              1737,
+              356,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 7,
+            "counts": [
+              8155,
+              170,
+              0,
+              0
+            ],
+            "nodes": [
+              1218,
+              330,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 6,
+            "counts": [
+              3230,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              704,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 5,
+            "counts": [
+              1070,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              418,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 4,
+            "counts": [
+              345,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              254,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 3,
+            "counts": [
+              95,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              140,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 2,
+            "counts": [
+              25,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              87,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 1,
+            "counts": [
+              5,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              42,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 0,
+            "counts": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              22,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial": "draw"
+      },
+      "stdout": "SYMBOLIC_PHASE {\"phase\":\"construction\",\"wall_seconds\":0.071131945,\"primitives\":[{\"operation\":\"conj\",\"calls\":86,\"seconds\":0.019444942},{\"operation\":\"AND\",\"calls\":136,\"seconds\":0.016715765},{\"operation\":\"disj\",\"calls\":309,\"seconds\":0.012539864},{\"operation\":\"OR\",\"calls\":78,\"seconds\":0.011134148},{\"operation\":\"equal_var\",\"calls\":920,\"seconds\":0.008878946},{\"operation\":\"asserttrue\",\"calls\":920,\"seconds\":0.001580238},{\"operation\":\"assertvar\",\"calls\":105,\"seconds\":0.000204802},{\"operation\":\"not\",\"calls\":118,\"seconds\":0.000070095}]}\nSYMBOLIC_PHASE {\"phase\":\"exploration\",\"wall_seconds\":0.676593065,\"primitives\":[{\"operation\":\"AND\",\"calls\":80,\"seconds\":0.258616686},{\"operation\":\"swap_adjacent\",\"calls\":20,\"seconds\":0.217978477},{\"operation\":\"AndExists\",\"calls\":20,\"seconds\":0.188748121},{\"operation\":\"disj\",\"calls\":20,\"seconds\":0.011092901},{\"operation\":\"equals\",\"calls\":20,\"seconds\":0.000030279},{\"operation\":\"not\",\"calls\":20,\"seconds\":0.000025988}]}\nSYMBOLIC_PHASE {\"phase\":\"negamax\",\"wall_seconds\":4.186844826,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":42,\"seconds\":2.088857412},{\"operation\":\"AND\",\"calls\":126,\"seconds\":0.971796989},{\"operation\":\"OR\",\"calls\":147,\"seconds\":0.768942833},{\"operation\":\"swap_adjacent\",\"calls\":42,\"seconds\":0.356532812},{\"operation\":\"not\",\"calls\":84,\"seconds\":0.000246048}]}\nSYMBOLIC_PHASE {\"phase\":\"normalisation\",\"wall_seconds\":0.000005007,\"primitives\":[]}\nSYMBOLIC_PHASE {\"phase\":\"validation\",\"wall_seconds\":1.023395061,\"primitives\":[{\"operation\":\"OR\",\"calls\":21,\"seconds\":0.767493725},{\"operation\":\"disj\",\"calls\":1,\"seconds\":0.156625032},{\"operation\":\"AND\",\"calls\":3,\"seconds\":0.099071026},{\"operation\":\"fetch\",\"calls\":3,\"seconds\":0.000087976},{\"operation\":\"equals\",\"calls\":4,\"seconds\":0.000007868}]}\nSYMBOLIC_PHASE {\"phase\":\"diagnostics\",\"wall_seconds\":0.137518167,\"primitives\":[{\"operation\":\"count\",\"calls\":87,\"seconds\":0.089257717},{\"operation\":\"count_nodes\",\"calls\":84,\"seconds\":0.048071146}]}\nSYMBOLIC_RESULT {\"layers\":[{\"ply\":20,\"counts\":[0,26434,0,37334],\"nodes\":[0,6533,0,7661]},{\"ply\":19,\"counts\":[127232,94848,0,0],\"nodes\":[14893,14886,0,0]},{\"ply\":18,\"counts\":[270770,114414,0,0],\"nodes\":[19949,15449,0,0]},{\"ply\":17,\"counts\":[386960,172563,0,0],\"nodes\":[20174,18409,0,0]},{\"ply\":16,\"counts\":[501734,117858,0,0],\"nodes\":[20462,13818,0,0]},{\"ply\":15,\"counts\":[489525,130812,0,0],\"nodes\":[16451,13506,0,0]},{\"ply\":14,\"counts\":[449532,59842,0,0],\"nodes\":[13830,8156,0,0]},{\"ply\":13,\"counts\":[333439,54728,0,0],\"nodes\":[9566,6900,0,0]},{\"ply\":12,\"counts\":[240187,17185,0,0],\"nodes\":[7073,3574,0,0]},{\"ply\":11,\"counts\":[143234,13971,0,0],\"nodes\":[4842,3035,0,0]},{\"ply\":10,\"counts\":[83638,2782,0,0],\"nodes\":[3448,1392,0,0]},{\"ply\":9,\"counts\":[41335,2170,0,0],\"nodes\":[2435,1131,0,0]},{\"ply\":8,\"counts\":[19867,221,0,0],\"nodes\":[1737,356,0,0]},{\"ply\":7,\"counts\":[8155,170,0,0],\"nodes\":[1218,330,0,0]},{\"ply\":6,\"counts\":[3230,0,0,0],\"nodes\":[704,0,0,0]},{\"ply\":5,\"counts\":[1070,0,0,0],\"nodes\":[418,0,0,0]},{\"ply\":4,\"counts\":[345,0,0,0],\"nodes\":[254,0,0,0]},{\"ply\":3,\"counts\":[95,0,0,0],\"nodes\":[140,0,0,0]},{\"ply\":2,\"counts\":[25,0,0,0],\"nodes\":[87,0,0,0]},{\"ply\":1,\"counts\":[5,0,0,0],\"nodes\":[42,0,0,0]},{\"ply\":0,\"counts\":[1,0,0,0],\"nodes\":[22,0,0,0]}],\"negamax\":[903526,930551,1266302],\"initial\":\"draw\"}\n\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n            opération         appels       secondes  % mesuré\n                 count             87       0.089258     65.00%\n           count_nodes             84       0.048071     35.00%\nLes opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n",
+      "stderr": "",
+      "matches_reference": true,
+      "engine_seconds": 4.863437891
+    },
+    {
+      "method": "alternating",
+      "col_tables": false,
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 5.706183306,
+      "cpu_seconds": 15.32893,
+      "peak_rss_kib": 966996,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256",
+        "--symbolic-method",
+        "alternating",
+        "--symbolic-benchmark"
+      ],
+      "phases": [
+        {
+          "phase": "construction",
+          "wall_seconds": 0.104590893,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 184,
+              "seconds": 0.029972553
+            },
+            {
+              "operation": "OR",
+              "calls": 96,
+              "seconds": 0.023021221
+            },
+            {
+              "operation": "conj",
+              "calls": 123,
+              "seconds": 0.020996332
+            },
+            {
+              "operation": "disj",
+              "calls": 406,
+              "seconds": 0.017930508
+            },
+            {
+              "operation": "equal_var",
+              "calls": 920,
+              "seconds": 0.009010553
+            },
+            {
+              "operation": "asserttrue",
+              "calls": 1170,
+              "seconds": 0.001964569
+            },
+            {
+              "operation": "swap_adjacent",
+              "calls": 2,
+              "seconds": 0.000677109
+            },
+            {
+              "operation": "assertvar",
+              "calls": 145,
+              "seconds": 0.000301123
+            },
+            {
+              "operation": "not",
+              "calls": 136,
+              "seconds": 9.4652e-05
+            }
+          ]
+        },
+        {
+          "phase": "exploration",
+          "wall_seconds": 0.538437843,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 80,
+              "seconds": 0.285732985
+            },
+            {
+              "operation": "AndExists",
+              "calls": 20,
+              "seconds": 0.2441504
+            },
+            {
+              "operation": "disj",
+              "calls": 20,
+              "seconds": 0.008126736
+            },
+            {
+              "operation": "equals",
+              "calls": 20,
+              "seconds": 5.8889e-05
+            },
+            {
+              "operation": "not",
+              "calls": 20,
+              "seconds": 2.2411e-05
+            }
+          ]
+        },
+        {
+          "phase": "negamax",
+          "wall_seconds": 2.780577898,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 42,
+              "seconds": 1.470490217
+            },
+            {
+              "operation": "AND",
+              "calls": 126,
+              "seconds": 0.747797489
+            },
+            {
+              "operation": "OR",
+              "calls": 147,
+              "seconds": 0.560692072
+            },
+            {
+              "operation": "not",
+              "calls": 84,
+              "seconds": 0.000300169
+            }
+          ]
+        },
+        {
+          "phase": "normalisation",
+          "wall_seconds": 0.919178009,
+          "primitives": [
+            {
+              "operation": "OR",
+              "calls": 3,
+              "seconds": 0.655531168
+            },
+            {
+              "operation": "rename_variables",
+              "calls": 43,
+              "seconds": 0.263622284
+            }
+          ]
+        },
+        {
+          "phase": "validation",
+          "wall_seconds": 1.112421036,
+          "primitives": [
+            {
+              "operation": "OR",
+              "calls": 21,
+              "seconds": 0.676662683
+            },
+            {
+              "operation": "disj",
+              "calls": 1,
+              "seconds": 0.351699114
+            },
+            {
+              "operation": "AND",
+              "calls": 3,
+              "seconds": 0.083874226
+            },
+            {
+              "operation": "fetch",
+              "calls": 3,
+              "seconds": 0.000108957
+            },
+            {
+              "operation": "equals",
+              "calls": 4,
+              "seconds": 7.391e-06
+            }
+          ]
+        },
+        {
+          "phase": "diagnostics",
+          "wall_seconds": 0.135027885,
+          "primitives": [
+            {
+              "operation": "count",
+              "calls": 87,
+              "seconds": 0.088079214
+            },
+            {
+              "operation": "count_nodes",
+              "calls": 84,
+              "seconds": 0.04675436
+            }
+          ]
+        }
+      ],
+      "solution": {
+        "layers": [
+          {
+            "ply": 20,
+            "counts": [
+              0,
+              26434,
+              0,
+              37334
+            ],
+            "nodes": [
+              0,
+              6533,
+              0,
+              7661
+            ]
+          },
+          {
+            "ply": 19,
+            "counts": [
+              127232,
+              94848,
+              0,
+              0
+            ],
+            "nodes": [
+              14893,
+              14886,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 18,
+            "counts": [
+              270770,
+              114414,
+              0,
+              0
+            ],
+            "nodes": [
+              19949,
+              15449,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 17,
+            "counts": [
+              386960,
+              172563,
+              0,
+              0
+            ],
+            "nodes": [
+              20174,
+              18409,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 16,
+            "counts": [
+              501734,
+              117858,
+              0,
+              0
+            ],
+            "nodes": [
+              20462,
+              13818,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 15,
+            "counts": [
+              489525,
+              130812,
+              0,
+              0
+            ],
+            "nodes": [
+              16451,
+              13506,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 14,
+            "counts": [
+              449532,
+              59842,
+              0,
+              0
+            ],
+            "nodes": [
+              13830,
+              8156,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 13,
+            "counts": [
+              333439,
+              54728,
+              0,
+              0
+            ],
+            "nodes": [
+              9566,
+              6900,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 12,
+            "counts": [
+              240187,
+              17185,
+              0,
+              0
+            ],
+            "nodes": [
+              7073,
+              3574,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 11,
+            "counts": [
+              143234,
+              13971,
+              0,
+              0
+            ],
+            "nodes": [
+              4842,
+              3035,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 10,
+            "counts": [
+              83638,
+              2782,
+              0,
+              0
+            ],
+            "nodes": [
+              3448,
+              1392,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 9,
+            "counts": [
+              41335,
+              2170,
+              0,
+              0
+            ],
+            "nodes": [
+              2435,
+              1131,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 8,
+            "counts": [
+              19867,
+              221,
+              0,
+              0
+            ],
+            "nodes": [
+              1737,
+              356,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 7,
+            "counts": [
+              8155,
+              170,
+              0,
+              0
+            ],
+            "nodes": [
+              1218,
+              330,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 6,
+            "counts": [
+              3230,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              704,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 5,
+            "counts": [
+              1070,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              418,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 4,
+            "counts": [
+              345,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              254,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 3,
+            "counts": [
+              95,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              140,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 2,
+            "counts": [
+              25,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              87,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 1,
+            "counts": [
+              5,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              42,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 0,
+            "counts": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              22,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial": "draw"
+      },
+      "stdout": "SYMBOLIC_PHASE {\"phase\":\"construction\",\"wall_seconds\":0.104590893,\"primitives\":[{\"operation\":\"AND\",\"calls\":184,\"seconds\":0.029972553},{\"operation\":\"OR\",\"calls\":96,\"seconds\":0.023021221},{\"operation\":\"conj\",\"calls\":123,\"seconds\":0.020996332},{\"operation\":\"disj\",\"calls\":406,\"seconds\":0.017930508},{\"operation\":\"equal_var\",\"calls\":920,\"seconds\":0.009010553},{\"operation\":\"asserttrue\",\"calls\":1170,\"seconds\":0.001964569},{\"operation\":\"swap_adjacent\",\"calls\":2,\"seconds\":0.000677109},{\"operation\":\"assertvar\",\"calls\":145,\"seconds\":0.000301123},{\"operation\":\"not\",\"calls\":136,\"seconds\":0.000094652}]}\nSYMBOLIC_PHASE {\"phase\":\"exploration\",\"wall_seconds\":0.538437843,\"primitives\":[{\"operation\":\"AND\",\"calls\":80,\"seconds\":0.285732985},{\"operation\":\"AndExists\",\"calls\":20,\"seconds\":0.244150400},{\"operation\":\"disj\",\"calls\":20,\"seconds\":0.008126736},{\"operation\":\"equals\",\"calls\":20,\"seconds\":0.000058889},{\"operation\":\"not\",\"calls\":20,\"seconds\":0.000022411}]}\nSYMBOLIC_PHASE {\"phase\":\"negamax\",\"wall_seconds\":2.780577898,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":42,\"seconds\":1.470490217},{\"operation\":\"AND\",\"calls\":126,\"seconds\":0.747797489},{\"operation\":\"OR\",\"calls\":147,\"seconds\":0.560692072},{\"operation\":\"not\",\"calls\":84,\"seconds\":0.000300169}]}\nSYMBOLIC_PHASE {\"phase\":\"normalisation\",\"wall_seconds\":0.919178009,\"primitives\":[{\"operation\":\"OR\",\"calls\":3,\"seconds\":0.655531168},{\"operation\":\"rename_variables\",\"calls\":43,\"seconds\":0.263622284}]}\nSYMBOLIC_PHASE {\"phase\":\"validation\",\"wall_seconds\":1.112421036,\"primitives\":[{\"operation\":\"OR\",\"calls\":21,\"seconds\":0.676662683},{\"operation\":\"disj\",\"calls\":1,\"seconds\":0.351699114},{\"operation\":\"AND\",\"calls\":3,\"seconds\":0.083874226},{\"operation\":\"fetch\",\"calls\":3,\"seconds\":0.000108957},{\"operation\":\"equals\",\"calls\":4,\"seconds\":0.000007391}]}\nSYMBOLIC_PHASE {\"phase\":\"diagnostics\",\"wall_seconds\":0.135027885,\"primitives\":[{\"operation\":\"count\",\"calls\":87,\"seconds\":0.088079214},{\"operation\":\"count_nodes\",\"calls\":84,\"seconds\":0.046754360}]}\nSYMBOLIC_RESULT {\"layers\":[{\"ply\":20,\"counts\":[0,26434,0,37334],\"nodes\":[0,6533,0,7661]},{\"ply\":19,\"counts\":[127232,94848,0,0],\"nodes\":[14893,14886,0,0]},{\"ply\":18,\"counts\":[270770,114414,0,0],\"nodes\":[19949,15449,0,0]},{\"ply\":17,\"counts\":[386960,172563,0,0],\"nodes\":[20174,18409,0,0]},{\"ply\":16,\"counts\":[501734,117858,0,0],\"nodes\":[20462,13818,0,0]},{\"ply\":15,\"counts\":[489525,130812,0,0],\"nodes\":[16451,13506,0,0]},{\"ply\":14,\"counts\":[449532,59842,0,0],\"nodes\":[13830,8156,0,0]},{\"ply\":13,\"counts\":[333439,54728,0,0],\"nodes\":[9566,6900,0,0]},{\"ply\":12,\"counts\":[240187,17185,0,0],\"nodes\":[7073,3574,0,0]},{\"ply\":11,\"counts\":[143234,13971,0,0],\"nodes\":[4842,3035,0,0]},{\"ply\":10,\"counts\":[83638,2782,0,0],\"nodes\":[3448,1392,0,0]},{\"ply\":9,\"counts\":[41335,2170,0,0],\"nodes\":[2435,1131,0,0]},{\"ply\":8,\"counts\":[19867,221,0,0],\"nodes\":[1737,356,0,0]},{\"ply\":7,\"counts\":[8155,170,0,0],\"nodes\":[1218,330,0,0]},{\"ply\":6,\"counts\":[3230,0,0,0],\"nodes\":[704,0,0,0]},{\"ply\":5,\"counts\":[1070,0,0,0],\"nodes\":[418,0,0,0]},{\"ply\":4,\"counts\":[345,0,0,0],\"nodes\":[254,0,0,0]},{\"ply\":3,\"counts\":[95,0,0,0],\"nodes\":[140,0,0,0]},{\"ply\":2,\"counts\":[25,0,0,0],\"nodes\":[87,0,0,0]},{\"ply\":1,\"counts\":[5,0,0,0],\"nodes\":[42,0,0,0]},{\"ply\":0,\"counts\":[1,0,0,0],\"nodes\":[22,0,0,0]}],\"negamax\":[903526,930551,1266302],\"initial\":\"draw\"}\n\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n            opération         appels       secondes  % mesuré\n                 count             87       0.088079     65.32%\n           count_nodes             84       0.046754     34.68%\nLes opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n",
+      "stderr": "",
+      "matches_reference": true,
+      "engine_seconds": 3.3190157410000003
+    },
+    {
+      "method": "rename",
+      "col_tables": true,
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 6.779732534,
+      "cpu_seconds": 18.357395,
+      "peak_rss_kib": 1150924,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256",
+        "--symbolic-method",
+        "rename",
+        "--symbolic-benchmark",
+        "--col-tables"
+      ],
+      "phases": [
+        {
+          "phase": "construction",
+          "wall_seconds": 0.075997114,
+          "primitives": [
+            {
+              "operation": "conj",
+              "calls": 86,
+              "seconds": 0.022206306
+            },
+            {
+              "operation": "AND",
+              "calls": 144,
+              "seconds": 0.017612696
+            },
+            {
+              "operation": "disj",
+              "calls": 317,
+              "seconds": 0.013924122
+            },
+            {
+              "operation": "OR",
+              "calls": 78,
+              "seconds": 0.010643482
+            },
+            {
+              "operation": "equal_var",
+              "calls": 920,
+              "seconds": 0.009214401
+            },
+            {
+              "operation": "asserttrue",
+              "calls": 920,
+              "seconds": 0.001569271
+            },
+            {
+              "operation": "assertvar",
+              "calls": 105,
+              "seconds": 0.000200987
+            },
+            {
+              "operation": "not",
+              "calls": 118,
+              "seconds": 6.032e-05
+            }
+          ]
+        },
+        {
+          "phase": "exploration",
+          "wall_seconds": 0.716769934,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 100,
+              "seconds": 0.269302845
+            },
+            {
+              "operation": "AND",
+              "calls": 80,
+              "seconds": 0.269292593
+            },
+            {
+              "operation": "disj",
+              "calls": 40,
+              "seconds": 0.107207775
+            },
+            {
+              "operation": "rename_variables",
+              "calls": 20,
+              "seconds": 0.070777416
+            },
+            {
+              "operation": "equals",
+              "calls": 20,
+              "seconds": 2.9564e-05
+            },
+            {
+              "operation": "not",
+              "calls": 20,
+              "seconds": 2.1458e-05
+            }
+          ]
+        },
+        {
+          "phase": "negamax",
+          "wall_seconds": 5.493257046,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 210,
+              "seconds": 1.51386261
+            },
+            {
+              "operation": "disj",
+              "calls": 42,
+              "seconds": 1.377463579
+            },
+            {
+              "operation": "OR",
+              "calls": 147,
+              "seconds": 1.037878513
+            },
+            {
+              "operation": "AND",
+              "calls": 126,
+              "seconds": 1.004261017
+            },
+            {
+              "operation": "rename_variables",
+              "calls": 42,
+              "seconds": 0.558816195
+            },
+            {
+              "operation": "not",
+              "calls": 84,
+              "seconds": 0.000255585
+            }
+          ]
+        },
+        {
+          "phase": "normalisation",
+          "wall_seconds": 4.053e-06,
+          "primitives": []
+        },
+        {
+          "phase": "validation",
+          "wall_seconds": 0.229376078,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 3,
+              "seconds": 0.089270353
+            },
+            {
+              "operation": "OR",
+              "calls": 21,
+              "seconds": 0.073349476
+            },
+            {
+              "operation": "disj",
+              "calls": 1,
+              "seconds": 0.066637039
+            },
+            {
+              "operation": "fetch",
+              "calls": 3,
+              "seconds": 7.2002e-05
+            },
+            {
+              "operation": "equals",
+              "calls": 4,
+              "seconds": 5.722e-06
+            }
+          ]
+        },
+        {
+          "phase": "diagnostics",
+          "wall_seconds": 0.127351999,
+          "primitives": [
+            {
+              "operation": "count",
+              "calls": 87,
+              "seconds": 0.084669113
+            },
+            {
+              "operation": "count_nodes",
+              "calls": 84,
+              "seconds": 0.042491913
+            }
+          ]
+        }
+      ],
+      "solution": {
+        "layers": [
+          {
+            "ply": 20,
+            "counts": [
+              0,
+              26434,
+              0,
+              37334
+            ],
+            "nodes": [
+              0,
+              6533,
+              0,
+              7661
+            ]
+          },
+          {
+            "ply": 19,
+            "counts": [
+              127232,
+              94848,
+              0,
+              0
+            ],
+            "nodes": [
+              14893,
+              14886,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 18,
+            "counts": [
+              270770,
+              114414,
+              0,
+              0
+            ],
+            "nodes": [
+              19949,
+              15449,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 17,
+            "counts": [
+              386960,
+              172563,
+              0,
+              0
+            ],
+            "nodes": [
+              20174,
+              18409,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 16,
+            "counts": [
+              501734,
+              117858,
+              0,
+              0
+            ],
+            "nodes": [
+              20462,
+              13818,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 15,
+            "counts": [
+              489525,
+              130812,
+              0,
+              0
+            ],
+            "nodes": [
+              16451,
+              13506,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 14,
+            "counts": [
+              449532,
+              59842,
+              0,
+              0
+            ],
+            "nodes": [
+              13830,
+              8156,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 13,
+            "counts": [
+              333439,
+              54728,
+              0,
+              0
+            ],
+            "nodes": [
+              9566,
+              6900,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 12,
+            "counts": [
+              240187,
+              17185,
+              0,
+              0
+            ],
+            "nodes": [
+              7073,
+              3574,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 11,
+            "counts": [
+              143234,
+              13971,
+              0,
+              0
+            ],
+            "nodes": [
+              4842,
+              3035,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 10,
+            "counts": [
+              83638,
+              2782,
+              0,
+              0
+            ],
+            "nodes": [
+              3448,
+              1392,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 9,
+            "counts": [
+              41335,
+              2170,
+              0,
+              0
+            ],
+            "nodes": [
+              2435,
+              1131,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 8,
+            "counts": [
+              19867,
+              221,
+              0,
+              0
+            ],
+            "nodes": [
+              1737,
+              356,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 7,
+            "counts": [
+              8155,
+              170,
+              0,
+              0
+            ],
+            "nodes": [
+              1218,
+              330,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 6,
+            "counts": [
+              3230,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              704,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 5,
+            "counts": [
+              1070,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              418,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 4,
+            "counts": [
+              345,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              254,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 3,
+            "counts": [
+              95,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              140,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 2,
+            "counts": [
+              25,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              87,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 1,
+            "counts": [
+              5,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              42,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 0,
+            "counts": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              22,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial": "draw"
+      },
+      "stdout": "SYMBOLIC_PHASE {\"phase\":\"construction\",\"wall_seconds\":0.075997114,\"primitives\":[{\"operation\":\"conj\",\"calls\":86,\"seconds\":0.022206306},{\"operation\":\"AND\",\"calls\":144,\"seconds\":0.017612696},{\"operation\":\"disj\",\"calls\":317,\"seconds\":0.013924122},{\"operation\":\"OR\",\"calls\":78,\"seconds\":0.010643482},{\"operation\":\"equal_var\",\"calls\":920,\"seconds\":0.009214401},{\"operation\":\"asserttrue\",\"calls\":920,\"seconds\":0.001569271},{\"operation\":\"assertvar\",\"calls\":105,\"seconds\":0.000200987},{\"operation\":\"not\",\"calls\":118,\"seconds\":0.000060320}]}\nSYMBOLIC_PHASE {\"phase\":\"exploration\",\"wall_seconds\":0.716769934,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":100,\"seconds\":0.269302845},{\"operation\":\"AND\",\"calls\":80,\"seconds\":0.269292593},{\"operation\":\"disj\",\"calls\":40,\"seconds\":0.107207775},{\"operation\":\"rename_variables\",\"calls\":20,\"seconds\":0.070777416},{\"operation\":\"equals\",\"calls\":20,\"seconds\":0.000029564},{\"operation\":\"not\",\"calls\":20,\"seconds\":0.000021458}]}\nSYMBOLIC_PHASE {\"phase\":\"negamax\",\"wall_seconds\":5.493257046,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":210,\"seconds\":1.513862610},{\"operation\":\"disj\",\"calls\":42,\"seconds\":1.377463579},{\"operation\":\"OR\",\"calls\":147,\"seconds\":1.037878513},{\"operation\":\"AND\",\"calls\":126,\"seconds\":1.004261017},{\"operation\":\"rename_variables\",\"calls\":42,\"seconds\":0.558816195},{\"operation\":\"not\",\"calls\":84,\"seconds\":0.000255585}]}\nSYMBOLIC_PHASE {\"phase\":\"normalisation\",\"wall_seconds\":0.000004053,\"primitives\":[]}\nSYMBOLIC_PHASE {\"phase\":\"validation\",\"wall_seconds\":0.229376078,\"primitives\":[{\"operation\":\"AND\",\"calls\":3,\"seconds\":0.089270353},{\"operation\":\"OR\",\"calls\":21,\"seconds\":0.073349476},{\"operation\":\"disj\",\"calls\":1,\"seconds\":0.066637039},{\"operation\":\"fetch\",\"calls\":3,\"seconds\":0.000072002},{\"operation\":\"equals\",\"calls\":4,\"seconds\":0.000005722}]}\nSYMBOLIC_PHASE {\"phase\":\"diagnostics\",\"wall_seconds\":0.127351999,\"primitives\":[{\"operation\":\"count\",\"calls\":87,\"seconds\":0.084669113},{\"operation\":\"count_nodes\",\"calls\":84,\"seconds\":0.042491913}]}\nSYMBOLIC_RESULT {\"layers\":[{\"ply\":20,\"counts\":[0,26434,0,37334],\"nodes\":[0,6533,0,7661]},{\"ply\":19,\"counts\":[127232,94848,0,0],\"nodes\":[14893,14886,0,0]},{\"ply\":18,\"counts\":[270770,114414,0,0],\"nodes\":[19949,15449,0,0]},{\"ply\":17,\"counts\":[386960,172563,0,0],\"nodes\":[20174,18409,0,0]},{\"ply\":16,\"counts\":[501734,117858,0,0],\"nodes\":[20462,13818,0,0]},{\"ply\":15,\"counts\":[489525,130812,0,0],\"nodes\":[16451,13506,0,0]},{\"ply\":14,\"counts\":[449532,59842,0,0],\"nodes\":[13830,8156,0,0]},{\"ply\":13,\"counts\":[333439,54728,0,0],\"nodes\":[9566,6900,0,0]},{\"ply\":12,\"counts\":[240187,17185,0,0],\"nodes\":[7073,3574,0,0]},{\"ply\":11,\"counts\":[143234,13971,0,0],\"nodes\":[4842,3035,0,0]},{\"ply\":10,\"counts\":[83638,2782,0,0],\"nodes\":[3448,1392,0,0]},{\"ply\":9,\"counts\":[41335,2170,0,0],\"nodes\":[2435,1131,0,0]},{\"ply\":8,\"counts\":[19867,221,0,0],\"nodes\":[1737,356,0,0]},{\"ply\":7,\"counts\":[8155,170,0,0],\"nodes\":[1218,330,0,0]},{\"ply\":6,\"counts\":[3230,0,0,0],\"nodes\":[704,0,0,0]},{\"ply\":5,\"counts\":[1070,0,0,0],\"nodes\":[418,0,0,0]},{\"ply\":4,\"counts\":[345,0,0,0],\"nodes\":[254,0,0,0]},{\"ply\":3,\"counts\":[95,0,0,0],\"nodes\":[140,0,0,0]},{\"ply\":2,\"counts\":[25,0,0,0],\"nodes\":[87,0,0,0]},{\"ply\":1,\"counts\":[5,0,0,0],\"nodes\":[42,0,0,0]},{\"ply\":0,\"counts\":[1,0,0,0],\"nodes\":[22,0,0,0]}],\"negamax\":[903526,930551,1266302],\"initial\":\"draw\"}\n\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n            opération         appels       secondes  % mesuré\n                 count             87       0.084669     66.58%\n           count_nodes             84       0.042492     33.42%\nLes opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n",
+      "stderr": "",
+      "matches_reference": true,
+      "engine_seconds": 6.21002698
+    },
+    {
+      "method": "swap",
+      "col_tables": true,
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 6.62460777,
+      "cpu_seconds": 18.076693,
+      "peak_rss_kib": 1155508,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256",
+        "--symbolic-method",
+        "swap",
+        "--symbolic-benchmark",
+        "--col-tables"
+      ],
+      "phases": [
+        {
+          "phase": "construction",
+          "wall_seconds": 0.072041035,
+          "primitives": [
+            {
+              "operation": "conj",
+              "calls": 86,
+              "seconds": 0.018630028
+            },
+            {
+              "operation": "AND",
+              "calls": 144,
+              "seconds": 0.017348051
+            },
+            {
+              "operation": "disj",
+              "calls": 317,
+              "seconds": 0.013244152
+            },
+            {
+              "operation": "OR",
+              "calls": 78,
+              "seconds": 0.011137962
+            },
+            {
+              "operation": "equal_var",
+              "calls": 920,
+              "seconds": 0.009261847
+            },
+            {
+              "operation": "asserttrue",
+              "calls": 920,
+              "seconds": 0.001568079
+            },
+            {
+              "operation": "assertvar",
+              "calls": 105,
+              "seconds": 0.000208378
+            },
+            {
+              "operation": "not",
+              "calls": 118,
+              "seconds": 6.4611e-05
+            }
+          ]
+        },
+        {
+          "phase": "exploration",
+          "wall_seconds": 0.889341831,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 100,
+              "seconds": 0.283613443
+            },
+            {
+              "operation": "AND",
+              "calls": 80,
+              "seconds": 0.278405666
+            },
+            {
+              "operation": "swap_adjacent",
+              "calls": 20,
+              "seconds": 0.210506678
+            },
+            {
+              "operation": "disj",
+              "calls": 40,
+              "seconds": 0.116612911
+            },
+            {
+              "operation": "equals",
+              "calls": 20,
+              "seconds": 2.7657e-05
+            },
+            {
+              "operation": "not",
+              "calls": 20,
+              "seconds": 1.7643e-05
+            }
+          ]
+        },
+        {
+          "phase": "negamax",
+          "wall_seconds": 5.172993898,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 210,
+              "seconds": 1.453731775
+            },
+            {
+              "operation": "disj",
+              "calls": 42,
+              "seconds": 1.384692669
+            },
+            {
+              "operation": "OR",
+              "calls": 147,
+              "seconds": 0.966398239
+            },
+            {
+              "operation": "AND",
+              "calls": 126,
+              "seconds": 0.939554453
+            },
+            {
+              "operation": "swap_adjacent",
+              "calls": 42,
+              "seconds": 0.427580833
+            },
+            {
+              "operation": "not",
+              "calls": 84,
+              "seconds": 0.000257015
+            }
+          ]
+        },
+        {
+          "phase": "normalisation",
+          "wall_seconds": 9.06e-06,
+          "primitives": []
+        },
+        {
+          "phase": "validation",
+          "wall_seconds": 0.221558094,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 3,
+              "seconds": 0.084594965
+            },
+            {
+              "operation": "OR",
+              "calls": 21,
+              "seconds": 0.071153879
+            },
+            {
+              "operation": "disj",
+              "calls": 1,
+              "seconds": 0.065690041
+            },
+            {
+              "operation": "fetch",
+              "calls": 3,
+              "seconds": 7.2956e-05
+            },
+            {
+              "operation": "equals",
+              "calls": 4,
+              "seconds": 6.199e-06
+            }
+          ]
+        },
+        {
+          "phase": "diagnostics",
+          "wall_seconds": 0.126118898,
+          "primitives": [
+            {
+              "operation": "count",
+              "calls": 87,
+              "seconds": 0.083678961
+            },
+            {
+              "operation": "count_nodes",
+              "calls": 84,
+              "seconds": 0.042251825
+            }
+          ]
+        }
+      ],
+      "solution": {
+        "layers": [
+          {
+            "ply": 20,
+            "counts": [
+              0,
+              26434,
+              0,
+              37334
+            ],
+            "nodes": [
+              0,
+              6533,
+              0,
+              7661
+            ]
+          },
+          {
+            "ply": 19,
+            "counts": [
+              127232,
+              94848,
+              0,
+              0
+            ],
+            "nodes": [
+              14893,
+              14886,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 18,
+            "counts": [
+              270770,
+              114414,
+              0,
+              0
+            ],
+            "nodes": [
+              19949,
+              15449,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 17,
+            "counts": [
+              386960,
+              172563,
+              0,
+              0
+            ],
+            "nodes": [
+              20174,
+              18409,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 16,
+            "counts": [
+              501734,
+              117858,
+              0,
+              0
+            ],
+            "nodes": [
+              20462,
+              13818,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 15,
+            "counts": [
+              489525,
+              130812,
+              0,
+              0
+            ],
+            "nodes": [
+              16451,
+              13506,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 14,
+            "counts": [
+              449532,
+              59842,
+              0,
+              0
+            ],
+            "nodes": [
+              13830,
+              8156,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 13,
+            "counts": [
+              333439,
+              54728,
+              0,
+              0
+            ],
+            "nodes": [
+              9566,
+              6900,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 12,
+            "counts": [
+              240187,
+              17185,
+              0,
+              0
+            ],
+            "nodes": [
+              7073,
+              3574,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 11,
+            "counts": [
+              143234,
+              13971,
+              0,
+              0
+            ],
+            "nodes": [
+              4842,
+              3035,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 10,
+            "counts": [
+              83638,
+              2782,
+              0,
+              0
+            ],
+            "nodes": [
+              3448,
+              1392,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 9,
+            "counts": [
+              41335,
+              2170,
+              0,
+              0
+            ],
+            "nodes": [
+              2435,
+              1131,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 8,
+            "counts": [
+              19867,
+              221,
+              0,
+              0
+            ],
+            "nodes": [
+              1737,
+              356,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 7,
+            "counts": [
+              8155,
+              170,
+              0,
+              0
+            ],
+            "nodes": [
+              1218,
+              330,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 6,
+            "counts": [
+              3230,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              704,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 5,
+            "counts": [
+              1070,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              418,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 4,
+            "counts": [
+              345,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              254,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 3,
+            "counts": [
+              95,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              140,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 2,
+            "counts": [
+              25,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              87,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 1,
+            "counts": [
+              5,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              42,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 0,
+            "counts": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              22,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial": "draw"
+      },
+      "stdout": "SYMBOLIC_PHASE {\"phase\":\"construction\",\"wall_seconds\":0.072041035,\"primitives\":[{\"operation\":\"conj\",\"calls\":86,\"seconds\":0.018630028},{\"operation\":\"AND\",\"calls\":144,\"seconds\":0.017348051},{\"operation\":\"disj\",\"calls\":317,\"seconds\":0.013244152},{\"operation\":\"OR\",\"calls\":78,\"seconds\":0.011137962},{\"operation\":\"equal_var\",\"calls\":920,\"seconds\":0.009261847},{\"operation\":\"asserttrue\",\"calls\":920,\"seconds\":0.001568079},{\"operation\":\"assertvar\",\"calls\":105,\"seconds\":0.000208378},{\"operation\":\"not\",\"calls\":118,\"seconds\":0.000064611}]}\nSYMBOLIC_PHASE {\"phase\":\"exploration\",\"wall_seconds\":0.889341831,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":100,\"seconds\":0.283613443},{\"operation\":\"AND\",\"calls\":80,\"seconds\":0.278405666},{\"operation\":\"swap_adjacent\",\"calls\":20,\"seconds\":0.210506678},{\"operation\":\"disj\",\"calls\":40,\"seconds\":0.116612911},{\"operation\":\"equals\",\"calls\":20,\"seconds\":0.000027657},{\"operation\":\"not\",\"calls\":20,\"seconds\":0.000017643}]}\nSYMBOLIC_PHASE {\"phase\":\"negamax\",\"wall_seconds\":5.172993898,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":210,\"seconds\":1.453731775},{\"operation\":\"disj\",\"calls\":42,\"seconds\":1.384692669},{\"operation\":\"OR\",\"calls\":147,\"seconds\":0.966398239},{\"operation\":\"AND\",\"calls\":126,\"seconds\":0.939554453},{\"operation\":\"swap_adjacent\",\"calls\":42,\"seconds\":0.427580833},{\"operation\":\"not\",\"calls\":84,\"seconds\":0.000257015}]}\nSYMBOLIC_PHASE {\"phase\":\"normalisation\",\"wall_seconds\":0.000009060,\"primitives\":[]}\nSYMBOLIC_PHASE {\"phase\":\"validation\",\"wall_seconds\":0.221558094,\"primitives\":[{\"operation\":\"AND\",\"calls\":3,\"seconds\":0.084594965},{\"operation\":\"OR\",\"calls\":21,\"seconds\":0.071153879},{\"operation\":\"disj\",\"calls\":1,\"seconds\":0.065690041},{\"operation\":\"fetch\",\"calls\":3,\"seconds\":0.000072956},{\"operation\":\"equals\",\"calls\":4,\"seconds\":0.000006199}]}\nSYMBOLIC_PHASE {\"phase\":\"diagnostics\",\"wall_seconds\":0.126118898,\"primitives\":[{\"operation\":\"count\",\"calls\":87,\"seconds\":0.083678961},{\"operation\":\"count_nodes\",\"calls\":84,\"seconds\":0.042251825}]}\nSYMBOLIC_RESULT {\"layers\":[{\"ply\":20,\"counts\":[0,26434,0,37334],\"nodes\":[0,6533,0,7661]},{\"ply\":19,\"counts\":[127232,94848,0,0],\"nodes\":[14893,14886,0,0]},{\"ply\":18,\"counts\":[270770,114414,0,0],\"nodes\":[19949,15449,0,0]},{\"ply\":17,\"counts\":[386960,172563,0,0],\"nodes\":[20174,18409,0,0]},{\"ply\":16,\"counts\":[501734,117858,0,0],\"nodes\":[20462,13818,0,0]},{\"ply\":15,\"counts\":[489525,130812,0,0],\"nodes\":[16451,13506,0,0]},{\"ply\":14,\"counts\":[449532,59842,0,0],\"nodes\":[13830,8156,0,0]},{\"ply\":13,\"counts\":[333439,54728,0,0],\"nodes\":[9566,6900,0,0]},{\"ply\":12,\"counts\":[240187,17185,0,0],\"nodes\":[7073,3574,0,0]},{\"ply\":11,\"counts\":[143234,13971,0,0],\"nodes\":[4842,3035,0,0]},{\"ply\":10,\"counts\":[83638,2782,0,0],\"nodes\":[3448,1392,0,0]},{\"ply\":9,\"counts\":[41335,2170,0,0],\"nodes\":[2435,1131,0,0]},{\"ply\":8,\"counts\":[19867,221,0,0],\"nodes\":[1737,356,0,0]},{\"ply\":7,\"counts\":[8155,170,0,0],\"nodes\":[1218,330,0,0]},{\"ply\":6,\"counts\":[3230,0,0,0],\"nodes\":[704,0,0,0]},{\"ply\":5,\"counts\":[1070,0,0,0],\"nodes\":[418,0,0,0]},{\"ply\":4,\"counts\":[345,0,0,0],\"nodes\":[254,0,0,0]},{\"ply\":3,\"counts\":[95,0,0,0],\"nodes\":[140,0,0,0]},{\"ply\":2,\"counts\":[25,0,0,0],\"nodes\":[87,0,0,0]},{\"ply\":1,\"counts\":[5,0,0,0],\"nodes\":[42,0,0,0]},{\"ply\":0,\"counts\":[1,0,0,0],\"nodes\":[22,0,0,0]}],\"negamax\":[903526,930551,1266302],\"initial\":\"draw\"}\n\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n            opération         appels       secondes  % mesuré\n                 count             87       0.083679     66.45%\n           count_nodes             84       0.042252     33.55%\nLes opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n",
+      "stderr": "",
+      "matches_reference": true,
+      "engine_seconds": 6.062335729
+    },
+    {
+      "method": "alternating",
+      "col_tables": true,
+      "status": "ok",
+      "exit_code": 0,
+      "elapsed_seconds": 6.612088848,
+      "cpu_seconds": 18.045672,
+      "peak_rss_kib": 1006292,
+      "command": [
+        "taskset",
+        "-c",
+        "8-11",
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/main.exe",
+        "--width",
+        "5",
+        "--height",
+        "4",
+        "--align",
+        "4",
+        "--gravity",
+        "--encoding",
+        "bock-columns",
+        "--implementation",
+        "c68mt",
+        "--copies",
+        "2",
+        "--canonicalization",
+        "none",
+        "--workers",
+        "4",
+        "--segments",
+        "256",
+        "--symbolic-method",
+        "alternating",
+        "--symbolic-benchmark",
+        "--col-tables"
+      ],
+      "phases": [
+        {
+          "phase": "construction",
+          "wall_seconds": 0.111380816,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 192,
+              "seconds": 0.030356169
+            },
+            {
+              "operation": "conj",
+              "calls": 123,
+              "seconds": 0.023182631
+            },
+            {
+              "operation": "OR",
+              "calls": 96,
+              "seconds": 0.022918701
+            },
+            {
+              "operation": "disj",
+              "calls": 414,
+              "seconds": 0.019669294
+            },
+            {
+              "operation": "equal_var",
+              "calls": 920,
+              "seconds": 0.008969069
+            },
+            {
+              "operation": "swap_adjacent",
+              "calls": 10,
+              "seconds": 0.003065109
+            },
+            {
+              "operation": "asserttrue",
+              "calls": 1170,
+              "seconds": 0.002094746
+            },
+            {
+              "operation": "assertvar",
+              "calls": 145,
+              "seconds": 0.000326395
+            },
+            {
+              "operation": "not",
+              "calls": 136,
+              "seconds": 0.000111341
+            }
+          ]
+        },
+        {
+          "phase": "exploration",
+          "wall_seconds": 0.74277997,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 100,
+              "seconds": 0.346888542
+            },
+            {
+              "operation": "AND",
+              "calls": 80,
+              "seconds": 0.270339727
+            },
+            {
+              "operation": "disj",
+              "calls": 40,
+              "seconds": 0.125060081
+            },
+            {
+              "operation": "equals",
+              "calls": 20,
+              "seconds": 3.7909e-05
+            },
+            {
+              "operation": "not",
+              "calls": 20,
+              "seconds": 2.5988e-05
+            }
+          ]
+        },
+        {
+          "phase": "negamax",
+          "wall_seconds": 4.333029032,
+          "primitives": [
+            {
+              "operation": "AndExists",
+              "calls": 210,
+              "seconds": 2.143699169
+            },
+            {
+              "operation": "disj",
+              "calls": 42,
+              "seconds": 0.902287006
+            },
+            {
+              "operation": "AND",
+              "calls": 126,
+              "seconds": 0.68086648
+            },
+            {
+              "operation": "OR",
+              "calls": 147,
+              "seconds": 0.60486269
+            },
+            {
+              "operation": "not",
+              "calls": 84,
+              "seconds": 0.00022459
+            }
+          ]
+        },
+        {
+          "phase": "normalisation",
+          "wall_seconds": 0.968712807,
+          "primitives": [
+            {
+              "operation": "OR",
+              "calls": 3,
+              "seconds": 0.78607893
+            },
+            {
+              "operation": "rename_variables",
+              "calls": 43,
+              "seconds": 0.182605743
+            }
+          ]
+        },
+        {
+          "phase": "validation",
+          "wall_seconds": 0.208724976,
+          "primitives": [
+            {
+              "operation": "AND",
+              "calls": 3,
+              "seconds": 0.073829889
+            },
+            {
+              "operation": "OR",
+              "calls": 21,
+              "seconds": 0.070204496
+            },
+            {
+              "operation": "disj",
+              "calls": 1,
+              "seconds": 0.064549923
+            },
+            {
+              "operation": "fetch",
+              "calls": 3,
+              "seconds": 9.0837e-05
+            },
+            {
+              "operation": "equals",
+              "calls": 4,
+              "seconds": 6.914e-06
+            }
+          ]
+        },
+        {
+          "phase": "diagnostics",
+          "wall_seconds": 0.124880791,
+          "primitives": [
+            {
+              "operation": "count",
+              "calls": 87,
+              "seconds": 0.08183217
+            },
+            {
+              "operation": "count_nodes",
+              "calls": 84,
+              "seconds": 0.042861462
+            }
+          ]
+        }
+      ],
+      "solution": {
+        "layers": [
+          {
+            "ply": 20,
+            "counts": [
+              0,
+              26434,
+              0,
+              37334
+            ],
+            "nodes": [
+              0,
+              6533,
+              0,
+              7661
+            ]
+          },
+          {
+            "ply": 19,
+            "counts": [
+              127232,
+              94848,
+              0,
+              0
+            ],
+            "nodes": [
+              14893,
+              14886,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 18,
+            "counts": [
+              270770,
+              114414,
+              0,
+              0
+            ],
+            "nodes": [
+              19949,
+              15449,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 17,
+            "counts": [
+              386960,
+              172563,
+              0,
+              0
+            ],
+            "nodes": [
+              20174,
+              18409,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 16,
+            "counts": [
+              501734,
+              117858,
+              0,
+              0
+            ],
+            "nodes": [
+              20462,
+              13818,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 15,
+            "counts": [
+              489525,
+              130812,
+              0,
+              0
+            ],
+            "nodes": [
+              16451,
+              13506,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 14,
+            "counts": [
+              449532,
+              59842,
+              0,
+              0
+            ],
+            "nodes": [
+              13830,
+              8156,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 13,
+            "counts": [
+              333439,
+              54728,
+              0,
+              0
+            ],
+            "nodes": [
+              9566,
+              6900,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 12,
+            "counts": [
+              240187,
+              17185,
+              0,
+              0
+            ],
+            "nodes": [
+              7073,
+              3574,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 11,
+            "counts": [
+              143234,
+              13971,
+              0,
+              0
+            ],
+            "nodes": [
+              4842,
+              3035,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 10,
+            "counts": [
+              83638,
+              2782,
+              0,
+              0
+            ],
+            "nodes": [
+              3448,
+              1392,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 9,
+            "counts": [
+              41335,
+              2170,
+              0,
+              0
+            ],
+            "nodes": [
+              2435,
+              1131,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 8,
+            "counts": [
+              19867,
+              221,
+              0,
+              0
+            ],
+            "nodes": [
+              1737,
+              356,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 7,
+            "counts": [
+              8155,
+              170,
+              0,
+              0
+            ],
+            "nodes": [
+              1218,
+              330,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 6,
+            "counts": [
+              3230,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              704,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 5,
+            "counts": [
+              1070,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              418,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 4,
+            "counts": [
+              345,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              254,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 3,
+            "counts": [
+              95,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              140,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 2,
+            "counts": [
+              25,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              87,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 1,
+            "counts": [
+              5,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              42,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "ply": 0,
+            "counts": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "nodes": [
+              22,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "negamax": [
+          903526,
+          930551,
+          1266302
+        ],
+        "initial": "draw"
+      },
+      "stdout": "SYMBOLIC_PHASE {\"phase\":\"construction\",\"wall_seconds\":0.111380816,\"primitives\":[{\"operation\":\"AND\",\"calls\":192,\"seconds\":0.030356169},{\"operation\":\"conj\",\"calls\":123,\"seconds\":0.023182631},{\"operation\":\"OR\",\"calls\":96,\"seconds\":0.022918701},{\"operation\":\"disj\",\"calls\":414,\"seconds\":0.019669294},{\"operation\":\"equal_var\",\"calls\":920,\"seconds\":0.008969069},{\"operation\":\"swap_adjacent\",\"calls\":10,\"seconds\":0.003065109},{\"operation\":\"asserttrue\",\"calls\":1170,\"seconds\":0.002094746},{\"operation\":\"assertvar\",\"calls\":145,\"seconds\":0.000326395},{\"operation\":\"not\",\"calls\":136,\"seconds\":0.000111341}]}\nSYMBOLIC_PHASE {\"phase\":\"exploration\",\"wall_seconds\":0.742779970,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":100,\"seconds\":0.346888542},{\"operation\":\"AND\",\"calls\":80,\"seconds\":0.270339727},{\"operation\":\"disj\",\"calls\":40,\"seconds\":0.125060081},{\"operation\":\"equals\",\"calls\":20,\"seconds\":0.000037909},{\"operation\":\"not\",\"calls\":20,\"seconds\":0.000025988}]}\nSYMBOLIC_PHASE {\"phase\":\"negamax\",\"wall_seconds\":4.333029032,\"primitives\":[{\"operation\":\"AndExists\",\"calls\":210,\"seconds\":2.143699169},{\"operation\":\"disj\",\"calls\":42,\"seconds\":0.902287006},{\"operation\":\"AND\",\"calls\":126,\"seconds\":0.680866480},{\"operation\":\"OR\",\"calls\":147,\"seconds\":0.604862690},{\"operation\":\"not\",\"calls\":84,\"seconds\":0.000224590}]}\nSYMBOLIC_PHASE {\"phase\":\"normalisation\",\"wall_seconds\":0.968712807,\"primitives\":[{\"operation\":\"OR\",\"calls\":3,\"seconds\":0.786078930},{\"operation\":\"rename_variables\",\"calls\":43,\"seconds\":0.182605743}]}\nSYMBOLIC_PHASE {\"phase\":\"validation\",\"wall_seconds\":0.208724976,\"primitives\":[{\"operation\":\"AND\",\"calls\":3,\"seconds\":0.073829889},{\"operation\":\"OR\",\"calls\":21,\"seconds\":0.070204496},{\"operation\":\"disj\",\"calls\":1,\"seconds\":0.064549923},{\"operation\":\"fetch\",\"calls\":3,\"seconds\":0.000090837},{\"operation\":\"equals\",\"calls\":4,\"seconds\":0.000006914}]}\nSYMBOLIC_PHASE {\"phase\":\"diagnostics\",\"wall_seconds\":0.124880791,\"primitives\":[{\"operation\":\"count\",\"calls\":87,\"seconds\":0.081832170},{\"operation\":\"count_nodes\",\"calls\":84,\"seconds\":0.042861462}]}\nSYMBOLIC_RESULT {\"layers\":[{\"ply\":20,\"counts\":[0,26434,0,37334],\"nodes\":[0,6533,0,7661]},{\"ply\":19,\"counts\":[127232,94848,0,0],\"nodes\":[14893,14886,0,0]},{\"ply\":18,\"counts\":[270770,114414,0,0],\"nodes\":[19949,15449,0,0]},{\"ply\":17,\"counts\":[386960,172563,0,0],\"nodes\":[20174,18409,0,0]},{\"ply\":16,\"counts\":[501734,117858,0,0],\"nodes\":[20462,13818,0,0]},{\"ply\":15,\"counts\":[489525,130812,0,0],\"nodes\":[16451,13506,0,0]},{\"ply\":14,\"counts\":[449532,59842,0,0],\"nodes\":[13830,8156,0,0]},{\"ply\":13,\"counts\":[333439,54728,0,0],\"nodes\":[9566,6900,0,0]},{\"ply\":12,\"counts\":[240187,17185,0,0],\"nodes\":[7073,3574,0,0]},{\"ply\":11,\"counts\":[143234,13971,0,0],\"nodes\":[4842,3035,0,0]},{\"ply\":10,\"counts\":[83638,2782,0,0],\"nodes\":[3448,1392,0,0]},{\"ply\":9,\"counts\":[41335,2170,0,0],\"nodes\":[2435,1131,0,0]},{\"ply\":8,\"counts\":[19867,221,0,0],\"nodes\":[1737,356,0,0]},{\"ply\":7,\"counts\":[8155,170,0,0],\"nodes\":[1218,330,0,0]},{\"ply\":6,\"counts\":[3230,0,0,0],\"nodes\":[704,0,0,0]},{\"ply\":5,\"counts\":[1070,0,0,0],\"nodes\":[418,0,0,0]},{\"ply\":4,\"counts\":[345,0,0,0],\"nodes\":[254,0,0,0]},{\"ply\":3,\"counts\":[95,0,0,0],\"nodes\":[140,0,0,0]},{\"ply\":2,\"counts\":[25,0,0,0],\"nodes\":[87,0,0,0]},{\"ply\":1,\"counts\":[5,0,0,0],\"nodes\":[42,0,0,0]},{\"ply\":0,\"counts\":[1,0,0,0],\"nodes\":[22,0,0,0]}],\"negamax\":[903526,930551,1266302],\"initial\":\"draw\"}\n\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n            opération         appels       secondes  % mesuré\n                 count             87       0.081832     65.63%\n           count_nodes             84       0.042861     34.37%\nLes opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n",
+      "stderr": "",
+      "matches_reference": true,
+      "engine_seconds": 5.075809002
+    }
+  ],
+  "verification": {
+    "expected_runs": 6,
+    "complete_runs": 6,
+    "all_runs_complete": true,
+    "complete_results_equal": true,
+    "comparison": "every layer count row, three negamax totals, initial result"
+  }
+}

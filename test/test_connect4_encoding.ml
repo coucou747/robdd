@@ -66,10 +66,26 @@ let transitions (module E:Encoding.S) w h k =
       let before=assignment_formula (E.variables w h 1) (E.assignment cells 1) in
       let next=B.and_exists (B.VarsSet.from_list (E.variables w h 1)) relation before in
       assert (decoded (module E) w h 0 next=keys (successors cells color))) (boards w h)) [true;false]
-let solve (module E:Encoding.S) strategy w h k =
-  let module O=struct let strategy=strategy let copies=Robdds.Quotient.copies strategy end in
-  let module S=Solver.Make_with_encoding(E)(B)(O) in
-  let _,_,layers,(win,loss,draw)=S.won true w h k in
+let partitioned_transitions (module E:Encoding.S) w h k =
+  let module R=Rules.Make(E)(B) in
+  let _,_,_,_,_,_,single=R.create true w h k in
+  let _,_,_,_,_,_,partitioned=R.create_with_tables ~col_tables:true true w h k in
+  List.iter (fun color ->
+    let parts=partitioned 0 1 color in
+    assert (List.length parts=w && B.equals (B.disj parts) (single 0 1 color));
+    List.iteri (fun x relation ->
+      List.iteri (fun other r -> if x<>other then assert (B.equals (B.(&&&) relation r) B.f)) parts;
+      List.iter (fun cells ->
+        let before=assignment_formula (E.variables w h 1) (E.assignment cells 1) in
+        let next=B.and_exists (B.VarsSet.from_list (E.variables w h 1)) relation before in
+        let expected=List.filter (fun board -> board.(x)<>cells.(x)) (successors cells color) in
+        assert (decoded (module E) w h 0 next=keys expected)) (boards w h)) parts
+  ) [true;false]
+let solve ?(symbolic_method="rename") ?(col_tables=false) (module E:Encoding.S) strategy w h k =
+  let module O=struct let strategy=strategy let copies=Robdds.Quotient.copies strategy let col_tables=col_tables let symbolic_method=symbolic_method end in
+  let module S=Solver.Make_with_symbolic_method(E)(B)(O) in
+  let _,_,layers,(win,loss,draw),_=S.benchmark true w h k in
+  List.iter (fun (relations,_,_,_,_) -> assert (List.length relations=(if col_tables then w else 1))) layers;
   let outcomes=List.map (decoded (module E) w h 0) [win;loss;draw] in
   let layers=List.rev_map (fun (_,s,win,l,d)->List.map (decoded (module E) w h 0) [s;win;l;d]) layers in
   layers,outcomes
@@ -129,6 +145,9 @@ let () =
       assert (List.for_all (fun v->get v=Encoding.Bock.assignment cells 0 v) vars)
   done;
   assert (Hashtbl.length seen=225);
+  List.iter (fun encoding ->
+    List.iter (fun (w,h,k) -> partitioned_transitions encoding w h k) [2,2,2;3,2,3;1,3,3])
+    [(module Encoding.Classic);(module Encoding.Bock);(module Encoding.Bock_columns)];
   List.iter (fun (w,h,k) ->
     transitions (module Encoding.Classic) w h k;
     transitions (module Encoding.Bock) w h k;
@@ -139,7 +158,9 @@ let () =
       if actual<>expected then failwith (Printf.sprintf "Classic/oracle %dx%d align %d strategy %s"
         w h k (Robdds.Quotient.to_string strategy));
       assert (solve (module Encoding.Bock) strategy w h k=expected);
-      assert (solve (module Encoding.Bock_columns) strategy w h k=expected))
+      assert (solve (module Encoding.Bock_columns) strategy w h k=expected);
+      List.iter (fun encoding -> assert (solve ~col_tables:true encoding strategy w h k=expected))
+        [(module Encoding.Classic);(module Encoding.Bock);(module Encoding.Bock_columns)])
       [Robdds.Quotient.Uncanonicalized;Transition;Project;Filter])
     [2,2,2;3,2,3;3,3,3;1,3,3;3,1,3;1,1,1];
   (* No machine word stores a board: even empty construction/decoding crosses 64 bits. *)
@@ -169,3 +190,32 @@ let () =
   ) [2;3];
   assert (Encoding.Bock.Variable.compare (Case.make 0 false 0 4) (Case.make 0 false 1 0)>0);
   assert (Encoding.Bock_columns.Variable.compare (Case.make 0 false 0 4) (Case.make 0 false 1 0)<0)
+
+(* Quantify each column separately: prevent a premature union of relations
+   from silently turning the option back into one monolithic AndExists. *)
+module Spy = struct
+  include Robdds.Table.Make(Case)
+  let calls=ref 0
+  let and_exists vars a b = incr calls; and_exists vars a b
+end
+let () =
+  let calls col_tables =
+    let module S=Solver.Make_with_transition_tables(Encoding.Classic)(Spy)(struct
+      let strategy=Robdds.Quotient.Uncanonicalized let copies=2 let col_tables=col_tables
+    end) in
+    Spy.calls:=0;
+    let report=S.perft true 2 2 2 in
+    List.map (fun row -> row.S.ply,row.S.positions) report.layers,!Spy.calls in
+  let mono,mono_calls=calls false and columns,column_calls=calls true in
+  assert (mono=columns && mono_calls=3 && column_calls=6)
+
+let () =
+  List.iter (fun method_ -> List.iter (fun col_tables ->
+    List.iter (fun (w,h,k) ->
+      let expected=Morton.oracle w h k in
+      List.iter (fun encoding ->
+        assert (Morton.solve ~symbolic_method:method_ ~col_tables encoding Robdds.Quotient.Uncanonicalized w h k=expected))
+        [(module Encoding.Classic);(module Encoding.Bock)];
+      assert (Columns.solve ~symbolic_method:method_ ~col_tables (module Encoding.Bock_columns)
+        Robdds.Quotient.Uncanonicalized w h k=expected))
+      [2,2,2;3,2,3;3,3,3;1,3,3;3,1,3;1,1,1]) [false;true]) ["rename";"swap";"alternating"]

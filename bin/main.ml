@@ -11,8 +11,14 @@ let implementation = ref "table"
 let report_c_stats = ref false
 let perft = ref false
 let profile_c68 = ref false
+let col_tables = ref false
+let symbolic_method=ref "rename"
+let symbolic_benchmark=ref false
 
 let options = [
+  "--symbolic-method", Arg.Symbol (["rename";"swap";"alternating"],(:=) symbolic_method), "Méthode symbolique (défaut rename)";
+  "--symbolic-benchmark", Arg.Set symbolic_benchmark, "Calcul silencieux et mesures JSON séparées des diagnostics";
+  "--col-tables", Arg.Set col_tables, "Une relation de transition par colonne, fusion des images par OU";
   "--encoding", Arg.Symbol (["classic";"bock";"bock-columns"], (:=) encoding), "Encodage classic, bock (Morton) ou bock-columns (par colonnes ; défaut : classic)";
     "--workers", Arg.Set_int workers, "Travailleurs c68MT (défaut : 4)";
     "--segments", Arg.Set_int segments, "Segments c68MT (défaut : 256)";
@@ -54,12 +60,17 @@ let () =
   if Encoding.requires_gravity && not !gravity then
     (prerr_endline ("L'encodage " ^ !encoding ^ " nécessite --gravity"); exit 2);
   let module Options=struct
+    let symbolic_method = !symbolic_method
+    let col_tables = !col_tables
     let strategy=if !canonicalization="auto" then Connect4.Canonical.default_strategy else Robdds.Quotient.of_string !canonicalization
     let copies=if !copies=0 then Robdds.Quotient.copies strategy else !copies
   end in
   if (Options.copies<>2 && Options.copies<>3) || (Options.strategy<>Robdds.Quotient.Uncanonicalized && Options.copies<>3) then
     (prerr_endline "Copies incompatibles avec la canonisation";exit 2);
-  let module B = (val (match !implementation with
+  if !symbolic_method<>"rename" && (!implementation<>"c68mt" || Options.copies<>2 ||
+      Options.strategy<>Robdds.Quotient.Uncanonicalized || !perft || !profile_c68) then
+    (prerr_endline "--symbolic-method swap/alternating nécessite C68MT, deux copies et aucune canonisation (sans --perft/--profile)";exit 2);
+  let module Backend = (val (match !implementation with
     | "plain" -> (module Robdds.Plain.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "complemented" -> (module Robdds.Complemented.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "table" -> (module Robdds.Table.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
@@ -76,9 +87,42 @@ let () =
         | "c68-noalloc" -> (module Robdds.C68_noalloc.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | _ -> assert false)
     | _ -> assert false)) in
-  let module Solver = Connect4.Solver.Make_with_encoding (Encoding)(B)(Options) in
+  let module B = Robdds.Monitored_robdd.Make(Backend) in
+  let module Solver = Connect4.Solver.Make_with_symbolic_method (Encoding)(B)(Options) in
+  B.reset ();
   let c_calls_before = Robdds.C_stats.external_calls () in
-  if !profile_c68 then begin
+  if !symbolic_benchmark then begin
+    let print_phase (p:Solver.profile_phase) =
+      Printf.printf "SYMBOLIC_PHASE {\"phase\":%S,\"wall_seconds\":%.9f,\"primitives\":[%s]}\n%!"
+        p.phase p.wall_seconds (String.concat "," (List.map (fun (r:Solver.primitive_stat)->
+          Printf.sprintf "{\"operation\":%S,\"calls\":%Ld,\"seconds\":%.9f}" r.primitive r.calls r.seconds) p.primitives)) in
+    let _,vars,layers,(won,lost,draw),_=Solver.benchmark ~on_phase:print_phase !gravity !width !height !aligned in
+    let phase name fn =
+      B.reset (); let started=Unix.gettimeofday () in
+      let result=fn () in
+      print_phase {phase=name;wall_seconds=Unix.gettimeofday ()-.started;
+        primitives=List.map (fun (r:B.stat)->{Solver.primitive=r.operation;calls=r.calls;seconds=r.seconds}) (B.snapshot ())};
+      result in
+    let initial=phase "validation" (fun () ->
+      let open B in
+      if not (equals (won &&& lost) f && equals (won &&& draw) f && equals (lost &&& draw) f) then
+        failwith "Résultats négamax non disjoints";
+      let nonterminal=List.fold_left (fun acc (_,s,_,_,_)->acc ||| s) f layers in
+      if not (equals nonterminal (disj [won;lost;draw])) then failwith "Classement négamax incomplet";
+      if fetch Encoding.empty_assignment won then "won"
+      else if fetch Encoding.empty_assignment lost then "lost"
+      else if fetch Encoding.empty_assignment draw then "draw"
+      else failwith "Position initiale non classée") in
+    let rows,totals=phase "diagnostics" (fun () ->
+      let rows=List.mapi (fun row (_,s,w,l,d)->
+        let counts=List.map (B.count vars) [s;w;l;d] in
+        let nodes=List.map B.count_nodes [s;w;l;d] in
+        Printf.sprintf "{\"ply\":%d,\"counts\":[%s],\"nodes\":[%s]}" (List.length layers-1-row)
+          (String.concat "," (List.map string_of_int counts)) (String.concat "," (List.map string_of_int nodes))) layers in
+      rows,List.map (B.count vars) [won;lost;draw]) in
+    Printf.printf "SYMBOLIC_RESULT {\"layers\":[%s],\"negamax\":[%s],\"initial\":%S}\n%!"
+      (String.concat "," rows) (String.concat "," (List.map string_of_int totals)) initial
+  end else if !profile_c68 then begin
     let report = Solver.profile !gravity !width !height !aligned in
     Format.printf "Profil du solveur %s : temps mural et durées par primitive\n"
       !implementation;
@@ -110,10 +154,11 @@ let () =
   end else if !perft then begin
     let report = Solver.perft !gravity !width !height !aligned in
     Format.printf "PERFT ROBDD C68 : positions distinctes par pli (transpositions fusionnées)\n";
+    Format.printf "Nœuds du ROBDD regroupant les positions de chaque pli, hors terminaux et tables compactes.\n";
     Format.printf "Construction des contraintes et transitions : %.3f s\n" report.setup_seconds;
-    Format.printf "%5s %20s %24s\n" "pli" "positions accessibles" "temps génération (s)";
+    Format.printf "%5s %20s %16s %24s\n" "pli" "positions accessibles" "nœuds" "temps génération (s)";
     List.iter (fun layer ->
-      Format.printf "%5d %20d %24.6f\n" layer.Solver.ply layer.Solver.positions
+      Format.printf "%5d %20d %16d %24.6f\n" layer.Solver.ply layer.Solver.positions layer.Solver.nodes
         layer.Solver.expansion_seconds
     ) report.layers;
     Format.printf "Temps cumulé d'expansion : %.3f s ; négamax non exécuté.\n"
@@ -121,21 +166,26 @@ let () =
   end else begin
     let _, allvars, layers, (won, lost, draw),canonical_stats = Solver.won_with_stats !gravity !width !height !aligned in
     if !report_c_stats then Option.iter(fun (s:Solver.canonical_stats)->
-      Format.printf "CANONICAL_STATS {\"relation_seconds\":%.6f,\"raw_transition_seconds\":%.6f,\"transition_seconds\":%.6f,\"expansion_seconds\":%.6f,\"canonical_domain_positions\":%d,\"group_size\":%d}\n"
-        s.relation_seconds s.raw_transition_seconds s.transition_seconds s.expansion_seconds s.canonical_domain_positions s.group_size
+      Format.printf "CANONICAL_STATS {\"relation_seconds\":%.6f,\"raw_transition_seconds\":%.6f,\"transition_seconds\":%.6f,\"expansion_seconds\":%.6f,\"canonical_domain_positions\":%d,\"canonical_domain_nodes\":%d,\"group_size\":%d}\n"
+        s.relation_seconds s.raw_transition_seconds s.transition_seconds s.expansion_seconds s.canonical_domain_positions s.canonical_domain_nodes s.group_size
     ) canonical_stats;
     Format.printf "Couches (affichées du pli le plus profond vers le pli 0) :\n";
     Format.printf "Pli = coups joués depuis le plateau vide ; les colonnes de résultat comptent les positions terminales de ce pli.\n";
+    Format.printf "Nœuds = nœuds de décision physiques distincts, hors terminaux et tables compactes.\n";
     Format.printf "%5s %18s %20s %20s %14s\n"
       "pli" "non terminales" "gagnées dernier coup" "gagnées adversaire" "nulles";
     let last_ply = List.length layers - 1 in
     List.iteri (fun row (_, states, won, lost, draw) ->
       let ply = last_ply - row in
       Format.printf "%5d %18d %20d %20d %14d\n" ply (B.count allvars states)
-        (B.count allvars won) (B.count allvars lost) (B.count allvars draw)
+        (B.count allvars won) (B.count allvars lost) (B.count allvars draw);
+      Format.printf "Nœuds du pli %d : non terminales:%d gagnées dernier coup:%d gagnées adversaire:%d nulles:%d\n"
+        ply (B.count_nodes states) (B.count_nodes won) (B.count_nodes lost) (B.count_nodes draw)
     ) layers;
     Format.printf "NEGAMAX (positions non terminales classées) => won:%10d lost:%10d draw:%10d\n"
       (B.count allvars won) (B.count allvars lost) (B.count allvars draw);
+    Format.printf "Nœuds NEGAMAX => won:%d lost:%d draw:%d\n"
+      (B.count_nodes won) (B.count_nodes lost) (B.count_nodes draw);
     (* Le ROBDD résultat est évalué sur l'affectation vide de l'état courant,
        exactement la graine passée à Solver.won, dans cet encodage. *)
     let empty_board = Encoding.empty_assignment in
@@ -148,6 +198,14 @@ let () =
     else
       failwith "Le plateau initial n'appartient à aucun résultat du solveur"
   end;
+  let timings=B.snapshot () in
+  let measured=List.fold_left (fun total (row:B.stat) -> total+.row.seconds) 0. timings in
+  Format.printf "\nTemps par opération ROBDD (temps mural cumulé aux appels OCaml) :\n";
+  Format.printf "%22s %14s %14s %10s\n" "opération" "appels" "secondes" "% mesuré";
+  List.iter (fun (row:B.stat) ->
+    Format.printf "%22s %14Ld %14.6f %9.2f%%\n" row.operation row.calls row.seconds
+      (if measured=0. then 0. else 100.*.row.seconds/.measured)) timings;
+  Format.printf "Les opérations internes du backend ne sont pas comptées deux fois ; count et count_nodes incluent les diagnostics d'affichage.\n%!";
   if !report_c_stats then begin
     Format.printf "BENCH_C_CALLS_TOTAL %d\n" (Robdds.C_stats.external_calls () - c_calls_before);
     let backend = match !implementation with

@@ -788,6 +788,47 @@ variante exige aussi `--gravity` et conserve exactement `W(H+1)` variables par
 dune exec bin/main.exe -- --encoding bock-columns --gravity --width 5 --height 4 --align 4 --implementation c68
 ```
 
+`--col-tables` construit une relation de transition par colonne et par joueur.
+Pour chaque image ou préimage, le solveur applique `AndExists` séparément à
+chaque relation, puis fusionne les ensembles obtenus par OU. Cette partition
+sert à la fois à l'exploration et au négamax, avec les trois encodages et les
+stratégies de canonisation. Elle fonctionne aussi sans gravité avec `classic`.
+Sans cette option, chaque joueur conserve une seule relation de transition.
+Les modes `--perft` et `--profile` permettent de comparer les deux approches.
+
+```sh
+./run.sh --width 6 --height 5 --align 4 --gravity --implementation c68mt --workers 4 --encoding bock-columns --col-tables
+```
+
+La bibliothèque expose cette variante par
+`Solver.Make_with_transition_tables(Encoding)(B)(Options)`, avec
+`Options.col_tables`. Le premier champ de chaque couche contient la liste des
+relations. Les foncteurs existants conservent leurs signatures et la relation
+unique.
+
+`count_nodes : B.t -> int` compte les nœuds de décision physiques distincts
+accessibles depuis une racine. Les sous-graphes partagés et les liens
+complémentés sont comptés une seule fois ; les terminaux et les feuilles en
+table compacte sont exclus. `Robdds.Count_nodes.Make` fournit le parcours
+générique OCaml avec cache local. C68MT utilise un parcours parallèle avec un
+cache de visite propre à l'appel, libéré après jonction de toutes les tâches.
+
+Le solveur affiche ces tailles avec les nombres de possibilités. En mode
+`--col-tables`, il détaille chaque relation de colonne, sans reconstruire leur
+union pour l'affichage. Les lignes « Nœuds du pli » donnent les tailles des
+quatre ensembles de la couche ; en perft, la taille correspond au ROBDD
+regroupant les positions accessibles du pli.
+
+`Robdds.Monitored_robdd.Make(B)` conserve les types et opérations de `B`, et
+ajoute `snapshot ()` et `reset ()`. Il mesure les appels publics (AND, OR,
+AndExists, renommage, quantification, comptages, etc.) avec leurs appels et
+temps muraux cumulés, y compris les appels qui lèvent une exception. Les
+opérations internes de `B` ne sont pas comptées une seconde fois. La CLI
+Puissance 4 utilise ce foncteur et affiche le bilan trié par temps décroissant
+à la fin, pour tous les backends. Les lignes `count` et `count_nodes` incluent
+le coût des diagnostics d'affichage ; le temps C68MT mesure l'attente de
+l'opération entière et non la somme des temps CPU de ses workers.
+
 Les tests dédiés comparent les plateaux décodés, les transitions, les couches
 et les résultats W/D/L à un oracle explicite. Ils couvrent les sentinelles,
 les diagonales, les dimensions égales à un et toutes les stratégies canoniques.
@@ -806,3 +847,36 @@ Pour lancer une nouvelle campagne (cela remplace ces trois rapports) :
 dune build bin/main.exe bench/rss_monitor.exe
 python3 bench/connect4_encoding_benchmark.py _build/default/bin/main.exe _build/default/bench/rss_monitor.exe bench/connect4_encoding_comparison
 ```
+
+### Méthodes symboliques Puissance 4
+
+`--symbolic-method rename|swap|alternating` choisit la méthode ; `rename` reste
+le défaut. `swap` remplace les transferts entre copies par une permutation des
+paires adjacentes. `alternating` prépare les relations avec source et destination
+échangées, puis conserve chaque pli dans la copie `pli mod 2`. Ses boucles
+d'exploration et de négamax n'effectuent aucun renommage ni permutation. Les
+prédicats terminaux sont construits directement pour chaque copie et les
+résultats sont normalisés vers la copie 0 après le négamax.
+
+`swap` et `alternating` nécessitent `--implementation c68mt --copies 2
+--canonicalization none`. Ils acceptent `--col-tables` ; chaque partition est
+quantifiée avant fusion par OU. L'inversion des relations ne change ni le
+joueur ni les règles.
+
+`--symbolic-benchmark` exécute le solveur silencieusement et émet des lignes
+JSON `SYMBOLIC_PHASE` et `SYMBOLIC_RESULT`. Construction, exploration, négamax,
+normalisation, validation et diagnostics sont mesurés séparément, avec appels
+et temps ROBDD. Les comptages et tailles des graphes sont réservés aux diagnostics.
+
+La campagne reproductible et ses résultats sont décrits dans
+[bench/connect4_symbolic.md](bench/connect4_symbolic.md). Après compilation release
+et vérification, lancer :
+
+```sh
+python3 bench/connect4_symbolic_benchmark.py \
+  _build/default/bin/main.exe _build/default/bench/rss_monitor.exe \
+  bench/connect4_symbolic
+```
+
+Le script réalise exactement six mesures successives, sans répétition ni
+échauffement, et sauvegarde Markdown, SVG et JSON après chacune.

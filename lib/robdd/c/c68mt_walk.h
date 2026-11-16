@@ -1,7 +1,7 @@
 /* Per-call parallel walks. Support/rename entries are immutable after CAS
    publication; hazards protect their resized slot arrays. Count uses numeric
    arrays that may be purged during a complete memory recovery. */
-enum mt_walk_mode { MT_WALK_SUPPORT, MT_WALK_RENAME, MT_WALK_COUNT };
+enum mt_walk_mode { MT_WALK_SUPPORT, MT_WALK_RENAME, MT_WALK_SWAP, MT_WALK_COUNT, MT_WALK_NODES };
 struct mt_walk_entry { uint64_t identity,data; uint32_t tags,hash; };
 _Static_assert(sizeof(struct mt_walk_entry)==24,"compact walk memo entry");
 struct mt_walk_generation {
@@ -23,6 +23,7 @@ struct mt_walk_lane {
   struct mt_walk_block *block;
   size_t used;
   uint64_t support[4];
+  uint64_t node_count;
 };
 /* Count memos contain scalar results only. Keep entries in each slot array
    so a full collection can reclaim them without retaining separate blocks.
@@ -111,6 +112,7 @@ static int mt_walk_cache_init(struct mt_walk_job *job,enum mt_walk_mode mode) {
   for(unsigned i=0;i<=mt.workers;i++) {
     atomic_init(&c->lanes[i].hazard,NULL); c->lanes[i].block=NULL; c->lanes[i].used=MT_WALK_BLOCK_ENTRIES;
     memset(c->lanes[i].support,0,sizeof(c->lanes[i].support));
+    c->lanes[i].node_count=0;
   }
   return 1;
 }
@@ -125,7 +127,7 @@ static void mt_walk_cache_clear(struct mt_walk_cache *c) {
   for(unsigned s=0;s<c->ready;s++) {
     mt_safe(); struct mt_walk_generation *g=atomic_load(&c->shards[s].current);
     if(!g) continue;
-    if(c->mode==MT_WALK_RENAME) for(size_t i=0;i<g->cap;i++) {
+    if((c->mode==MT_WALK_RENAME || c->mode==MT_WALK_SWAP)) for(size_t i=0;i<g->cap;i++) {
       struct mt_walk_entry *e=atomic_load_explicit(&g->slots[i],memory_order_relaxed);
       if(e) mt_unpin(mt_walk_decode(e->data,e->tags));
       if(!(i&1023)) mt_safe();
@@ -327,7 +329,7 @@ static int mt_walk_put(struct mt_walk_job *job,uint64_t identity,unsigned tags,u
       candidate=mt_walk_entry_new(job); if(!candidate) break;
       candidate->identity=identity; candidate->data=data;
       candidate->tags=tags|(result_tags<<2); candidate->hash=hash;
-      if(c->mode==MT_WALK_RENAME) { pinned=mt_walk_decode(data,candidate->tags); mt_pin(pinned); owns_pin=1; }
+      if((c->mode==MT_WALK_RENAME || c->mode==MT_WALK_SWAP)) { pinned=mt_walk_decode(data,candidate->tags); mt_pin(pinned); owns_pin=1; }
     }
     struct mt_walk_generation *g=mt_walk_enter_shard(job,index);
     if(!g) continue;
@@ -386,19 +388,34 @@ static int mt_walk_normalize(mt_bdd *value) {
   if(value->r.table>~value->r.table) { value->r.table=~value->r.table; return 1; }
   return 0;
 }
+/* Permute the assignment bits inside each compact truth table. */
+static uint64_t mt_swap_table(uint64_t bits) {
+  const uint64_t masks[3]={UINT64_C(0x2222222222222222),
+    UINT64_C(0x00f000f000f000f0),UINT64_C(0x00000000ffff0000)};
+  const unsigned shifts[3]={1,4,16};
+  for(unsigned i=0;i<3;i++) {
+    uint64_t m=masks[i]; unsigned d=shifts[i];
+    bits=(bits&~(m|(m<<d)))|((bits&m)<<d)|((bits>>d)&m);
+  }
+  return bits;
+}
 static int mt_walk_ready(struct mt_walk_job *job,mt_bdd value,mt_bdd *out) {
   uint64_t data; unsigned tags; unsigned key_tags; uint64_t identity;
   if(atomic_load(&job->ctx->failed)) { *out=mt_table(0); return 1; }
-  if(job->mode==MT_WALK_SUPPORT) {
+  if(job->mode==MT_WALK_SUPPORT || job->mode==MT_WALK_NODES) {
     if(value.i==table) {
-      job->cache.lanes[mt_worker_id].support[0]|=mt_walk_leaf_support(value.r.table);
+      if(job->mode==MT_WALK_SUPPORT)
+        job->cache.lanes[mt_worker_id].support[0]|=mt_walk_leaf_support(value.r.table);
       *out=mt_table(1); return 1;
     }
     if(mt_walk_get(job,value.r.binary->uid,0,&data,&tags)) { *out=mt_table(1); return 1; }
     return 0;
   }
+  if(job->mode==MT_WALK_SWAP && value.i==table) {
+    *out=mt_table(mt_swap_table(value.r.table)); return 1;
+  }
   int negate=0;
-  if(job->mode==MT_WALK_RENAME) {
+  if(job->mode==MT_WALK_RENAME || job->mode==MT_WALK_SWAP) {
     negate=mt_walk_normalize(&value);
     if(value.i==table && table_top(value.r.table)<0) { *out=negate ? mt_not(value) : value; return 1; }
     identity=value.i==table ? value.r.table : value.r.binary->uid;
@@ -431,10 +448,11 @@ static mt_bdd mt_walk_callback(void *context,mt_bdd value) {
   ++mt_current_depth;
   unsigned var=value.i==table ? (unsigned)table_top(value.r.table) : (unsigned)robdd_var(value.r.binary);
   mt_bdd high,low,a,b,out=mt_table(0);
-  if(job->mode==MT_WALK_SUPPORT) {
+  if(job->mode==MT_WALK_SUPPORT || job->mode==MT_WALK_NODES) {
     int inserted=mt_walk_put(job,value.r.binary->uid,0,0,0);
     if(inserted<=0) goto done;
-    job->cache.lanes[mt_worker_id].support[var/64]|=UINT64_C(1)<<(var%64);
+    if(job->mode==MT_WALK_SUPPORT) job->cache.lanes[mt_worker_id].support[var/64]|=UINT64_C(1)<<(var%64);
+    else ++job->cache.lanes[mt_worker_id].node_count;
     high=robdd_high(value.r.binary); low=robdd_low(value.r.binary);
     mt_walk_pair(job,high,low,var,&a,&b); out=mt_table(1); goto done;
   }
@@ -451,9 +469,25 @@ static mt_bdd mt_walk_callback(void *context,mt_bdd value) {
   }
   int negate=mt_walk_normalize(&value);
   logical_children(value,&high,&low);
-  mt_walk_pair(job,high,low,var,&a,&b);
-  if(atomic_load(&job->ctx->failed)) { mt_unpin(a); mt_unpin(b); goto done; }
-  out=make(job->map[var],a,b); mt_unpin(a); mt_unpin(b);
+  if(job->mode==MT_WALK_SWAP && (var&1)) {
+    /* Original cofactors indexed by (upper,lower). After exchange the
+       lower variable becomes the upper decision. Missing cofactors repeat. */
+    mt_bdd hh=high,hl=high,lh=low,ll=low,c,d;
+    if(high.i==binary && robdd_var(high.r.binary)==var-1) logical_children(high,&hh,&hl);
+    if(low.i==binary && robdd_var(low.r.binary)==var-1) logical_children(low,&lh,&ll);
+    mt_walk_pair(job,hh,hl,var,&a,&b);
+    mt_walk_pair(job,lh,ll,var,&c,&d);
+    if(!atomic_load(&job->ctx->failed)) {
+      mt_bdd upper=make(var-1,a,c),lower=make(var-1,b,d);
+      if(!atomic_load(&job->ctx->failed)) out=make(var,upper,lower);
+      mt_unpin(upper); mt_unpin(lower);
+    }
+    mt_unpin(a); mt_unpin(b); mt_unpin(c); mt_unpin(d);
+  } else {
+    mt_walk_pair(job,high,low,var,&a,&b);
+    if(!atomic_load(&job->ctx->failed)) out=make(job->mode==MT_WALK_SWAP ? var+1 : job->map[var],a,b);
+    mt_unpin(a); mt_unpin(b);
+  }
   if(atomic_load(&job->ctx->failed)) { mt_unpin(out); out=mt_table(0); goto done; }
   uint64_t data=out.i==table ? out.r.table : (uint64_t)(uintptr_t)out.r.binary;
   mt_walk_put(job,value.i==table ? value.r.table : value.r.binary->uid,value.i==table ? 1 : 0,data,out.flags&3);

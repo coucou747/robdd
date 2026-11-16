@@ -10,6 +10,8 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
   type var = Var.t
   type t = Int64 of var list * int64 | Tree of Core.t
 
+  let count_nodes = function Int64 _ -> 0 | Tree bdd -> Core.count_nodes bdd
+
   let table_bit table i =
     Int64.logand table (Int64.shift_left 1L i) <> 0L
 
@@ -124,6 +126,7 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
   let count vars bdd = Core.count vars (to_core bdd)
   let iter fn vars bdd = Core.iter fn vars (to_core bdd)
   let rename_variables map bdd = of_core (Core.rename_variables map (to_core bdd))
+  let swap_adjacent map bdd = of_core (Core.swap_adjacent map (to_core bdd))
   let polarity_flip vars bdd = of_core (Core.polarity_flip vars (to_core bdd))
   let remove_variables set bdd = of_core (Core.remove_variables set (to_core bdd))
   let and_exists vars a b = remove_variables vars (a &&& b)

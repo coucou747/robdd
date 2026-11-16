@@ -341,7 +341,17 @@ static void test_count_memo_purge_mt(void) {
   pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock);
   mt_leave();
 }
-struct count_gc_mt { mt_bdd root; uint64_t expected; pthread_barrier_t barrier; };
+static size_t node_count_reference_mt(mt_bdd value,unsigned char *seen) {
+  if(value.i==table || seen[value.r.binary->uid]) return 0;
+  seen[value.r.binary->uid]=1;
+  return 1+node_count_reference_mt(robdd_high(value.r.binary),seen)+
+    node_count_reference_mt(robdd_low(value.r.binary),seen);
+}
+static size_t node_count_oracle_mt(mt_bdd value) {
+  unsigned char *seen=calloc(mt.next_uid+1,1); assert(seen);
+  size_t nodes=node_count_reference_mt(value,seen); free(seen); return nodes;
+}
+struct count_gc_mt { mt_bdd root; uint64_t expected; size_t nodes; pthread_barrier_t barrier; };
 static void *count_gc_client_mt(void *arg) {
   struct count_gc_mt *test=arg; int vars[40];
   for(unsigned i=0;i<40;i++) vars[i]=39-i;
@@ -349,12 +359,14 @@ static void *count_gc_client_mt(void *arg) {
   for(unsigned i=0;i<8;i++) {
     uintptr_t result;
     assert(mt_count_native(&test->root,vars,40,&result)==COUNT_OK && result==test->expected);
+    assert(backend_68mt_count_nodes(&test->root,&result)==COUNT_OK && result==test->nodes);
   }
   return NULL;
 }
 static void test_count_concurrent_gc_mt(void) {
   backend_68mt_collect(); mt_enter();
   struct count_gc_mt test={.root=build_walk_mt(128,40)};
+  test.nodes=node_count_oracle_mt(test.root);
   int vars[40]; for(unsigned i=0;i<40;i++) vars[i]=39-i;
   assert(count_positions_domain68(test.root,vars,40,&test.expected)); mt_leave();
   pthread_t clients[3]; assert(!pthread_barrier_init(&test.barrier,NULL,4));
@@ -368,6 +380,8 @@ static void test_count_concurrent_gc_mt(void) {
 static void test_parallel_walks_mt(void) {
   backend_68mt_collect(); mt_enter();
   mt_bdd root=build_walk_mt(256,45),negated=mt_not(root);
+  size_t expected_nodes=node_count_oracle_mt(root),memory_before=mt.used;
+  assert(expected_nodes>256);
   int vars[47]; vars[0]=300; vars[1]=270;
   for(unsigned i=0;i<45;i++) vars[i+2]=44-i;
   uint64_t reference,opposite;
@@ -375,6 +389,13 @@ static void test_parallel_walks_mt(void) {
   assert(count_positions_domain68(negated,vars+2,45,&opposite));
   assert(reference+opposite==(UINT64_C(1)<<45));
   mt_leave();
+  uintptr_t nodes; uint64_t node_tasks=atomic_load(&mt.tasks);
+  assert(backend_68mt_count_nodes(&root,&nodes)==COUNT_OK && nodes==expected_nodes);
+  if(mt.workers>1) assert(atomic_load(&mt.tasks)>node_tasks+1);
+  assert(backend_68mt_count_nodes(&negated,&nodes)==COUNT_OK && nodes==expected_nodes);
+  mt_enter(); assert(mt.used==memory_before); mt_leave(); /* per-call memo is gone */
+  mt_bdd node_leaf=mt_table(UINT64_C(0xaaaaaaaaaaaaaaaa));
+  assert(backend_68mt_count_nodes(&node_leaf,&nodes)==COUNT_OK && nodes==0);
   uint64_t tasks=atomic_load(&mt.tasks); uintptr_t count=0;
   assert(mt_count_native(&root,vars+2,45,&count)==COUNT_OK && count==reference);
   if(mt.workers>1) assert(atomic_load(&mt.tasks)>tasks+1); /* recursive forks, not just a root job */
@@ -429,6 +450,11 @@ static void test_parallel_walks_mt(void) {
     assert(status==COUNT_OK || status==COUNT_OUT_OF_MEMORY);
     if(status==COUNT_OK) assert(count==reference);
     mt_fail_alloc_persistent=1;mt_fail_alloc_after=fault;
+    enum robdd_count_status node_status=backend_68mt_count_nodes(&root,&nodes);
+    mt_fail_alloc_after=-1;mt_fail_alloc_persistent=0;
+    assert(node_status==COUNT_OK || node_status==COUNT_OUT_OF_MEMORY);
+    if(node_status==COUNT_OK) assert(nodes==expected_nodes);
+    mt_fail_alloc_persistent=1;mt_fail_alloc_after=fault;
     int status_rename=mt_rename_native(&root,from,to,45,&renamed,&support,&n);
     mt_fail_alloc_after=-1;mt_fail_alloc_persistent=0;
     assert(status_rename==0 || status_rename==1);
@@ -437,6 +463,76 @@ static void test_parallel_walks_mt(void) {
   }
   assert(mt_count_native(&root,vars+2,45,&count)==COUNT_OK && count==reference);
   mt_enter();mt_unpin(root);mt_leave();backend_68mt_collect();
+}
+
+static uint64_t swap_assignment_mt(uint64_t bits) {
+  return ((bits&UINT64_C(0x5555555555555555))<<1)|((bits>>1)&UINT64_C(0x5555555555555555));
+}
+static void assert_swap_order_mt(mt_bdd value) {
+  if(value.i==table) return;
+  unsigned v=robdd_var(value.r.binary);
+  mt_bdd high=robdd_high(value.r.binary),low=robdd_low(value.r.binary);
+  assert(high.i==table || robdd_var(high.r.binary)<v);
+  assert(low.i==table || robdd_var(low.r.binary)<v);
+  /* Sample this check on a small graph only (no memo needed). */
+  assert_swap_order_mt(high); assert_swap_order_mt(low);
+}
+struct swap_gc_mt { mt_bdd root; };
+static void *swap_gc_client_mt(void *arg) {
+  struct swap_gc_mt *data=arg;
+  for(unsigned i=0;i<12;i++) {
+    void *out=backend_68mt_swap_adjacent(&data->root); assert(out);
+    void *back=backend_68mt_swap_adjacent(out); assert(back);
+    assert(mt_eq(*(mt_bdd *)back,data->root));
+    for(unsigned j=0;j<64;j++) {
+      uint64_t bits=mt_mix(j+i*64);
+      assert(evaluate_mt(*(mt_bdd *)out,bits)==evaluate_mt(data->root,swap_assignment_mt(bits)));
+    }
+    mt_destroy(back); mt_destroy(out);
+  }
+  return NULL;
+}
+static size_t swap_live_nodes_mt(void) {
+  size_t n=0; for(unsigned i=0;i<mt.segments;i++) n+=mt.shards[i].unique.count; return n;
+}
+static void test_swap_adjacent_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  mt_bdd root=build_walk_mt(128,44); mt_leave();
+  void *out=backend_68mt_swap_adjacent(&root); assert(out);
+  void *back=backend_68mt_swap_adjacent(out); assert(back && mt_eq(root,*(mt_bdd *)back));
+  mt_destroy(back); mt_destroy(out);
+  /* Compact tables: every assignment, arbitrary truth tables, complements. */
+  for(unsigned i=0;i<30;i++) {
+    mt_bdd leaf=mt_table(mt_mix(i));
+    out=backend_68mt_swap_adjacent(&leaf); assert(out);
+    for(unsigned mask=0;mask<64;mask++)
+      assert(evaluate_mt(*(mt_bdd *)out,mask)==evaluate_mt(leaf,swap_assignment_mt(mask)));
+    mt_destroy(out);
+  }
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  mt_bdd small=mt_make(7,mt_table(UINT64_C(0x0123456789abcdef)),mt_table(UINT64_C(0xfedcba9876543210)),&ctx);
+  mt_leave(); out=backend_68mt_swap_adjacent(&small); assert(out);
+  assert_swap_order_mt(*(mt_bdd *)out); mt_destroy(out);
+  mt_enter(); mt_unpin(small); mt_leave();
+  const int faults[]={0,1,2,3,4,5,6,8,12,16,32,64,128,256,512,1024};
+  for(unsigned i=0;i<sizeof(faults)/sizeof(*faults);i++) {
+    mt_fail_alloc_persistent=1; mt_fail_alloc_after=faults[i];
+    out=backend_68mt_swap_adjacent(&root);
+    mt_fail_alloc_after=-1; mt_fail_alloc_persistent=0;
+    if(out) {
+      back=backend_68mt_swap_adjacent(out); assert(back && mt_eq(root,*(mt_bdd *)back));
+      mt_destroy(back); mt_destroy(out);
+    }
+    backend_68mt_collect();
+    /* No result/cache reference survives a failed call or completed call. */
+    mt_enter(); assert(node_count_oracle_mt(root)==swap_live_nodes_mt()); mt_leave();
+  }
+  struct swap_gc_mt data={root}; pthread_t clients[3];
+  for(unsigned i=0;i<3;i++) assert(!pthread_create(&clients[i],NULL,swap_gc_client_mt,&data));
+  for(unsigned i=0;i<48;i++) {backend_68mt_collect(); sched_yield();}
+  for(unsigned i=0;i<3;i++) assert(!pthread_join(clients[i],NULL));
+  mt_enter(); mt_unpin(root); mt_leave(); backend_68mt_collect();
+  assert(!swap_live_nodes_mt());
 }
 
 struct concurrent_mt { mt_bdd a,b,expected; int flip; };
@@ -1448,6 +1544,7 @@ static void test_c68mt(unsigned workers) {
   test_cache_locks_mt();
   test_transform_hash_pressure_mt();
   test_transforms_mt();
+  test_swap_adjacent_mt();
   test_parallel_walks_mt();
   test_count_memo_purge_mt();
   test_count_concurrent_gc_mt();

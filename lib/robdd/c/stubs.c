@@ -255,6 +255,28 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {
   CAMLreturn(Val_long((intnat)(result & (UINTPTR_MAX >> 1))));
 }
 
+CAMLprim value caml_robdd_node_id(value vv) {
+  CAMLparam1(vv);
+  COUNT_EXTERNAL_CALL();
+  struct handle *h=Handle(vv);
+  pthread_mutex_lock(&mutex);
+  struct robdd_key key=h->backend->key(h->node);
+  pthread_mutex_unlock(&mutex);
+  CAMLreturn(caml_copy_nativeint(key.kind ? (intnat)key.pointer : 0));
+}
+CAMLprim value caml_robdd_count_nodes(value vv) {
+  CAMLparam1(vv);
+  COUNT_EXTERNAL_CALL();
+  if(Handle(vv)->version!=7) caml_invalid_argument("count_nodes : backend C68MT attendu");
+  const void *root=Handle(vv)->node;
+  uintptr_t result=0;
+  caml_enter_blocking_section();
+  enum robdd_count_status status=backend_68mt_count_nodes(root,&result);
+  caml_leave_blocking_section();
+  if(status!=COUNT_OK || result>(UINTPTR_MAX>>1)) caml_raise_out_of_memory();
+  CAMLreturn(Val_long((intnat)result));
+}
+
 CAMLprim value caml_robdd_live_handles(value unit) {
   CAMLparam1(unit);
   long count;
@@ -694,4 +716,19 @@ CAMLprim value caml_robdd_c68mt_stats(value unit) {
   out=caml_alloc(n,0);
   for(size_t i=0;i<n;i++) { item=caml_copy_int64((int64_t)data[i]); Store_field(out,i,item); }
   free(data); CAMLreturn(out);
+}
+
+CAMLprim value caml_robdd_swap_adjacent(value va) {
+  CAMLparam1(va); CAMLlocal1(out);
+  COUNT_EXTERNAL_CALL();
+  if (Handle(va)->version != 7) caml_invalid_argument("swap_adjacent : C68MT requis");
+  out = empty_handle(7);
+  const void *root = Handle(va)->node;
+  caml_enter_blocking_section();
+  void *result = backend_68mt_swap_adjacent(root);
+  caml_leave_blocking_section();
+  Handle(out)->node = result;
+  if (!result) caml_raise_out_of_memory();
+  ++live_handles;
+  CAMLreturn(out);
 }

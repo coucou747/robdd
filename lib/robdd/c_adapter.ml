@@ -23,6 +23,17 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
   let children = C_native.children
   let truth = C_native.truth
 
+  module Node_count = Count_nodes.Make(struct
+    type t=C_native.t
+    type key=nativeint
+    let key root =
+      let id=C_native.node_id root in
+      if id=Nativeint.zero then None else Some id
+    let children=C_native.children
+  end)
+  let count_nodes bdd =
+    if version=7 then C_native.count_nodes bdd.root else Node_count.count_nodes bdd.root
+
   let node var yes no =
     if yes = no then yes else C_native.node version var yes no
 
@@ -162,6 +173,41 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     let unchanged = IntMap.for_all (fun old_index new_index -> old_index = new_index) !indices in
     { vars = !variables; root = if unchanged then bdd.root else reindex !indices bdd.root }
     end
+
+  let swap_adjacent map bdd =
+    VarsMap.iter (fun v w ->
+      match VarsMap.find_opt w map with
+      | Some back when Var.equal back v && (version<>7 || index w = (index v lxor 1)) -> ()
+      | _ -> invalid_arg "swap_adjacent : correspondance non réciproque ou indices invalides") map;
+    (* Metadata can contain eliminated variables. Only inspect the physical
+       support if the supplied map omits one of those metadata entries. The
+       native permutation itself never performs a support prepass. *)
+    if not (IntMap.for_all (fun _ v -> VarsMap.mem v map) bdd.vars) then begin
+      let seen=Hashtbl.create 128 in
+      let rec check root =
+        let i=top root in
+        if i>=0 && not (Hashtbl.mem seen root) then begin
+          Hashtbl.add seen root ();
+          if not (VarsMap.mem (IntMap.find i bdd.vars) map) then
+            invalid_arg "swap_adjacent : variable sans correspondance";
+          let yes,no=children root in check yes; check no
+        end in
+      check bdd.root
+    end;
+    let variables = IntMap.fold (fun _ v acc ->
+      match VarsMap.find_opt v map with None -> acc
+      | Some w -> add_var (index w) w acc) bdd.vars IntMap.empty in
+    validate_order variables;
+    let root = if version=7 then C_native.swap_adjacent bdd.root else
+      let rebuild=rec_with_cache (fun loop a ->
+        let v=top a in
+        if v<0 then a else
+        let yes,no=children a in
+        let w=VarsMap.find (IntMap.find v bdd.vars) map in
+        let selector=node (index w) ctrue cfalse in
+        either (both selector (loop yes)) (both (neg selector) (loop no))) in
+      rebuild bdd.root in
+    {vars=variables;root}
 
   let polarity_flip vars bdd =
     let selected = VarsSet.from_list vars in

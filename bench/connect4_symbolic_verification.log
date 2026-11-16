@@ -1,0 +1,277 @@
+Grouped union via multi_and: verification before benchmark
+
+Build command:
+dune build --profile release -j 1 bin/main.exe bench/rss_monitor.exe test/test_connect4_encoding.exe test/test_solver.exe test/test_swap_adjacent.exe
+EXIT 0
+
+Sequential tests:
+COMMAND ['_build/default/test/test_swap_adjacent.exe']
+swap_adjacent: exhaustive semantics, DNF reference, involution and validation passed
+EXIT 0
+COMMAND ['_build/default/test/test_solver.exe']
+Positions cohérentes sur le plateau courant : 81 ; 8 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 20 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 30 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 14 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 25 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (25 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (24 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (25 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 18 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 26 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 31 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 68 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 10 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 18 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (18 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 8 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 19 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 29 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 44 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 13 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 24 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (24 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (23 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (24 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 18 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 25 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 30 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 67 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 10 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 18 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (18 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 8 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 19 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 29 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 44 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 13 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 24 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (24 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (23 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (24 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 18 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 25 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 30 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 67 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 10 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 18 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (18 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 8 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 20 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 30 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 14 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 25 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (25 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (24 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (25 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 18 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 26 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 31 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 68 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 8 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 10 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 18 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (18 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (16 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 5 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 12 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 17 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 27 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 8 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 15 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 13 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 16 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 18 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 7 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 13 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (13 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 5 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 12 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 17 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 27 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 8 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 15 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 13 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 16 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 18 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 7 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 13 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (13 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 5 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 12 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 17 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 27 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 8 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 15 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 13 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 16 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 18 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 7 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 13 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (13 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 5 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 12 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 17 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 27 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 8 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 15 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 13 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 16 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 18 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 7 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 13 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (13 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 5 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 12 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 17 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 27 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 8 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 15 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 13 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 16 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 18 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 7 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 13 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (13 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 81 ; 5 nœuds
+Positions où le premier joueur a déjà gagné : 33 ; 12 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 60 ; 17 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 108 ; 27 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 4 positions non terminales ; 8 nœuds
+Exploration du pli 2 : 12 positions non terminales ; 15 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 12 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 16 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 17 (15 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Positions cohérentes sur le plateau courant : 49 ; 13 nœuds
+Positions où le premier joueur a déjà gagné : 22 ; 16 nœuds
+Positions terminales nulles : 0 ; 0 nœuds
+Positions terminales (victoire ou nul) : 38 ; 18 nœuds
+Transitions légales du premier joueur (état courant vers suivant) : 42 ; 45 nœuds
+Exploration du pli 0 : 1 positions non terminales ; 5 nœuds
+Exploration du pli 1 : 2 positions non terminales ; 7 nœuds
+Exploration du pli 2 : 4 positions non terminales ; 13 nœuds
+Négamax, couches plus profondes déjà classées — gagnantes : 0 (0 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 4 (13 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 6 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+Négamax, couches plus profondes déjà classées — gagnantes : 7 (12 nœuds), perdantes : 0 (0 nœuds), nulles : 0 (0 nœuds)
+EXIT 0
+COMMAND ['_build/default/test/test_connect4_encoding.exe']
+Connect4 encodings: oracle, bijection, transitions, layers and outcomes passed
+Connect4 encodings: oracle, bijection, transitions, layers and outcomes passed
+EXIT 0
+COMMAND ['python3', 'test/test_symbolic_methods_cli.py', '_build/default/bin/main.exe']
+Symbolic CLI: equivalent layers/outcomes, quiet phases, preparation, partition and grouped union call counts passed
+EXIT 0
+COMMAND ['python3', 'test/test_connect4_encoding_cli.py', '_build/default/bin/main.exe']
+EXIT 0
+
+All tests above passed before the six-run campaign.
+The grouped union is disj(List.map image relations), with each image quantified first.
+C_adapter.disj uses not(conj(List.map not images)); conj calls C_native.multi_and,
+which dispatches to backend_68mt.multi_conjunction (mt_multi_native).
+
+Historical full-suite/native/ASan verification is preserved in:
+connect4_symbolic_before_multi_and/connect4_symbolic_verification.log
+The two unrelated chess test failures recorded there were reproduced on HEAD.
+
+Post-campaign artifact verification: 6/6 complete; every layer row, W/D/L totals
+and initial result match both the new runs and the previous campaign.
+Observed one extra disj per image batch in partitioned exploration and negamax;
+AndExists counts remain five times the monolithic counts.
+Alternating: 2/10 preparation swaps, zero transfers in the engine; no engine counts.
+Binary/source SHA-256 and SVG XML verified.

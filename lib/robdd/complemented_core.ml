@@ -29,6 +29,14 @@ module Make (Var : Intf.Variable) = struct
 
   type t = { not : bool; t:t0 }
 
+  module Node_count = Count_nodes.Make(struct
+    type t=t0
+    type key=int
+    let key=function True -> None | Tree(id,_,_,_,_) -> Some id
+    let children=function Tree(_,_,yes,_,no) -> yes,no | True -> assert false
+  end)
+  let count_nodes a = Node_count.count_nodes a.t
+
   let equals a b =
     a.not = b.not &&
     match a.t, b.t with
@@ -207,6 +215,27 @@ module Make (Var : Intf.Variable) = struct
       end
     in transform l.not l.t
 
+  let swap_adjacent map l =
+    VarsMap.iter (fun v w -> match VarsMap.find_opt w map with
+      | Some back when Var.equal back v -> ()
+      | _ -> invalid_arg "swap_adjacent : correspondance non réciproque") map;
+    let cache = Hashtbl.create hashtbl_size in
+    let rec transform n l = match l with
+    | True -> if n then f else t
+    | Tree(id, v, iftrue, treenot, iffalse) -> try Hashtbl.find cache (n, id)
+    with Not_found ->
+      let iftrue = transform n iftrue
+      and iffalse = transform (n <> treenot) iffalse in
+      let o =
+        let v' = try VarsMap.find v map
+        with Not_found -> invalid_arg "swap_adjacent : variable sans correspondance" in
+        (asserttrue v' &&& iftrue) ||| (assertfalse v' &&& iffalse)
+      in begin
+        Hashtbl.add cache (n, id) o;
+        o
+      end
+    in transform l.not l.t
+
   let polarity_flip vars bdd =
     let selected = VarsSet.from_list vars in
     if VarsSet.is_empty selected then bdd else
@@ -268,19 +297,6 @@ module Make (Var : Intf.Variable) = struct
         (Int64.sub (remove_profile_now_ns ()) started)
     end;
     result
-
-  let count_nodes t =
-    let cache = Hashtbl.create hashtbl_size in
-    let rec transform t = match t with
-    | True -> 0
-    | Tree(id, _, iftrue, _, iffalse) ->
-        if Hashtbl.mem cache id
-        then 0
-        else begin
-          Hashtbl.add cache id 0;
-          1 + transform iftrue + transform iffalse
-        end
-    in transform t.t
 
   let count vars t =
     let cache = Hashtbl.create hashtbl_size in

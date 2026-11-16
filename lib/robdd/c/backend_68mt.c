@@ -580,6 +580,18 @@ static int mt_rename_impl(const void *root,const int *from,const int *to,size_t 
   *out=boxed; *support=original; *support_count=count; return 0;
 }
 
+void *backend_68mt_swap_adjacent(const void *root) {
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  struct mt_context *saved=mt_current_context; mt_current_context=&ctx;
+  struct mt_walk_job job={.ctx=&ctx,.mode=MT_WALK_SWAP}; atomic_init(&job.error,0);
+  mt_bdd result=mt_table(0);
+  if(mt_walk_cache_init(&job,MT_WALK_SWAP)) result=mt_walk_run(&job,*(const mt_bdd *)root);
+  mt_walk_cache_clear(&job.cache);
+  void *out=NULL;
+  if(!atomic_load(&ctx.failed)) out=mt_box(result); else mt_unpin(result);
+  mt_current_context=saved; mt_leave(); return out;
+}
+
 static void *mt_remove_native(const void *root,const int *vars,size_t n) {
   mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
   struct mt_context *saved=mt_current_context; mt_current_context=&ctx;
@@ -619,6 +631,24 @@ static enum robdd_count_status mt_count_native(const void *root,const int *vars,
     unsigned top=value.i==table ? 5 : robdd_var(value.r.binary);
     *out=(uintptr_t)count_shift68(result.r.table,nvars-job.domain.levels[top]);
   }
+  mt_current_context=saved; mt_leave(); return status;
+}
+
+enum robdd_count_status backend_68mt_count_nodes(const void *root,uintptr_t *out) {
+  mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
+  struct mt_context *saved=mt_current_context; mt_current_context=&ctx;
+  struct mt_walk_job job={.ctx=&ctx,.mode=MT_WALK_NODES}; atomic_init(&job.error,0);
+  mt_bdd value=*(const mt_bdd *)root;
+  uintptr_t total=0;
+  if(value.i==binary) {
+    if(mt_walk_cache_init(&job,MT_WALK_NODES)) {
+      (void)mt_walk_run(&job,value);
+      for(unsigned i=0;i<=mt.workers;i++) total+=job.cache.lanes[i].node_count;
+    }
+    mt_walk_cache_clear(&job.cache);
+  }
+  enum robdd_count_status status=atomic_load(&ctx.failed) ? COUNT_OUT_OF_MEMORY : COUNT_OK;
+  if(status==COUNT_OK) *out=total;
   mt_current_context=saved; mt_leave(); return status;
 }
 

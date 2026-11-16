@@ -11,7 +11,10 @@ for workers in (1, 2, 4, 8):
     result = subprocess.run([binary, '--implementation', 'c68mt', '--workers', str(workers),
                              '--segments', '16', *common],
                             capture_output=True, text=True, check=True, timeout=10)
-    assert result.stdout == reference
+    # Runtime timings differ, while positions and physical node counts agree.
+    def stable(text):
+        return text.split('Temps par opération ROBDD', 1)[0]
+    assert stable(result.stdout) == stable(reference)
 command = [binary, '--implementation', 'c68mt', '--workers', '2', '--segments', '16', *common]
 for value in ('', '0', '-1', 'invalid', '18446744073709551616Go'):
     result = subprocess.run(command, env={**os.environ, 'ROBDD_C68MT_MEMORY_LIMIT': value},

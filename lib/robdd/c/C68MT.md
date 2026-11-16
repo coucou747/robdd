@@ -225,6 +225,16 @@ Les tableaux peuvent ainsi être vidés par un GC complet, même au milieu du
 comptage. Leur agrandissement et leur remplacement allouent hors verrou ; un
 refus d’agrandissement peut conduire à une petite table et à des recalculs.
 
+`count_nodes` utilise aussi le pool existant et un cache partagé propre à
+l'appel, mais mémorise les identifiants des nœuds déjà visités. Une insertion
+atomique réussie autorise un seul worker à compter et parcourir ce nœud ; les
+compteurs privés des workers sont additionnés après jonction. Les polarités
+d'une même adresse comptent une seule fois, les terminaux et tables compactes
+ne comptent pas. Le cache et ses blocs sont libérés à la fin de l'appel, y
+compris en cas d'échec. Contrairement au mémo numérique de `count`, ce cache
+de visite reste intact pendant les GC : le purger pourrait compter deux fois
+un sous-graphe. Ses allocations participent au budget natif.
+
 La collecte du support visite chaque nœud physique une fois et fusionne les
 bitsets locaux après jonction. Le comptage mémorise le nombre d’affectations
 du nœud physique ; les arêtes complémentaires en déduisent leur compte par
@@ -543,3 +553,19 @@ les jeux complets.
 Pour une campagne composée uniquement de jeux, le lanceur choisit par défaut
 45 secondes et MT 4/8/16, avec C68 comme référence. Le graphique des jeux exclut
 MT 1 et MT 2 et affiche le CPU cumulé en complément du temps écoulé.
+
+### Permutation simultanée des paires
+
+`swap_adjacent` échange les indices `i` et `i xor 1`. La correspondance OCaml
+est explicite, réciproque et doit couvrir le support ; elle reconstruit les
+métadonnées, sans modifier le contrat ordonné de `rename_variables`.
+Le noyau réutilise le pool et le parcours parallèle, sans collecte préalable
+du support. Il transpose les quatre cofacteurs de chaque paire, puis reconstruit
+les deux niveaux dans l'ordre décroissant. Trois masques fixes permutent les
+six variables des tables compactes. Les liens complémentés sont normalisés
+pour la mémoïsation, puis réappliqués au résultat.
+
+Le cache partagé appartient à cet appel uniquement. Chaque résultat publié
+possède une référence ; les générations, blocs et références sont libérés
+après jonction de toutes les tâches, même après un échec d'allocation. Ce cache
+ne participe pas aux purges de récupération mémoire.

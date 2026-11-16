@@ -20,6 +20,14 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
 
   type var = Var.t
 
+  module Node_count = Count_nodes.Make(struct
+    type nonrec t=t
+    type key=int
+    let key a=match a.t with Tree _ -> Some a.id | True | False -> None
+    let children a=match a.t with Tree (_,yes,no) -> yes,no | _ -> assert false
+  end)
+  let count_nodes = Node_count.count_nodes
+
   let rec fetch get x = match x.t with
   | True -> true
   | False -> false
@@ -163,6 +171,29 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
             let v' = try VarsMap.find v map
             with Not_found -> v in
             link v' iftrue iffalse
+          in begin
+            Hashtbl.add cache l.id o;
+            o
+          end
+    in transform l
+
+  let swap_adjacent map l =
+    VarsMap.iter (fun v w -> match VarsMap.find_opt w map with
+      | Some back when Var.equal back v -> ()
+      | _ -> invalid_arg "swap_adjacent : correspondance non réciproque") map;
+    let cache = Hashtbl.create hashtbl_size in
+    let rec transform l = match l.t with
+    | True -> t
+    | False -> f
+    | Tree(v, iftrue, iffalse) ->
+        try Hashtbl.find cache l.id
+        with Not_found ->
+          let iftrue = transform iftrue
+          and iffalse = transform iffalse in
+          let o =
+            let v' = try VarsMap.find v map
+            with Not_found -> invalid_arg "swap_adjacent : variable sans correspondance" in
+            (asserttrue v' &&& iftrue) ||| (assertfalse v' &&& iffalse)
           in begin
             Hashtbl.add cache l.id o;
             o
