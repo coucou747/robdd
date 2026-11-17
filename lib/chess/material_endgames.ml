@@ -390,6 +390,8 @@ module Make_with_options (B : Robdds.Intf.S with type var = int * int) (C : Conf
     {Solver.winning=expand table.material v.winning;losing=expand table.material v.losing}
   let solved=Hashtbl.create 32
   let color_swap_material material = normalize (List.map (fun (color,piece)->other color,piece) material)
+  let color_swap_preserves_board =
+    List.for_all (fun (x,y) -> List.mem (7-x,7-y) C.squares) C.squares
   let mirrored_material material = Stdlib.compare material (color_swap_material material) > 0
   (* Relation entre l'encodage source et l'encodage cible après rotation de
      180 degrés et échange des couleurs. Le trait est hors ROBDD. *)
@@ -426,8 +428,11 @@ module Make_with_options (B : Robdds.Intf.S with type var = int * int) (C : Conf
     | Some table when not distances || Option.is_some table.distances -> table
     | _ ->
     let mirror=color_swap_material material in
-    if mirror<>material && mirrored_material material then begin
+    if color_swap_preserves_board && mirror<>material && mirrored_material material then begin
       let source=solve ~distances ?on_material mirror in
+      (* L'extraction des coups consulte les tables des descendants dans les
+         couleurs d'origine, y compris après une promotion. *)
+      List.iter (fun m -> ignore (solve ~distances ?on_material m)) (dependencies material);
       let map=color_swap_conversion mirror material in
       let module D=(val space material:Assignment) in
       let canonicalize states=canonical_domain material states in

@@ -2,11 +2,89 @@
   "instance": "Eratosthenes-PT-050",
   "exams": {
     "StateSpace": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "0749aa9259b70c6321484ba5b1817a16ae8c7b61c48f1b557d08e43818e5dc47",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "1",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-476ba0efe6d0100773109d03"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "17179869184",
+        "deadlocks": "1",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 98,
+        "nodes": 15,
+        "native_stats": {
+          "memory_bytes": 26161934,
+          "peak_bytes": 26161934,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 6336,
+          "live_nodes": 155751,
+          "tasks": 342592,
+          "helped_tasks": 237717,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 2240311557,
+              "executed_tasks": 118595
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 1647107192,
+              "executed_tasks": 81248
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 1706608703,
+              "executed_tasks": 86015
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 1444269918,
+              "executed_tasks": 56734
+            }
+          ]
+        },
+        "native_peak_bytes": 26161934,
+        "timings": {
+          "parse": 0.007646083831787109,
+          "prepare": 0.023357868194580078,
+          "solve": 3.6335291862487793,
+          "properties": 9.5367431640625e-07,
+          "diagnostics": 0.0009529590606689453,
+          "count_exact": 0.016149044036865234
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 3.734489841153845,
+        "peak_rss_kib": 29376,
+        "cpu_seconds": 9.168005
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-476ba0efe6d0100773109d03",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1
+      }
     },
     "ReachabilityDeadlock": {
       "state": "untested",

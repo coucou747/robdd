@@ -2,7 +2,7 @@ open Lib_mcc
 let emit value=Yojson.Safe.pretty_to_channel stdout value;print_newline()
 let child () =
  let path=ref None and properties=ref None and yaml=ref None and options=ref [] in
- let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->x<>"--child" && x<>"--inspect-config") in
+ let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->x<>"--child" && x<>"--inspect-config" && x<>"--analyze") in
  let rec parse=function
  | []->()
  | "--properties"::p::rest->properties:=Some p;parse rest
@@ -18,12 +18,21 @@ let child () =
  let config=List.fold_left(fun c (k,v)->Config.apply c k v) config !options in
  Config.validate config;
  if List.mem "--inspect-config" (Array.to_list Sys.argv) then (emit(`Assoc["status",`String "CONFIG";"model",`String path;"config",Config.to_json config]);exit 0);
+ if List.mem "--analyze" (Array.to_list Sys.argv) then begin
+   let started=Unix.gettimeofday() in
+   let check()=if Unix.gettimeofday()-.started>config.timeout then Status.fail Timeout "preparation timeout" in
+   let net=Pnml.parse path in check();
+   emit(`Assoc["status",`String "PREPARED";"model_sha256",`String(Hash.sha path);
+     "bound",`String(if config.bounds="certified" then "auto" else Z.to_string config.bound);"layouts",Preparation.layouts ~check net config;
+     "elapsed_seconds",`Float(Unix.gettimeofday()-.started)]);exit 0
+ end;
  let result=Solver.run ?properties:!properties path config in
  emit(`Assoc["status",`String "SOLVED";"model_sha256",`String(Solver.sha path);"properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));"config",Config.to_json config;"result",result])
-let help="MCC: fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound 1] [--strategy bfs-frontier|bfs-reached|saturation|explicit] [--encoding binary|one-hot] [--workers 4] [--timeout 30] [--memory 16GiB]"
+let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound auto|INTEGER] [--reduction structural|none] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot] [--transition-repr auto|relation] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
 let () =
  try
   if Array.length Sys.argv=1 || List.mem "--help" (Array.to_list Sys.argv) then print_endline help
+  else if List.mem "--analyze" (Array.to_list Sys.argv) then child()
   else if List.mem "--inspect-config" (Array.to_list Sys.argv) then child()
   else if List.mem "--child" (Array.to_list Sys.argv) then child()
   else begin
@@ -31,6 +40,7 @@ let () =
     match args with
     | ["--yaml-json";path]->emit(Config.yaml_json path)
     | ("fetch"|"index"|"list")::_->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_data.py"::args))
+    | "prepare"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_prepare.py"::"--executable"::Sys.executable_name::rest))
     | "sweep"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_sweep.py"::"--executable"::Sys.executable_name::rest))
     | _->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_run.py"::"--executable"::Sys.executable_name::"--"::args))
   end

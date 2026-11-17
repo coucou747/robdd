@@ -2,6 +2,7 @@ import io,json,pathlib,sys,tarfile,tempfile,unittest,subprocess,os
 sys.path.insert(0,str(pathlib.Path(sys.argv.pop(1)).resolve()))
 import mcc_data as data
 import mcc_sweep as sweep
+import mcc_prepare as prepare
 import mcc_ltl as ltl
 import mcc_benchkit as bk
 import mcc_import as importer
@@ -43,7 +44,7 @@ class Pipeline(unittest.TestCase):
    finally:data.ROOT=old
  def test_selection(self):
   self.assertIsNone(sweep.rank({'status':'TIMEOUT'}));self.assertIsNone(sweep.rank({'status':'SOLVED','reference_disagreement':True}))
-  self.assertEqual(len(list(sweep.grid())),360)
+  self.assertGreater(len(list(sweep.grid())),len(sweep.coarse_profiles()))
   self.assertEqual(sweep.duration('2h'),7200)
   self.assertEqual(bk.render({'status':'UNSUPPORTED'},'StateSpace'),['DO_NOT_COMPETE'])
  def entry(self,id,family,places=2,transitions=1):
@@ -51,17 +52,26 @@ class Pipeline(unittest.TestCase):
  def test_sweep_fair_rounds(self):
   entries=[self.entry('ARM','AlphabetFirst',87,33676),self.entry('small','LastFamily',4,1),self.entry('small-2','LastFamily',5,2),self.entry('middle','Middle',10,10)]
   grid=list(sweep.grid());self.assertEqual(grid[0],sweep.BASELINE)
-  self.assertEqual(len({json.dumps(o,sort_keys=True) for o in grid}),360)
+  self.assertEqual(len({json.dumps(o,sort_keys=True) for o in grid}),len(grid))
   planned=list(itertools.islice(sweep.trials(entries),100))
-  first=planned[:3]
-  self.assertEqual([e['id'] for e,_,_ in first],['small','middle','ARM'])
-  self.assertTrue(all(exam=='StateSpace' and options==sweep.BASELINE for _,exam,options in first))
+  first=planned[:len(sweep.coarse_profiles())]
+  self.assertTrue(all(e['id']=='small' and exam=='StateSpace' for e,exam,_ in first))
+  self.assertEqual([options for _,_,options in first],sweep.coarse_profiles())
+  self.assertEqual([planned[index*len(first)][0]['id'] for index in range(3)],['small','middle','ARM'])
   self.assertTrue(any(e['id']=='small-2' for e,_,_ in planned))
   self.assertTrue(any(exam=='ReachabilityDeadlock' for _,exam,_ in planned))
-  self.assertTrue(any(options['strategy']=='saturation' for _,_,options in planned))
+  self.assertTrue(any(options['strategy']=='chaining' for _,_,options in planned))
   keys=[sweep.trial_key(e,exam,options) for e,exam,options in planned];self.assertEqual(len(keys),len(set(keys)))
-  self.assertFalse(any(e['id']=='ARM' and o['encoding']=='one-hot' for e,_,o in planned))
-  single=[self.entry('only','f')];self.assertEqual(len(list(sweep.trials(single))),6*360)
+  self.assertTrue(sweep.options_for(entries[0],[dict(sweep.BASELINE,encoding='one-hot')]))
+  large=self.entry('large','Large',1000,10)
+  large['preparation']={'layouts':{'binary':{'layout':{'required_variables':'20'},'relation_layout':{'required_variables':'300'}},'one-hot':{'layout':{'required_variables':'300'},'relation_layout':{'required_variables':'600'}},'nupn':{'admissible':False}}}
+  admitted=list(itertools.islice(sweep.trials([large]),10));self.assertTrue(admitted)
+  self.assertTrue(all(o['encoding']=='binary' for _,_,o in admitted))
+  large['preparation']['layouts']['binary']['layout']['required_variables']='300'
+  self.assertEqual(list(sweep.trials([large])),[])
+  large['preparation']['layouts']['binary']={'status':'TIMEOUT'}
+  self.assertTrue(list(itertools.islice(sweep.trials([large]),1)))
+  single=[self.entry('only','f')];self.assertEqual(len(list(sweep.trials(single))),6*len(grid))
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
@@ -96,7 +106,7 @@ class Pipeline(unittest.TestCase):
     with mock.patch.object(sweep,'ROOT',data_root),mock.patch.object(sweep,'cgroup_root',return_value=group_root),mock.patch.object(sweep,'configure_group'),mock.patch.object(sweep.subprocess,'check_output',side_effect=read_yaml),mock.patch.object(sweep.subprocess,'run',side_effect=worker),mock.patch.object(sweep.time,'monotonic',side_effect=clock()),mock.patch.object(sys,'argv',argv),contextlib.redirect_stdout(output):
      self.assertEqual(sweep.main(),0)
     return json.loads(output.getvalue())
-   summary=run('1s');self.assertNotIn('completed',summary);self.assertGreaterEqual(summary['completed_count'],2);self.assertGreaterEqual(summary['selected_sections'],2)
+   summary=run('1s');self.assertNotIn('completed',summary);self.assertGreaterEqual(summary['completed_count'],2);self.assertGreaterEqual(summary['selected_sections'],1)
    before=list(calls)
    # Simulate a crash after committing the result and before publishing YAML.
    yaml=data_root/'strategies/2026/small.yaml';config=json.loads(yaml.read_text());config['exams']['StateSpace']={'state':'untested','options':None,'evidence':[]};yaml.write_text(json.dumps(config))
@@ -157,10 +167,84 @@ State: 1
   self.assertEqual(run('--encoding','nupn')['status'],'UNSUPPORTED')
   self.assertEqual(run('--timeout','inf')['status'],'INVALID_INPUT')
   with tempfile.TemporaryDirectory() as d:
-   config=pathlib.Path(d,'config.yaml');config.write_text('workers: 1\nstrategy: saturation\nbound: 0\n')
-   result=run('--config',str(config),'--bound','1');self.assertEqual(result['result']['states'],'2');self.assertEqual(result['config']['strategy'],'saturation')
+   config=pathlib.Path(d,'config.yaml');config.write_text('workers: 1\nstrategy: hierarchical-closure\nbound: 0\n')
+   result=run('--config',str(config),'--bound','1');self.assertEqual(result['result']['states'],'2');self.assertEqual(result['config']['strategy'],'hierarchical-closure')
    config.write_text(json.dumps({'exams':{'StateSpace':{'model_sha256':'wrong','options':{'workers':1}}}}))
    self.assertEqual(run('--config',str(config))['status'],'INVALID_INPUT')
+ def test_preparation(self):
+  result=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE],text=True))
+  self.assertEqual(result['status'],'PREPARED')
+  self.assertEqual(result['layouts']['binary']['variables_after'],'1')
+  self.assertTrue(result['layouts']['binary']['admissible'])
+  self.assertFalse(result['layouts']['nupn']['admissible'])
+  solved=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--workers','1'],text=True))
+  with tempfile.TemporaryDirectory() as directory:
+   yaml=pathlib.Path(directory,'saved.yaml');yaml.write_text(json.dumps(solved['config']))
+   replay=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--config',str(yaml)],text=True))
+   self.assertEqual(replay['result']['states'],solved['result']['states'])
+   self.assertEqual(replay['config']['bound'],'auto')
+ def test_preparation_resume_and_identity(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);report=root/'preparation.json'
+   entry=self.entry('large','Large',1000,2);entry['sha256']='model'
+   (root/'catalogue.json').write_text(json.dumps({'instances':[entry]}))
+   value={'status':'PREPARED','model_sha256':'model','layouts':{'binary':{'variables_after':'12','admissible':True}}}
+   argv=['mcc_prepare.py','--executable',EXE,'--report',str(report)]
+   with mock.patch.object(prepare,'ROOT',root),mock.patch.object(prepare.subprocess,'run',return_value=types.SimpleNamespace(stdout=json.dumps(value))),mock.patch.object(sys,'argv',argv),contextlib.redirect_stdout(io.StringIO()):
+    self.assertEqual(prepare.main(),0)
+    before=report.read_bytes();self.assertEqual(prepare.main(),0);self.assertEqual(report.read_bytes(),before)
+    with mock.patch.object(sys,'argv',argv+['--bound','2']):
+     with self.assertRaises(ValueError):prepare.main()
+    (root/'catalogue.json').write_text('{}')
+    with self.assertRaises(ValueError):prepare.main()
+ def test_new_engines_and_night_budget(self):
+  for workers in ['1','2','4']:
+   for strategy in ['chaining','delta-worklist','block-closure','hierarchical-closure']:
+    result=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--workers',workers,'--strategy',strategy,'--diagnostics','true'],text=True))
+    self.assertEqual(result['status'],'SOLVED')
+    self.assertEqual(result['result']['states'],'2')
+    self.assertEqual(result['result']['variables'],1)
+    self.assertTrue(result['result']['native_solve']['detailed_metrics_enabled'])
+  old=subprocess.run([EXE,'--child',FIXTURE,'--strategy','saturation'],capture_output=True,text=True)
+  self.assertEqual(json.loads(old.stdout)['status'],'UNSUPPORTED')
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);(root/'catalogue.json').write_text(json.dumps({'instances':[self.entry('small','F')]}))
+   for budget in ['8h','12h']:
+    output=io.StringIO()
+    argv=['mcc_sweep.py','--executable',EXE,'--budget',budget,'--plan','9']
+    with mock.patch.object(sweep,'ROOT',root),mock.patch.object(sys,'argv',argv),contextlib.redirect_stdout(output):
+     self.assertEqual(sweep.main(),0)
+    plan=json.loads(output.getvalue())
+    self.assertEqual([row['options']['strategy'] for row in plan['plan'][:6]],
+                     ['bfs-frontier','chaining','delta-worklist','block-closure','bfs-reached','hierarchical-closure'])
+ def test_campaign_lock(self):
+  import fcntl
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);(root/'catalogue.json').write_text('{"instances":[]}')
+   campaign=root/'runs/locked';campaign.mkdir(parents=True)
+   with (campaign/'campaign.lock').open('a') as held:
+    fcntl.flock(held,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    argv=['mcc_sweep.py','--executable',EXE,'--campaign','locked','--budget','8h']
+    with mock.patch.object(sweep,'ROOT',root),mock.patch.object(sys,'argv',argv):
+     with self.assertRaisesRegex(RuntimeError,'already running'):sweep.main()
+   self.assertFalse((campaign/'campaign.json').exists())
+ def test_prepare_retry_and_snapshot(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);exe=root/'solver';exe.write_bytes(b'first-version')
+   entry=self.entry('model','F');entry['sha256']='model-sha'
+   (root/'catalogue.json').write_text(json.dumps({'instances':[entry]}))
+   report=root/'preparation.json';argv=['mcc_prepare.py','--executable',str(exe),'--report',str(report)]
+   outputs=[types.SimpleNamespace(stdout='{"status":"TIMEOUT"}'),types.SimpleNamespace(stdout='{"status":"PREPARED","layouts":{"binary":{"admissible":true}}}')]
+   with mock.patch.object(prepare,'ROOT',root),mock.patch.object(prepare.subprocess,'run',side_effect=outputs) as worker,mock.patch.object(sys,'argv',argv),contextlib.redirect_stdout(io.StringIO()):
+    prepare.main();prepare.main();self.assertEqual(worker.call_count,1)
+    with mock.patch.object(sys,'argv',argv+['--retry-incomplete']):prepare.main()
+    self.assertEqual(worker.call_count,2)
+    snapshot=pathlib.Path(json.loads(report.read_text())['executable_snapshot'])
+    self.assertEqual(snapshot.read_bytes(),b'first-version')
+    self.assertEqual(worker.call_args.args[0][0],str(snapshot.resolve()))
+    exe.write_bytes(b'second-version')
+    with self.assertRaises(ValueError):prepare.main()
+    self.assertEqual(snapshot.read_bytes(),b'first-version')
  def test_supervision(self):
   root=pathlib.Path(EXE).parents[1]
   result=subprocess.run([EXE,FIXTURE,'--workers','1','--timeout','0.000001'],cwd=root,capture_output=True,text=True)

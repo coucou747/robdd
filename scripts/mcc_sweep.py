@@ -5,6 +5,8 @@ import collections
 import hashlib
 import heapq
 import itertools
+import math
+import fcntl
 import json
 import os
 import pathlib
@@ -12,36 +14,57 @@ import subprocess
 import sys
 import time
 from mcc_data import ROOT, atomic
+from mcc_prepare import identity as preparation_identity
 
 EXAMS = ('StateSpace', 'ReachabilityDeadlock', 'OneSafe', 'StableMarking',
          'QuasiLiveness', 'Liveness', 'UpperBounds', 'ReachabilityCardinality',
          'ReachabilityFireability', 'CTLCardinality', 'CTLFireability',
          'LTLCardinality', 'LTLFireability')
 BASELINE = dict(strategy='bfs-frontier', relation='local', encoding='binary',
-                order='pnml', group=8)
+                order='pnml', group=8, **{'transition-repr': 'auto',
+                                       'event-order': 'pnml', 'event-groups': 'size'})
 
 
 def duration(text):
     return float(text[:-1]) * {'h': 3600, 'm': 60, 's': 1}[text[-1]] if text[-1:] in ('h', 'm', 's') else float(text)
 
 
+def coarse_profiles():
+    return [dict(BASELINE), dict(BASELINE, strategy='chaining'),
+            dict(BASELINE, strategy='delta-worklist'),
+            dict(BASELINE, strategy='block-closure', **{'event-groups': 'support'}),
+            dict(BASELINE, strategy='bfs-reached'),
+            dict(BASELINE, strategy='hierarchical-closure'),
+            dict(BASELINE, **{'transition-repr': 'relation'}),
+            dict(BASELINE, relation='global', **{'transition-repr': 'relation'}),
+            dict(BASELINE, relation='partitioned', **{'transition-repr': 'relation'})]
+
+
 def grid():
-    # Give different algorithms a chance before fine-tuning their group sizes.
-    first = [BASELINE,
-             dict(BASELINE, strategy='saturation'),
-             dict(BASELINE, strategy='bfs-reached'),
-             dict(BASELINE, relation='partitioned'),
-             dict(BASELINE, relation='global'),
-             dict(BASELINE, encoding='one-hot')]
-    yield from (dict(options) for options in first)
+    # Compare algorithm families before fine-tuning orders and group sizes.
+    seen = set()
+    candidates = coarse_profiles()
     for strategy, relation, encoding, order, group in itertools.product(
-            ['bfs-frontier', 'bfs-reached', 'saturation'], ['local', 'partitioned', 'global'],
-            ['binary', 'one-hot', 'nupn'], ['pnml', 'interaction', 'nupn', 'leaf-6', 'hybrid'], [1, 8, 32]):
-        if strategy == 'saturation' and relation == 'global':
+            ['bfs-frontier', 'bfs-reached', 'chaining', 'delta-worklist', 'block-closure', 'hierarchical-closure'],
+            ['local', 'partitioned', 'global'], ['binary', 'one-hot', 'nupn'],
+            ['pnml', 'interaction', 'nupn', 'leaf-6', 'hybrid'], [1, 8, 32]):
+        if strategy not in ('bfs-frontier', 'bfs-reached') and relation == 'global':
             continue
-        options = dict(strategy=strategy, relation=relation, encoding=encoding, order=order, group=group)
-        if options not in first:
-            yield options
+        if (strategy in ('chaining', 'delta-worklist') or relation == 'global') and group != 8:
+            continue
+        candidates.append(dict(BASELINE, strategy=strategy, relation=relation, encoding=encoding, order=order, group=group))
+    for strategy, event_order, event_groups in itertools.product(
+            ['chaining', 'delta-worklist', 'block-closure'],
+            ['pnml', 'reverse', 'top', 'support'], ['size', 'support', 'component', 'nupn']):
+        if strategy != 'block-closure' and event_groups != 'size':
+            continue
+        candidates.append(dict(BASELINE, strategy=strategy, **{'event-order': event_order, 'event-groups': event_groups}))
+    candidates.extend(dict(BASELINE, strategy='delta-worklist', **{'batch-limit': limit}) for limit in [1, 8])
+    for candidate in candidates:
+        key = json.dumps(candidate, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            yield candidate
 
 
 def size(entry):
@@ -50,10 +73,29 @@ def size(entry):
             entry['transitions'], entry.get('bytes', 0), entry['id'])
 
 
+def profile_admissible(layout, option):
+    if option['encoding'] == 'nupn':
+        return layout.get('admissible') is not False
+    field = 'layout' if option.get('transition-repr', 'auto') == 'auto' and option['relation'] == 'local' else 'relation_layout'
+    plan = layout.get(field, {})
+    if 'required_variables' in plan:
+        return int(plan['required_variables']) <= 256
+    # A report without this representation's estimate cannot exclude it.
+    return True
+
+
+def options_for(entry, options):
+    # Unknown preparation is kept: only the solver may reject it after reducing.
+    layouts = entry.get('preparation', {}).get('layouts', {})
+    return tuple(option for option in options
+                 if profile_admissible(layouts.get(option['encoding'], {}), option))
+
+
 def families(entries):
     result = {}
+    options = tuple(grid())
     for entry in entries:
-        if entry['kind'] == 'pt' and not entry['error'] and entry['places'] <= 128:
+        if entry['kind'] == 'pt' and not entry.get('error') and options_for(entry, options):
             result.setdefault(entry['family'], []).append(entry)
     for rows in result.values():
         rows.sort(key=size)
@@ -75,12 +117,13 @@ def exams(entry):
 def trials(entries):
     """Dovetail instance, exam and configuration ranks across all families.
 
-    Every family's first StateSpace baseline precedes any second examination
-    or configuration. No family can consume its whole grid before the others.
+    Each small family model gets the coarse algorithm profiles before tuning.
+    Diagonal rounds then spread work across instances, exams and profile blocks.
     """
     groups = families(entries)
     options = tuple(grid())
-    compact = tuple(o for o in options if o['encoding'] != 'one-hot')
+    coarse_count = len(coarse_profiles())
+    choices_by_id = {e['id']: options_for(e, options) for rows in groups.values() for e in rows}
     queue, seen = [], set()
 
     def push(family, instance_index, exam_index, option_index):
@@ -88,20 +131,19 @@ def trials(entries):
         if key in seen or instance_index >= len(groups[family]):
             return
         entry = groups[family][instance_index]
-        choices = options if 4 * entry['places'] <= 256 else compact
+        choices = choices_by_id[entry['id']]
         if exam_index >= len(exams(entry)) or option_index >= len(choices):
             return
         seen.add(key)
-        heapq.heappush(queue, (instance_index + exam_index + option_index,
-                              option_index, size(entry), exam_index, family,
-                              instance_index))
+        heapq.heappush(queue, (instance_index + exam_index + option_index // coarse_count,
+                              size(entry), option_index, exam_index, family, instance_index))
 
     for family in groups:
         push(family, 0, 0, 0)
     while queue:
-        _, option_index, _, exam_index, family, instance_index = heapq.heappop(queue)
+        _, _, option_index, exam_index, family, instance_index = heapq.heappop(queue)
         entry = groups[family][instance_index]
-        choices = options if 4 * entry['places'] <= 256 else compact
+        choices = choices_by_id[entry['id']]
         push(family, instance_index + 1, exam_index, option_index)
         push(family, instance_index, exam_index + 1, option_index)
         push(family, instance_index, exam_index, option_index + 1)
@@ -129,7 +171,7 @@ def nupn_failure(result, options):
     message = result.get('message', '')
     if options['encoding'] == 'nupn' and message == 'NUPN unit safety needs a stronger invariant certificate':
         return 'encoding:nupn'
-    if message == 'NUPN metadata absent' and (options['encoding'] == 'nupn' or options['order'] == 'nupn'):
+    if message == 'NUPN metadata absent' and (options['encoding'] == 'nupn' or options['order'] == 'nupn' or options.get('event-groups') == 'nupn'):
         return 'metadata:nupn'
     return None
 
@@ -137,7 +179,7 @@ def nupn_failure(result, options):
 def pruned(state, entry, options):
     proofs = state.get('pruned', {}).get(entry['id'], {})
     return ((options['encoding'] == 'nupn' and 'encoding:nupn' in proofs)
-            or ((options['encoding'] == 'nupn' or options['order'] == 'nupn') and 'metadata:nupn' in proofs))
+            or ((options['encoding'] == 'nupn' or options['order'] == 'nupn' or options.get('event-groups') == 'nupn') and 'metadata:nupn' in proofs))
 
 
 def select_section(entry, exam, directory, executable):
@@ -221,136 +263,154 @@ def main():
     ap.add_argument('--campaign', default='pilot-2026')
     ap.add_argument('--executable', required=True)
     ap.add_argument('--plan', type=int, metavar='N', help='Show the first N planned trials, without running or modifying anything')
+    ap.add_argument('--preparation', type=pathlib.Path, help='Digest-verified report from mcc prepare; filter only after reduction')
     ap.add_argument('--verbose', action='store_true', help='Also print the full completed-trial list')
     args = ap.parse_args()
     if pathlib.Path(args.campaign).name != args.campaign:
         raise ValueError('campaign must be a simple name')
     budget = duration(args.budget)
-    if not 0 < budget <= 7200:
-        raise ValueError('campaign budget must be between 0 and two hours')
+    if not math.isfinite(budget) or budget <= 0:
+        raise ValueError('campaign budget must be finite and positive')
     entries = [e for e in json.loads((ROOT / 'catalogue.json').read_text())['instances'] if e['edition'] == args.edition]
+    if args.preparation:
+        report = json.loads(args.preparation.read_text())
+        if (report['edition'], report['bound'], report['solver_sha256']) != (args.edition, 'auto', preparation_identity(args.executable)):
+            raise ValueError('preparation code, corpus or bound changed; regenerate the report')
+        for entry in entries:
+            row = report['instances'].get(entry['id'])
+            if row:
+                if row['model_sha256'] != entry['sha256']:
+                    raise ValueError('preparation model digest mismatch: ' + entry['id'])
+                entry['preparation'] = row
     if args.plan is not None:
         if args.plan < 1:
             raise ValueError('--plan must be positive')
         plan = [dict(instance=e['id'], family=e['family'], places=e['places'], transitions=e['transitions'],
-                     exam=exam, options=options) for e, exam, options in itertools.islice(trials(entries), args.plan)]
+                     exam=exam, options=options, preparation=e.get('preparation', {}).get('layouts', {}).get(options['encoding'])) for e, exam, options in itertools.islice(trials(entries), args.plan)]
         print(json.dumps(dict(edition=args.edition, plan=plan), indent=2))
         return 0
     directory = ROOT / 'runs' / args.campaign
     directory.mkdir(parents=True, exist_ok=True)
-    state_path = directory / 'campaign.json'
-    state = json.loads(state_path.read_text()) if state_path.exists() else dict(
-        edition=args.edition, elapsed_seconds=0, completed=[], status='running')
-    if state['edition'] != args.edition:
-        raise ValueError('campaign edition mismatch')
-    identity = hashlib.sha256()
-    inputs = [pathlib.Path(args.executable), ROOT / 'catalogue.json', ROOT / 'converters.json'] + sorted(pathlib.Path('scripts').glob('*.py'))
-    if (ROOT / 'references.json').exists():
-        inputs.append(ROOT / 'references.json')
-    for path in inputs:
-        identity.update(str(path).encode())
-        identity.update(path.read_bytes())
-    identity = identity.hexdigest()
-    if state.get('solver_sha256', identity) != identity and state['completed']:
-        raise ValueError('campaign solver or corpus changed; start a new campaign')
-    state['solver_sha256'] = identity
-    state['scheduler'] = 'small-first-diagonal-v2'
-    state.setdefault('pruned', {})
-    try:
-        root = cgroup_root()
-        probe = root / ('mcc-probe-' + str(os.getpid()))
-        probe.mkdir()
+    with (directory / 'campaign.lock').open('a') as campaign_lock:
         try:
-            configure_group(probe)
-        finally:
-            remove_group(probe)
-    except (OSError, RuntimeError, StopIteration) as error:
-        state.update(status='INTERNAL_ERROR', infrastructure_error='cgroup-v2 memory isolation unavailable: ' + str(error))
+            fcntl.flock(campaign_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError('campaign already running: ' + args.campaign) from error
+        state_path = directory / 'campaign.json'
+        state = json.loads(state_path.read_text()) if state_path.exists() else dict(
+            edition=args.edition, elapsed_seconds=0, completed=[], status='running')
+        if state['edition'] != args.edition:
+            raise ValueError('campaign edition mismatch')
+        identity = hashlib.sha256()
+        if args.preparation:
+            identity.update(args.preparation.read_bytes())
+        inputs = [pathlib.Path(args.executable), ROOT / 'catalogue.json', ROOT / 'converters.json'] + sorted(pathlib.Path('scripts').glob('*.py'))
+        if (ROOT / 'references.json').exists():
+            inputs.append(ROOT / 'references.json')
+        for path in inputs:
+            identity.update(str(path).encode())
+            identity.update(path.read_bytes())
+        identity = identity.hexdigest()
+        if state.get('solver_sha256', identity) != identity and state['completed']:
+            raise ValueError('campaign solver or corpus changed; start a new campaign')
+        state['solver_sha256'] = identity
+        state['scheduler'] = 'coarse-algorithms-first-v4'
+        state.setdefault('pruned', {})
+        try:
+            root = cgroup_root()
+            probe = root / ('mcc-probe-' + str(os.getpid()))
+            probe.mkdir()
+            try:
+                configure_group(probe)
+            finally:
+                remove_group(probe)
+        except (OSError, RuntimeError, StopIteration) as error:
+            state.update(status='INTERNAL_ERROR', infrastructure_error='cgroup-v2 memory isolation unavailable: ' + str(error))
+            atomic(state_path, state)
+            print_summary(state, state_path, args.verbose)
+            return 2
+        completed = set(state['completed'])
+        by_id = {e['id']: e for e in entries}
+        statuses = collections.Counter()
+        selected = set()
+        # Reconstruct pruning and YAML after a crash between committing a result,
+        # recording completion, and publishing the selected section.
+        for key in state['completed']:
+            instance, exam, encoded = key.split(':', 2)
+            run_dir = trial_path(directory, key)
+            result = json.loads((run_dir / 'result.json').read_text())
+            statuses[result['status']] += 1
+            reason = nupn_failure(result, json.loads(encoded))
+            if reason:
+                state['pruned'].setdefault(instance, {})[reason] = str(run_dir)
+            entry = by_id[instance]
+            path = ROOT / 'strategies' / str(entry['edition']) / (instance + '.yaml')
+            config = json.loads(subprocess.check_output([args.executable, '--yaml-json', str(path)], text=True))
+            section = config['exams'].setdefault(exam, dict(state='untested', evidence=[]))
+            if str(run_dir) not in section['evidence']:
+                section['evidence'].append(str(run_dir))
+                atomic(path, config)
+        for instance, exam in {tuple(key.split(':', 2)[:2]) for key in state['completed']}:
+            if select_section(by_id[instance], exam, directory, args.executable):
+                selected.add((instance, exam))
+        state.update(status='running')
+        state.pop('infrastructure_error', None)
+        start, prior = time.monotonic(), state['elapsed_seconds']
+        for entry, exam, options in trials(entries):
+            elapsed = prior + time.monotonic() - start
+            if elapsed >= budget:
+                break
+            key = trial_key(entry, exam, options)
+            if key in completed or pruned(state, entry, options):
+                continue
+            run_dir = trial_path(directory, key)
+            group = root / ('mcc-' + str(os.getpid()))
+            group.mkdir()
+            try:
+                configure_group(group)
+                timeout = min(30, budget - elapsed)
+                command_args = [str(ROOT / entry['model']), '--exam', exam, '--workers', '4',
+                                '--timeout', str(timeout), '--memory', '16GiB']
+                for name, value in options.items():
+                    command_args.extend(['--' + name, str(value)])
+                properties = next((p for p in entry['properties'] if pathlib.Path(p['path']).stem == exam), None)
+                if properties:
+                    command_args.extend(['--properties', str(ROOT / properties['path'])])
+                command = [sys.executable, 'scripts/mcc_run.py', '--executable', args.executable,
+                           '--run-dir', str(run_dir), '--cgroup', str(group), '--'] + command_args
+                saved = run_dir / 'result.json'
+                if saved.exists():
+                    result = json.loads(saved.read_text())
+                    prior += result.get('elapsed_seconds', 0)
+                else:
+                    process = subprocess.run(command, capture_output=True, text=True)
+                    result = json.loads(process.stdout)
+                    if not saved.exists():
+                        result.setdefault('run_id', str(run_dir))
+                        result['launch_command'] = command
+                        atomic(saved, result)
+            finally:
+                remove_group(group)
+            completed.add(key)
+            state['completed'].append(key)
+            reason = nupn_failure(result, options)
+            if reason:
+                state['pruned'].setdefault(entry['id'], {})[reason] = str(run_dir)
+            statuses[result['status']] += 1
+            state['elapsed_seconds'] = prior + time.monotonic() - start
+            state['trial_statuses'] = dict(statuses)
+            atomic(state_path, state)
+            if record_evidence(entry, exam, run_dir, directory, args.executable):
+                selected.add((entry['id'], exam))
+            state['selected_sections'] = len(selected)
+            state['instances_tried'] = len({k.split(':', 1)[0] for k in state['completed']})
+            atomic(state_path, state)
+        elapsed = prior + time.monotonic() - start
+        state.update(status='budget_exhausted' if elapsed >= budget else 'completed', elapsed_seconds=elapsed,
+                     trial_statuses=dict(statuses), selected_sections=len(selected))
         atomic(state_path, state)
         print_summary(state, state_path, args.verbose)
-        return 2
-    completed = set(state['completed'])
-    by_id = {e['id']: e for e in entries}
-    statuses = collections.Counter()
-    selected = set()
-    # Reconstruct pruning and YAML after a crash between committing a result,
-    # recording completion, and publishing the selected section.
-    for key in state['completed']:
-        instance, exam, encoded = key.split(':', 2)
-        run_dir = trial_path(directory, key)
-        result = json.loads((run_dir / 'result.json').read_text())
-        statuses[result['status']] += 1
-        reason = nupn_failure(result, json.loads(encoded))
-        if reason:
-            state['pruned'].setdefault(instance, {})[reason] = str(run_dir)
-        entry = by_id[instance]
-        path = ROOT / 'strategies' / str(entry['edition']) / (instance + '.yaml')
-        config = json.loads(subprocess.check_output([args.executable, '--yaml-json', str(path)], text=True))
-        section = config['exams'].setdefault(exam, dict(state='untested', evidence=[]))
-        if str(run_dir) not in section['evidence']:
-            section['evidence'].append(str(run_dir))
-            atomic(path, config)
-    for instance, exam in {tuple(key.split(':', 2)[:2]) for key in state['completed']}:
-        if select_section(by_id[instance], exam, directory, args.executable):
-            selected.add((instance, exam))
-    state.update(status='running')
-    state.pop('infrastructure_error', None)
-    start, prior = time.monotonic(), state['elapsed_seconds']
-    for entry, exam, options in trials(entries):
-        elapsed = prior + time.monotonic() - start
-        if elapsed >= budget:
-            break
-        key = trial_key(entry, exam, options)
-        if key in completed or pruned(state, entry, options):
-            continue
-        run_dir = trial_path(directory, key)
-        group = root / ('mcc-' + str(os.getpid()))
-        group.mkdir()
-        try:
-            configure_group(group)
-            timeout = min(30, budget - elapsed)
-            command_args = [str(ROOT / entry['model']), '--exam', exam, '--workers', '4',
-                            '--timeout', str(timeout), '--memory', '16GiB']
-            for name, value in options.items():
-                command_args.extend(['--' + name, str(value)])
-            properties = next((p for p in entry['properties'] if pathlib.Path(p['path']).stem == exam), None)
-            if properties:
-                command_args.extend(['--properties', str(ROOT / properties['path'])])
-            command = [sys.executable, 'scripts/mcc_run.py', '--executable', args.executable,
-                       '--run-dir', str(run_dir), '--cgroup', str(group), '--'] + command_args
-            saved = run_dir / 'result.json'
-            if saved.exists():
-                result = json.loads(saved.read_text())
-                prior += result.get('elapsed_seconds', 0)
-            else:
-                process = subprocess.run(command, capture_output=True, text=True)
-                result = json.loads(process.stdout)
-                if not saved.exists():
-                    result.setdefault('run_id', str(run_dir))
-                    result['launch_command'] = command
-                    atomic(saved, result)
-        finally:
-            remove_group(group)
-        completed.add(key)
-        state['completed'].append(key)
-        reason = nupn_failure(result, options)
-        if reason:
-            state['pruned'].setdefault(entry['id'], {})[reason] = str(run_dir)
-        statuses[result['status']] += 1
-        state['elapsed_seconds'] = prior + time.monotonic() - start
-        state['trial_statuses'] = dict(statuses)
-        atomic(state_path, state)
-        if record_evidence(entry, exam, run_dir, directory, args.executable):
-            selected.add((entry['id'], exam))
-        state['selected_sections'] = len(selected)
-        state['instances_tried'] = len({k.split(':', 1)[0] for k in state['completed']})
-        atomic(state_path, state)
-    elapsed = prior + time.monotonic() - start
-    state.update(status='budget_exhausted' if elapsed >= budget else 'completed', elapsed_seconds=elapsed,
-                 trial_statuses=dict(statuses), selected_sections=len(selected))
-    atomic(state_path, state)
-    print_summary(state, state_path, args.verbose)
-    return 0
+        return 0
 
 
 if __name__ == '__main__':

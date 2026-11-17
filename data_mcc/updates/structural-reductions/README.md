@@ -1,5 +1,7 @@
 # Réductions structurelles — version préparée
 
+**Archive : cette mise à jour est installée. La version courante est décrite dans le [bilan v4](../../ALGORITHMS_STATUS.md). Les instructions ci-dessous documentent le paquet préparé antérieur ; ne pas le réappliquer aux sources v4.**
+
 Cette mise à jour est préparée et testée dans `/tmp/fourinarow-reductions`.
 Elle n'est pas encore installée : la campagne `pilot-2026-v2` conserve ses sources,
 son exécutable et ses scripts. L'installateur refuse toute campagne marquée

@@ -5,19 +5,35 @@
       "state": "selected",
       "model_sha256": "8f31957f57acdce78b4d28e78d8286582f3a6196c3a2af8680df2689f3faf351",
       "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "StateSpace",
         "strategy": "bfs-frontier",
-        "relation": "local",
+        "relation": "global",
         "encoding": "binary",
         "order": "pnml",
-        "group": 8.0,
-        "bound": "1",
-        "workers": 4.0,
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-b9628c7224d40fd9787277b9"
+        "data_mcc/runs/pilot-2026-v2/trial-b9628c7224d40fd9787277b9",
+        "data_mcc/runs/pilot-2026-v2/trial-dd7aab0f10fac61543a90fc5",
+        "data_mcc/runs/pilot-2026-v4/trial-c1ed1bdb050a03df102ecf8e",
+        "data_mcc/runs/pilot-2026-v4/trial-23cab7b49ea6954f552296a7",
+        "data_mcc/runs/pilot-2026-v4/trial-0f3530d29fffb22eb39470a9",
+        "data_mcc/runs/pilot-2026-v4/trial-edb3b724f57be1294b923221",
+        "data_mcc/runs/pilot-2026-v4/trial-e867d1a5905e9bdeefcb5d4f",
+        "data_mcc/runs/pilot-2026-v4/trial-06c840c368415aed76601a45",
+        "data_mcc/runs/pilot-2026-v4/trial-d894136ad0d27f874ec9ab0e",
+        "data_mcc/runs/pilot-2026-v4/trial-4125234443b4803730a5e68d",
+        "data_mcc/runs/pilot-2026-v4/trial-b6cb87ed0e2c8441a8f0410b"
       ],
       "properties_sha256": null,
       "result": {
@@ -27,63 +43,509 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 62.0,
-        "nodes": 414.0,
-        "native_stats": {
-          "memory_bytes": 26344478.0,
-          "peak_bytes": 26344478.0,
-          "memory_limit": 12884901888.0,
-          "collections": 0.0,
-          "gc_ns": 0.0,
-          "operations": 3714.0,
-          "live_nodes": 162012.0,
-          "tasks": 35208.0,
-          "helped_tasks": 15559.0,
-          "refused_reservations": 0.0,
-          "workers": [
+        "variables": 58,
+        "state_variables": 29,
+        "exploration": {
+          "symbolic_images": 32,
+          "symbolic_preimages": 0,
+          "rounds": 32,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 41,
+          "event_groups": 6
+        },
+        "symbolic_total": {
+          "symbolic_images": 32,
+          "symbolic_preimages": 0,
+          "rounds": 32,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 41,
+          "event_groups": 6
+        },
+        "reduction": {
+          "variables_before": "62",
+          "variables_after": "58",
+          "paired_variables_after": "58",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 31,
+          "certificates": 9,
+          "discovery_seeds": 31,
+          "discovery_truncated": false,
+          "bounds": [
             {
-              "cpu_id": 0.0,
-              "cpu_ns": 292664839.0,
-              "executed_tasks": 10962.0
+              "place": "p0",
+              "bound": "1",
+              "certificate": true
             },
             {
-              "cpu_id": 1.0,
-              "cpu_ns": 237411491.0,
-              "executed_tasks": 8674.0
+              "place": "p1",
+              "bound": "1",
+              "certificate": true
             },
             {
-              "cpu_id": 2.0,
-              "cpu_ns": 238357841.0,
-              "executed_tasks": 8120.0
+              "place": "p2",
+              "bound": "1",
+              "certificate": true
             },
             {
-              "cpu_id": 3.0,
-              "cpu_ns": 220722223.0,
-              "executed_tasks": 7452.0
+              "place": "p3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "p30",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "p0",
+                "p3",
+                "p4",
+                "p5",
+                "p6"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p15"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p16"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p17"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p18"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p19"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p20"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p21"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p22"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p23"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p24"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p25"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p26"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p27"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p28"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p29"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p30"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
             }
           ]
         },
-        "native_peak_bytes": 26344478.0,
+        "nodes": 398,
+        "native_stats": {
+          "memory_bytes": 27403022,
+          "peak_bytes": 27403022,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 8430,
+          "live_nodes": 64718,
+          "tasks": 7495,
+          "helped_tasks": 2691,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 67556904,
+              "executed_tasks": 2299
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 60547530,
+              "executed_tasks": 1955
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 65908319,
+              "executed_tasks": 1679
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 59752953,
+              "executed_tasks": 1562
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 4343,
+          "nodes_created": 63056,
+          "live_nodes_start": 1248,
+          "live_nodes_end": 64304,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 40625,
+              "misses": 118554,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 10058,
+              "misses": 72097,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 27403022,
         "timings": {
-          "parse": 0.0014791488647460938,
-          "prepare": 0.0206298828125,
-          "solve": 0.5693800449371338,
-          "properties": 9.5367431640625e-07,
-          "diagnostics": 0.0008749961853027344,
-          "count_exact": 0.0015420913696289062
+          "parse": 0.001811981201171875,
+          "prepare": 0.030063867568969727,
+          "solve": 0.13472509384155273,
+          "properties": 0.00045800209045410156,
+          "diagnostics": 0.00041294097900390625,
+          "count_exact": 0.0014159679412841797,
+          "count_nodes": 0.0001251697540283203
         }
       },
       "resources": {
-        "elapsed_seconds": 0.6525918478146195,
-        "peak_rss_kib": 27244.0,
-        "cpu_seconds": 1.372254
+        "elapsed_seconds": 0.21609052107669413,
+        "peak_rss_kib": 30716,
+        "cpu_seconds": 0.374734
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-b9628c7224d40fd9787277b9",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
-      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
-      "campaign": "pilot-2026-v2",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-4125234443b4803730a5e68d",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "SOLVED": 1.0
+        "SOLVED": 9
       }
     },
     "ReachabilityDeadlock": {
@@ -95,9 +557,9 @@
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 8,
+        "group": 8.0,
         "bound": "1",
-        "workers": 4,
+        "workers": 4.0,
         "timeout": 30.0,
         "memory": "16GiB"
       },
@@ -696,43 +1158,43 @@
         },
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 62,
-        "nodes": 414,
+        "variables": 62.0,
+        "nodes": 414.0,
         "native_stats": {
-          "memory_bytes": 51142758,
-          "peak_bytes": 51142758,
-          "memory_limit": 12884901888,
-          "collections": 0,
-          "gc_ns": 0,
-          "operations": 5139,
-          "live_nodes": 410882,
-          "tasks": 68041,
-          "helped_tasks": 30627,
-          "refused_reservations": 0,
+          "memory_bytes": 51142758.0,
+          "peak_bytes": 51142758.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 5139.0,
+          "live_nodes": 410882.0,
+          "tasks": 68041.0,
+          "helped_tasks": 30627.0,
+          "refused_reservations": 0.0,
           "workers": [
             {
-              "cpu_id": 0,
-              "cpu_ns": 765043265,
-              "executed_tasks": 19552
+              "cpu_id": 0.0,
+              "cpu_ns": 765043265.0,
+              "executed_tasks": 19552.0
             },
             {
-              "cpu_id": 1,
-              "cpu_ns": 656305530,
-              "executed_tasks": 17183
+              "cpu_id": 1.0,
+              "cpu_ns": 656305530.0,
+              "executed_tasks": 17183.0
             },
             {
-              "cpu_id": 2,
-              "cpu_ns": 656521709,
-              "executed_tasks": 16276
+              "cpu_id": 2.0,
+              "cpu_ns": 656521709.0,
+              "executed_tasks": 16276.0
             },
             {
-              "cpu_id": 3,
-              "cpu_ns": 631642121,
-              "executed_tasks": 15030
+              "cpu_id": 3.0,
+              "cpu_ns": 631642121.0,
+              "executed_tasks": 15030.0
             }
           ]
         },
-        "native_peak_bytes": 51142758,
+        "native_peak_bytes": 51142758.0,
         "timings": {
           "parse": 0.002001047134399414,
           "prepare": 0.021912097930908203,
@@ -744,7 +1206,7 @@
       },
       "resources": {
         "elapsed_seconds": 1.4300231509841979,
-        "peak_rss_kib": 52636,
+        "peak_rss_kib": 52636.0,
         "cpu_seconds": 3.39803
       },
       "selected_run": "data_mcc/runs/pilot-2026-v2/trial-2bef7461a57e36f0c529a6d8",
@@ -752,7 +1214,7 @@
       "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "SOLVED": 1
+        "SOLVED": 1.0
       }
     },
     "OneSafe": {

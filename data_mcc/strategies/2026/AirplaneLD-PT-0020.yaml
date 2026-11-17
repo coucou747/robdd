@@ -2,11 +2,1150 @@
   "instance": "AirplaneLD-PT-0020",
   "exams": {
     "StateSpace": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "85e3672ac64ecf35641df9b1dd61df9d9ade99cb7a48173441538a59be526131",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "hierarchical-closure",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v4/trial-0e3c91d69fa43c091b62775d",
+        "data_mcc/runs/pilot-2026-v4/trial-1905bfc0c6480cd5ec4f164d",
+        "data_mcc/runs/pilot-2026-v4/trial-37a9ad8d78d9707ece990aea",
+        "data_mcc/runs/pilot-2026-v4/trial-55cff22bad55bcb5239b8d46",
+        "data_mcc/runs/pilot-2026-v4/trial-f4b205da5dfde5b77cdbfc2b",
+        "data_mcc/runs/pilot-2026-v4/trial-8fd02e5386d84fc576f43a3f",
+        "data_mcc/runs/pilot-2026-v4/trial-3ea7b6eb974b66ddc57cd3f5",
+        "data_mcc/runs/pilot-2026-v4/trial-a3155db8bbdcb239eccfea65",
+        "data_mcc/runs/pilot-2026-v4/trial-c182ed377f95d4ac24c8c087"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "308303",
+        "deadlocks": "48422",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 58,
+        "state_variables": 30,
+        "exploration": {
+          "symbolic_images": 1420,
+          "symbolic_preimages": 0,
+          "rounds": 93,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 118,
+          "relational_events": 50,
+          "event_groups": 21
+        },
+        "symbolic_total": {
+          "symbolic_images": 1420,
+          "symbolic_preimages": 0,
+          "rounds": 93,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 118,
+          "relational_events": 50,
+          "event_groups": 21
+        },
+        "reduction": {
+          "variables_before": "954",
+          "variables_after": "58",
+          "paired_variables_after": "60",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 62,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 159,
+          "certificates": 94,
+          "discovery_seeds": 97,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "stp4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_40",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_40",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WeightPossibleVal_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WeightPossibleVal_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Right_Wheel_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Right_Wheel_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Left_Wheel_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Left_Wheel_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P6",
+              "bound": "6",
+              "certificate": true
+            },
+            {
+              "place": "Plane_On_Ground_Signal_no_T",
+              "bound": "6",
+              "certificate": true
+            },
+            {
+              "place": "Plane_On_Ground_Signal_no_F",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "stp4",
+                "Speed_Left_Wheel_1",
+                "Speed_Left_Wheel_2",
+                "Speed_Left_Wheel_3",
+                "Speed_Left_Wheel_4",
+                "Speed_Left_Wheel_5",
+                "Speed_Left_Wheel_6",
+                "Speed_Left_Wheel_7",
+                "Speed_Left_Wheel_8",
+                "Speed_Left_Wheel_9",
+                "Speed_Left_Wheel_10",
+                "Speed_Left_Wheel_11",
+                "Speed_Left_Wheel_12",
+                "Speed_Left_Wheel_13",
+                "Speed_Left_Wheel_14",
+                "Speed_Left_Wheel_15",
+                "Speed_Left_Wheel_16",
+                "Speed_Left_Wheel_17",
+                "Speed_Left_Wheel_18",
+                "Speed_Left_Wheel_19",
+                "Speed_Left_Wheel_20"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp5",
+                "Speed_Right_Wheel_1",
+                "Speed_Right_Wheel_2",
+                "Speed_Right_Wheel_3",
+                "Speed_Right_Wheel_4",
+                "Speed_Right_Wheel_5",
+                "Speed_Right_Wheel_6",
+                "Speed_Right_Wheel_7",
+                "Speed_Right_Wheel_8",
+                "Speed_Right_Wheel_9",
+                "Speed_Right_Wheel_10",
+                "Speed_Right_Wheel_11",
+                "Speed_Right_Wheel_12",
+                "Speed_Right_Wheel_13",
+                "Speed_Right_Wheel_14",
+                "Speed_Right_Wheel_15",
+                "Speed_Right_Wheel_16",
+                "Speed_Right_Wheel_17",
+                "Speed_Right_Wheel_18",
+                "Speed_Right_Wheel_19",
+                "Speed_Right_Wheel_20"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp3",
+                "TheAltitude_1",
+                "TheAltitude_2",
+                "TheAltitude_3",
+                "TheAltitude_4",
+                "TheAltitude_5",
+                "TheAltitude_6",
+                "TheAltitude_7",
+                "TheAltitude_8",
+                "TheAltitude_9",
+                "TheAltitude_10",
+                "TheAltitude_11",
+                "TheAltitude_12",
+                "TheAltitude_13",
+                "TheAltitude_14",
+                "TheAltitude_15",
+                "TheAltitude_16",
+                "TheAltitude_17",
+                "TheAltitude_18",
+                "TheAltitude_19",
+                "TheAltitude_20",
+                "TheAltitude_21",
+                "TheAltitude_22",
+                "TheAltitude_23",
+                "TheAltitude_24",
+                "TheAltitude_25",
+                "TheAltitude_26",
+                "TheAltitude_27",
+                "TheAltitude_28",
+                "TheAltitude_29",
+                "TheAltitude_30",
+                "TheAltitude_31",
+                "TheAltitude_32",
+                "TheAltitude_33",
+                "TheAltitude_34",
+                "TheAltitude_35",
+                "TheAltitude_36",
+                "TheAltitude_37",
+                "TheAltitude_38",
+                "TheAltitude_39",
+                "TheAltitude_40",
+                "P5",
+                "Plane_On_Ground_Signal_no_F",
+                "P4"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp2",
+                "Weight_Right_Wheel_on",
+                "Weight_Right_Wheel_off"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Weight_Left_Wheel_on"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Weight_Left_Wheel_off"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "6"
+            },
+            {
+              "places": [
+                "Plane_On_Ground_Signal_no_T"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "6"
+            },
+            {
+              "places": [
+                "P3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 125,
+        "native_stats": {
+          "memory_bytes": 13240910,
+          "peak_bytes": 13354628,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 102960,
+          "live_nodes": 37916,
+          "tasks": 17082,
+          "helped_tasks": 3329,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 59250144,
+              "executed_tasks": 6628
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 45208015,
+              "executed_tasks": 4450
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 39647594,
+              "executed_tasks": 3424
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 31117045,
+              "executed_tasks": 2580
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3133,
+          "nodes_created": 23828,
+          "live_nodes_start": 13561,
+          "live_nodes_end": 37389,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 10370,
+              "misses": 27704,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 3691,
+              "misses": 34269,
+              "evictions": 29799
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 13354628,
+        "timings": {
+          "parse": 0.012978076934814453,
+          "prepare": 0.3703038692474365,
+          "solve": 0.1975090503692627,
+          "properties": 0.0003159046173095703,
+          "diagnostics": 0.0003452301025390625,
+          "count_exact": 0.0017609596252441406,
+          "count_nodes": 0.00010085105895996094
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.6446957511361688,
+        "peak_rss_kib": 17584,
+        "cpu_seconds": 0.7862379999999999
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-8fd02e5386d84fc576f43a3f",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 9
+      }
     },
     "ReachabilityDeadlock": {
       "state": "untested",

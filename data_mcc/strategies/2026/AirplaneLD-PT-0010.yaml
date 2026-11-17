@@ -5,20 +5,44 @@
       "state": "selected",
       "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
       "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "StateSpace",
-        "strategy": "saturation",
+        "strategy": "bfs-frontier",
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 8,
-        "bound": "1",
+        "group": 1,
+        "bound": "auto",
         "workers": 4,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-7e92045c919da3e743b4c590",
-        "data_mcc/runs/pilot-2026-v2/trial-547752c8c0fddd03e6bf7c92"
+        "data_mcc/runs/pilot-2026-v2/trial-547752c8c0fddd03e6bf7c92",
+        "data_mcc/runs/pilot-2026-v4/trial-242d8d882851299996e52337",
+        "data_mcc/runs/pilot-2026-v4/trial-eeaaa0fb069e88c060fb361f",
+        "data_mcc/runs/pilot-2026-v4/trial-af0c520062630c21f213bd79",
+        "data_mcc/runs/pilot-2026-v4/trial-9055a4e4f1075125b23076fb",
+        "data_mcc/runs/pilot-2026-v4/trial-43cbefcfc9be51b6095c1fd8",
+        "data_mcc/runs/pilot-2026-v4/trial-e8aaf4608cba8285725d047c",
+        "data_mcc/runs/pilot-2026-v4/trial-1d5c0edde9601561d292315b",
+        "data_mcc/runs/pilot-2026-v4/trial-79d46aa9316d7501862e3143",
+        "data_mcc/runs/pilot-2026-v4/trial-0345760e2c3f5e765d494cfc",
+        "data_mcc/runs/pilot-2026-v4/trial-6bc68e238a0422b8986de881",
+        "data_mcc/runs/pilot-2026-v4/trial-1c0d32695f3fd02398c2f291",
+        "data_mcc/runs/pilot-2026-v4/trial-827a05b85ca7cb1b21ff79b1",
+        "data_mcc/runs/pilot-2026-v4/trial-12f170a2369ee9f1bf3d8f1f",
+        "data_mcc/runs/pilot-2026-v4/trial-8af56a73b20ec4ccedbb1bbc",
+        "data_mcc/runs/pilot-2026-v4/trial-1e4aede53460759dd9e6accd",
+        "data_mcc/runs/pilot-2026-v4/trial-2120ec9e94cc6f62e75d38b9",
+        "data_mcc/runs/pilot-2026-v4/trial-44e9ae0bd53d2b0282fe7ad8",
+        "data_mcc/runs/pilot-2026-v4/trial-bee307c21faec0c147a192de"
       ],
       "properties_sha256": null,
       "result": {
@@ -28,84 +52,2216 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 178,
-        "nodes": 409,
+        "variables": 52,
+        "state_variables": 27,
+        "exploration": {
+          "symbolic_images": 968,
+          "symbolic_preimages": 0,
+          "rounds": 11,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 63,
+          "relational_events": 25,
+          "event_groups": 88
+        },
+        "symbolic_total": {
+          "symbolic_images": 968,
+          "symbolic_preimages": 0,
+          "rounds": 11,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 63,
+          "relational_events": 25,
+          "event_groups": 88
+        },
+        "reduction": {
+          "variables_before": "534",
+          "variables_after": "52",
+          "paired_variables_after": "54",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 32,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 89,
+          "certificates": 54,
+          "discovery_seeds": 57,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "stp4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WeightPossibleVal_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WeightPossibleVal_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Right_Wheel_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Right_Wheel_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Left_Wheel_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Left_Wheel_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P6",
+              "bound": "6",
+              "certificate": true
+            },
+            {
+              "place": "Plane_On_Ground_Signal_no_T",
+              "bound": "6",
+              "certificate": true
+            },
+            {
+              "place": "Plane_On_Ground_Signal_no_F",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "stp4",
+                "Speed_Left_Wheel_1",
+                "Speed_Left_Wheel_2",
+                "Speed_Left_Wheel_3",
+                "Speed_Left_Wheel_4",
+                "Speed_Left_Wheel_5",
+                "Speed_Left_Wheel_6",
+                "Speed_Left_Wheel_7",
+                "Speed_Left_Wheel_8",
+                "Speed_Left_Wheel_9",
+                "Speed_Left_Wheel_10"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp5",
+                "Speed_Right_Wheel_1",
+                "Speed_Right_Wheel_2",
+                "Speed_Right_Wheel_3",
+                "Speed_Right_Wheel_4",
+                "Speed_Right_Wheel_5",
+                "Speed_Right_Wheel_6",
+                "Speed_Right_Wheel_7",
+                "Speed_Right_Wheel_8",
+                "Speed_Right_Wheel_9",
+                "Speed_Right_Wheel_10"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp3",
+                "TheAltitude_1",
+                "TheAltitude_2",
+                "TheAltitude_3",
+                "TheAltitude_4",
+                "TheAltitude_5",
+                "TheAltitude_6",
+                "TheAltitude_7",
+                "TheAltitude_8",
+                "TheAltitude_9",
+                "TheAltitude_10",
+                "TheAltitude_11",
+                "TheAltitude_12",
+                "TheAltitude_13",
+                "TheAltitude_14",
+                "TheAltitude_15",
+                "TheAltitude_16",
+                "TheAltitude_17",
+                "TheAltitude_18",
+                "TheAltitude_19",
+                "TheAltitude_20",
+                "P5",
+                "Plane_On_Ground_Signal_no_F",
+                "P4"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp2",
+                "Weight_Right_Wheel_on",
+                "Weight_Right_Wheel_off"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Weight_Left_Wheel_on"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Weight_Left_Wheel_off"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "6"
+            },
+            {
+              "places": [
+                "Plane_On_Ground_Signal_no_T"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "6"
+            },
+            {
+              "places": [
+                "P3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 109,
         "native_stats": {
-          "memory_bytes": 2252598614,
-          "peak_bytes": 2252653644,
+          "memory_bytes": 12615182,
+          "peak_bytes": 12652204,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 8747,
-          "live_nodes": 19684032,
-          "tasks": 160441,
-          "helped_tasks": 121341,
+          "operations": 31205,
+          "live_nodes": 28202,
+          "tasks": 9157,
+          "helped_tasks": 1738,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 20132748855,
-              "executed_tasks": 43398
+              "cpu_ns": 32902815,
+              "executed_tasks": 3198
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 17258334869,
-              "executed_tasks": 42280
+              "cpu_ns": 28538821,
+              "executed_tasks": 2497
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 17893924984,
-              "executed_tasks": 37859
+              "cpu_ns": 23751408,
+              "executed_tasks": 1952
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 17295418042,
-              "executed_tasks": 36904
+              "cpu_ns": 16464993,
+              "executed_tasks": 1510
             }
           ]
         },
-        "native_peak_bytes": 2252653644,
+        "native_solve": {
+          "operations": 1738,
+          "nodes_created": 21930,
+          "live_nodes_start": 5997,
+          "live_nodes_end": 27927,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 3641,
+              "misses": 24914,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 1405,
+              "misses": 24687,
+              "evictions": 21664
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 12652204,
         "timings": {
-          "parse": 0.006808042526245117,
-          "prepare": 0.039285898208618164,
-          "solve": 27.602351188659668,
-          "properties": 9.5367431640625e-07,
-          "diagnostics": 0.06611299514770508,
-          "count_exact": 0.004173994064331055
+          "parse": 0.006574153900146484,
+          "prepare": 0.12409591674804688,
+          "solve": 0.09491395950317383,
+          "properties": 0.00023102760314941406,
+          "diagnostics": 0.00031113624572753906,
+          "count_exact": 0.0008509159088134766,
+          "count_nodes": 9.799003601074219e-05
         }
       },
       "resources": {
-        "elapsed_seconds": 27.932296180864796,
-        "peak_rss_kib": 2204416,
-        "cpu_seconds": 75.710271
+        "elapsed_seconds": 0.26695660618133843,
+        "peak_rss_kib": 15136,
+        "cpu_seconds": 0.341093
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-547752c8c0fddd03e6bf7c92",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
-      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
-      "campaign": "pilot-2026-v2",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-6bc68e238a0422b8986de881",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "SOLVED": 2
+        "SOLVED": 18
       }
     },
     "ReachabilityDeadlock": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "support",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityDeadlock",
+        "strategy": "block-closure",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-5a2c60d8734421d397c8e262"
+        "data_mcc/runs/pilot-2026-v2/trial-5a2c60d8734421d397c8e262",
+        "data_mcc/runs/pilot-2026-v2/trial-7150c9a97dd44ec78f846612",
+        "data_mcc/runs/pilot-2026-v4/trial-bbbb1eac753ff2aec75608be",
+        "data_mcc/runs/pilot-2026-v4/trial-039a157e697a4697ddda6195",
+        "data_mcc/runs/pilot-2026-v4/trial-d629533b97f5502e0fae22c9",
+        "data_mcc/runs/pilot-2026-v4/trial-cf5472afda606e030cee7b99",
+        "data_mcc/runs/pilot-2026-v4/trial-3c7512965f438be40294753e",
+        "data_mcc/runs/pilot-2026-v4/trial-5b8e232fac530ec3599c9e0f",
+        "data_mcc/runs/pilot-2026-v4/trial-a3ea70f973a56022df26a4fc",
+        "data_mcc/runs/pilot-2026-v4/trial-b1fa2de584702c10d071410f",
+        "data_mcc/runs/pilot-2026-v4/trial-0bf65dae90d24c9d4b73a924"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v2",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "TIMEOUT": 1.0
-      }
+        "SOLVED": 9.0
+      },
+      "result": {
+        "states": "43463",
+        "deadlocks": "6112",
+        "verdicts": {
+          "deadlock": true
+        },
+        "trace": {
+          "transitions": [
+            "SpeedLW_1",
+            "SpeedRW_1",
+            "getAlt_1",
+            "SampleRW_on",
+            "SampleLW_on",
+            "t1_1_on"
+          ],
+          "markings": [
+            [
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          ]
+        },
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 52.0,
+        "state_variables": 27.0,
+        "exploration": {
+          "symbolic_images": 466.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 77.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 63.0,
+          "relational_events": 25.0,
+          "event_groups": 14.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 677.0,
+          "symbolic_preimages": 528.0,
+          "rounds": 77.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 63.0,
+          "relational_events": 25.0,
+          "event_groups": 14.0
+        },
+        "reduction": {
+          "variables_before": "534",
+          "variables_after": "52",
+          "paired_variables_after": "54",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 32.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 89.0,
+          "certificates": 54.0,
+          "discovery_seeds": 57.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "stp4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "SpeedPossibleVal_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Left_Wheel_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Speed_Right_Wheel_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "AltitudePossibleVal_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TheAltitude_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WeightPossibleVal_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WeightPossibleVal_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Right_Wheel_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Right_Wheel_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "stp1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Left_Wheel_on",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Weight_Left_Wheel_off",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P6",
+              "bound": "6",
+              "certificate": true
+            },
+            {
+              "place": "Plane_On_Ground_Signal_no_T",
+              "bound": "6",
+              "certificate": true
+            },
+            {
+              "place": "Plane_On_Ground_Signal_no_F",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "stp4",
+                "Speed_Left_Wheel_1",
+                "Speed_Left_Wheel_2",
+                "Speed_Left_Wheel_3",
+                "Speed_Left_Wheel_4",
+                "Speed_Left_Wheel_5",
+                "Speed_Left_Wheel_6",
+                "Speed_Left_Wheel_7",
+                "Speed_Left_Wheel_8",
+                "Speed_Left_Wheel_9",
+                "Speed_Left_Wheel_10"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp5",
+                "Speed_Right_Wheel_1",
+                "Speed_Right_Wheel_2",
+                "Speed_Right_Wheel_3",
+                "Speed_Right_Wheel_4",
+                "Speed_Right_Wheel_5",
+                "Speed_Right_Wheel_6",
+                "Speed_Right_Wheel_7",
+                "Speed_Right_Wheel_8",
+                "Speed_Right_Wheel_9",
+                "Speed_Right_Wheel_10"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp3",
+                "TheAltitude_1",
+                "TheAltitude_2",
+                "TheAltitude_3",
+                "TheAltitude_4",
+                "TheAltitude_5",
+                "TheAltitude_6",
+                "TheAltitude_7",
+                "TheAltitude_8",
+                "TheAltitude_9",
+                "TheAltitude_10",
+                "TheAltitude_11",
+                "TheAltitude_12",
+                "TheAltitude_13",
+                "TheAltitude_14",
+                "TheAltitude_15",
+                "TheAltitude_16",
+                "TheAltitude_17",
+                "TheAltitude_18",
+                "TheAltitude_19",
+                "TheAltitude_20",
+                "P5",
+                "Plane_On_Ground_Signal_no_F",
+                "P4"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp2",
+                "Weight_Right_Wheel_on",
+                "Weight_Right_Wheel_off"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "stp1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Weight_Left_Wheel_on"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Weight_Left_Wheel_off"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "6"
+            },
+            {
+              "places": [
+                "Plane_On_Ground_Signal_no_T"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "6"
+            },
+            {
+              "places": [
+                "P3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 109.0,
+        "native_stats": {
+          "memory_bytes": 12441286.0,
+          "peak_bytes": 12455454.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 32218.0,
+          "live_nodes": 24917.0,
+          "tasks": 12283.0,
+          "helped_tasks": 1985.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 60428512.0,
+              "executed_tasks": 4603.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 43870145.0,
+              "executed_tasks": 3141.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 38752117.0,
+              "executed_tasks": 2501.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 32719508.0,
+              "executed_tasks": 2038.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 1103.0,
+          "nodes_created": 8657.0,
+          "live_nodes_start": 5997.0,
+          "live_nodes_end": 14654.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 4502.0,
+              "misses": 10728.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 1287.0,
+              "misses": 16703.0,
+              "evictions": 14828.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 12455454.0,
+        "timings": {
+          "parse": 0.006327152252197266,
+          "prepare": 0.12330293655395508,
+          "solve": 0.08381199836730957,
+          "properties": 0.00020885467529296875,
+          "diagnostics": 0.09953927993774414,
+          "count_exact": 0.0005369186401367188,
+          "count_nodes": 0.00010204315185546875
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.3277759561315179,
+        "peak_rss_kib": 15124.0,
+        "cpu_seconds": 0.490838
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-cf5472afda606e030cee7b99",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
     },
     "OneSafe": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "1",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-63cf6bf08b03f9f88da6ba14"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "43463",
+        "deadlocks": "6112",
+        "verdicts": {
+          "OneSafe": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 178.0,
+        "nodes": 409.0,
+        "native_stats": {
+          "memory_bytes": 2251981094.0,
+          "peak_bytes": 2252039982.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 15410.0,
+          "live_nodes": 19676311.0,
+          "tasks": 82502.0,
+          "helped_tasks": 59612.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 18608784441.0,
+              "executed_tasks": 23776.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 17101325530.0,
+              "executed_tasks": 21027.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 17790819117.0,
+              "executed_tasks": 18928.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 16753510716.0,
+              "executed_tasks": 18771.0
+            }
+          ]
+        },
+        "native_peak_bytes": 2252039982.0,
+        "timings": {
+          "parse": 0.006788969039916992,
+          "prepare": 0.0424959659576416,
+          "solve": 24.294651985168457,
+          "properties": 0.29188108444213867,
+          "diagnostics": 0.06258177757263184,
+          "count_exact": 0.0019741058349609375
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 24.896303749876097,
+        "peak_rss_kib": 2203680.0,
+        "cpu_seconds": 71.09033600000001
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-63cf6bf08b03f9f88da6ba14",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "StableMarking": {
       "state": "untested",

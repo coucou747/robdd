@@ -7,33 +7,376 @@
       "options": null,
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-c206a1a30f8cfdd6d976afd3",
-        "data_mcc/runs/pilot-2026-v2/trial-cd023f486f9ca67dd09dbba2"
+        "data_mcc/runs/pilot-2026-v2/trial-cd023f486f9ca67dd09dbba2",
+        "data_mcc/runs/pilot-2026-v2/trial-62c7c4c9a43a73e8dc96fa1a",
+        "data_mcc/runs/pilot-2026-v4/trial-ac9c35c1d0c2037e70e959e8",
+        "data_mcc/runs/pilot-2026-v4/trial-9a1cbd0a6c080b25881f6013",
+        "data_mcc/runs/pilot-2026-v4/trial-4e9f19add6b8697135bc6328",
+        "data_mcc/runs/pilot-2026-v4/trial-8a7fc1e98e075c509d3eab6c",
+        "data_mcc/runs/pilot-2026-v4/trial-279427fbd5efc1b993e252fe",
+        "data_mcc/runs/pilot-2026-v4/trial-930c77a50cd784be23c97a7e",
+        "data_mcc/runs/pilot-2026-v4/trial-7df6af1597982dae369f3c4e",
+        "data_mcc/runs/pilot-2026-v4/trial-d42d58646b21c5f5fe88af82",
+        "data_mcc/runs/pilot-2026-v4/trial-67557f4d0c86acbf1718b4a8",
+        "data_mcc/runs/pilot-2026-v4/trial-7075c50a4ce3609752bd6c4e",
+        "data_mcc/runs/pilot-2026-v4/trial-dd3ebfc00953376aafefd4e5",
+        "data_mcc/runs/pilot-2026-v4/trial-11c7f41f3ef5ac3ead23eb72",
+        "data_mcc/runs/pilot-2026-v4/trial-ee8763af2f20d5cf1dd52a8a",
+        "data_mcc/runs/pilot-2026-v4/trial-de9a2d950c55ca23dc36fddd",
+        "data_mcc/runs/pilot-2026-v4/trial-e9573417bee26ceeff96742f",
+        "data_mcc/runs/pilot-2026-v4/trial-482b434267875a55a8ebac0e"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v2",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 2
+        "TIMEOUT": 15,
+        "UNSUPPORTED": 1
       }
     },
     "ReachabilityDeadlock": {
+      "state": "selected",
+      "model_sha256": "382fb703c8a7e3daf50e0de86534066086230835daa63752f1111605b3efa6d6",
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityDeadlock",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-c4957ddd42a2b69dd129dac1",
+        "data_mcc/runs/pilot-2026-v2/trial-95609e3ad7cc22e61c88f5e0",
+        "data_mcc/runs/pilot-2026-v4/trial-efe3627f76a65d2383ab4e0c",
+        "data_mcc/runs/pilot-2026-v4/trial-d5eb4c6eb405fffccceeb9f8",
+        "data_mcc/runs/pilot-2026-v4/trial-2d0a7034f83acef8c5497c29",
+        "data_mcc/runs/pilot-2026-v4/trial-25c1263d39eb5de57b2a0908",
+        "data_mcc/runs/pilot-2026-v4/trial-ad8714861398fc3e8c0ce983",
+        "data_mcc/runs/pilot-2026-v4/trial-4f62eae2b75c302ffed8684a",
+        "data_mcc/runs/pilot-2026-v4/trial-93fb8d57f47018eda91618bc",
+        "data_mcc/runs/pilot-2026-v4/trial-2d391b24760b2d6fcba43e41",
+        "data_mcc/runs/pilot-2026-v4/trial-5076da12f98d810bb4994431"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "TIMEOUT": 6.0,
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {
+          "deadlock": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192.0,
+        "state_variables": 96.0,
+        "exploration": {
+          "symbolic_images": 21.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 144.0,
+          "event_groups": 18.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 21.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 144.0,
+          "event_groups": 18.0
+        },
+        "reduction": {
+          "variables_before": "200",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 25.0,
+          "certificates": 1.0,
+          "discovery_seeds": 24.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "cAMP__1_1_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__1_2_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__1_3_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__1_4_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__1_5_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__2_1_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__2_2_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__2_3_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__2_4_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__2_5_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__3_1_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__3_2_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__3_3_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__3_4_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__3_5_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__4_1_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__4_2_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__4_3_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__4_4_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__4_5_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__5_1_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__5_2_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__5_3_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__5_4_",
+              "bound": "10",
+              "certificate": true
+            },
+            {
+              "place": "cAMP__5_5_",
+              "bound": "10",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "cAMP__1_1_",
+                "cAMP__1_2_",
+                "cAMP__1_3_",
+                "cAMP__1_4_",
+                "cAMP__1_5_",
+                "cAMP__2_1_",
+                "cAMP__2_2_",
+                "cAMP__2_3_",
+                "cAMP__2_4_",
+                "cAMP__2_5_",
+                "cAMP__3_1_",
+                "cAMP__3_2_",
+                "cAMP__3_3_",
+                "cAMP__3_4_",
+                "cAMP__3_5_",
+                "cAMP__4_1_",
+                "cAMP__4_2_",
+                "cAMP__4_3_",
+                "cAMP__4_4_",
+                "cAMP__4_5_",
+                "cAMP__5_1_",
+                "cAMP__5_2_",
+                "cAMP__5_3_",
+                "cAMP__5_4_",
+                "cAMP__5_5_"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            }
+          ]
+        },
+        "nodes": 991.0,
+        "native_stats": {
+          "memory_bytes": 2177974086.0,
+          "peak_bytes": 2178017526.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 206661.0,
+          "live_nodes": 16720336.0,
+          "tasks": 244502.0,
+          "helped_tasks": 146391.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 16271003451.0,
+              "executed_tasks": 66773.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 15919170920.0,
+              "executed_tasks": 65483.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 17567345241.0,
+              "executed_tasks": 56862.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 14978345656.0,
+              "executed_tasks": 55384.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 436.0,
+          "nodes_created": 355009.0,
+          "live_nodes_start": 16349927.0,
+          "live_nodes_end": 16704936.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 460200.0,
+              "misses": 847647.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 79244.0,
+              "misses": 281242.0,
+              "evictions": 0.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 2178017526.0,
+        "timings": {
+          "parse": 0.007828950881958008,
+          "prepare": 23.888471126556396,
+          "solve": 0.6008148193359375,
+          "properties": 0.055068016052246094,
+          "diagnostics": 0.08317685127258301,
+          "count_exact": 0.005956172943115234,
+          "count_nodes": 0.0005450248718261719
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 24.914097238099203,
+        "peak_rss_kib": 2168876.0,
+        "cpu_seconds": 66.99104200000001
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-2d391b24760b2d6fcba43e41",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+    },
+    "OneSafe": {
       "state": "no_successful_run",
       "model_sha256": "382fb703c8a7e3daf50e0de86534066086230835daa63752f1111605b3efa6d6",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-c4957ddd42a2b69dd129dac1"
+        "data_mcc/runs/pilot-2026-v2/trial-81cc0513cf2b915725d2cca4"
       ],
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
         "BOUND_EXCEEDED": 1.0
       }
-    },
-    "OneSafe": {
-      "state": "untested",
-      "model_sha256": "382fb703c8a7e3daf50e0de86534066086230835daa63752f1111605b3efa6d6",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "StableMarking": {
       "state": "untested",

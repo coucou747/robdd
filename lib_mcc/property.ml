@@ -76,15 +76,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let sum_bits ids = match Hashtbl.find_opt sums ids with
    | Some bits->bits
    | None->
-     let token_bits id=
-       let fld=model.S.fields.(Petri.place_index model.net id) in
-       match fld.S.slot with
-       | Some slot->[|S.value {model.config with encoding="binary"} fld.current (Z.of_int slot)|]
-       | None when model.config.encoding="binary"->Array.map asserttrue fld.current
-       | None->Array.init(max 1(Z.numbits model.config.bound))(fun bit->
-         S.any(Array.to_list(Array.mapi(fun value variable->
-           if Z.testbit(Z.of_int value)bit then asserttrue variable else f)fld.current))) in
-     let maximum=Z.mul model.config.bound (Z.of_int(List.length ids)) in
+     let token_bits id=S.token_bits model (Petri.place_index model.net id) in
+     let maximum=List.fold_left(fun n id->let i=Petri.place_index model.net id in
+       Z.add n (match model.reduction with None->model.config.bound | Some r->r.bounds.(i)))Z.zero ids in
      let width=max 1(Z.numbits maximum) in
      let bits=List.fold_left(fun sum id->
        let term=token_bits id and carry=ref f in

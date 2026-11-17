@@ -1,8 +1,9 @@
 type graph = { states:Z.t array array; edges:(string * int) list array; parents:(int * string) option array }
-let explore ?(check=(fun()->())) ~bound net =
+let explore ?(check=(fun()->())) ?bounds ~bound net =
+  let bounds=Option.value ~default:(Array.make(Array.length net.Petri.places)bound)bounds in
   let table=Hashtbl.create 128 and queue=Queue.create() and states=Hashtbl.create 128 and edges=Hashtbl.create 128 and parents=Hashtbl.create 128 in
   let add parent marking =
-    Array.iter (fun n->if Z.gt n bound then Status.fail Bound_exceeded "reachable marking exceeds bound") marking;
+    Array.iteri (fun i n->if Z.gt n bounds.(i) then Status.fail Bound_exceeded "reachable marking exceeds bound") marking;
     match Hashtbl.find_opt table marking with Some i->i | None->
       let i=Hashtbl.length table in Hashtbl.add table marking i; Hashtbl.add states i marking;
       Hashtbl.add parents i parent;Queue.add i queue;i in

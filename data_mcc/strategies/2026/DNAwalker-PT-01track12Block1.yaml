@@ -2,38 +2,842 @@
   "instance": "DNAwalker-PT-01track12Block1",
   "exams": {
     "StateSpace": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b5e9d889ca4b5c31b0213a599823466c748f2c3593a739ccb84ef8213dc66058",
-      "options": null,
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-448e99b963432ba3fa60e3dd",
-        "data_mcc/runs/pilot-2026-v2/trial-d1a048d7a47ab9c0b89009ca"
+        "data_mcc/runs/pilot-2026-v2/trial-d1a048d7a47ab9c0b89009ca",
+        "data_mcc/runs/pilot-2026-v2/trial-b1cc79df71d1507444480e90",
+        "data_mcc/runs/pilot-2026-v4/trial-462b4afe01f9721574c2caf1",
+        "data_mcc/runs/pilot-2026-v4/trial-2625288d1184dfd589c5ee02",
+        "data_mcc/runs/pilot-2026-v4/trial-6538b27711478e3e1c5717fb",
+        "data_mcc/runs/pilot-2026-v4/trial-9dc95a9f262cb146a651bd28",
+        "data_mcc/runs/pilot-2026-v4/trial-df3e54e181d692f734de11f7",
+        "data_mcc/runs/pilot-2026-v4/trial-c3c8840daed29f8d4b22266e",
+        "data_mcc/runs/pilot-2026-v4/trial-e0fe76f2529a79741139efcb",
+        "data_mcc/runs/pilot-2026-v4/trial-35842e626be4a4ec83579c1e",
+        "data_mcc/runs/pilot-2026-v4/trial-90989b5fef1003ed873e0b33",
+        "data_mcc/runs/pilot-2026-v4/trial-d444f5e0c1fae3a6dd4f6d1c",
+        "data_mcc/runs/pilot-2026-v4/trial-cc7d29aec80eddabfc8140c0",
+        "data_mcc/runs/pilot-2026-v4/trial-5ff747ad54b7bb2fc8aef273",
+        "data_mcc/runs/pilot-2026-v4/trial-5d4eeedefce40c2283122926",
+        "data_mcc/runs/pilot-2026-v4/trial-08fed7cc71efa8422592cac8",
+        "data_mcc/runs/pilot-2026-v4/trial-35a5db7be8d165ec08a9e7a4",
+        "data_mcc/runs/pilot-2026-v4/trial-0e71ce955bc7889032a61e02"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v2",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 2
-      }
+        "SOLVED": 15,
+        "UNSUPPORTED": 1
+      },
+      "result": {
+        "states": "3795",
+        "deadlocks": "6",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 104,
+        "state_variables": 52,
+        "exploration": {
+          "symbolic_images": 11,
+          "symbolic_preimages": 0,
+          "rounds": 11,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 82,
+          "event_groups": 11
+        },
+        "symbolic_total": {
+          "symbolic_images": 11,
+          "symbolic_preimages": 0,
+          "rounds": 11,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 82,
+          "event_groups": 11
+        },
+        "reduction": {
+          "variables_before": "104",
+          "variables_after": "104",
+          "paired_variables_after": "104",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 13,
+          "certificates": 1,
+          "discovery_seeds": 12,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "A1",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A2",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A3",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A4",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A5",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "B5",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A6",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A7",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A8",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A9",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A10",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A11",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A12",
+              "bound": "13",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "A1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "B5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            }
+          ]
+        },
+        "nodes": 581,
+        "native_stats": {
+          "memory_bytes": 17010198,
+          "peak_bytes": 17043342,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 23231,
+          "live_nodes": 39320,
+          "tasks": 11966,
+          "helped_tasks": 2413,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 54035368,
+              "executed_tasks": 4828
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 47041638,
+              "executed_tasks": 3572
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 41620043,
+              "executed_tasks": 1891
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 35645660,
+              "executed_tasks": 1675
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 12033,
+          "nodes_created": 31725,
+          "live_nodes_start": 6422,
+          "live_nodes_end": 38147,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 34951,
+              "misses": 62433,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 3983,
+              "misses": 36741,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 17043342,
+        "timings": {
+          "parse": 0.005412101745605469,
+          "prepare": 0.0926058292388916,
+          "solve": 0.16579604148864746,
+          "properties": 0.00031304359436035156,
+          "diagnostics": 0.00043082237243652344,
+          "count_exact": 0.004486083984375,
+          "count_nodes": 0.0001888275146484375
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.3273608011659235,
+        "peak_rss_kib": 20184,
+        "cpu_seconds": 0.431373
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-35842e626be4a4ec83579c1e",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
     },
     "ReachabilityDeadlock": {
+      "state": "selected",
+      "model_sha256": "b5e9d889ca4b5c31b0213a599823466c748f2c3593a739ccb84ef8213dc66058",
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityDeadlock",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-e2b6009503952d3393953ee0",
+        "data_mcc/runs/pilot-2026-v2/trial-20e227476806249884630b80",
+        "data_mcc/runs/pilot-2026-v4/trial-31adc0a14e086889f1fcd49f",
+        "data_mcc/runs/pilot-2026-v4/trial-2d0ad0ac655601057f1d90e0",
+        "data_mcc/runs/pilot-2026-v4/trial-75959469b79f2e8a002fa358",
+        "data_mcc/runs/pilot-2026-v4/trial-0e8afbc9d1bd6f127f21bca7",
+        "data_mcc/runs/pilot-2026-v4/trial-2c9480ac17fc2dd1265128a3",
+        "data_mcc/runs/pilot-2026-v4/trial-450815f4fa7a053199ecd50f",
+        "data_mcc/runs/pilot-2026-v4/trial-455dcdf836fffc950bed6199",
+        "data_mcc/runs/pilot-2026-v4/trial-a84b8bbf0c10fff41b69b8e5",
+        "data_mcc/runs/pilot-2026-v4/trial-6c1265ff9027340926108ee1"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 9.0
+      },
+      "result": {
+        "states": "3795",
+        "deadlocks": "6",
+        "verdicts": {
+          "deadlock": true
+        },
+        "trace": {
+          "transitions": [
+            "tAb5",
+            "t1_3",
+            "t3_4",
+            "t4_6",
+            "t6_9",
+            "t9_10",
+            "t10_2"
+          ],
+          "markings": [
+            [
+              "2",
+              "1",
+              "1",
+              "1",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "2",
+              "1",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "0",
+              "2",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "2",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "2",
+              "1",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0",
+              "2",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "2",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "1"
+            ]
+          ]
+        },
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 104.0,
+        "state_variables": 52.0,
+        "exploration": {
+          "symbolic_images": 11.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 11.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 82.0,
+          "event_groups": 11.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 249.0,
+          "symbolic_preimages": 7.0,
+          "rounds": 11.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 82.0,
+          "event_groups": 11.0
+        },
+        "reduction": {
+          "variables_before": "104",
+          "variables_after": "104",
+          "paired_variables_after": "104",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "certificates": 1.0,
+          "discovery_seeds": 12.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "A1",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A2",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A3",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A4",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A5",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "B5",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A6",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A7",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A8",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A9",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A10",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A11",
+              "bound": "13",
+              "certificate": true
+            },
+            {
+              "place": "A12",
+              "bound": "13",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "A1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "B5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            },
+            {
+              "places": [
+                "A12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "13"
+            }
+          ]
+        },
+        "nodes": 581.0,
+        "native_stats": {
+          "memory_bytes": 16676078.0,
+          "peak_bytes": 18091174.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 23864.0,
+          "live_nodes": 56039.0,
+          "tasks": 16762.0,
+          "helped_tasks": 5027.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 75300959.0,
+              "executed_tasks": 6362.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 67321174.0,
+              "executed_tasks": 4731.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 57385017.0,
+              "executed_tasks": 2926.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 55189819.0,
+              "executed_tasks": 2743.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 12033.0,
+          "nodes_created": 31725.0,
+          "live_nodes_start": 6422.0,
+          "live_nodes_end": 38147.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 34507.0,
+              "misses": 61373.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 3954.0,
+              "misses": 36630.0,
+              "evictions": 0.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 18091174.0,
+        "timings": {
+          "parse": 0.0055620670318603516,
+          "prepare": 0.08089780807495117,
+          "solve": 0.1519780158996582,
+          "properties": 0.0002789497375488281,
+          "diagnostics": 0.07223296165466309,
+          "count_exact": 0.0024940967559814453,
+          "count_nodes": 0.00027298927307128906
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.3579749120399356,
+        "peak_rss_kib": 20460.0,
+        "cpu_seconds": 0.547755
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-a84b8bbf0c10fff41b69b8e5",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+    },
+    "OneSafe": {
       "state": "no_successful_run",
       "model_sha256": "b5e9d889ca4b5c31b0213a599823466c748f2c3593a739ccb84ef8213dc66058",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-e2b6009503952d3393953ee0"
+        "data_mcc/runs/pilot-2026-v2/trial-bb1f6695ac871261d0ca90a7"
       ],
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
         "BOUND_EXCEEDED": 1.0
       }
-    },
-    "OneSafe": {
-      "state": "untested",
-      "model_sha256": "b5e9d889ca4b5c31b0213a599823466c748f2c3593a739ccb84ef8213dc66058",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "StableMarking": {
       "state": "untested",

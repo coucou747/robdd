@@ -15,13 +15,14 @@ assert len(listed.splitlines()) == 33
 assert 'KPK-M05' in listed and 'KRKB-01' in listed
 with tempfile.TemporaryDirectory() as directory:
     counts = []
-    for backend in ['c68', 'c68mt']:
+    for backend in [None, 'c68', 'c68mt']:
         output = pathlib.Path(directory) / f'{backend}.md'
         run = subprocess.run([exe, *[arg for rule in selected for arg in ['--rule', rule]],
-                              '--implementation', backend, '--workers', '2',
+                              *(['--implementation', backend] if backend else []), '--workers', '2',
                               '--output', str(output)], capture_output=True, text=True)
         assert run.returncode == 0, run.stderr
         report = output.read_text()
+        assert f'Paramètres : `{backend or "c68mt"}`, workers=2, segments=256, canonisation=none.' in report
         assert '| Matériel | W/D/L (s) | DTM (s) | Cumul (s) |' in report
         assert '| Règle | Couleur | Trait | Domaine | Statut | Vérification (s) | Détail |' in report
         rows = re.findall(r'^\| ([A-Z0-9-]+) \| (Blancs|Noirs) \| (Blancs|Noirs) \| (\d+) \| (valide|contre-exemple) \| ([\d.]+) \|', report, re.M)
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert 'Destination du même coup' in report
         assert not output.with_suffix('.md.tmp').exists()
         counts.append([row[:5] for row in rows])
-    assert counts[0] == counts[1]
+    assert counts[0] == counts[1] == counts[2]
     invalid = subprocess.run([exe, '--rule', 'unknown'], capture_output=True)
     assert invalid.returncode == 2
 print('CLI, atomic report and backend agreement passed')

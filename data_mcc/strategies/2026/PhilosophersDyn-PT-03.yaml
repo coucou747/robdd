@@ -5,20 +5,43 @@
       "state": "selected",
       "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
       "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "StateSpace",
         "strategy": "bfs-frontier",
         "relation": "local",
         "encoding": "binary",
-        "order": "pnml",
-        "group": 8,
-        "bound": "1",
+        "order": "leaf-6",
+        "group": 1,
+        "bound": "auto",
         "workers": 4,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-ddc7a04f05199e1bf31c0d13",
-        "data_mcc/runs/pilot-2026-v2/trial-386670a35ea323dbb02423f7"
+        "data_mcc/runs/pilot-2026-v2/trial-386670a35ea323dbb02423f7",
+        "data_mcc/runs/pilot-2026-v2/trial-40784ca0fc85f1626694fd82",
+        "data_mcc/runs/pilot-2026-v4/trial-7beec3cbc621758555630982",
+        "data_mcc/runs/pilot-2026-v4/trial-b6387e04fade9d31295096c4",
+        "data_mcc/runs/pilot-2026-v4/trial-01c26de5ead8b953ffeafe13",
+        "data_mcc/runs/pilot-2026-v4/trial-fa3be5c0a3e4dabad798fa9d",
+        "data_mcc/runs/pilot-2026-v4/trial-d0e482804f46003ed390d2cd",
+        "data_mcc/runs/pilot-2026-v4/trial-53e40866b2604e21f099d69a",
+        "data_mcc/runs/pilot-2026-v4/trial-582bcc33c35b5587ea390bec",
+        "data_mcc/runs/pilot-2026-v4/trial-d557dd4c7a014b44faec29d1",
+        "data_mcc/runs/pilot-2026-v4/trial-829c063bc203e846013aae4a",
+        "data_mcc/runs/pilot-2026-v4/trial-947a9f3c855e30e27cf655d6",
+        "data_mcc/runs/pilot-2026-v4/trial-2b5851ddaebb20fa594e910b",
+        "data_mcc/runs/pilot-2026-v4/trial-ec51c0a4d637ebbd73cb4426",
+        "data_mcc/runs/pilot-2026-v4/trial-afd40199b3ba57b9c45d0ff6",
+        "data_mcc/runs/pilot-2026-v4/trial-519071659fa0846e85e3a941",
+        "data_mcc/runs/pilot-2026-v4/trial-2fb0c4ef932062223d345644",
+        "data_mcc/runs/pilot-2026-v4/trial-4bd644cd6ed084fe191bc413"
       ],
       "properties_sha256": null,
       "result": {
@@ -28,82 +51,497 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 60,
-        "nodes": 1260,
+        "variables": 24,
+        "state_variables": 24,
+        "exploration": {
+          "symbolic_images": 672,
+          "symbolic_preimages": 0,
+          "rounds": 8,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 84,
+          "relational_events": 0,
+          "event_groups": 84
+        },
+        "symbolic_total": {
+          "symbolic_images": 672,
+          "symbolic_preimages": 0,
+          "rounds": 8,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 84,
+          "relational_events": 0,
+          "event_groups": 84
+        },
+        "reduction": {
+          "variables_before": "60",
+          "variables_after": "24",
+          "paired_variables_after": "48",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 27,
+          "certificates": 11,
+          "discovery_seeds": 30,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Neighbourhood_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitLeft_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasRight_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Forks_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "WaitRight_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Outside_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitRight_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasLeft_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Forks_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "HasLeft_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Forks_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "Neighbourhood_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasRight_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitLeft_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitRight_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasLeft_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitLeft_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasRight_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Outside_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Outside_1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Neighbourhood_1_2",
+                "Neighbourhood_2_2",
+                "Neighbourhood_3_2",
+                "Outside_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Forks_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Forks_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Forks_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitLeft_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitRight_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasRight_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasLeft_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_2_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_3",
+                "Outside_3",
+                "HasLeft_3",
+                "WaitLeft_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_3_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_3_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_1_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitRight_1",
+                "Think_1",
+                "HasRight_1",
+                "Outside_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasLeft_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitLeft_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitRight_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasRight_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 366,
         "native_stats": {
-          "memory_bytes": 35344902,
-          "peak_bytes": 35818726,
+          "memory_bytes": 12181894,
+          "peak_bytes": 12181894,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 4976,
-          "live_nodes": 110859,
-          "tasks": 12486,
-          "helped_tasks": 6088,
+          "operations": 10533,
+          "live_nodes": 20722,
+          "tasks": 2421,
+          "helped_tasks": 0,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 115622151,
-              "executed_tasks": 4193
+              "cpu_ns": 21291377,
+              "executed_tasks": 1212
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 104401529,
-              "executed_tasks": 2996
+              "cpu_ns": 8526039,
+              "executed_tasks": 661
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 96557761,
-              "executed_tasks": 2899
+              "cpu_ns": 3100732,
+              "executed_tasks": 277
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 95596969,
-              "executed_tasks": 2398
+              "cpu_ns": 3891257,
+              "executed_tasks": 271
             }
           ]
         },
-        "native_peak_bytes": 35818726,
+        "native_solve": {
+          "operations": 1400,
+          "nodes_created": 16220,
+          "live_nodes_start": 761,
+          "live_nodes_end": 16981,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 5419,
+              "misses": 26314,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 1727,
+              "misses": 40948,
+              "evictions": 40311
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 12181894,
         "timings": {
-          "parse": 0.010251998901367188,
-          "prepare": 0.034217119216918945,
-          "solve": 0.1849370002746582,
-          "properties": 1.9073486328125e-06,
-          "diagnostics": 0.0023620128631591797,
-          "count_exact": 0.03819012641906738
+          "parse": 0.011037826538085938,
+          "prepare": 0.052809953689575195,
+          "solve": 0.05457901954650879,
+          "properties": 0.0002319812774658203,
+          "diagnostics": 0.0004229545593261719,
+          "count_exact": 0.004905223846435547,
+          "count_nodes": 0.00021791458129882812
         }
       },
       "resources": {
-        "elapsed_seconds": 0.31632813182659447,
-        "peak_rss_kib": 41824,
-        "cpu_seconds": 0.58824
+        "elapsed_seconds": 0.19576285290531814,
+        "peak_rss_kib": 15092,
+        "cpu_seconds": 0.159137
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-ddc7a04f05199e1bf31c0d13",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
-      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
-      "campaign": "pilot-2026-v2",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-4bd644cd6ed084fe191bc413",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "SOLVED": 2
+        "SOLVED": 15,
+        "UNSUPPORTED": 1
       }
     },
     "ReachabilityDeadlock": {
       "state": "selected",
       "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
       "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "ReachabilityDeadlock",
         "strategy": "bfs-frontier",
-        "relation": "local",
+        "relation": "global",
         "encoding": "binary",
         "order": "pnml",
         "group": 8.0,
-        "bound": "1",
+        "bound": "auto",
         "workers": 4.0,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-a9f98846d305cd6585b17790"
+        "data_mcc/runs/pilot-2026-v2/trial-a9f98846d305cd6585b17790",
+        "data_mcc/runs/pilot-2026-v2/trial-e2af19c61d988544f767419e",
+        "data_mcc/runs/pilot-2026-v4/trial-5b2715916c16f7e7105fd762",
+        "data_mcc/runs/pilot-2026-v4/trial-089fbf8a372429085ce54b87",
+        "data_mcc/runs/pilot-2026-v4/trial-048a6410d371216a5f2d0125",
+        "data_mcc/runs/pilot-2026-v4/trial-3e605023f3fba23169e48cd9",
+        "data_mcc/runs/pilot-2026-v4/trial-84936e2dfd63881033acc042",
+        "data_mcc/runs/pilot-2026-v4/trial-35386901173e721c47689650",
+        "data_mcc/runs/pilot-2026-v4/trial-40c8219788d75329aa1f34d9",
+        "data_mcc/runs/pilot-2026-v4/trial-ef571d60b72a542e2fcb9eb6",
+        "data_mcc/runs/pilot-2026-v4/trial-a170c964ffb12999795c9e84"
       ],
       "properties_sha256": null,
       "result": {
@@ -284,71 +722,549 @@
         },
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 60.0,
-        "nodes": 1260.0,
+        "variables": 48.0,
+        "state_variables": 24.0,
+        "exploration": {
+          "symbolic_images": 8.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 8.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 84.0,
+          "event_groups": 11.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 51.0,
+          "symbolic_preimages": 4.0,
+          "rounds": 8.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 84.0,
+          "event_groups": 11.0
+        },
+        "reduction": {
+          "variables_before": "60",
+          "variables_after": "48",
+          "paired_variables_after": "48",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 27.0,
+          "certificates": 11.0,
+          "discovery_seeds": 30.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Neighbourhood_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitLeft_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasRight_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Forks_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "WaitRight_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Outside_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitRight_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasLeft_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Forks_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "HasLeft_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Forks_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "Neighbourhood_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasRight_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitLeft_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitRight_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasLeft_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitLeft_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "HasRight_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Neighbourhood_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Outside_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Outside_1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Neighbourhood_1_2",
+                "Neighbourhood_2_2",
+                "Neighbourhood_3_2",
+                "Outside_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitLeft_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasRight_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_3",
+                "Outside_3",
+                "HasLeft_3",
+                "WaitLeft_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Forks_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitRight_1",
+                "Think_1",
+                "HasRight_1",
+                "Outside_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitRight_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasLeft_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Forks_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Forks_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_3_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_2_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitRight_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_1_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasLeft_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WaitLeft_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "HasRight_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Neighbourhood_3_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 957.0,
         "native_stats": {
-          "memory_bytes": 40596446.0,
-          "peak_bytes": 40596446.0,
+          "memory_bytes": 22300798.0,
+          "peak_bytes": 26317598.0,
           "memory_limit": 12884901888.0,
           "collections": 0.0,
           "gc_ns": 0.0,
-          "operations": 5481.0,
-          "live_nodes": 209644.0,
-          "tasks": 27682.0,
-          "helped_tasks": 13155.0,
+          "operations": 18149.0,
+          "live_nodes": 67150.0,
+          "tasks": 6919.0,
+          "helped_tasks": 1278.0,
           "refused_reservations": 0.0,
           "workers": [
             {
               "cpu_id": 0.0,
-              "cpu_ns": 259819193.0,
-              "executed_tasks": 8093.0
+              "cpu_ns": 63999201.0,
+              "executed_tasks": 2909.0
             },
             {
               "cpu_id": 1.0,
-              "cpu_ns": 222125454.0,
-              "executed_tasks": 6826.0
+              "cpu_ns": 58210585.0,
+              "executed_tasks": 1758.0
             },
             {
               "cpu_id": 2.0,
-              "cpu_ns": 215695157.0,
-              "executed_tasks": 6480.0
+              "cpu_ns": 54896977.0,
+              "executed_tasks": 1193.0
             },
             {
               "cpu_id": 3.0,
-              "cpu_ns": 201834454.0,
-              "executed_tasks": 6283.0
+              "cpu_ns": 53339026.0,
+              "executed_tasks": 1059.0
             }
           ]
         },
-        "native_peak_bytes": 40596446.0,
+        "native_solve": {
+          "operations": 8809.0,
+          "nodes_created": 48056.0,
+          "live_nodes_start": 1905.0,
+          "live_nodes_end": 49961.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 60818.0,
+              "misses": 93262.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 1953.0,
+              "misses": 49962.0,
+              "evictions": 0.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 26317598.0,
         "timings": {
-          "parse": 0.011100053787231445,
-          "prepare": 0.03780078887939453,
-          "solve": 0.18872308731079102,
-          "properties": 0.0,
-          "diagnostics": 0.2879159450531006,
-          "count_exact": 0.0040280818939208984
+          "parse": 0.011010885238647461,
+          "prepare": 0.060101985931396484,
+          "solve": 0.10964107513427734,
+          "properties": 0.00028705596923828125,
+          "diagnostics": 0.03228902816772461,
+          "count_exact": 0.0035409927368164062,
+          "count_nodes": 0.00022792816162109375
         }
       },
       "resources": {
-        "elapsed_seconds": 0.592836458934471,
-        "peak_rss_kib": 42344.0,
-        "cpu_seconds": 1.211551
+        "elapsed_seconds": 0.2685209580231458,
+        "peak_rss_kib": 29628.0,
+        "cpu_seconds": 0.406975
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-a9f98846d305cd6585b17790",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-ef571d60b72a542e2fcb9eb6",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 9.0
+      }
+    },
+    "OneSafe": {
+      "state": "selected",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": {
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "1",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-9dfbdcb3bb071a526414a2c0"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "325",
+        "deadlocks": "45",
+        "verdicts": {
+          "OneSafe": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 60.0,
+        "nodes": 1260.0,
+        "native_stats": {
+          "memory_bytes": 35288478.0,
+          "peak_bytes": 35828646.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 8606.0,
+          "live_nodes": 110859.0,
+          "tasks": 15308.0,
+          "helped_tasks": 6383.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 119496711.0,
+              "executed_tasks": 5277.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 103428100.0,
+              "executed_tasks": 3878.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 106695802.0,
+              "executed_tasks": 3311.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 93225019.0,
+              "executed_tasks": 2842.0
+            }
+          ]
+        },
+        "native_peak_bytes": 35828646.0,
+        "timings": {
+          "parse": 0.01388406753540039,
+          "prepare": 0.03363513946533203,
+          "solve": 0.1848888397216797,
+          "properties": 0.13668394088745117,
+          "diagnostics": 0.0009188652038574219,
+          "count_exact": 0.004531145095825195
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.4251537339296192,
+        "peak_rss_kib": 40368.0,
+        "cpu_seconds": 0.711198
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-9dfbdcb3bb071a526414a2c0",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
       "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
         "SOLVED": 1.0
       }
-    },
-    "OneSafe": {
-      "state": "untested",
-      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "StableMarking": {
       "state": "untested",

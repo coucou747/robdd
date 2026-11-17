@@ -2,24 +2,1827 @@
   "instance": "ViralEpidemic-PT-S04D1C1A02",
   "exams": {
     "StateSpace": {
+      "state": "selected",
+      "model_sha256": "e16b7b213891135d1a7bafc6579b193d03c11f292264ec23a5bafb061d708784",
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-c92992d43b8b92c8f3b1ba55",
+        "data_mcc/runs/pilot-2026-v2/trial-8893b94173abafa0b6b3a791",
+        "data_mcc/runs/pilot-2026-v4/trial-fa711b0c0fbafc69713d8880",
+        "data_mcc/runs/pilot-2026-v4/trial-c4744bb60033c94f188c901c",
+        "data_mcc/runs/pilot-2026-v4/trial-86a561ec6d9eb1ee036a419c",
+        "data_mcc/runs/pilot-2026-v4/trial-8e367abe22a64c0b57ba530f",
+        "data_mcc/runs/pilot-2026-v4/trial-d400351902083e380dc6ae49",
+        "data_mcc/runs/pilot-2026-v4/trial-9b7a456d66c0d545cab24910",
+        "data_mcc/runs/pilot-2026-v4/trial-1ecdf13e14e5b3b479900faf",
+        "data_mcc/runs/pilot-2026-v4/trial-644863a8f569fc61fed87e96",
+        "data_mcc/runs/pilot-2026-v4/trial-96c09c0c4abb9b2e62e4e3a9"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 6,
+        "TIMEOUT": 3
+      },
+      "result": {
+        "states": "99373477213219123216",
+        "deadlocks": "110471766537600",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 252,
+        "state_variables": 126,
+        "exploration": {
+          "symbolic_images": 54,
+          "symbolic_preimages": 0,
+          "rounds": 54,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 189,
+          "event_groups": 24
+        },
+        "symbolic_total": {
+          "symbolic_images": 54,
+          "symbolic_preimages": 0,
+          "rounds": 54,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 189,
+          "event_groups": 24
+        },
+        "reduction": {
+          "variables_before": "254",
+          "variables_after": "252",
+          "paired_variables_after": "252",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 85,
+          "certificates": 84,
+          "discovery_seeds": 127,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "dFactor0",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "PatientZero",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "cFactor0",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor11",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor11",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor211",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor211",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient111",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient112",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient113",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient114",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor212",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor212",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient121",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient122",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient123",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient124",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor213",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor213",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient131",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient132",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient133",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient134",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor214",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor214",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient141",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient142",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient143",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient144",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor12",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor12",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor221",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor221",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient211",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient212",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient213",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient214",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor222",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor222",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient221",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient222",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient223",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient224",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor223",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor223",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient231",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient232",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient233",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient234",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor224",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor224",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient241",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient242",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient243",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient244",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor13",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor13",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor231",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor231",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient311",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient312",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient313",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient314",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor232",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor232",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient321",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient322",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient323",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient324",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor233",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor233",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient331",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient332",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient333",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient334",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor234",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor234",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient341",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient342",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient343",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient344",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor14",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor14",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient41",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor241",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor241",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient411",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient412",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient413",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient414",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient42",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor242",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor242",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient421",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient422",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient423",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient424",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient43",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor243",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor243",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient431",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient432",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient433",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient434",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient44",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "dFactor244",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "cFactor244",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "patient441",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient442",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient443",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "patient444",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "dFactor0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "PatientZero",
+                "patient1",
+                "patient11"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor211"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor211"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient111"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient112"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient113"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient114"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor212"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor212"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient121"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient122"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient123"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient124"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor213"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor213"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient131"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient132"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient133"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient134"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor214"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor214"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient141"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient142"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient143"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient144"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient21"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor221"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor221"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient211"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient212"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient213"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient214"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient22"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor222"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor222"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient221"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient222"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient223"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient224"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient23"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor223"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor223"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient231"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient232"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient233"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient234"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient24"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor224"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor224"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient241"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient242"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient243"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient244"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient31"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor231"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor231"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient311"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient312"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient313"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient314"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient32"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor232"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor232"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient321"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient322"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient323"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient324"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient33"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor233"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor233"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient331"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient332"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient333"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient334"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient34"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor234"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor234"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient341"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient342"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient343"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient344"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient41"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor241"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor241"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient411"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient412"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient413"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient414"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient42"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor242"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor242"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient421"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient422"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient423"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient424"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient43"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor243"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor243"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient431"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient432"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient433"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient434"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient44"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "dFactor244"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "cFactor244"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient441"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient442"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient443"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "patient444"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1710,
+        "native_stats": {
+          "memory_bytes": 84233222,
+          "peak_bytes": 84262636,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 83430,
+          "live_nodes": 240036,
+          "tasks": 95825,
+          "helped_tasks": 67945,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 593401805,
+              "executed_tasks": 25289
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 568416687,
+              "executed_tasks": 24683
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 574613942,
+              "executed_tasks": 23072
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 559887592,
+              "executed_tasks": 22781
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 73591,
+          "nodes_created": 235188,
+          "live_nodes_start": 2890,
+          "live_nodes_end": 238078,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 285608,
+              "misses": 499644,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 108565,
+              "misses": 584061,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 84262636,
+        "timings": {
+          "parse": 0.009531021118164062,
+          "prepare": 0.09962677955627441,
+          "solve": 1.7715671062469482,
+          "properties": 0.002624988555908203,
+          "diagnostics": 0.0026330947875976562,
+          "count_exact": 0.013860940933227539,
+          "count_nodes": 0.0013430118560791016
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.9316215040162206,
+        "peak_rss_kib": 101732,
+        "cpu_seconds": 3.595021
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-644863a8f569fc61fed87e96",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+    },
+    "ReachabilityDeadlock": {
       "state": "no_successful_run",
       "model_sha256": "e16b7b213891135d1a7bafc6579b193d03c11f292264ec23a5bafb061d708784",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-c92992d43b8b92c8f3b1ba55"
+        "data_mcc/runs/pilot-2026-v2/trial-d32dec187c9657c2a27749ab"
       ],
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "TIMEOUT": 1
+        "TIMEOUT": 1.0
       }
-    },
-    "ReachabilityDeadlock": {
-      "state": "untested",
-      "model_sha256": "e16b7b213891135d1a7bafc6579b193d03c11f292264ec23a5bafb061d708784",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "OneSafe": {
       "state": "untested",

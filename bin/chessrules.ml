@@ -5,13 +5,13 @@ let piece=function E.King->"K"|E.Queen->"Q"|E.Rook->"R"|E.Bishop->"B"|E.Knight->
 let material m=String.concat ""(List.filter_map(fun(c,p)->if c=E.White then Some(piece p)else None)m)^"v"^
  String.concat ""(List.filter_map(fun(c,p)->if c=E.Black then Some(piece p)else None)m)
 let ()=
- let selected=ref [] and output=ref "chessrules.md" and implementation=ref "c68" in
- let workers=ref 4 and segments=ref 256 and canonicalization=ref "auto" and list=ref false in
+ let selected=ref [] and output=ref "chessrules.md" and implementation=ref "c68mt" in
+ let workers=ref 4 and segments=ref 256 and canonicalization=ref "none" and list=ref false in
  let options=["--rule",Arg.String(fun id->selected:=id:: !selected),"ID (répétable)";
  "--output",Arg.Set_string output,"Rapport Markdown";"--list-rules",Arg.Set list,"Lister le catalogue";
- "--implementation",Arg.Symbol(["c68";"c68mt"],(:=)implementation),"Backend";
+ "--implementation",Arg.Symbol(["c68";"c68mt"],(:=)implementation),"Backend (défaut : c68mt)";
  "--workers",Arg.Set_int workers,"Travailleurs c68mt";"--segments",Arg.Set_int segments,"Segments c68mt";
- "--canonicalization",Arg.Symbol("auto"::Robdds.Quotient.strategies,(:=)canonicalization),"Canonisation"] in
+ "--canonicalization",Arg.Symbol("auto"::Robdds.Quotient.strategies,(:=)canonicalization),"Canonisation (défaut : none)"] in
  Arg.parse options (fun s->raise(Arg.Bad("Argument inconnu : "^s))) "Vérificateur du catalogue des finales";
  if !list then (List.iter(fun r->Printf.printf "%s\t%s\n" r.R.id r.predicate) R.registry;exit 0);
  let started=Unix.gettimeofday() and results=ref [] and timings=ref [] and technical=ref None and active=ref None in

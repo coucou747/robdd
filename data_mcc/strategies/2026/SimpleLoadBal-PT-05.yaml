@@ -5,19 +5,35 @@
       "state": "selected",
       "model_sha256": "bbc2bc4c65df2ceef9c918b9dcc882cccc3eb86a81a6894d27edbf77a310e574",
       "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "StateSpace",
         "strategy": "bfs-frontier",
-        "relation": "local",
+        "relation": "global",
         "encoding": "binary",
         "order": "pnml",
         "group": 8,
-        "bound": "1",
+        "bound": "auto",
         "workers": 4,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-f6802be5ea46e49c9243453d"
+        "data_mcc/runs/pilot-2026-v2/trial-f6802be5ea46e49c9243453d",
+        "data_mcc/runs/pilot-2026-v2/trial-94353f4f383d6a4dc8ff12f0",
+        "data_mcc/runs/pilot-2026-v4/trial-d6f5c040e7235d809f621253",
+        "data_mcc/runs/pilot-2026-v4/trial-384c9ae8f850aaca01525c6d",
+        "data_mcc/runs/pilot-2026-v4/trial-fa6a1665212e2eeffb483fdf",
+        "data_mcc/runs/pilot-2026-v4/trial-a89d9ae7c9995aa056d2b74c",
+        "data_mcc/runs/pilot-2026-v4/trial-5f101192daf2939746f750fb",
+        "data_mcc/runs/pilot-2026-v4/trial-ed8a6a16d0f84e530497b666",
+        "data_mcc/runs/pilot-2026-v4/trial-cdafc2639052c424fe39e9a8",
+        "data_mcc/runs/pilot-2026-v4/trial-506f9fb77659bb163e65acc6",
+        "data_mcc/runs/pilot-2026-v4/trial-d1bf38a0beec7dc8ac5d5312"
       ],
       "properties_sha256": null,
       "result": {
@@ -27,71 +43,870 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 118,
-        "nodes": 4932,
+        "variables": 92,
+        "state_variables": 46,
+        "exploration": {
+          "symbolic_images": 44,
+          "symbolic_preimages": 0,
+          "rounds": 44,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 180,
+          "event_groups": 23
+        },
+        "symbolic_total": {
+          "symbolic_images": 44,
+          "symbolic_preimages": 0,
+          "rounds": 44,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 180,
+          "event_groups": 23
+        },
+        "reduction": {
+          "variables_before": "118",
+          "variables_after": "92",
+          "paired_variables_after": "92",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 27,
+          "certificates": 10,
+          "discovery_seeds": 59,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "P-client_idle_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_idle_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_idle_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_idle_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_idle_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_waiting_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_waiting_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_waiting_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_waiting_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_waiting_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-client_request_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_request_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_request_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_request_4",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_request_5",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_ack_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_ack_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_ack_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_ack_4",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-client_ack_5",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_idle_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_idle_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_waiting_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_waiting_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_processed_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_processed_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_notification_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_notification_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_notification_ack_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_notification_ack_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-server_request_1_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_1_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_2_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_2_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_3_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_3_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_4_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_4_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_5_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-server_request_5_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_idle_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_routing_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_routing_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_routing_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_routing_1_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_routing_1_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_balancing_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-lb_load_1_0",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_1_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_1_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_1_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_1_4",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_1_5",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_2_0",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_2_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_2_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_2_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_2_4",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-lb_load_2_5",
+              "bound": "1",
+              "certificate": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "P-client_idle_1",
+                "P-client_waiting_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_idle_2",
+                "P-client_waiting_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_idle_3",
+                "P-client_waiting_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_idle_4",
+                "P-client_waiting_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_idle_5",
+                "P-client_waiting_5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_request_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_request_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_request_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_request_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_request_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_ack_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_ack_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_ack_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_ack_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-client_ack_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_idle_1",
+                "P-server_processed_1",
+                "P-server_notification_1",
+                "P-server_notification_ack_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_idle_2",
+                "P-server_processed_2",
+                "P-server_notification_2",
+                "P-server_notification_ack_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_waiting_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_waiting_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_3_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_3_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_4_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_4_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_5_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-server_request_5_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_idle_1",
+                "P-lb_routing_1_1",
+                "P-lb_routing_1_2",
+                "P-lb_routing_1_3",
+                "P-lb_routing_1_4",
+                "P-lb_routing_1_5",
+                "P-lb_balancing_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_1_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_1_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_1_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_2_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_2_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-lb_load_2_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 3722,
         "native_stats": {
-          "memory_bytes": 562949726,
-          "peak_bytes": 563165582,
+          "memory_bytes": 153601334,
+          "peak_bytes": 153858806,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 19083,
-          "live_nodes": 4708734,
-          "tasks": 382564,
-          "helped_tasks": 253413,
+          "operations": 61170,
+          "live_nodes": 392579,
+          "tasks": 88654,
+          "helped_tasks": 52956,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 5808642839,
-              "executed_tasks": 103463
+              "cpu_ns": 695098325,
+              "executed_tasks": 24631
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 5275179453,
-              "executed_tasks": 93364
+              "cpu_ns": 644860844,
+              "executed_tasks": 22169
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 5440366083,
-              "executed_tasks": 94297
+              "cpu_ns": 622340382,
+              "executed_tasks": 20782
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 5435037092,
-              "executed_tasks": 91440
+              "cpu_ns": 630344632,
+              "executed_tasks": 21072
             }
           ]
         },
-        "native_peak_bytes": 563165582,
+        "native_solve": {
+          "operations": 34245,
+          "nodes_created": 384083,
+          "live_nodes_start": 5881,
+          "live_nodes_end": 389964,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 254666,
+              "misses": 671855,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 143157,
+              "misses": 1363297,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 153858806,
         "timings": {
-          "parse": 0.01961684226989746,
-          "prepare": 0.08962416648864746,
-          "solve": 9.584429025650024,
-          "properties": 9.5367431640625e-07,
-          "diagnostics": 0.016518115997314453,
-          "count_exact": 0.018962860107421875
+          "parse": 0.019685983657836914,
+          "prepare": 0.17590117454528809,
+          "solve": 1.2770709991455078,
+          "properties": 0.001481771469116211,
+          "diagnostics": 0.002006053924560547,
+          "count_exact": 0.027743101119995117,
+          "count_nodes": 0.0006740093231201172
         }
       },
       "resources": {
-        "elapsed_seconds": 9.8546734880656,
-        "peak_rss_kib": 608728,
-        "cpu_seconds": 24.550985999999998
+        "elapsed_seconds": 1.599718897137791,
+        "peak_rss_kib": 164132,
+        "cpu_seconds": 3.395651
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-f6802be5ea46e49c9243453d",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
-      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
-      "campaign": "pilot-2026-v2",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-506f9fb77659bb163e65acc6",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "SOLVED": 1
+        "SOLVED": 9
       }
     },
     "ReachabilityDeadlock": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "bbc2bc4c65df2ceef9c918b9dcc882cccc3eb86a81a6894d27edbf77a310e574",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "exam": "ReachabilityDeadlock",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "1",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-87e6643d01011b92fca32ff2"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "116176",
+        "deadlocks": "0",
+        "verdicts": {
+          "deadlock": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 118.0,
+        "nodes": 4932.0,
+        "native_stats": {
+          "memory_bytes": 562950470.0,
+          "peak_bytes": 563147942.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 19085.0,
+          "live_nodes": 4708734.0,
+          "tasks": 382171.0,
+          "helped_tasks": 253953.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 5575036453.0,
+              "executed_tasks": 105568.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 5386855043.0,
+              "executed_tasks": 92022.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 5194752846.0,
+              "executed_tasks": 93054.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 5192856526.0,
+              "executed_tasks": 91527.0
+            }
+          ]
+        },
+        "native_peak_bytes": 563147942.0,
+        "timings": {
+          "parse": 0.017848968505859375,
+          "prepare": 0.08859014511108398,
+          "solve": 9.123589992523193,
+          "properties": 0.0,
+          "diagnostics": 0.02244281768798828,
+          "count_exact": 0.01620316505432129
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 9.370542095042765,
+        "peak_rss_kib": 608896.0,
+        "cpu_seconds": 23.796669
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-87e6643d01011b92fca32ff2",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "OneSafe": {
       "state": "untested",

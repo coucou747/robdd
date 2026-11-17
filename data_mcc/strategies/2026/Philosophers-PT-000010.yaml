@@ -2,24 +2,629 @@
   "instance": "Philosophers-PT-000010",
   "exams": {
     "StateSpace": {
+      "state": "selected",
+      "model_sha256": "a7596b0db9fac3d13fd1370038173ded15c49e5a46167b8488f9a4c374602453",
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-defbc10bc284d47ee91510a5",
+        "data_mcc/runs/pilot-2026-v2/trial-13e7f06bb1b4672ec601be0a",
+        "data_mcc/runs/pilot-2026-v4/trial-2569a0c3824af57e99063cb7",
+        "data_mcc/runs/pilot-2026-v4/trial-7d322cd326a8bff993d8c6a4",
+        "data_mcc/runs/pilot-2026-v4/trial-4c6037bcec01a8f8b9e6ec74",
+        "data_mcc/runs/pilot-2026-v4/trial-676c71329ff8f8ebe80177c8",
+        "data_mcc/runs/pilot-2026-v4/trial-4b575c2194341e4c183ed52e",
+        "data_mcc/runs/pilot-2026-v4/trial-4ee6262431c5fe6f8cc56daf",
+        "data_mcc/runs/pilot-2026-v4/trial-4fea7c47652eabd279e710ee",
+        "data_mcc/runs/pilot-2026-v4/trial-1c86e9465226a11c9ef64fef",
+        "data_mcc/runs/pilot-2026-v4/trial-9d02673ed7f270375d1acc2f"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 9
+      },
+      "result": {
+        "states": "59049",
+        "deadlocks": "2",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 60,
+        "state_variables": 30,
+        "exploration": {
+          "symbolic_images": 11,
+          "symbolic_preimages": 0,
+          "rounds": 11,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 50,
+          "event_groups": 7
+        },
+        "symbolic_total": {
+          "symbolic_images": 11,
+          "symbolic_preimages": 0,
+          "rounds": 11,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 50,
+          "event_groups": 7
+        },
+        "reduction": {
+          "variables_before": "100",
+          "variables_after": "60",
+          "paired_variables_after": "60",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 50,
+          "certificates": 20,
+          "discovery_seeds": 50,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Think_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Think_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Fork_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch1_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Catch2_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Eat_10",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Think_1",
+                "Catch1_1",
+                "Catch2_1",
+                "Eat_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_2",
+                "Catch1_2",
+                "Catch2_2",
+                "Eat_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_3",
+                "Catch1_3",
+                "Catch2_3",
+                "Eat_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_4",
+                "Catch1_4",
+                "Catch2_4",
+                "Eat_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_5",
+                "Catch1_5",
+                "Catch2_5",
+                "Eat_5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_6",
+                "Catch1_6",
+                "Catch2_6",
+                "Eat_6"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_7",
+                "Catch1_7",
+                "Catch2_7",
+                "Eat_7"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_8",
+                "Catch1_8",
+                "Catch2_8",
+                "Eat_8"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_9",
+                "Catch1_9",
+                "Catch2_9",
+                "Eat_9"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Think_10",
+                "Catch1_10",
+                "Catch2_10",
+                "Eat_10"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Fork_10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 6127,
+        "native_stats": {
+          "memory_bytes": 26702942,
+          "peak_bytes": 26872670,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 19073,
+          "live_nodes": 44953,
+          "tasks": 14546,
+          "helped_tasks": 8053,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 86581557,
+              "executed_tasks": 5482
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 75959489,
+              "executed_tasks": 3475
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 73595735,
+              "executed_tasks": 2837
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 72951627,
+              "executed_tasks": 2752
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 14098,
+          "nodes_created": 29398,
+          "live_nodes_start": 1445,
+          "live_nodes_end": 30843,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 24092,
+              "misses": 38856,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 19704,
+              "misses": 185896,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 26872670,
+        "timings": {
+          "parse": 0.002610921859741211,
+          "prepare": 0.04113507270812988,
+          "solve": 0.1982409954071045,
+          "properties": 0.0002758502960205078,
+          "diagnostics": 0.0013709068298339844,
+          "count_exact": 0.025844097137451172,
+          "count_nodes": 0.001077890396118164
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.3209463651292026,
+        "peak_rss_kib": 30040,
+        "cpu_seconds": 0.514149
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-1c86e9465226a11c9ef64fef",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+    },
+    "ReachabilityDeadlock": {
       "state": "no_successful_run",
       "model_sha256": "a7596b0db9fac3d13fd1370038173ded15c49e5a46167b8488f9a4c374602453",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-defbc10bc284d47ee91510a5"
+        "data_mcc/runs/pilot-2026-v2/trial-7d498425c59264f633d01461"
       ],
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "TIMEOUT": 1
+        "TIMEOUT": 1.0
       }
-    },
-    "ReachabilityDeadlock": {
-      "state": "untested",
-      "model_sha256": "a7596b0db9fac3d13fd1370038173ded15c49e5a46167b8488f9a4c374602453",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "OneSafe": {
       "state": "untested",

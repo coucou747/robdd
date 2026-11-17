@@ -22,10 +22,12 @@ Les options explicites remplacent celles du YAML, puis les valeurs par défaut. 
 
 ## Solveur
 
-- `--strategy bfs-frontier|bfs-reached|saturation|explicit` ; l'oracle explicite propose StateSpace et ReachabilityDeadlock.
-- `--relation local|partitioned|global` ; saturation emploie les relations locales ou partitionnées.
-- `--encoding binary|one-hot|nupn` ; `--bound N` fixe la borne uniforme, 1 par défaut.
-- `--order pnml|interaction|nupn|leaf-6|hybrid` ; PNML entrelace les copies des bits ; leaf-6 groupe des champs couplés dans des blocs de six variables ; hybride combine le degré et ce groupement.
+La [version v4](ALGORITHMS_STATUS.md) détaille les mises à jour sans copie, les nouveaux moteurs, les métriques et les commandes de préparation/campagne. La [spécification algorithmique](../mcc_algorithms.md) distingue les fermetures actuelles de la saturation récursive restant à développer.
+
+- `--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit` ; l'oracle explicite propose StateSpace et ReachabilityDeadlock.
+- `--relation local|partitioned|global` ; la relation globale est réservée aux deux BFS ; les autres moteurs emploient les événements locaux ou partitionnés.
+- `--encoding binary|one-hot|nupn` ; `--bound auto` utilise les bornes certifiées par place (1 sans preuve), `--bound N` impose un plafond uniforme.
+- `--order pnml|interaction|nupn|leaf-6|hybrid` ; les copies temporaires nécessaires restent entrelacées ; leaf-6 groupe des champs couplés dans des blocs de six variables ; hybride combine le degré et ce groupement.
 - `--group 1|8|32` dans la grille ; toute taille positive est acceptée en exécution directe.
 
 NUPN vérifie l'arbre, les références et la couverture des places. Son encodage compact n'est accepté que si la somme des jetons de chaque groupe vaut initialement au plus 1 et ne croît dans aucune transition. Une déclaration `safe` seule n'est pas une preuve. Les unités nécessitant un invariant plus fort renvoient `UNSUPPORTED`.
@@ -75,15 +77,17 @@ Cette fixture est vivante au niveau coloré, même si certaines liaisons dépli�
 
 ## Après le premier pilote
 
-Le premier pilote a épuisé ses deux heures sur un seul modèle, sans succès. Le [bilan et la correction de l’ordonnanceur](PILOT_2026.md) expliquent les 429 essais et la relance recommandée. La version corrigée commence par une base sur chaque famille, puis alterne modèles, examens et configurations ; elle publie les sélections après chaque essai et ne mélange pas les campagnes de solveurs différents.
+Le premier pilote a épuisé ses deux heures sur un seul modèle, sans succès. Le [bilan et la correction de l’ordonnanceur](PILOT_2026.md) expliquent les 429 essais et la relance recommandée. La version v4 compare d’abord les profils des algorithmes sur les petits modèles, puis alterne modèles, examens et réglages ; elle publie les sélections après chaque essai et ne mélange pas les campagnes de solveurs différents.
 
 ```sh
 # Plan sans exécution ni cgroup.
 _build/default/bin/mcc.exe sweep --edition 2026 --plan 20
 
 # Dans le terminal délégué : essai court, puis prolongation si concluant.
-_build/default/bin/mcc.exe sweep --edition 2026 --budget 5m --campaign pilot-2026-v2
-_build/default/bin/mcc.exe sweep --edition 2026 --budget 2h --campaign pilot-2026-v2
+_build/default/bin/mcc.exe sweep --edition 2026 --budget 5m --campaign pilot-2026-v4 \
+  --preparation data_mcc/runs/preparation-2026-v4.json
+_build/default/bin/mcc.exe sweep --edition 2026 --budget 8h --campaign pilot-2026-v4 \
+  --preparation data_mcc/runs/preparation-2026-v4.json
 ```
 
 Le JSON final est un résumé compact ; `--verbose` inclut aussi tous les identifiants d’essai. Les fichiers `campaign.json` conservent toujours la liste complète pour la reprise. Les refus NUPN dont la cause est indépendante de la configuration permettent d’éviter les essais redondants ; les timeouts ne sont pas interprétés comme des incompatibilités générales.

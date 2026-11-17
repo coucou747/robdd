@@ -5,20 +5,45 @@
       "state": "selected",
       "model_sha256": "ef2b1e5a62f91153c1351ba084e0d70fd4ef5441d072b3f6f7d508b4802672b0",
       "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "StateSpace",
         "strategy": "bfs-frontier",
         "relation": "local",
         "encoding": "binary",
-        "order": "pnml",
-        "group": 8.0,
-        "bound": "1",
-        "workers": 4.0,
+        "order": "leaf-6",
+        "group": 1,
+        "bound": "auto",
+        "workers": 4,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-6012a543f53e77d0c5610c4d",
-        "data_mcc/runs/pilot-2026-v2/trial-75bed2c196a6e30b9b7bb3a9"
+        "data_mcc/runs/pilot-2026-v2/trial-75bed2c196a6e30b9b7bb3a9",
+        "data_mcc/runs/pilot-2026-v2/trial-031966389cf3f1b245af9d71",
+        "data_mcc/runs/pilot-2026-v4/trial-c8ddd65028d19e0335a4ee82",
+        "data_mcc/runs/pilot-2026-v4/trial-204bb854d3b8e2e31ddbd240",
+        "data_mcc/runs/pilot-2026-v4/trial-c95c2b8c6db1c2fc5753d49c",
+        "data_mcc/runs/pilot-2026-v4/trial-2190f342df286e36471f3bf0",
+        "data_mcc/runs/pilot-2026-v4/trial-78a48dbb5f49b535324ee16b",
+        "data_mcc/runs/pilot-2026-v4/trial-10399c72bc6d2ecd76967e6c",
+        "data_mcc/runs/pilot-2026-v4/trial-73ecb5c5f71e3a01f3c3bd94",
+        "data_mcc/runs/pilot-2026-v4/trial-b0b5728c8e8f50150fa7aa84",
+        "data_mcc/runs/pilot-2026-v4/trial-a214241f4d8f3e6b1672c261",
+        "data_mcc/runs/pilot-2026-v4/trial-093da5bbfc64b6e5a95708e9",
+        "data_mcc/runs/pilot-2026-v4/trial-24d131f4440e46fe63368f5b",
+        "data_mcc/runs/pilot-2026-v4/trial-748031b8666802a6382d8a37",
+        "data_mcc/runs/pilot-2026-v4/trial-fecdc8c10ca75ce6eea95784",
+        "data_mcc/runs/pilot-2026-v4/trial-124da06ffce366260c46c227",
+        "data_mcc/runs/pilot-2026-v4/trial-daca647abbcf0178cde34366",
+        "data_mcc/runs/pilot-2026-v4/trial-f70f7ddce87cba7dde093f7a",
+        "data_mcc/runs/pilot-2026-v4/trial-20504fdd4620be031a9e8a4d",
+        "data_mcc/runs/pilot-2026-v4/trial-848ff94af11152aa89b3e7f9"
       ],
       "properties_sha256": null,
       "result": {
@@ -28,82 +53,467 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 76.0,
-        "nodes": 737.0,
-        "native_stats": {
-          "memory_bytes": 22861726.0,
-          "peak_bytes": 22986334.0,
-          "memory_limit": 12884901888.0,
-          "collections": 0.0,
-          "gc_ns": 0.0,
-          "operations": 1766.0,
-          "live_nodes": 71541.0,
-          "tasks": 9093.0,
-          "helped_tasks": 4416.0,
-          "refused_reservations": 0.0,
-          "workers": [
+        "variables": 16,
+        "state_variables": 16,
+        "exploration": {
+          "symbolic_images": 480,
+          "symbolic_preimages": 0,
+          "rounds": 15,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32,
+          "relational_events": 0,
+          "event_groups": 32
+        },
+        "symbolic_total": {
+          "symbolic_images": 480,
+          "symbolic_preimages": 0,
+          "rounds": 15,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32,
+          "relational_events": 0,
+          "event_groups": 32
+        },
+        "reduction": {
+          "variables_before": "76",
+          "variables_after": "16",
+          "paired_variables_after": "32",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 38,
+          "certificates": 11,
+          "discovery_seeds": 38,
+          "discovery_truncated": false,
+          "bounds": [
             {
-              "cpu_id": 0.0,
-              "cpu_ns": 95127704.0,
-              "executed_tasks": 3907.0
+              "place": "MesBuffReply_2_1",
+              "bound": "1",
+              "certificate": true
             },
             {
-              "cpu_id": 1.0,
-              "cpu_ns": 72591847.0,
-              "executed_tasks": 1975.0
+              "place": "Modify_2_2",
+              "bound": "1",
+              "certificate": true
             },
             {
-              "cpu_id": 2.0,
-              "cpu_ns": 74861882.0,
-              "executed_tasks": 1865.0
+              "place": "WaitMutex_1_1",
+              "bound": "1",
+              "certificate": true
             },
             {
-              "cpu_id": 3.0,
-              "cpu_ns": 63152909.0,
-              "executed_tasks": 1346.0
+              "place": "all_passive_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_active_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "MesBuffReply_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_active_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Mutex_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Mutex_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "MesBuffReply_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_passive_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "MesBuffReply_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_1_1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "MesBuffReply_2_1",
+                "WaitMutex_1_1",
+                "Message_2_2",
+                "all_active_1",
+                "Modify_1_1",
+                "WaitMutex_1_2",
+                "Acknowledge_2_2",
+                "RecBuff_2_1",
+                "updating_2_1",
+                "Acknowledge_2_1",
+                "RecBuff_2_2",
+                "updating_2_2",
+                "Modify_1_2",
+                "MesBuffReply_2_2",
+                "Message_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "all_passive_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Modify_2_2",
+                "Modify_2_1",
+                "MesBuffReply_1_2",
+                "WaitMutex_2_2",
+                "Message_1_2",
+                "all_active_2",
+                "RecBuff_1_1",
+                "updating_1_1",
+                "Acknowledge_1_2",
+                "updating_1_2",
+                "RecBuff_1_2",
+                "Acknowledge_1_1",
+                "WaitMutex_2_1",
+                "MesBuffReply_1_1",
+                "Message_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "all_passive_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Mutex_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Mutex_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
             }
           ]
         },
-        "native_peak_bytes": 22986334.0,
+        "nodes": 99,
+        "native_stats": {
+          "memory_bytes": 9392278,
+          "peak_bytes": 9397382,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 8602,
+          "live_nodes": 4867,
+          "tasks": 1423,
+          "helped_tasks": 0,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 4632824,
+              "executed_tasks": 687
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 2822079,
+              "executed_tasks": 414
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 1354631,
+              "executed_tasks": 161
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 1486510,
+              "executed_tasks": 161
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 1065,
+          "nodes_created": 4163,
+          "live_nodes_start": 181,
+          "live_nodes_end": 4344,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 930,
+              "misses": 6742,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 72,
+              "misses": 14961,
+              "evictions": 14474
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9397382,
         "timings": {
-          "parse": 0.0016858577728271484,
-          "prepare": 0.015655040740966797,
-          "solve": 0.19046807289123535,
-          "properties": 9.5367431640625e-07,
-          "diagnostics": 0.0006899833679199219,
-          "count_exact": 0.0027790069580078125
+          "parse": 0.001744985580444336,
+          "prepare": 0.03341794013977051,
+          "solve": 0.0209810733795166,
+          "properties": 0.00019884109497070312,
+          "diagnostics": 0.0004210472106933594,
+          "count_exact": 0.001068115234375,
+          "count_nodes": 0.00023293495178222656
         }
       },
       "resources": {
-        "elapsed_seconds": 0.25660265306942165,
-        "peak_rss_kib": 23388.0,
-        "cpu_seconds": 0.445814
+        "elapsed_seconds": 0.10069475090131164,
+        "peak_rss_kib": 14852,
+        "cpu_seconds": 0.07672999999999999
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-6012a543f53e77d0c5610c4d",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
-      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
-      "campaign": "pilot-2026-v2",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-848ff94af11152aa89b3e7f9",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "SOLVED": 2.0
+        "SOLVED": 18
       }
     },
     "ReachabilityDeadlock": {
       "state": "selected",
       "model_sha256": "ef2b1e5a62f91153c1351ba084e0d70fd4ef5441d072b3f6f7d508b4802672b0",
       "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
         "exam": "ReachabilityDeadlock",
-        "strategy": "bfs-frontier",
+        "strategy": "hierarchical-closure",
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
         "group": 8.0,
-        "bound": "1",
+        "bound": "auto",
         "workers": 4.0,
         "timeout": 30.0,
         "memory": "16GiB"
       },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-aae37c5a05b63b6aaf8dcbae"
+        "data_mcc/runs/pilot-2026-v2/trial-aae37c5a05b63b6aaf8dcbae",
+        "data_mcc/runs/pilot-2026-v2/trial-e447c686bf192ad344e18b71",
+        "data_mcc/runs/pilot-2026-v4/trial-bfe446a1314d72a63c99c627",
+        "data_mcc/runs/pilot-2026-v4/trial-3d713ab5c645a5b4cfc43af0",
+        "data_mcc/runs/pilot-2026-v4/trial-9ab060b02a76dfc7fab485d3",
+        "data_mcc/runs/pilot-2026-v4/trial-5ce2ac1dfdce782a94f728f2",
+        "data_mcc/runs/pilot-2026-v4/trial-68db7e390549f80ea926a5a0",
+        "data_mcc/runs/pilot-2026-v4/trial-7c2b2bd61d5e65e0232ab831",
+        "data_mcc/runs/pilot-2026-v4/trial-594569534243b54676e586a8",
+        "data_mcc/runs/pilot-2026-v4/trial-b092a00b65ba2bb3d299731b",
+        "data_mcc/runs/pilot-2026-v4/trial-aa00b89cd181777ebc9c61cd"
       ],
       "properties_sha256": null,
       "result": {
@@ -115,63 +525,432 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 76.0,
-        "nodes": 737.0,
+        "variables": 16.0,
+        "state_variables": 16.0,
+        "exploration": {
+          "symbolic_images": 372.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 116.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 0.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 372.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 116.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 0.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "76",
+          "variables_after": "16",
+          "paired_variables_after": "32",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 38.0,
+          "certificates": 11.0,
+          "discovery_seeds": 38.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "MesBuffReply_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_passive_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_active_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "MesBuffReply_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_active_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Mutex_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RecBuff_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Mutex_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Acknowledge_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "updating_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Active_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Modify_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "MesBuffReply_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "WaitMutex_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "all_passive_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "MesBuffReply_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Message_1_1",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "MesBuffReply_2_1",
+                "WaitMutex_1_1",
+                "Message_2_2",
+                "all_active_1",
+                "Modify_1_1",
+                "WaitMutex_1_2",
+                "Acknowledge_2_2",
+                "RecBuff_2_1",
+                "updating_2_1",
+                "Acknowledge_2_1",
+                "RecBuff_2_2",
+                "updating_2_2",
+                "Modify_1_2",
+                "MesBuffReply_2_2",
+                "Message_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Modify_2_2",
+                "Modify_2_1",
+                "MesBuffReply_1_2",
+                "WaitMutex_2_2",
+                "Message_1_2",
+                "all_active_2",
+                "RecBuff_1_1",
+                "updating_1_1",
+                "Acknowledge_1_2",
+                "updating_1_2",
+                "RecBuff_1_2",
+                "Acknowledge_1_1",
+                "WaitMutex_2_1",
+                "MesBuffReply_1_1",
+                "Message_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "all_passive_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Mutex_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Mutex_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "all_passive_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 141.0,
         "native_stats": {
-          "memory_bytes": 22575326.0,
-          "peak_bytes": 22666742.0,
+          "memory_bytes": 9289590.0,
+          "peak_bytes": 9342870.0,
           "memory_limit": 12884901888.0,
           "collections": 0.0,
           "gc_ns": 0.0,
-          "operations": 1768.0,
-          "live_nodes": 71541.0,
-          "tasks": 9490.0,
-          "helped_tasks": 4832.0,
+          "operations": 8680.0,
+          "live_nodes": 5007.0,
+          "tasks": 2266.0,
+          "helped_tasks": 0.0,
           "refused_reservations": 0.0,
           "workers": [
             {
               "cpu_id": 0.0,
-              "cpu_ns": 94438296.0,
-              "executed_tasks": 4086.0
+              "cpu_ns": 6775197.0,
+              "executed_tasks": 1081.0
             },
             {
               "cpu_id": 1.0,
-              "cpu_ns": 72225620.0,
-              "executed_tasks": 2011.0
+              "cpu_ns": 3445694.0,
+              "executed_tasks": 650.0
             },
             {
               "cpu_id": 2.0,
-              "cpu_ns": 69146222.0,
-              "executed_tasks": 1866.0
+              "cpu_ns": 2084824.0,
+              "executed_tasks": 287.0
             },
             {
               "cpu_id": 3.0,
-              "cpu_ns": 65813002.0,
-              "executed_tasks": 1527.0
+              "cpu_ns": 1642349.0,
+              "executed_tasks": 248.0
             }
           ]
         },
-        "native_peak_bytes": 22666742.0,
+        "native_solve": {
+          "operations": 1141.0,
+          "nodes_created": 3687.0,
+          "live_nodes_start": 177.0,
+          "live_nodes_end": 3864.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 2362.0,
+              "misses": 4889.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 357.0,
+              "misses": 16028.0,
+              "evictions": 15454.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9342870.0,
         "timings": {
-          "parse": 0.0019068717956542969,
-          "prepare": 0.014732122421264648,
-          "solve": 0.1843419075012207,
-          "properties": 2.1457672119140625e-06,
-          "diagnostics": 0.001979827880859375,
-          "count_exact": 0.0019099712371826172
+          "parse": 0.0017428398132324219,
+          "prepare": 0.03301215171813965,
+          "solve": 0.035331010818481445,
+          "properties": 0.00019478797912597656,
+          "diagnostics": 0.0015859603881835938,
+          "count_exact": 0.0009360313415527344,
+          "count_nodes": 0.00026798248291015625
         }
       },
       "resources": {
-        "elapsed_seconds": 0.2653688930440694,
-        "peak_rss_kib": 23680.0,
-        "cpu_seconds": 0.439289
+        "elapsed_seconds": 0.12767208204604685,
+        "peak_rss_kib": 15092.0,
+        "cpu_seconds": 0.098228
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-aae37c5a05b63b6aaf8dcbae",
-      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
-      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
-      "campaign": "pilot-2026-v2",
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-7c2b2bd61d5e65e0232ab831",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "SOLVED": 1.0
+        "SOLVED": 9.0
       }
     },
     "OneSafe": {
@@ -183,9 +962,9 @@
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 8,
+        "group": 8.0,
         "bound": "1",
-        "workers": 4,
+        "workers": 4.0,
         "timeout": 30.0,
         "memory": "16GiB"
       },
@@ -202,43 +981,43 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 76,
-        "nodes": 737,
+        "variables": 76.0,
+        "nodes": 737.0,
         "native_stats": {
-          "memory_bytes": 22734534,
-          "peak_bytes": 22991614,
-          "memory_limit": 12884901888,
-          "collections": 0,
-          "gc_ns": 0,
-          "operations": 4122,
-          "live_nodes": 71541,
-          "tasks": 10768,
-          "helped_tasks": 4608,
-          "refused_reservations": 0,
+          "memory_bytes": 22734534.0,
+          "peak_bytes": 22991614.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 4122.0,
+          "live_nodes": 71541.0,
+          "tasks": 10768.0,
+          "helped_tasks": 4608.0,
+          "refused_reservations": 0.0,
           "workers": [
             {
-              "cpu_id": 0,
-              "cpu_ns": 97918179,
-              "executed_tasks": 4572
+              "cpu_id": 0.0,
+              "cpu_ns": 97918179.0,
+              "executed_tasks": 4572.0
             },
             {
-              "cpu_id": 1,
-              "cpu_ns": 74911739,
-              "executed_tasks": 2574
+              "cpu_id": 1.0,
+              "cpu_ns": 74911739.0,
+              "executed_tasks": 2574.0
             },
             {
-              "cpu_id": 2,
-              "cpu_ns": 74575463,
-              "executed_tasks": 2085
+              "cpu_id": 2.0,
+              "cpu_ns": 74575463.0,
+              "executed_tasks": 2085.0
             },
             {
-              "cpu_id": 3,
-              "cpu_ns": 64794399,
-              "executed_tasks": 1537
+              "cpu_id": 3.0,
+              "cpu_ns": 64794399.0,
+              "executed_tasks": 1537.0
             }
           ]
         },
-        "native_peak_bytes": 22991614,
+        "native_peak_bytes": 22991614.0,
         "timings": {
           "parse": 0.0015978813171386719,
           "prepare": 0.015700101852416992,
@@ -250,7 +1029,7 @@
       },
       "resources": {
         "elapsed_seconds": 0.3073635040782392,
-        "peak_rss_kib": 23668,
+        "peak_rss_kib": 23668.0,
         "cpu_seconds": 0.504282
       },
       "selected_run": "data_mcc/runs/pilot-2026-v2/trial-71700aa5f50e0e5319e3a8f9",
@@ -258,7 +1037,7 @@
       "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "SOLVED": 1
+        "SOLVED": 1.0
       }
     },
     "StableMarking": {

@@ -2,24 +2,692 @@
   "instance": "CSRepetitions-PT-03",
   "exams": {
     "StateSpace": {
+      "state": "selected",
+      "model_sha256": "ed172a5720ee9fd45afee6caf8f3dc39b733f8a510a9e83225ca1c2b41a1f551",
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-8d00bf2adf1792f9b2d5b94e",
+        "data_mcc/runs/pilot-2026-v2/trial-8ac8c9539c05d8661d675a51",
+        "data_mcc/runs/pilot-2026-v4/trial-e0afe69989e8918706ee3f52",
+        "data_mcc/runs/pilot-2026-v4/trial-70a8f6b3a95f8bdd814fa797",
+        "data_mcc/runs/pilot-2026-v4/trial-6af98782ef6233b4028f69b5",
+        "data_mcc/runs/pilot-2026-v4/trial-0ec41eabcf17359dceb09b24",
+        "data_mcc/runs/pilot-2026-v4/trial-62c92f5c111d083c6304ef98",
+        "data_mcc/runs/pilot-2026-v4/trial-b339748c48c9a3f0e3b0428f",
+        "data_mcc/runs/pilot-2026-v4/trial-0005574fa0c63cd3d52d22bf",
+        "data_mcc/runs/pilot-2026-v4/trial-785aae8d5e5ae917e3c8c7ac",
+        "data_mcc/runs/pilot-2026-v4/trial-03ef72f1cd2192bb1ba12e66"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "TIMEOUT": 8,
+        "SOLVED": 1
+      },
+      "result": {
+        "states": "134074721",
+        "deadlocks": "1",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 122,
+        "state_variables": 61,
+        "exploration": {
+          "symbolic_images": 35,
+          "symbolic_preimages": 0,
+          "rounds": 35,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 81,
+          "event_groups": 11
+        },
+        "symbolic_total": {
+          "symbolic_images": 35,
+          "symbolic_preimages": 0,
+          "rounds": 35,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 81,
+          "event_groups": 11
+        },
+        "reduction": {
+          "variables_before": "464",
+          "variables_after": "122",
+          "paired_variables_after": "122",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 58,
+          "certificates": 13,
+          "discovery_seeds": 57,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Client_Sending_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_1",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_7_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_6",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_9_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_4_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_7",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_8_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_8_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_4",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_7_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_5_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_5",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_6_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_6_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_6_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_5_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Waiting_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_5_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_7_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_9",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_4_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_2",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_4_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_8",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_8_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_9_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "RequestBuffer_3",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "RequestBufferSlots",
+              "bound": "15",
+              "certificate": true
+            },
+            {
+              "place": "Client_Sending_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Waiting_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_9_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Client_Waiting_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Waiting_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "Server_Anwering_2_3",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Client_Sending_1",
+                "Client_Waiting_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Server_Anwering_1_3",
+                "Server_Anwering_7_3",
+                "Server_Anwering_8_3",
+                "Server_Anwering_5_3",
+                "Server_Anwering_6_3",
+                "Server_Anwering_3_3",
+                "Server_Anwering_4_3",
+                "Server_Anwering_9_3",
+                "Server_Waiting_3",
+                "Server_Anwering_2_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "RequestBuffer_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "Server_Anwering_1_1",
+                "Server_Anwering_4_1",
+                "Server_Anwering_3_1",
+                "Server_Anwering_6_1",
+                "Server_Anwering_5_1",
+                "Server_Waiting_1",
+                "Server_Anwering_7_1",
+                "Server_Anwering_8_1",
+                "Server_Anwering_2_1",
+                "Server_Anwering_9_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Server_Anwering_1_2",
+                "Server_Anwering_9_2",
+                "Server_Anwering_2_2",
+                "Server_Anwering_3_2",
+                "Server_Anwering_8_2",
+                "Server_Anwering_7_2",
+                "Server_Anwering_6_2",
+                "Server_Anwering_5_2",
+                "Server_Anwering_4_2",
+                "Server_Waiting_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Client_Sending_9",
+                "Client_Waiting_9"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Client_Waiting_4",
+                "Client_Sending_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "RequestBuffer_6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "Client_Sending_2",
+                "Client_Waiting_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Client_Sending_8",
+                "Client_Waiting_8"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Client_Waiting_3",
+                "Client_Sending_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "RequestBuffer_7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "Client_Sending_7",
+                "Client_Waiting_7"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "RequestBuffer_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "Client_Waiting_5",
+                "Client_Sending_5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "RequestBuffer_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "Client_Waiting_6",
+                "Client_Sending_6"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "RequestBuffer_9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "RequestBuffer_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "RequestBuffer_8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "RequestBuffer_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            },
+            {
+              "places": [
+                "RequestBufferSlots"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "15"
+            }
+          ]
+        },
+        "nodes": 1727,
+        "native_stats": {
+          "memory_bytes": 4552007694,
+          "peak_bytes": 4565698678,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 53757,
+          "live_nodes": 11895320,
+          "tasks": 745184,
+          "helped_tasks": 391857,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 16551546561,
+              "executed_tasks": 193128
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 15518695251,
+              "executed_tasks": 188250
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 15233789944,
+              "executed_tasks": 199479
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 15987132206,
+              "executed_tasks": 164327
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 38613,
+          "nodes_created": 11881904,
+          "live_nodes_start": 8616,
+          "live_nodes_end": 11890520,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 16001851,
+              "misses": 29974559,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 3765992,
+              "misses": 18385210,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 4565698678,
+        "timings": {
+          "parse": 0.005799055099487305,
+          "prepare": 0.0903019905090332,
+          "solve": 23.811048984527588,
+          "properties": 0.035540103912353516,
+          "diagnostics": 0.03586387634277344,
+          "count_exact": 0.011564970016479492,
+          "count_nodes": 0.0006618499755859375
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 24.415517918998376,
+        "peak_rss_kib": 5273348,
+        "cpu_seconds": 66.412542
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-785aae8d5e5ae917e3c8c7ac",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+    },
+    "ReachabilityDeadlock": {
       "state": "no_successful_run",
       "model_sha256": "ed172a5720ee9fd45afee6caf8f3dc39b733f8a510a9e83225ca1c2b41a1f551",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-8d00bf2adf1792f9b2d5b94e"
+        "data_mcc/runs/pilot-2026-v2/trial-e86ff97ecde2aa84c75553df"
       ],
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "BOUND_EXCEEDED": 1.0
       }
-    },
-    "ReachabilityDeadlock": {
-      "state": "untested",
-      "model_sha256": "ed172a5720ee9fd45afee6caf8f3dc39b733f8a510a9e83225ca1c2b41a1f551",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "OneSafe": {
       "state": "untested",

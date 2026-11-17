@@ -2,24 +2,970 @@
   "instance": "LamportFastMutEx-PT-3",
   "exams": {
     "StateSpace": {
+      "state": "selected",
+      "model_sha256": "5e665fbd0c5777e199694a0db0a9592548fc05bbfe61d565d2b3ef8e69d8f234",
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-1d62b12a51687ce14aa09bc7",
+        "data_mcc/runs/pilot-2026-v2/trial-1a733d14018dfc978ab2abed",
+        "data_mcc/runs/pilot-2026-v4/trial-051c5c232793c811b8e25735",
+        "data_mcc/runs/pilot-2026-v4/trial-bd7956a80cfb76fc793ebeb1",
+        "data_mcc/runs/pilot-2026-v4/trial-4dc83f71cb52387e64b357b1",
+        "data_mcc/runs/pilot-2026-v4/trial-1c81f8bbfcd1b9ac18b6522f",
+        "data_mcc/runs/pilot-2026-v4/trial-bac9055e95de96df9311d8c5",
+        "data_mcc/runs/pilot-2026-v4/trial-0e7308b1e7d74604c19f5be2",
+        "data_mcc/runs/pilot-2026-v4/trial-bb6fb8780a4cbaa88293152c",
+        "data_mcc/runs/pilot-2026-v4/trial-1678716345f7f9d281f76f2c",
+        "data_mcc/runs/pilot-2026-v4/trial-be866475db4cac74a23e8fb6"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 8,
+        "TIMEOUT": 1
+      },
+      "result": {
+        "states": "19742",
+        "deadlocks": "0",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80,
+        "state_variables": 40,
+        "exploration": {
+          "symbolic_images": 43,
+          "symbolic_preimages": 0,
+          "rounds": 43,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 156,
+          "event_groups": 20
+        },
+        "symbolic_total": {
+          "symbolic_images": 43,
+          "symbolic_preimages": 0,
+          "rounds": 43,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 156,
+          "event_groups": 20
+        },
+        "reduction": {
+          "variables_before": "200",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 23,
+          "tightened_bounds": 23,
+          "certified_place_bounds": 94,
+          "certificates": 23,
+          "discovery_seeds": 90,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "P-start_1_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-start_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-start_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-start_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "x_0",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "x_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "x_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "x_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "y_0",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "y_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "y_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "y_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-b_0_false",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-b_0_true",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-b_1_false",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-b_1_true",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-b_2_false",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-b_2_true",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-b_3_false",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-b_3_true",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setx_3_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-setx_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setx_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setx_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_5_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_5_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_5_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_5_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ify0_4_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-ify0_4_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ify0_4_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ify0_4_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-sety_9_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-sety_9_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-sety_9_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-sety_9_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ifxi_10_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-ifxi_10_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ifxi_10_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ifxi_10_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_11_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_11_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_11_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_11_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-fordo_12_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-fordo_12_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-fordo_12_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-fordo_12_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_0_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_0_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-wait_0_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-wait_0_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-wait_1_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_2_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_3_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-wait_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-await_13_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-await_13_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-await_13_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-await_13_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_0_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-done_0_1",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-done_0_2",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-done_0_3",
+              "bound": "1",
+              "certificate": false
+            },
+            {
+              "place": "P-done_1_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-done_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_2_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-done_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_3_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-done_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-done_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ifyi_15_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-ifyi_15_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ifyi_15_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-ifyi_15_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-awaity_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-awaity_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-awaity_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-awaity_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-CS_21_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-CS_21_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-CS_21_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-CS_21_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_24_0",
+              "bound": "0",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_24_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_24_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "P-setbi_24_3",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "P-start_1_1",
+                "P-setx_3_1",
+                "P-setbi_5_1",
+                "P-ify0_4_1",
+                "P-sety_9_1",
+                "P-ifxi_10_1",
+                "P-setbi_11_1",
+                "P-fordo_12_1",
+                "P-wait_1_1",
+                "P-done_1_1",
+                "P-ifyi_15_1",
+                "P-awaity_1",
+                "P-CS_21_1",
+                "P-setbi_24_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-start_1_2",
+                "P-setx_3_2",
+                "P-setbi_5_2",
+                "P-ify0_4_2",
+                "P-sety_9_2",
+                "P-ifxi_10_2",
+                "P-setbi_11_2",
+                "P-fordo_12_2",
+                "P-wait_2_1",
+                "P-done_2_1",
+                "P-ifyi_15_2",
+                "P-awaity_2",
+                "P-CS_21_2",
+                "P-setbi_24_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-start_1_3",
+                "P-setx_3_3",
+                "P-setbi_5_3",
+                "P-ify0_4_3",
+                "P-sety_9_3",
+                "P-ifxi_10_3",
+                "P-setbi_11_3",
+                "P-fordo_12_3",
+                "P-wait_3_1",
+                "P-done_3_1",
+                "P-ifyi_15_3",
+                "P-awaity_3",
+                "P-CS_21_3",
+                "P-setbi_24_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "x_0",
+                "x_1",
+                "x_2",
+                "x_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "y_0",
+                "y_1",
+                "y_2",
+                "y_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-b_1_false",
+                "P-b_1_true"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-b_2_false",
+                "P-b_2_true"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-b_3_false",
+                "P-b_3_true"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_0_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_1_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_2_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_3_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-wait_3_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-await_13_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-await_13_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-await_13_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_0_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_1_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_2_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_3_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "P-done_3_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 2780,
+        "native_stats": {
+          "memory_bytes": 83473550,
+          "peak_bytes": 83476790,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 112319,
+          "live_nodes": 227986,
+          "tasks": 38058,
+          "helped_tasks": 6253,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 416251654,
+              "executed_tasks": 17960
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 353607600,
+              "executed_tasks": 11197
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 328674978,
+              "executed_tasks": 4546
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 331113227,
+              "executed_tasks": 4355
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 86300,
+          "nodes_created": 219118,
+          "live_nodes_start": 3923,
+          "live_nodes_end": 223041,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 167432,
+              "misses": 316680,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 74865,
+              "misses": 736977,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 83476790,
+        "timings": {
+          "parse": 0.011600017547607422,
+          "prepare": 0.14891600608825684,
+          "solve": 1.2116801738739014,
+          "properties": 0.001641988754272461,
+          "diagnostics": 0.0020689964294433594,
+          "count_exact": 0.019773006439208984,
+          "count_nodes": 0.0008399486541748047
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.452117265900597,
+        "peak_rss_kib": 89712,
+        "cpu_seconds": 2.447403
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-1678716345f7f9d281f76f2c",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+    },
+    "ReachabilityDeadlock": {
       "state": "no_successful_run",
       "model_sha256": "5e665fbd0c5777e199694a0db0a9592548fc05bbfe61d565d2b3ef8e69d8f234",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-1d62b12a51687ce14aa09bc7"
+        "data_mcc/runs/pilot-2026-v2/trial-daff6fcbc9654697ce547f58"
       ],
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "TIMEOUT": 1
+        "TIMEOUT": 1.0
       }
-    },
-    "ReachabilityDeadlock": {
-      "state": "untested",
-      "model_sha256": "5e665fbd0c5777e199694a0db0a9592548fc05bbfe61d565d2b3ef8e69d8f234",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
     },
     "OneSafe": {
       "state": "untested",

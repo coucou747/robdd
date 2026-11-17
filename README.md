@@ -10,7 +10,7 @@ Les applications suivent trois directions :
 
 Un ROBDD représente un ensemble d’affectations booléennes. Un jeu ou un réseau de Petri devient un ensemble d’états ; une relation sur plusieurs copies des variables décrit ses transitions. Les opérations booléennes, la quantification et les points fixes permettent alors de calculer des ensembles de positions sans les stocker une par une.
 
-La prochaine version MCC prépare les [réductions du nombre de variables](data_mcc/updates/structural-reductions/README.md). Elle est testée et reste à installer après la campagne en cours.
+La version MCC v4 intègre les réductions de variables, les mises à jour locales sans copie, chaining et la worklist de deltas. Voir les [algorithmes, validations et commandes de campagne nocturne](data_mcc/ALGORITHMS_STATUS.md) et la [spécification des algorithmes](mcc_algorithms.md).
 
 ## Sommaire
 
@@ -474,7 +474,7 @@ dune build @test-chessrules-backends --force
 dune build @test-chessrules-full --force
 ```
 
-`--rule ID` sélectionne une règle et peut être répété. Les options `--implementation c68|c68mt`, `--workers`, `--segments` et `--canonicalization` permettent de choisir le moteur. Les codes de sortie distinguent conformité au registre, violation inattendue et erreur technique ; un rapport partiel reste disponible après interruption technique.
+`--rule ID` sélectionne une règle et peut être répété. Par défaut, `chessrules` utilise C68MT avec 4 workers, 256 segments et aucune canonisation (`--canonicalization none`, deux copies des variables). Les options `--implementation c68|c68mt`, `--workers`, `--segments` et `--canonicalization` permettent de choisir le moteur et d'activer explicitement une stratégie canonique. Les codes de sortie distinguent conformité au registre, violation inattendue et erreur technique ; un rapport partiel reste disponible après interruption technique.
 
 Documentation des finales et des règles :
 
@@ -514,7 +514,7 @@ Le [protocole de canonisation](bench/canonical.md) détaille les relations, la q
 
 ## Piste MCC : réseaux de Petri
 
-`Lib_mcc` et `bin/mcc.exe` appliquent le moteur aux réseaux de Petri PNML. L’interpréteur explicite sert d’oracle ; les explorations symboliques utilisent BFS sur l’ensemble atteint, BFS sur frontière ou saturation, avec relations locales, partitionnées ou globales selon leur compatibilité.
+`Lib_mcc` et `bin/mcc.exe` appliquent le moteur aux réseaux de Petri PNML. L’interpréteur explicite sert d’oracle ; les explorations symboliques utilisent BFS sur l’ensemble atteint, BFS sur frontière, chaining, worklist de deltas et fermetures par groupes ou niveaux, avec relations locales, partitionnées ou globales selon leur compatibilité.
 
 Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. LTL utilise un automate de Büchi produit par une version figée de Spot, puis un produit explicite. Les réseaux colorés nécessitent une variante P/T officielle vérifiée ou un convertisseur avec correspondance d’identifiants contrôlée.
 
@@ -540,7 +540,7 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
 dune exec bin/mcc.exe -- --help
 ```
 
-Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. La borne uniforme vaut 1 par défaut ; `--bound N` permet une relance explicite. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
+Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. Par défaut, `--bound auto` utilise les bornes certifiées par place et la borne 1 sans certificat ; `--bound N` impose un plafond uniforme. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
 
 Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Un tir sortant de la borne n’est pas supprimé silencieusement. La limite C68MT de 256 variables reste appliquée.
 
@@ -572,7 +572,7 @@ La [notice du paquet de mise à jour](data_mcc/updates/colored-generics/README.m
 
 ### Campagne mesurée et cgroups
 
-Le pilote utilise un processus neuf par essai, 4 workers, un cgroup de 16 Gio, un budget natif de 12 Gio et au plus 30 secondes par essai. Le budget total par défaut est de deux heures, sans essais simultanés. La sélection concerne les seules configurations réellement exécutées dans la campagne courante ; les échecs et désaccords avec les références sont conservés. Les petites instances sont abordées en premier, avec une configuration de base par famille, puis des tours alternant modèles, examens et configurations. Le pilote actuel parcourt les instances P/T admissibles.
+Le pilote utilise un processus neuf par essai, 4 workers, un cgroup de 16 Gio, un budget natif de 12 Gio et au plus 30 secondes par essai. Le budget total par défaut est de deux heures, sans essais simultanés. La sélection concerne les seules configurations réellement exécutées dans la campagne courante ; les échecs et désaccords avec les références sont conservés. Les petits modèles comparent d’abord neuf profils couvrant les moteurs et les contrôles relationnels, puis des tours alternent modèles, examens et réglages. Le budget peut être porté à 8 h ou 12 h ; il est cumulatif par campagne. Le pilote actuel parcourt les instances P/T admissibles.
 
 Sur une machine Linux avec systemd 254 ou plus récent, ouvrir d’abord un shell délégué depuis le terminal habituel :
 
@@ -589,14 +589,22 @@ Dans ce nouveau shell, revenir à la racine du dépôt puis activer le contrôle
 mcc_group=$(awk -F: '$1=="0" {print $3}' /proc/self/cgroup)
 export MCC_CGROUP_ROOT="/sys/fs/cgroup${mcc_group%/supervisor}"
 printf '+memory\n' > "$MCC_CGROUP_ROOT/cgroup.subtree_control"
+export MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba
+export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
 
-# Test court avec la version corrigée.
-_build/default/bin/mcc.exe sweep \
-  --edition 2026 --budget 5m --campaign pilot-2026-v2
+# Préparer les modèles avant de lancer les mesures.
+_build/default/bin/mcc.exe prepare --edition 2026 --timeout 1 \
+  --report data_mcc/runs/preparation-2026-v4.json
 
-# Prolonger la même campagne jusqu’à deux heures cumulées, après vérification.
+# Test court avec la version actuelle.
 _build/default/bin/mcc.exe sweep \
-  --edition 2026 --budget 2h --campaign pilot-2026-v2
+  --edition 2026 --budget 5m --campaign pilot-2026-v4 \
+  --preparation data_mcc/runs/preparation-2026-v4.json
+
+# Prolonger la même campagne jusqu’à huit heures cumulées, après vérification.
+_build/default/bin/mcc.exe sweep \
+  --edition 2026 --budget 8h --campaign pilot-2026-v4 \
+  --preparation data_mcc/runs/preparation-2026-v4.json
 ```
 
 Pour inspecter les prochaines tâches sans lancer d’essai :
@@ -623,6 +631,7 @@ Documentation MCC :
 - [Guide de la bibliothèque, des données et des commandes MCC](data_mcc/README.md).
 - [Rapport daté de validation et limites de la livraison initiale](data_mcc/REPORT.md).
 - [Bilan du pilote de deux heures, corrections et relance](data_mcc/PILOT_2026.md).
+- [Archive du paquet de réductions structurelles déjà intégré](data_mcc/updates/structural-reductions/README.md).
 - [Mise à jour séparée des examens génériques colorés](data_mcc/updates/colored-generics/README.md).
 
 ## Organisation du dépôt et protocole de mesure

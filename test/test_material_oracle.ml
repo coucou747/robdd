@@ -91,7 +91,11 @@ let ()=
     let decisive=Array.find_opt (fun (p:M.position) -> p.material=m &&
       let v=G.outcome table p in v=M.Win || v=M.Lose) states in
     Option.iter (fun p -> assert (try ignore (G.principal_variation table p);false
-      with Invalid_argument _ -> true)) decisive;
+      with Invalid_argument _ -> true)) decisive) materials;
+  (* Vérifier toutes les tables sans distances avant d'en enrichir une :
+     l'enrichissement calcule aussi les distances de ses dépendances. *)
+  List.iter (fun m ->
+    let table=Option.get (G.lookup m) in
     let upgraded=G.solve ~distances:true m in
     assert (upgraded==table && Option.is_some table.distances)) materials;
   Array.iteri (fun i (p:M.position) ->

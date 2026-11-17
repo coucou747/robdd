@@ -2,11 +2,89 @@
   "instance": "AutonomousCar-PT-03a",
   "exams": {
     "StateSpace": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "9e60451bdcc558917924ea2e82f1f0118dc292d6add151dd6ee20ed1eeea0196",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "1",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-dfe4823dd1f99f17f1b82f8d"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "22521",
+        "deadlocks": "202",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 82,
+        "nodes": 414,
+        "native_stats": {
+          "memory_bytes": 18177574,
+          "peak_bytes": 18253542,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 14211,
+          "live_nodes": 95479,
+          "tasks": 106294,
+          "helped_tasks": 51937,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 610938057,
+              "executed_tasks": 37699
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 471805471,
+              "executed_tasks": 24323
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 482460154,
+              "executed_tasks": 24040
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 396748087,
+              "executed_tasks": 20232
+            }
+          ]
+        },
+        "native_peak_bytes": 18253542,
+        "timings": {
+          "parse": 0.006925821304321289,
+          "prepare": 0.04677319526672363,
+          "solve": 1.4788827896118164,
+          "properties": 1.1920928955078125e-06,
+          "diagnostics": 0.0005750656127929688,
+          "count_exact": 0.0030918121337890625
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.5918417868670076,
+        "peak_rss_kib": 20572,
+        "cpu_seconds": 3.126575
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-dfe4823dd1f99f17f1b82f8d",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1
+      }
     },
     "ReachabilityDeadlock": {
       "state": "untested",

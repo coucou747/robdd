@@ -2,11 +2,2823 @@
   "instance": "BART-PT-002",
   "exams": {
     "StateSpace": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "26c3f7fe56b0e3758172a2db9def176c0343093a5e3e2b89707625db12d151f5",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "hierarchical-closure",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v4/trial-78cb811b000d1c15de52f696",
+        "data_mcc/runs/pilot-2026-v4/trial-c2c8aeb289c3e0e19b4f1c93",
+        "data_mcc/runs/pilot-2026-v4/trial-fbb2ab8945dc8f311aedf7b1",
+        "data_mcc/runs/pilot-2026-v4/trial-293f208b51d14ecbf58619bf",
+        "data_mcc/runs/pilot-2026-v4/trial-73614ae38ceb49a9685a526d",
+        "data_mcc/runs/pilot-2026-v4/trial-7bbb93042a5a6aa7a65523ac",
+        "data_mcc/runs/pilot-2026-v4/trial-5fdabbdf2fec1d1c83b3bfab",
+        "data_mcc/runs/pilot-2026-v4/trial-e28d1eaac426cf1f0ef8035b",
+        "data_mcc/runs/pilot-2026-v4/trial-ac91d702381eb28c519ac3b7"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "17424",
+        "deadlocks": "0",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 16,
+        "state_variables": 16,
+        "exploration": {
+          "symbolic_images": 3434,
+          "symbolic_preimages": 0,
+          "rounds": 28,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 404,
+          "relational_events": 0,
+          "event_groups": 51
+        },
+        "symbolic_total": {
+          "symbolic_images": 3434,
+          "symbolic_preimages": 0,
+          "rounds": 28,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 404,
+          "relational_events": 0,
+          "event_groups": 51
+        },
+        "reduction": {
+          "variables_before": "948",
+          "variables_after": "16",
+          "paired_variables_after": "32",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 210,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 474,
+          "certificates": 2,
+          "discovery_seeds": 256,
+          "discovery_truncated": true,
+          "bounds": [
+            {
+              "place": "TrainState_1_0_0",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_0_0",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_4_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_4_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_3_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_3_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_2_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_2_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_1_1_40",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "TrainState_2_1_40",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "StopTable_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "StopTable_2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "StopTable_3_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "StopTable_4_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "StopTable_5_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_2_2_0",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_2_1_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_3_2_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_4_3_1",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_3_1_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_4_2_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_5_3_2",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_4_1_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_5_2_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_6_3_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_7_4_3",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_5_1_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_6_2_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_7_3_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_8_4_4",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_6_1_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_7_2_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_8_3_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_9_4_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_7_1_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_8_2_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_9_3_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_10_4_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_11_5_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_8_1_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_9_2_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_10_3_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_11_4_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_12_5_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_9_1_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_10_2_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_11_3_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_12_4_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_13_5_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_10_1_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_11_2_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_12_3_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_13_4_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_14_5_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_11_1_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_12_2_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_13_3_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_14_4_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_15_5_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_12_1_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_13_2_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_14_3_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_15_4_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_16_5_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_13_1_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_14_2_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_15_3_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_16_4_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_17_5_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_14_1_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_15_2_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_16_3_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_17_4_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_18_5_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_15_1_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_16_2_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_17_3_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_18_4_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_19_5_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_16_1_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_17_2_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_18_3_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_19_4_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_20_5_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_17_1_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_18_2_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_19_3_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_20_4_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_21_5_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_18_1_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_19_2_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_20_3_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_21_4_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_22_5_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_19_1_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_20_2_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_21_3_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_22_4_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_23_5_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_20_1_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_21_2_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_22_3_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_23_4_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_24_5_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_21_1_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_22_2_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_23_3_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_24_4_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_25_5_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_22_1_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_23_2_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_24_3_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_25_4_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_26_5_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_23_1_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_24_2_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_25_3_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_26_4_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_27_5_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_24_1_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_25_2_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_26_3_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_27_4_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_28_5_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_25_1_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_26_2_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_27_3_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_28_4_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_29_5_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_26_1_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_27_2_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_28_3_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_29_4_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_30_5_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_27_1_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_28_2_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_29_3_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_30_4_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_31_5_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_28_1_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_29_2_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_30_3_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_31_4_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_32_5_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_29_1_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_30_2_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_31_3_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_32_4_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_33_5_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_30_1_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_31_2_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_32_3_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_33_4_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_34_5_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_31_1_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_32_2_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_33_3_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_34_4_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_32_1_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_33_2_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_34_3_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_35_4_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_33_1_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_34_2_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_35_3_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_36_4_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_34_1_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_35_2_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_36_3_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_37_4_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_35_1_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_36_2_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_37_3_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_36_1_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_37_2_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_38_3_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_37_1_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_38_2_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_39_3_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_38_1_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_39_2_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_39_1_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_40_2_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "NewDistTable_40_1_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_5",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_6",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_7",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_8",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_9",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_10",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_11",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_12",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_13",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_14",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_15",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_16",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_17",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_18",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_19",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_20",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_21",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_22",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_23",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_24",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_25",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_26",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_27",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_28",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_29",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_30",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_31",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_32",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_33",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_34",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_35",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_36",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_37",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_38",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_39",
+              "bound": "1",
+              "certificate": true
+            },
+            {
+              "place": "DistStation_40",
+              "bound": "1",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "TrainState_1_0_0",
+                "TrainState_1_1_1",
+                "TrainState_1_1_2",
+                "TrainState_1_1_3",
+                "TrainState_1_1_4",
+                "TrainState_1_2_4",
+                "TrainState_1_1_5",
+                "TrainState_1_2_5",
+                "TrainState_1_1_6",
+                "TrainState_1_2_6",
+                "TrainState_1_1_7",
+                "TrainState_1_2_7",
+                "TrainState_1_3_7",
+                "TrainState_1_1_8",
+                "TrainState_1_2_8",
+                "TrainState_1_3_8",
+                "TrainState_1_1_9",
+                "TrainState_1_2_9",
+                "TrainState_1_3_9",
+                "TrainState_1_1_10",
+                "TrainState_1_2_10",
+                "TrainState_1_3_10",
+                "TrainState_1_1_11",
+                "TrainState_1_2_11",
+                "TrainState_1_3_11",
+                "TrainState_1_4_11",
+                "TrainState_1_1_12",
+                "TrainState_1_2_12",
+                "TrainState_1_3_12",
+                "TrainState_1_4_12",
+                "TrainState_1_1_13",
+                "TrainState_1_2_13",
+                "TrainState_1_3_13",
+                "TrainState_1_4_13",
+                "TrainState_1_1_14",
+                "TrainState_1_2_14",
+                "TrainState_1_3_14",
+                "TrainState_1_4_14",
+                "TrainState_1_1_15",
+                "TrainState_1_2_15",
+                "TrainState_1_3_15",
+                "TrainState_1_4_15",
+                "TrainState_1_1_16",
+                "TrainState_1_2_16",
+                "TrainState_1_3_16",
+                "TrainState_1_4_16",
+                "TrainState_1_1_17",
+                "TrainState_1_2_17",
+                "TrainState_1_3_17",
+                "TrainState_1_4_17",
+                "TrainState_1_1_18",
+                "TrainState_1_2_18",
+                "TrainState_1_3_18",
+                "TrainState_1_4_18",
+                "TrainState_1_1_19",
+                "TrainState_1_2_19",
+                "TrainState_1_3_19",
+                "TrainState_1_4_19",
+                "TrainState_1_1_20",
+                "TrainState_1_2_20",
+                "TrainState_1_3_20",
+                "TrainState_1_4_20",
+                "TrainState_1_1_21",
+                "TrainState_1_2_21",
+                "TrainState_1_3_21",
+                "TrainState_1_4_21",
+                "TrainState_1_1_22",
+                "TrainState_1_2_22",
+                "TrainState_1_3_22",
+                "TrainState_1_4_22",
+                "TrainState_1_1_23",
+                "TrainState_1_2_23",
+                "TrainState_1_3_23",
+                "TrainState_1_4_23",
+                "TrainState_1_1_24",
+                "TrainState_1_2_24",
+                "TrainState_1_3_24",
+                "TrainState_1_4_24",
+                "TrainState_1_1_25",
+                "TrainState_1_2_25",
+                "TrainState_1_3_25",
+                "TrainState_1_4_25",
+                "TrainState_1_1_26",
+                "TrainState_1_2_26",
+                "TrainState_1_3_26",
+                "TrainState_1_4_26",
+                "TrainState_1_1_27",
+                "TrainState_1_2_27",
+                "TrainState_1_3_27",
+                "TrainState_1_4_27",
+                "TrainState_1_1_28",
+                "TrainState_1_2_28",
+                "TrainState_1_3_28",
+                "TrainState_1_4_28",
+                "TrainState_1_1_29",
+                "TrainState_1_2_29",
+                "TrainState_1_3_29",
+                "TrainState_1_4_29",
+                "TrainState_1_1_30",
+                "TrainState_1_2_30",
+                "TrainState_1_3_30",
+                "TrainState_1_4_30",
+                "TrainState_1_1_31",
+                "TrainState_1_2_31",
+                "TrainState_1_3_31",
+                "TrainState_1_4_31",
+                "TrainState_1_1_32",
+                "TrainState_1_2_32",
+                "TrainState_1_3_32",
+                "TrainState_1_4_32",
+                "TrainState_1_1_33",
+                "TrainState_1_2_33",
+                "TrainState_1_3_33",
+                "TrainState_1_4_33",
+                "TrainState_1_1_34",
+                "TrainState_1_2_34",
+                "TrainState_1_3_34",
+                "TrainState_1_4_34",
+                "TrainState_1_1_35",
+                "TrainState_1_2_35",
+                "TrainState_1_3_35",
+                "TrainState_1_1_36",
+                "TrainState_1_2_36",
+                "TrainState_1_3_36",
+                "TrainState_1_1_37",
+                "TrainState_1_2_37",
+                "TrainState_1_3_37",
+                "TrainState_1_1_38",
+                "TrainState_1_2_38",
+                "TrainState_1_1_39",
+                "TrainState_1_2_39",
+                "TrainState_1_1_40"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "TrainState_2_0_0",
+                "TrainState_2_1_1",
+                "TrainState_2_1_2",
+                "TrainState_2_1_3",
+                "TrainState_2_1_4",
+                "TrainState_2_2_4",
+                "TrainState_2_1_5",
+                "TrainState_2_2_5",
+                "TrainState_2_1_6",
+                "TrainState_2_2_6",
+                "TrainState_2_1_7",
+                "TrainState_2_2_7",
+                "TrainState_2_3_7",
+                "TrainState_2_1_8",
+                "TrainState_2_2_8",
+                "TrainState_2_3_8",
+                "TrainState_2_1_9",
+                "TrainState_2_2_9",
+                "TrainState_2_3_9",
+                "TrainState_2_1_10",
+                "TrainState_2_2_10",
+                "TrainState_2_3_10",
+                "TrainState_2_1_11",
+                "TrainState_2_2_11",
+                "TrainState_2_3_11",
+                "TrainState_2_4_11",
+                "TrainState_2_1_12",
+                "TrainState_2_2_12",
+                "TrainState_2_3_12",
+                "TrainState_2_4_12",
+                "TrainState_2_1_13",
+                "TrainState_2_2_13",
+                "TrainState_2_3_13",
+                "TrainState_2_4_13",
+                "TrainState_2_1_14",
+                "TrainState_2_2_14",
+                "TrainState_2_3_14",
+                "TrainState_2_4_14",
+                "TrainState_2_1_15",
+                "TrainState_2_2_15",
+                "TrainState_2_3_15",
+                "TrainState_2_4_15",
+                "TrainState_2_1_16",
+                "TrainState_2_2_16",
+                "TrainState_2_3_16",
+                "TrainState_2_4_16",
+                "TrainState_2_1_17",
+                "TrainState_2_2_17",
+                "TrainState_2_3_17",
+                "TrainState_2_4_17",
+                "TrainState_2_1_18",
+                "TrainState_2_2_18",
+                "TrainState_2_3_18",
+                "TrainState_2_4_18",
+                "TrainState_2_1_19",
+                "TrainState_2_2_19",
+                "TrainState_2_3_19",
+                "TrainState_2_4_19",
+                "TrainState_2_1_20",
+                "TrainState_2_2_20",
+                "TrainState_2_3_20",
+                "TrainState_2_4_20",
+                "TrainState_2_1_21",
+                "TrainState_2_2_21",
+                "TrainState_2_3_21",
+                "TrainState_2_4_21",
+                "TrainState_2_1_22",
+                "TrainState_2_2_22",
+                "TrainState_2_3_22",
+                "TrainState_2_4_22",
+                "TrainState_2_1_23",
+                "TrainState_2_2_23",
+                "TrainState_2_3_23",
+                "TrainState_2_4_23",
+                "TrainState_2_1_24",
+                "TrainState_2_2_24",
+                "TrainState_2_3_24",
+                "TrainState_2_4_24",
+                "TrainState_2_1_25",
+                "TrainState_2_2_25",
+                "TrainState_2_3_25",
+                "TrainState_2_4_25",
+                "TrainState_2_1_26",
+                "TrainState_2_2_26",
+                "TrainState_2_3_26",
+                "TrainState_2_4_26",
+                "TrainState_2_1_27",
+                "TrainState_2_2_27",
+                "TrainState_2_3_27",
+                "TrainState_2_4_27",
+                "TrainState_2_1_28",
+                "TrainState_2_2_28",
+                "TrainState_2_3_28",
+                "TrainState_2_4_28",
+                "TrainState_2_1_29",
+                "TrainState_2_2_29",
+                "TrainState_2_3_29",
+                "TrainState_2_4_29",
+                "TrainState_2_1_30",
+                "TrainState_2_2_30",
+                "TrainState_2_3_30",
+                "TrainState_2_4_30",
+                "TrainState_2_1_31",
+                "TrainState_2_2_31",
+                "TrainState_2_3_31",
+                "TrainState_2_4_31",
+                "TrainState_2_1_32",
+                "TrainState_2_2_32",
+                "TrainState_2_3_32",
+                "TrainState_2_4_32",
+                "TrainState_2_1_33",
+                "TrainState_2_2_33",
+                "TrainState_2_3_33",
+                "TrainState_2_4_33",
+                "TrainState_2_1_34",
+                "TrainState_2_2_34",
+                "TrainState_2_3_34",
+                "TrainState_2_4_34",
+                "TrainState_2_1_35",
+                "TrainState_2_2_35",
+                "TrainState_2_3_35",
+                "TrainState_2_1_36",
+                "TrainState_2_2_36",
+                "TrainState_2_3_36",
+                "TrainState_2_1_37",
+                "TrainState_2_2_37",
+                "TrainState_2_3_37",
+                "TrainState_2_1_38",
+                "TrainState_2_2_38",
+                "TrainState_2_1_39",
+                "TrainState_2_2_39",
+                "TrainState_2_1_40"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 8,
+        "native_stats": {
+          "memory_bytes": 16666414,
+          "peak_bytes": 17359142,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 712981,
+          "live_nodes": 28673,
+          "tasks": 18740,
+          "helped_tasks": 0,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 56547825,
+              "executed_tasks": 8272
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 56128975,
+              "executed_tasks": 5234
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 40813391,
+              "executed_tasks": 2617
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 39927922,
+              "executed_tasks": 2617
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 7400,
+          "nodes_created": 25948,
+          "live_nodes_start": 1574,
+          "live_nodes_end": 27522,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 19396,
+              "misses": 27125,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 8826,
+              "misses": 26584,
+              "evictions": 23934
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 17359142,
+        "timings": {
+          "parse": 0.06580495834350586,
+          "prepare": 2.4706530570983887,
+          "solve": 0.13633298873901367,
+          "properties": 0.0002319812774658203,
+          "diagnostics": 0.0002810955047607422,
+          "count_exact": 0.002513885498046875,
+          "count_nodes": 7.605552673339844e-05
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 2.741211842978373,
+        "peak_rss_kib": 36784,
+        "cpu_seconds": 2.875988
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-7bbb93042a5a6aa7a65523ac",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
+      "campaign": "pilot-2026-v4",
+      "trial_statuses": {
+        "SOLVED": 8,
+        "TIMEOUT": 1
+      }
     },
     "ReachabilityDeadlock": {
       "state": "untested",

@@ -1,10 +1,16 @@
-type t = { exam:string; strategy:string; relation:string; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={exam="StateSpace";strategy="bfs-frontier";relation="local";encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type t = { representation:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={representation="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 let apply c k v =
   try match k with
+  | "transition-repr"->{c with representation=v}
+  | "event-order"->{c with event_order=v}
+  | "event-groups"->{c with event_groups=v}
+  | "batch-limit"->{c with batch_limit=int_of_string v}
+  | "diagnostics"->{c with diagnostics=bool_of_string v}
+  | "reduction"->{c with reduction=v}
   | "relation"->{c with relation=v}
   | "exam"->{c with exam=v} | "strategy"->{c with strategy=v} | "encoding"->{c with encoding=v}
-  | "order"->{c with order=v} | "group"->{c with group=int_of_string v} | "bound"->{c with bound=Z.of_string v}
+  | "order"->{c with order=v} | "group"->{c with group=int_of_string v} | "bound"->if v="auto" then {c with bounds="certified";bound=Z.one} else {c with bounds="uniform";bound=Z.of_string v}
   | "workers"->{c with workers=int_of_string v} | "timeout"->{c with timeout=float_of_string v}
   | "memory"->{c with memory=v} | _->Status.fail Invalid_input ("unknown option "^k)
   with Invalid_argument _ | Failure _ ->Status.fail Invalid_input ("invalid option "^k)
@@ -40,12 +46,15 @@ let memory_bytes text =
   Z.to_int value
 let validate c =
   ignore(memory_bytes c.memory);
+  if not(List.mem c.representation ["auto";"relation"]) || not(List.mem c.event_order ["pnml";"reverse";"top";"support"]) || not(List.mem c.event_groups ["size";"support";"component";"nupn"]) || c.batch_limit<1 then Status.fail Invalid_input "invalid event options";
+  if c.strategy="saturation" then Status.fail Unsupported "saturation was a hierarchical root closure; use --strategy hierarchical-closure";
+  if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
   if c.workers<1 || c.workers>256 || c.group<1 || c.timeout<=0. || not(Float.is_finite c.timeout) || Z.sign c.bound<0 then Status.fail Invalid_input "invalid solver limits";
-  if not(List.mem c.relation ["local";"partitioned";"global"]) || c.strategy="saturation" && c.relation="global" then Status.fail Unsupported "incompatible relation strategy";
-  if not(List.mem c.strategy ["explicit";"bfs-reached";"bfs-frontier";"saturation"]) then Status.fail Unsupported ("strategy "^c.strategy);
+  if not(List.mem c.relation ["local";"partitioned";"global"]) || c.relation="global" && not(List.mem c.strategy ["bfs-frontier";"bfs-reached";"explicit"]) then Status.fail Unsupported "incompatible relation strategy";
+  if not(List.mem c.strategy ["explicit";"bfs-reached";"bfs-frontier";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) then Status.fail Unsupported ("strategy "^c.strategy);
   if not(List.mem c.encoding ["binary";"one-hot";"nupn"]) then Status.fail Unsupported ("encoding "^c.encoding);
   if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid"]) then Status.fail Unsupported ("order "^c.order)
-let to_json c = `Assoc ["exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory]
+let to_json c = `Assoc ["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory]
 
 let yaml_json path =
  let ch=open_in_bin path in

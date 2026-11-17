@@ -2,11 +2,89 @@
   "instance": "ShieldIIPs-PT-001B",
   "exams": {
     "StateSpace": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "467c484405b7e08bae7ccb44f3470a57bb3b07347d40fcbb23ee214e1b57f691",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "1",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-08eab2d3052c92c810303790"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "863505",
+        "deadlocks": "1",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 126,
+        "nodes": 3091,
+        "native_stats": {
+          "memory_bytes": 303675182,
+          "peak_bytes": 303675182,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 10411,
+          "live_nodes": 2908210,
+          "tasks": 581044,
+          "helped_tasks": 291517,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 6823103278,
+              "executed_tasks": 144282
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 5929483971,
+              "executed_tasks": 149544
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 5998778003,
+              "executed_tasks": 146117
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 5893682082,
+              "executed_tasks": 141101
+            }
+          ]
+        },
+        "native_peak_bytes": 303675182,
+        "timings": {
+          "parse": 0.0030040740966796875,
+          "prepare": 0.02837991714477539,
+          "solve": 10.241300106048584,
+          "properties": 9.5367431640625e-07,
+          "diagnostics": 0.013274908065795898,
+          "count_exact": 0.0100860595703125
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 10.38269702787511,
+        "peak_rss_kib": 311144,
+        "cpu_seconds": 28.546737
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-08eab2d3052c92c810303790",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1
+      }
     },
     "ReachabilityDeadlock": {
       "state": "untested",

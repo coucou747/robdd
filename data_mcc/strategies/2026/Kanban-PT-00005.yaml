@@ -2,17 +2,279 @@
   "instance": "Kanban-PT-00005",
   "exams": {
     "StateSpace": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "c58afa55d71747745cce1dc4713c57b821db32cae30bb38939f54cad82ca432f",
-      "options": null,
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-eaceb2bc8cd7df9a5d10627d"
+        "data_mcc/runs/pilot-2026-v2/trial-eaceb2bc8cd7df9a5d10627d",
+        "data_mcc/runs/pilot-2026-v4/trial-a20c9bdb2ec90db03356b19d",
+        "data_mcc/runs/pilot-2026-v4/trial-fc763ff98a337a247dba8369",
+        "data_mcc/runs/pilot-2026-v4/trial-c2221642608bef3553956879",
+        "data_mcc/runs/pilot-2026-v4/trial-22a607667b54328fab21baef",
+        "data_mcc/runs/pilot-2026-v4/trial-8be1a58b31f7c7e722b7d04a",
+        "data_mcc/runs/pilot-2026-v4/trial-9496d920244837f627db41a6",
+        "data_mcc/runs/pilot-2026-v4/trial-5bdfb63ff67dd8823e9f9746",
+        "data_mcc/runs/pilot-2026-v4/trial-0ba542751e2d419aa7755cdc",
+        "data_mcc/runs/pilot-2026-v4/trial-b985149055b0efb07fb98f38"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v2",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
-      }
+        "TIMEOUT": 6,
+        "SOLVED": 3
+      },
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 150,
+        "state_variables": 75,
+        "exploration": {
+          "symbolic_images": 71,
+          "symbolic_preimages": 0,
+          "rounds": 71,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 16,
+          "event_groups": 2
+        },
+        "symbolic_total": {
+          "symbolic_images": 71,
+          "symbolic_preimages": 0,
+          "rounds": 71,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 16,
+          "event_groups": 2
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "150",
+          "paired_variables_after": "150",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 16,
+          "certificates": 1,
+          "discovery_seeds": 12,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "P3",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pm3",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pback3",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pout3",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "P4",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pm4",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pback4",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pout4",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pm1",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "P1",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pout1",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pback1",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pm2",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "P2",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pout2",
+              "bound": "20",
+              "certificate": true
+            },
+            {
+              "place": "Pback2",
+              "bound": "20",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "P3",
+                "Pm3",
+                "Pback3",
+                "Pout3",
+                "P4",
+                "Pm4",
+                "Pback4",
+                "Pout4",
+                "Pm1",
+                "P1",
+                "Pout1",
+                "Pback1",
+                "Pm2",
+                "P2",
+                "Pout2",
+                "Pback2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "20"
+            }
+          ]
+        },
+        "nodes": 1344,
+        "native_stats": {
+          "memory_bytes": 3713988878,
+          "peak_bytes": 3736420838,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 22175,
+          "live_nodes": 22753094,
+          "tasks": 214769,
+          "helped_tasks": 143073,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 18078490761,
+              "executed_tasks": 57167
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 19238280279,
+              "executed_tasks": 52550
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 20588869772,
+              "executed_tasks": 50881
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 19189893777,
+              "executed_tasks": 54171
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 530,
+          "nodes_created": 220698,
+          "live_nodes_start": 22527668,
+          "live_nodes_end": 22748366,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 94157,
+              "misses": 405695,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 47895,
+              "misses": 435091,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 3736420838,
+        "timings": {
+          "parse": 0.0015239715576171875,
+          "prepare": 26.936900854110718,
+          "solve": 0.5204551219940186,
+          "properties": 0.06516909599304199,
+          "diagnostics": 0.06555414199829102,
+          "count_exact": 0.007197856903076172,
+          "count_nodes": 0.00041103363037109375
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 28.028835019096732,
+        "peak_rss_kib": 4654604,
+        "cpu_seconds": 78.350187
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-0ba542751e2d419aa7755cdc",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
     },
     "ReachabilityDeadlock": {
       "state": "untested",

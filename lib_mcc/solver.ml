@@ -1,5 +1,22 @@
 open Status
 let sha=Hash.sha
+let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
+ let i64 n=`Intlit(Int64.to_string n) in
+ let segments get stats=Array.fold_left(fun n segment->Int64.add n(get segment))0L stats.Robdds.C68MT.segments in
+ let difference get=Int64.sub(get after)(get before) |> i64 in
+ let caches=Array.to_list(Array.mapi(fun index name->
+   let sum get stats=segments(fun (segment:Robdds.C68MT.segment_stats)->get segment.caches.(index))stats in
+   name,`Assoc["hits",difference(sum(fun(c:Robdds.C68MT.cache_stats)->Int64.add c.hits_new c.hits_old));
+    "misses",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.misses));
+    "evictions",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.evictions))]) [|"and";"and_exists";"polarity_flip"|]) in
+ let work get stats=Array.fold_left(fun n (w:Robdds.C68MT.worker_stats)->Int64.add n(get w.activity.work))(get stats.Robdds.C68MT.caller_activity.work)stats.worker_stats in
+ `Assoc["operations",difference(fun s->s.Robdds.C68MT.operations);
+  "nodes_created",difference(segments(fun(s:Robdds.C68MT.segment_stats)->s.insertions));
+  "live_nodes_start",i64 before.live_nodes;"live_nodes_end",i64 after.live_nodes;
+  "collections",difference(fun s->s.Robdds.C68MT.collections);"gc_ns",difference(fun s->s.Robdds.C68MT.gc_ns);
+  "caches",`Assoc caches;"detailed_metrics_enabled",`Bool after.metrics_enabled;
+  "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
+  "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]
 let run_pt ?properties ?generic_formula path config =
  Config.validate config;
  let start=Unix.gettimeofday() in
@@ -8,7 +25,8 @@ let run_pt ?properties ?generic_formula path config =
  let parsed=Unix.gettimeofday() in
  if config.strategy="explicit" then begin
    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
-   let graph=Explicit.explore ~check ~bound:config.bound net in
+   let bounds=if config.bounds="certified" then Some((Reduction.analyze ~check net config).bounds) else None in
+   let graph=Explicit.explore ~check ?bounds ~bound:config.bound net in
    let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
    let witness=if config.exam="ReachabilityDeadlock" then
      let index=ref None in Array.iteri(fun i es->if es=[] && !index=None then index:=Some i)graph.edges;
@@ -19,14 +37,18 @@ let run_pt ?properties ?generic_formula path config =
      "verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(deadlocks>0)] else []);
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]]
  end else begin
+   if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
    Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int (Config.memory_bytes config.memory / 4 * 3));
    let module B=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
-   let model=S.compile net config in check();
+   let model=S.compile ~check net config in check();
+   let native_start=Robdds.C68MT.stats() in
    let prepared=Unix.gettimeofday() in
    let reached=S.explore ~check model in
    let solved=Unix.gettimeofday() in
+   let native_solve=native_phase native_start (Robdds.C68MT.stats()) in
+   let exploration=S.metrics_json model in
    let ltl_diagnostics=ref `Null and trace=ref `Null and diagnostics_seconds=ref 0. in
    let verdicts=match config.exam with
    | "StateSpace"->[]
@@ -60,7 +82,7 @@ let run_pt ?properties ?generic_formula path config =
      [exam,`Bool verdict]
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
-     let verdicts,diagnostics=Ltl.solve ~check ~variables:(2*List.length model.vars) ~bound:config.bound net path in
+     let verdicts,diagnostics=Ltl.solve ~check ~variables:model.required_variables ~bound:(match model.reduction with None->config.bound | Some r->Array.fold_left Z.max Z.zero r.bounds) net path in
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
@@ -81,7 +103,9 @@ let run_pt ?properties ?generic_formula path config =
    let states=B.count_exact model.vars reached in
    let deadlocks=B.count_exact model.vars (S.deadlocks model reached) in
    check();let counted=Unix.gettimeofday() in
-   let native=Robdds.C68MT.stats() and nodes=B.count_nodes reached in
+   let native=Robdds.C68MT.stats() in
+   let node_start=Unix.gettimeofday() in let nodes=B.count_nodes reached in
+   let node_seconds=Unix.gettimeofday()-.node_start in
    let i64 n=`Intlit(Int64.to_string n) in
    let native_stats=`Assoc["memory_bytes",i64 native.memory_bytes;"peak_bytes",i64 native.peak_bytes;
      "memory_limit",i64 native.memory_limit;"collections",i64 native.collections;"gc_ns",i64 native.gc_ns;
@@ -94,10 +118,12 @@ let run_pt ?properties ?generic_formula path config =
      "trace",!trace;
      "ltl",!ltl_diagnostics;
      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
-     "variables",`Int(2*List.length model.vars);"nodes",`Int nodes;
-     "native_stats",native_stats;
+     "variables",`Int model.required_variables;"state_variables",`Int(List.length model.vars);
+     "exploration",exploration;"symbolic_total",S.metrics_json model;
+     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",`Int nodes;
+     "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",i64 native.peak_bytes;
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(solved-.prepared);"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start)]]
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]
  end
 
 let run ?properties path config =

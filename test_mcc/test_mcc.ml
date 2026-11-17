@@ -8,9 +8,9 @@ let temp text f=let p=Filename.temp_file "mcc-test" ".xml" in
 let wrap body="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"^body^"</page></net></pnml>"
 let compare ?(encodings=["binary";"one-hot"]) net bound =
  let graph=Explicit.explore ~bound net in
- List.iter(fun encoding->List.iter(fun relation->List.iter(fun strategy->
-  if relation<>"global" || strategy<>"saturation" then begin
-  let config={Config.defaults with bound;encoding;strategy;relation;workers=1} in
+ List.iter(fun representation->List.iter(fun encoding->List.iter(fun relation->List.iter(fun strategy->
+  if relation<>"global" || List.mem strategy ["bfs-frontier";"bfs-reached"] then begin
+  let config={Config.defaults with bounds="uniform";bound;encoding;strategy;relation;representation;workers=1} in
   let model=S.compile net config in
   let reached=S.explore model in
   if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s: got %s expected %d" encoding strategy (B.count_exact model.vars reached) (Array.length graph.states));
@@ -43,7 +43,7 @@ let compare ?(encodings=["binary";"one-hot"]) net bound =
     assert(B.equals (S.post model state) expected);
     let pred=Array.to_list(Array.mapi(fun j es->if List.exists(fun (_,target)->target=i) es then S.marking model graph.states.(j) else B.f) graph.edges) |> S.any in
     assert(B.equals (B.(&&&) reached (S.pre model state)) pred)) graph.states
- end) ["bfs-frontier";"bfs-reached";"saturation"]) ["local";"partitioned";"global"]) encodings
+ end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) ["local";"partitioned";"global"]) encodings) ["auto";"relation"]
 let () =
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;
  let body="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><place id='d'/><transition id='ab'/><transition id='bc'/><transition id='cd'/><transition id='da'/><transition id='sink'/><arc id='a1' source='a' target='ab'/><arc id='a2' source='ab' target='b'/><arc id='a3' source='b' target='bc'/><arc id='a4' source='bc' target='c'/><arc id='a5' source='c' target='cd'/><arc id='a6' source='cd' target='d'/><arc id='a7' source='d' target='da'/><arc id='a8' source='da' target='a'/><arc id='a9' source='a' target='sink'/><toolspecific tool='nupn' version='1.1'><structure units='1' root='u' safe='true'><unit id='u'><places>a b c d</places><subunits/></unit></structure></toolspecific>" in
@@ -73,7 +73,8 @@ let () =
   compare {Petri.places;transitions;metadata=[]} (Z.of_int 2)
  done;
  let oversized={net with places=Array.init 129(fun i->({Petri.id=string_of_int i;initial=Z.zero}:Petri.place));transitions=[||]} in
- expect_status Unsupported(fun()->S.compile oversized Config.defaults);
+ expect_status Unsupported(fun()->S.compile oversized {Config.defaults with reduction="none"});
+ let cm=S.compile oversized Config.defaults in assert(cm.vars=[]);assert(B.count_exact cm.vars(S.explore cm)="1");
  let m=S.compile net {Config.defaults with workers=1} in let r=S.explore m in
  let check()=() in
  assert(B.equals r (P.evaluate ~check m r (Property.AG(Property.EF(Property.Fireable["go"])))));
@@ -127,3 +128,107 @@ let ()=
    [Property.Le(Property.Tokens["large"],Property.Constant n);Property.Le(Property.Constant n,Property.Tokens["large"])])
  [Z.pred initial;initial;Z.succ initial];
  print_endline "Aggregated symbolic predicates preserve exact large integers"
+
+let () =
+ let place i initial=({Petri.id="r"^string_of_int i;initial=Z.of_int initial}:Petri.place) in
+ let transition id pre post=({Petri.id;pre=Array.map Z.of_int pre;post=Array.map Z.of_int post}:Petri.transition) in
+ let net places transitions={Petri.places;transitions;metadata=[]} in
+ (* A conserved pair reconstructs the eliminated counter, including values >1. *)
+ let pair=net [|place 0 3;place 1 0;place 2 5|] [|
+   transition "move" [|1;0;5|] [|0;1;5|];transition "back" [|0;1;5|] [|1;0;5|]|] in
+ compare pair (Z.of_int 15);
+ let model=S.compile pair {Config.defaults with bound=Z.of_int 15;workers=1} in
+ assert(List.length model.vars=2);
+ let reduction=Option.get model.reduction in
+ assert(reduction.constants.(2)=Some(Z.of_int 5));
+ assert(Z.equal reduction.bounds.(0)(Z.of_int 3));
+ let graph=Explicit.explore ~bound:(Z.of_int 15) pair and reached=S.explore model in
+ B.iter(fun bindings->
+   let marking=S.decode model(fun v->List.assoc v bindings) in
+   assert(Array.exists((=)marking)graph.states);
+   Array.iteri(fun i (p:Petri.place)->
+     let formula=Property.Le(Property.Tokens[p.id],Property.Constant marking.(i)) in
+     let satisfied=P.evaluate ~check:(fun()->()) model reached formula in
+     assert(not(B.equals B.f (B.(&&&) (S.marking model marking) satisfied)))
+   )pair.places
+ )model.vars reached;
+ (* Four places with one token: exact conservation removes the empty code. *)
+ let ring n=net (Array.init n(fun i->place i (if i=0 then 1 else 0)))
+   (Array.init n(fun i->let pre=Array.make n 0 and post=Array.make n 0 in
+    pre.(i)<-1;post.((i+1)mod n)<-1;transition(string_of_int i)pre post)) in
+ let large=ring 130 in
+ let model=S.compile large {Config.defaults with workers=1} in
+ assert(model.required_variables=8);
+ assert(B.count_exact model.vars(S.explore model)="130");
+ expect_status Unsupported(fun()->S.compile large {Config.defaults with reduction="none"});
+ (* A single transition changes two independent conserved pairs. The automatic
+    discovery must prove exclusivity without relying on NUPN metadata. *)
+ let coupled=net [|place 0 1;place 1 0;place 2 1;place 3 0|] [|
+  transition "go" [|1;0;1;0|] [|0;1;0;1|];transition "back" [|0;1;0;1|] [|1;0;1;0|]|] in
+ compare coupled (Z.of_int 7);
+ let r=Reduction.analyze coupled {Config.defaults with bound=Z.of_int 7} in
+ assert(Z.equal r.after(Z.of_int 4));
+ (* No conservation certificate for independent token producers. *)
+ let sources=net(Array.init 257(fun i->place i 0))
+   (Array.init 257(fun i->let post=Array.make 257 0 in post.(i)<-1;transition(string_of_int i)(Array.make 257 0)post)) in
+ let r=Reduction.analyze sources Config.defaults in assert(Z.equal r.after(Z.of_int 514));
+ expect_status Unsupported(fun()->S.compile sources Config.defaults);
+ let fixed=net [|place 0 2|] [|transition "disabled" [|3|] [|3|];transition "noop" [|0|] [|0|]|] in
+ compare fixed (Z.of_int 3);
+ let too_high=net [|place 0 2|] [||] in
+ expect_status Bound_exceeded(fun()->S.compile too_high {Config.defaults with bounds="uniform"});
+ let source_initial=net [|place 0 2|] [|transition "grow" [|0|] [|1|]|] in
+ expect_status Bound_exceeded(fun()->S.compile source_initial Config.defaults);
+ let constant_auto=S.compile too_high Config.defaults in
+ assert(B.count_exact constant_auto.vars(S.explore constant_auto)="1");
+ assert(S.decode constant_auto(fun _->false)=[|Z.of_int 2|]);
+ print_endline "Structural reductions: reconstruction, bounds, exclusivity, constants and capacity passed"
+
+let () =
+ (* Generic direct assignments and disjoint cases, across compact leaf levels. *)
+ let vars=[5;6;7] in
+ let cube number=S.all(List.mapi(fun bit var->B.assertvar var (number land (1 lsl bit)<>0))vars) in
+ let q=6 and r=7 in
+ let copy={S.condition=B.t;overwritten=[q];assigned=B.equal_var q r} in
+ let cases=[|{S.condition=B.assertfalse q;overwritten=[q];assigned=B.asserttrue q};
+             {S.condition=B.asserttrue q;overwritten=[q];assigned=B.assertfalse q}|] in
+ for number=0 to 7 do
+   let copied=(number land (lnot 2)) lor (if number land 4<>0 then 2 else 0) in
+   assert(B.equals(S.post_simple(cube number)copy)(cube copied));
+   assert(B.equals(S.any(Array.to_list(Array.map(S.post_simple(cube number))cases)))(cube(number lxor 2)));
+   for target=0 to 7 do
+     let belongs=not(B.equals B.f(B.(&&&)(cube number)(S.pre_simple(cube target)copy))) in
+     assert(belongs=(target=copied))
+   done
+ done;
+ (* Independent events must all see every delta; queue merging never discards work. *)
+ let place i initial=({Petri.id="x"^string_of_int i;initial=Z.of_int initial}:Petri.place) in
+ let pair_count=200 in
+ let independent count=
+   let n=2*count in
+   let places=Array.init n(fun i->place i (if i mod 2=0 then 1 else 0)) in
+   let transitions=Array.init n(fun i->let pre=Array.make n Z.zero and post=Array.make n Z.zero in
+     pre.(i)<-Z.one;post.(if i mod 2=0 then i+1 else i-1)<-Z.one;
+     ({Petri.id="flip"^string_of_int i;pre;post}:Petri.transition)) in
+   {Petri.places;transitions;metadata=[]} in
+ let small=independent 3 in
+ List.iter(fun strategy->List.iter(fun event_order->List.iter(fun event_groups->
+   let model=S.compile small {Config.defaults with strategy;event_order;event_groups;batch_limit=1;group=2;workers=1} in
+   let reached=S.explore model in
+   assert(B.count_exact model.vars reached="8");
+   assert(model.metrics.queue_peak<=1);
+   if strategy="delta-worklist" then assert(model.metrics.merges>0)
+ ) ["size";"support";"component"]) ["pnml";"reverse";"top";"support"])
+ ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ let large=independent pair_count in
+ let model=S.compile large {Config.defaults with strategy="chaining";workers=1} in
+ assert(model.required_variables=pair_count);
+ assert(Array.for_all(fun(e:S.event)->match e.update with S.Simple _->true|_->false)model.events);
+ assert(B.count_exact model.vars(S.explore model)=Z.to_string(Z.shift_left Z.one pair_count));
+ expect_status Unsupported(fun()->S.compile large {Config.defaults with representation="relation";workers=1});
+ let pre=[|Z.zero|] and post=[|Z.one|] in
+ let unbounded={Petri.places=[|place 0 0|];transitions=[|{Petri.id="grow";pre;post}|];metadata=[]} in
+ List.iter(fun strategy->let model=S.compile unbounded {Config.defaults with strategy;workers=1} in
+   expect_status Bound_exceeded(fun()->S.explore model))
+ ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ print_endline "Direct updates, cases, event orders/groups, bounded delta queue and 200 state variables passed"

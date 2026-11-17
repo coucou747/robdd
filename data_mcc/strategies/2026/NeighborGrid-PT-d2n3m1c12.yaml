@@ -2,31 +2,481 @@
   "instance": "NeighborGrid-PT-d2n3m1c12",
   "exams": {
     "StateSpace": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "f32aa9b4ce5ce7ab360609785cd1d144eb86890bad1745ff3af9ec47f459502a",
-      "options": null,
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-8075ff16fb04602fb7df1aed",
-        "data_mcc/runs/pilot-2026-v2/trial-918e902f73ca9fc7efb46c39"
+        "data_mcc/runs/pilot-2026-v2/trial-918e902f73ca9fc7efb46c39",
+        "data_mcc/runs/pilot-2026-v2/trial-57d870a7dcad1bbdac318dac",
+        "data_mcc/runs/pilot-2026-v4/trial-b6c40933fe6cdba05dc062d6",
+        "data_mcc/runs/pilot-2026-v4/trial-19960d6b36352a5a0cf01c5a",
+        "data_mcc/runs/pilot-2026-v4/trial-81bb7590b4226f6db2dad2bc",
+        "data_mcc/runs/pilot-2026-v4/trial-ff01456f56268db6b286d84a",
+        "data_mcc/runs/pilot-2026-v4/trial-d51b678d4760212c57af0146",
+        "data_mcc/runs/pilot-2026-v4/trial-e1f0756408e231c8fda67667",
+        "data_mcc/runs/pilot-2026-v4/trial-b5f037b059926b7a56dfac5b",
+        "data_mcc/runs/pilot-2026-v4/trial-639f80d4f9278309dafb40ca",
+        "data_mcc/runs/pilot-2026-v4/trial-b2c1102da511ac7ae096763e",
+        "data_mcc/runs/pilot-2026-v4/trial-abaa04cbf2d01545a2d9a669",
+        "data_mcc/runs/pilot-2026-v4/trial-e9c0192f3ecab1e5b171fbed",
+        "data_mcc/runs/pilot-2026-v4/trial-6870b835e5664f6d8d5ec8ff",
+        "data_mcc/runs/pilot-2026-v4/trial-a2c4d0ed843a31ad6189cbd9",
+        "data_mcc/runs/pilot-2026-v4/trial-0f6b7d4d08776710cd4758dd",
+        "data_mcc/runs/pilot-2026-v4/trial-35c7d12e0b91289b6260875b",
+        "data_mcc/runs/pilot-2026-v4/trial-4766cb1eb94c3badb3db9980"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v2",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 2.0
-      }
+        "SOLVED": 15,
+        "UNSUPPORTED": 1
+      },
+      "result": {
+        "states": "24310",
+        "deadlocks": "0",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64,
+        "state_variables": 32,
+        "exploration": {
+          "symbolic_images": 14,
+          "symbolic_preimages": 0,
+          "rounds": 14,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 40,
+          "event_groups": 5
+        },
+        "symbolic_total": {
+          "symbolic_images": 14,
+          "symbolic_preimages": 0,
+          "rounds": 14,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 40,
+          "event_groups": 5
+        },
+        "reduction": {
+          "variables_before": "72",
+          "variables_after": "64",
+          "paired_variables_after": "64",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 9,
+          "certificates": 1,
+          "discovery_seeds": 9,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "p_0_0",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_0_1",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_0_2",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_1_0",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_1_1",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_1_2",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_2_0",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_2_1",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_2_2",
+              "bound": "9",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "p_0_0",
+                "p_0_1",
+                "p_0_2",
+                "p_1_0",
+                "p_1_1",
+                "p_1_2",
+                "p_2_0",
+                "p_2_1",
+                "p_2_2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "9"
+            }
+          ]
+        },
+        "nodes": 261,
+        "native_stats": {
+          "memory_bytes": 143093358,
+          "peak_bytes": 143120252,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 23187,
+          "live_nodes": 892448,
+          "tasks": 23670,
+          "helped_tasks": 11362,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 634993947,
+              "executed_tasks": 6650
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 639397463,
+              "executed_tasks": 6065
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 640863236,
+              "executed_tasks": 5277
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 628557859,
+              "executed_tasks": 5678
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 179,
+          "nodes_created": 68046,
+          "live_nodes_start": 824029,
+          "live_nodes_end": 892075,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 52433,
+              "misses": 132282,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 25500,
+              "misses": 90042,
+              "evictions": 0
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 143120252,
+        "timings": {
+          "parse": 0.0011320114135742188,
+          "prepare": 1.095231056213379,
+          "solve": 0.10112595558166504,
+          "properties": 0.0032181739807128906,
+          "diagnostics": 0.0031800270080566406,
+          "count_exact": 0.0020399093627929688,
+          "count_nodes": 0.000164031982421875
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.2812861341517419,
+        "peak_rss_kib": 155336,
+        "cpu_seconds": 2.848277
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-639f80d4f9278309dafb40ca",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
     },
     "ReachabilityDeadlock": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "f32aa9b4ce5ce7ab360609785cd1d144eb86890bad1745ff3af9ec47f459502a",
-      "options": null,
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityDeadlock",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-v2/trial-ff6dfd41bed0d62ce70d74bf"
+        "data_mcc/runs/pilot-2026-v2/trial-ff6dfd41bed0d62ce70d74bf",
+        "data_mcc/runs/pilot-2026-v2/trial-dc8552324d27cfd08a53bdd6",
+        "data_mcc/runs/pilot-2026-v4/trial-b7b7e451a92bc33fcae2cfa9",
+        "data_mcc/runs/pilot-2026-v4/trial-b87470cd355c2ae98b0556a6",
+        "data_mcc/runs/pilot-2026-v4/trial-46cab9ae26f0b2bc7b710f29",
+        "data_mcc/runs/pilot-2026-v4/trial-8d736ad6c29d502238e69220",
+        "data_mcc/runs/pilot-2026-v4/trial-7b2aef240a1c8e0d04faec22",
+        "data_mcc/runs/pilot-2026-v4/trial-3448f48e7565c28106583085",
+        "data_mcc/runs/pilot-2026-v4/trial-c0b7bf3e7100b9741d456f78",
+        "data_mcc/runs/pilot-2026-v4/trial-1fad4cd2a21680570e7c8b7b",
+        "data_mcc/runs/pilot-2026-v4/trial-4c2b5165af13a6cf0ba4edfc"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v2",
+      "campaign": "pilot-2026-v4",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 9.0
+      },
+      "result": {
+        "states": "24310",
+        "deadlocks": "0",
+        "verdicts": {
+          "deadlock": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 32.0,
+        "exploration": {
+          "symbolic_images": 14.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 40.0,
+          "event_groups": 5.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 14.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 40.0,
+          "event_groups": 5.0
+        },
+        "reduction": {
+          "variables_before": "72",
+          "variables_after": "64",
+          "paired_variables_after": "64",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 9.0,
+          "certificates": 1.0,
+          "discovery_seeds": 9.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "p_0_0",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_0_1",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_0_2",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_1_0",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_1_1",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_1_2",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_2_0",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_2_1",
+              "bound": "9",
+              "certificate": true
+            },
+            {
+              "place": "p_2_2",
+              "bound": "9",
+              "certificate": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "p_0_0",
+                "p_0_1",
+                "p_0_2",
+                "p_1_0",
+                "p_1_1",
+                "p_1_2",
+                "p_2_0",
+                "p_2_1",
+                "p_2_2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "9"
+            }
+          ]
+        },
+        "nodes": 261.0,
+        "native_stats": {
+          "memory_bytes": 143124246.0,
+          "peak_bytes": 143127486.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 23189.0,
+          "live_nodes": 892448.0,
+          "tasks": 23565.0,
+          "helped_tasks": 11241.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 698913596.0,
+              "executed_tasks": 6524.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 670541879.0,
+              "executed_tasks": 6468.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 660995050.0,
+              "executed_tasks": 5279.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 654806145.0,
+              "executed_tasks": 5294.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 179.0,
+          "nodes_created": 68046.0,
+          "live_nodes_start": 824029.0,
+          "live_nodes_end": 892075.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 52013.0,
+              "misses": 131664.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 25303.0,
+              "misses": 89685.0,
+              "evictions": 0.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 143127486.0,
+        "timings": {
+          "parse": 0.0013229846954345703,
+          "prepare": 1.1279280185699463,
+          "solve": 0.1222391128540039,
+          "properties": 0.0034809112548828125,
+          "diagnostics": 0.004565000534057617,
+          "count_exact": 0.0012080669403076172,
+          "count_nodes": 0.00022101402282714844
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.3487536050379276,
+        "peak_rss_kib": 144564.0,
+        "cpu_seconds": 3.027557
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-1fad4cd2a21680570e7c8b7b",
+      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
+      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
     },
     "OneSafe": {
       "state": "no_successful_run",
@@ -38,7 +488,7 @@
       "properties_sha256": null,
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "BOUND_EXCEEDED": 1.0
       }
     },
     "StableMarking": {
