@@ -1,0 +1,19 @@
+(test
+ (name test_mcc)
+ (modules test_mcc)
+ (libraries lib_mcc robdds zarith unix)
+ (deps ../data_mcc/fixtures/cycle.pnml))
+
+(test
+ (name test_exact)
+ (modules test_exact)
+ (libraries robdds zarith))
+
+(rule
+ (alias runtest)
+ (deps test_pipeline.py
+       ../scripts/mcc_data.py ../scripts/mcc_ltl.py ../scripts/mcc_sweep.py
+       ../scripts/mcc_benchkit.py ../scripts/mcc_run.py ../scripts/mcc_reference.py ../scripts/mcc_import.py
+       ../bin/mcc.exe ../data_mcc/fixtures/cycle.pnml)
+ (action (run python3 %{dep:test_pipeline.py} ../scripts
+   %{dep:../bin/mcc.exe} %{dep:../data_mcc/fixtures/cycle.pnml})))

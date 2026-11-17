@@ -1,0 +1,49 @@
+"""Optional real pinned-converter integration; run from the repository root."""
+import json,os,pathlib,subprocess,tempfile,unittest,sys
+sys.path.insert(0,str(pathlib.Path("scripts").resolve()))
+import mcc_import
+EXE=str(pathlib.Path('_build/default/bin/mcc.exe').resolve())
+class Converters(unittest.TestCase):
+ def run_model(self,model,*args):
+  proc=subprocess.run([EXE,str(model),'--workers','1',*args],capture_output=True,text=True)
+  result=json.loads(proc.stdout);self.assertEqual(result['status'],'SOLVED',result);return result['result']
+ def test_colored(self):
+  r=self.run_model('data_mcc/fixtures/colored.pnml','--exam','ReachabilityFireability','--properties','data_mcc/fixtures/colored-properties.xml')
+  self.assertEqual(r['states'],'10');self.assertEqual(r['deadlocks'],'4');self.assertEqual(r['verdicts'],{'can-vote':True,'always-vote':False});self.assertEqual(r['conversion']['kind'],'dalzilio/mcc')
+ def test_colored_generic_exams(self):
+  expectations={
+   'colored':{'OneSafe':False,'StableMarking':False,'QuasiLiveness':True,'Liveness':False},
+   'colored-bindings':{'OneSafe':True,'StableMarking':False,'QuasiLiveness':True,'Liveness':True},
+   'colored-redistribution':{'OneSafe':True,'StableMarking':True,'QuasiLiveness':True,'Liveness':True}}
+  for fixture,exams in expectations.items():
+   source=pathlib.Path('data_mcc/fixtures')/(fixture+'.pnml')
+   for exam,expected in exams.items():
+    with self.subTest(fixture=fixture,exam=exam):
+     result=self.run_model(source,'--exam',exam)
+     self.assertEqual(result['verdicts'],{exam:expected})
+     self.assertEqual(result['conversion']['generic_exam'],exam)
+     self.assertTrue(result['conversion']['properties_sha256'])
+  # Applying each generic query directly to the unfolded net gives different
+  # answers. These assertions catch accidental loss of the colored grouping.
+  contrasts={'colored':{'OneSafe':True},'colored-bindings':{'QuasiLiveness':False,'Liveness':False,'StableMarking':True},'colored-redistribution':{'StableMarking':False}}
+  for fixture,exams in contrasts.items():
+   with tempfile.TemporaryDirectory() as folder:
+    converted=mcc_import.convert('data_mcc/fixtures/'+fixture+'.pnml',None,'OneSafe',folder)
+    for exam,expected in exams.items():
+     with self.subTest(unfolded=fixture,exam=exam):
+      self.assertEqual(self.run_model(converted['model'],'--exam',exam)['verdicts'],{exam:expected})
+ def test_ltl(self):
+  r=self.run_model('data_mcc/fixtures/cycle.pnml','--exam','LTLFireability','--properties','data_mcc/fixtures/cycle-ltl.xml')
+  self.assertEqual(r['verdicts'],{'repeated':True,'deadlock':False,'next':True})
+  with tempfile.TemporaryDirectory() as d:
+   model=pathlib.Path(d,'model.pnml');model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'><place id='p'/></page></net></pnml>")
+   properties=pathlib.Path(d,'properties.xml');properties.write_text('''<property-set>
+<property><id>next</id><formula><all-paths><next><true/></next></all-paths></formula></property>
+<property><id>not-next</id><formula><all-paths><globally><negation><next><true/></next></negation></globally></all-paths></formula></property>
+<property><id>globally</id><formula><all-paths><globally><true/></globally></all-paths></formula></property>
+</property-set>''')
+   r=self.run_model(model,'--exam','LTLCardinality','--properties',str(properties))
+   self.assertEqual(r['verdicts'],{'next':True,'not-next':False,'globally':True})
+if __name__=='__main__':
+ if not all(os.environ.get(k) for k in ['MCC_SPOT','MCC_UNFOLDER']):raise SystemExit('set MCC_SPOT and MCC_UNFOLDER to the pinned binaries')
+ unittest.main()

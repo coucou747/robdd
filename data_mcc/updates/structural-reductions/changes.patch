@@ -1,0 +1,820 @@
+--- a/lib_mcc/config.ml
++++ b/lib_mcc/config.ml
+@@ -1,10 +1,11 @@
+-type t = { exam:string; strategy:string; relation:string; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+-let defaults={exam="StateSpace";strategy="bfs-frontier";relation="local";encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
++type t = { bounds:string; reduction:string; exam:string; strategy:string; relation:string; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
++let defaults={bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+ let apply c k v =
+   try match k with
++  | "reduction"->{c with reduction=v}
+   | "relation"->{c with relation=v}
+   | "exam"->{c with exam=v} | "strategy"->{c with strategy=v} | "encoding"->{c with encoding=v}
+-  | "order"->{c with order=v} | "group"->{c with group=int_of_string v} | "bound"->{c with bound=Z.of_string v}
++  | "order"->{c with order=v} | "group"->{c with group=int_of_string v} | "bound"->if v="auto" then {c with bounds="certified";bound=Z.one} else {c with bounds="uniform";bound=Z.of_string v}
+   | "workers"->{c with workers=int_of_string v} | "timeout"->{c with timeout=float_of_string v}
+   | "memory"->{c with memory=v} | _->Status.fail Invalid_input ("unknown option "^k)
+   with Invalid_argument _ | Failure _ ->Status.fail Invalid_input ("invalid option "^k)
+@@ -40,12 +41,13 @@
+   Z.to_int value
+ let validate c =
+   ignore(memory_bytes c.memory);
++  if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
+   if c.workers<1 || c.workers>256 || c.group<1 || c.timeout<=0. || not(Float.is_finite c.timeout) || Z.sign c.bound<0 then Status.fail Invalid_input "invalid solver limits";
+   if not(List.mem c.relation ["local";"partitioned";"global"]) || c.strategy="saturation" && c.relation="global" then Status.fail Unsupported "incompatible relation strategy";
+   if not(List.mem c.strategy ["explicit";"bfs-reached";"bfs-frontier";"saturation"]) then Status.fail Unsupported ("strategy "^c.strategy);
+   if not(List.mem c.encoding ["binary";"one-hot";"nupn"]) then Status.fail Unsupported ("encoding "^c.encoding);
+   if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid"]) then Status.fail Unsupported ("order "^c.order)
+-let to_json c = `Assoc ["exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory]
++let to_json c = `Assoc ["reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory]
+ 
+ let yaml_json path =
+  let ch=open_in_bin path in
+--- a/lib_mcc/explicit.ml
++++ b/lib_mcc/explicit.ml
+@@ -1,8 +1,9 @@
+ type graph = { states:Z.t array array; edges:(string * int) list array; parents:(int * string) option array }
+-let explore ?(check=(fun()->())) ~bound net =
++let explore ?(check=(fun()->())) ?bounds ~bound net =
++  let bounds=Option.value ~default:(Array.make(Array.length net.Petri.places)bound)bounds in
+   let table=Hashtbl.create 128 and queue=Queue.create() and states=Hashtbl.create 128 and edges=Hashtbl.create 128 and parents=Hashtbl.create 128 in
+   let add parent marking =
+-    Array.iter (fun n->if Z.gt n bound then Status.fail Bound_exceeded "reachable marking exceeds bound") marking;
++    Array.iteri (fun i n->if Z.gt n bounds.(i) then Status.fail Bound_exceeded "reachable marking exceeds bound") marking;
+     match Hashtbl.find_opt table marking with Some i->i | None->
+       let i=Hashtbl.length table in Hashtbl.add table marking i; Hashtbl.add states i marking;
+       Hashtbl.add parents i parent;Queue.add i queue;i in
+--- /dev/null
++++ b/lib_mcc/preparation.ml
+@@ -0,0 +1,19 @@
++(* No BDD allocation: certify the layout before applying the native capacity. *)
++let inspect ?(check=(fun()->())) net config =
++ if config.Config.reduction<>"structural" then Status.fail Unsupported "preparation requires structural reduction";
++ let r=Reduction.analyze ~check net config in
++ let details=match Reduction.to_json net r with `Assoc fields->fields | _->assert false in
++ `Assoc(("status",`String(if Z.leq r.after (Z.of_int 256) then "PREPARED" else "UNSUPPORTED"))::details)
++let layouts ?(check=(fun()->())) net config =
++ let one encoding =
++   try
++    if encoding="nupn" then begin
++      if not(Z.equal config.Config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
++      let groups=Nupn.groups ~certificate:true net in
++      let count=List.fold_left(fun n g->n+2*max 1(Z.numbits(Z.of_int(Array.length g))))0 groups in
++      `Assoc["status",`String(if count<=256 then "PREPARED" else "UNSUPPORTED");"variables_after",`String(string_of_int count);"admissible",`Bool(count<=256)]
++    end else inspect ~check net {config with encoding}
++   with Status.Error(status,message)->
++     let fields=["status",`String(Status.to_string status);"message",`String message] in
++     `Assoc(if status=Status.Unsupported || status=Status.Invalid_input then ("admissible",`Bool false)::fields else fields) in
++ `Assoc(List.map(fun encoding->encoding,one encoding)["binary";"one-hot";"nupn"])
+--- a/lib_mcc/property.ml
++++ b/lib_mcc/property.ml
+@@ -76,15 +76,9 @@
+   let sum_bits ids = match Hashtbl.find_opt sums ids with
+    | Some bits->bits
+    | None->
+-     let token_bits id=
+-       let fld=model.S.fields.(Petri.place_index model.net id) in
+-       match fld.S.slot with
+-       | Some slot->[|S.value {model.config with encoding="binary"} fld.current (Z.of_int slot)|]
+-       | None when model.config.encoding="binary"->Array.map asserttrue fld.current
+-       | None->Array.init(max 1(Z.numbits model.config.bound))(fun bit->
+-         S.any(Array.to_list(Array.mapi(fun value variable->
+-           if Z.testbit(Z.of_int value)bit then asserttrue variable else f)fld.current))) in
+-     let maximum=Z.mul model.config.bound (Z.of_int(List.length ids)) in
++     let token_bits id=S.token_bits model (Petri.place_index model.net id) in
++     let maximum=List.fold_left(fun n id->let i=Petri.place_index model.net id in
++       Z.add n (match model.reduction with None->model.config.bound | Some r->r.bounds.(i)))Z.zero ids in
+      let width=max 1(Z.numbits maximum) in
+      let bits=List.fold_left(fun sum id->
+        let term=token_bits id and carry=ref f in
+--- /dev/null
++++ b/lib_mcc/reduction.ml
+@@ -0,0 +1,123 @@
++(* Structural reductions. All arithmetic certificates are rechecked on the
++   original incidence matrix; discovery is a bounded heuristic, never a proof. *)
++type kind = Counter | Exclusive | Conserved
++type group = { places:int array; kind:kind; exact:bool; total:Z.t }
++type t = { groups:group array; constants:Z.t option array; bounds:Z.t array; certified:bool array;
++           before:Z.t; after:Z.t; tightened:int; certificates:int; searched:int; truncated:bool }
++let width encoding bound =
++ if Z.equal bound Z.zero then Z.zero else
++ if encoding="one-hot" then Z.succ bound else Z.of_int(Z.numbits bound)
++let sum _net ids get=Array.fold_left(fun n i->Z.add n (get i)) Z.zero ids
++let prove net ids =
++ let exact=ref true in
++ let valid=Array.for_all(fun (tr:Petri.transition)->
++   let delta=sum net ids (fun i->Z.sub tr.post.(i) tr.pre.(i)) in
++   if not(Z.equal delta Z.zero) then exact:=false; Z.sign delta<=0)net.Petri.transitions in
++ valid, !exact
++let analyze ?(check=(fun()->())) net config =
++ let n=Array.length net.Petri.places in
++ let constants=Array.init n(fun i->if Array.for_all(fun (tr:Petri.transition)->Z.equal tr.pre.(i) tr.post.(i))net.transitions
++   then Some net.places.(i).initial else None) in
++ let known=Array.map Option.is_some constants in
++ let bounds=Array.init n(fun i->match constants.(i) with None->config.Config.bound | Some v->if config.bounds="uniform" then Z.min config.bound v else v) in
++ let effects=Array.make n [] and negative=Array.make (Array.length net.transitions) [] in
++ Array.iteri(fun t (tr:Petri.transition)->check();Array.iteri(fun i pre->let d=Z.sub tr.post.(i) pre in
++   if Z.sign d<>0 then effects.(i)<-(t,d)::effects.(i);
++   if Z.sign d<0 then negative.(t)<-i::negative.(t))tr.pre)net.transitions;
++ let candidates=ref [] and certificates=ref 0 in
++ let seen=Hashtbl.create 32 in
++ let add ids =
++   let ids=Array.of_list(List.sort_uniq Int.compare ids) in
++   if Array.length ids>1 && not(Hashtbl.mem seen ids) then begin
++     Hashtbl.add seen ids ();check();
++     let valid,exact=prove net ids in
++     if valid then begin
++       incr certificates;
++       let total=sum net ids (fun i->net.places.(i).initial) in
++       Array.iter(fun i->bounds.(i)<-(if known.(i) || config.bounds="uniform" then Z.min bounds.(i) total else total);known.(i)<-true;
++         if Z.equal total Z.zero then constants.(i)<-Some Z.zero)ids;
++       candidates:=(ids,total,exact)::!candidates
++     end
++   end in
++ (* Connected incidence components yield conservation laws without elimination. *)
++ let parent=Array.init n Fun.id in
++ let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
++ Array.iter(fun (tr:Petri.transition)->
++   let first=ref None in Array.iteri(fun i pre->if not(Z.equal pre tr.post.(i)) then
++     match !first with None->first:=Some i | Some j->parent.(find i)<-find j)tr.pre)net.transitions;
++ let components=Hashtbl.create n in
++ Array.iteri(fun i _->let r=find i in Hashtbl.replace components r (i::Option.value ~default:[] (Hashtbl.find_opt components r)))net.places;
++ Hashtbl.to_seq components |> List.of_seq |> List.sort compare |> List.iter(fun (_,ids)->add ids);
++ (* Opposite effect columns certify pairwise conserved sums. *)
++ let columns=Hashtbl.create n in
++ Array.iteri(fun i ds->if ds<>[] then begin
++   let opposite=List.map(fun (t,d)->t,Z.neg d)ds in
++   match Hashtbl.find_opt columns opposite with
++   | Some(j::rest)->add[i;j];Hashtbl.replace columns opposite rest
++   | _->Hashtbl.replace columns ds (i::Option.value ~default:[] (Hashtbl.find_opt columns ds))
++ end)effects;
++ (* Official NUPN annotations are candidates, not trusted safety assertions. *)
++ (try List.iter(fun ids->add(Array.to_list ids))(Nupn.groups net)
++  with Status.Error(Status.Unsupported,_)->());
++ (* Discover exclusive groups by closing positive incidence with consuming
++    places. Hard work limits keep preprocessing bounded on enormous nets. *)
++ let searched=ref 0 and work=ref 0 and truncated=ref false in
++ let seeds=Array.to_list(Array.init n Fun.id) |> List.filter(fun i->constants.(i)=None && Z.leq net.places.(i).initial Z.one) in
++ let seeds=List.sort(fun a b->let c=Z.compare net.places.(b).initial net.places.(a).initial in if c=0 then Int.compare a b else c)seeds in
++ List.iter(fun seed->
++  if !searched>=256 || !work>=50000 then truncated:=true else begin
++   incr searched;check();
++   let members=Hashtbl.create 16 and delta=Hashtbl.create 16 and total=ref Z.zero and ids=ref [] in
++   let insert i=Hashtbl.add members i ();ids:=i::!ids;total:=Z.add !total net.places.(i).initial;
++     List.iter(fun (t,d)->Hashtbl.replace delta t (Z.add d (Option.value ~default:Z.zero (Hashtbl.find_opt delta t))))effects.(i) in
++   insert seed;
++   let rec close () =
++    let positive=Hashtbl.to_seq delta |> List.of_seq |> List.filter(fun (_,d)->Z.sign d>0) |> List.sort compare in
++    match positive with
++    | []->add !ids
++    | (t,_)::_ when List.length !ids<64 && !work<50000->
++      let choices=List.filter(fun i->incr work;not(Hashtbl.mem members i) && constants.(i)=None && Z.leq (Z.add !total net.places.(i).initial) Z.one)negative.(t) in
++      let score i=List.fold_left(fun score (t,d)->let old=Option.value ~default:Z.zero (Hashtbl.find_opt delta t) in
++        Z.add score (Z.sub (Z.max Z.zero (Z.add old d)) (Z.max Z.zero old)))Z.zero effects.(i) in
++      (match List.sort(fun a b->let c=Z.compare(score a)(score b) in if c=0 then Int.compare a b else c)choices with
++       | []->() | i::_->insert i;close())
++    | _->truncated:=true in close()
++  end)seeds;
++ let cost ids=Array.fold_left(fun n i->Z.add n (if constants.(i)<>None then Z.zero else width config.encoding bounds.(i)))Z.zero ids in
++ let options=List.filter_map(fun (ids,total,exact)->
++   let removed=Array.fold_left(fun n i->match constants.(i) with None->n | Some v->Z.add n v)Z.zero ids in
++   let ids=Array.of_list(Array.to_list ids |> List.filter(fun i->constants.(i)=None)) in
++   let total=Z.sub total removed in
++   if Array.length ids<2 then None else
++   if Z.leq total Z.one then
++     let bits=Z.of_int(Z.numbits(Z.of_int(Array.length ids-(if exact then 1 else 0)))) in
++     Some({places=ids;kind=Exclusive;exact;total},Z.sub (cost ids)bits)
++   else if exact then begin
++     (* Eliminate the widest place; reconstruct it from the conserved sum. *)
++     Array.sort(fun a b->let c=Z.compare (width config.encoding bounds.(b)) (width config.encoding bounds.(a)) in if c=0 then Int.compare a b else c)ids;
++     Some({places=ids;kind=Conserved;exact=true;total},width config.encoding bounds.(ids.(0)))
++   end else None)!candidates in
++ let options=List.sort(fun (a,sa)(b,sb)->let c=Z.compare sb sa in if c=0 then compare a.places b.places else c)options in
++ let used=Array.init n(fun i->constants.(i)<>None) and groups=ref [] in
++ List.iter(fun (g,saving)->if Z.sign saving>0 && Array.for_all(fun i->not used.(i))g.places then
++   (groups:=g::!groups;Array.iter(fun i->used.(i)<-true)g.places))options;
++ Array.iteri(fun i taken->if not taken then groups:={places=[|i|];kind=Counter;exact=false;total=bounds.(i)}::!groups)used;
++ let groups=Array.of_list(List.sort(fun a b->Int.compare (Array.fold_left min max_int a.places) (Array.fold_left min max_int b.places)) !groups) in
++ let after=Array.fold_left(fun acc g->let bits=match g.kind with
++   | Counter->width config.encoding bounds.(g.places.(0))
++   | Exclusive->Z.of_int(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0))))
++   | Conserved->Array.fold_left(fun acc i->if i=g.places.(0) then acc else Z.add acc (width config.encoding bounds.(i)))Z.zero g.places in
++   Z.add acc (Z.mul (Z.of_int 2)bits))Z.zero groups in
++ {groups;constants;bounds;certified=known;before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
++  after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched= !searched;truncated= !truncated}
++let to_json net r =
++ let ids g=`List(Array.to_list(Array.map(fun i->`String net.Petri.places.(i).id)g.places)) in
++ `Assoc["variables_before",`String(Z.to_string r.before);"variables_after",`String(Z.to_string r.after);
++ "admissible",`Bool(Z.leq r.after (Z.of_int 256));
++ "initial_within_bounds",`Bool(Array.for_all Fun.id(Array.mapi(fun i (p:Petri.place)->Z.leq p.initial r.bounds.(i))net.Petri.places));
++ "constant_places",`Int(Array.fold_left(fun n v->if v=None then n else n+1)0 r.constants);
++ "tightened_bounds",`Int r.tightened;
++ "certified_place_bounds",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.certified);
++ "certificates",`Int r.certificates;"discovery_seeds",`Int r.searched;"discovery_truncated",`Bool r.truncated;
++ "bounds",`List(Array.to_list(Array.mapi(fun i b->`Assoc["place",`String net.places.(i).id;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i)])r.bounds));
++ "groups",`List(Array.to_list(Array.map(fun g->`Assoc["places",ids g;"kind",`String(match g.kind with Counter->"counter"|Exclusive->"exclusive"|Conserved->"conserved");"exact",`Bool g.exact;"total",`String(Z.to_string g.total)])r.groups))]
+--- a/lib_mcc/solver.ml
++++ b/lib_mcc/solver.ml
+@@ -8,7 +8,8 @@
+  let parsed=Unix.gettimeofday() in
+  if config.strategy="explicit" then begin
+    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
+-   let graph=Explicit.explore ~check ~bound:config.bound net in
++   let bounds=if config.bounds="certified" then Some((Reduction.analyze ~check net config).bounds) else None in
++   let graph=Explicit.explore ~check ?bounds ~bound:config.bound net in
+    let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
+    let witness=if config.exam="ReachabilityDeadlock" then
+      let index=ref None in Array.iteri(fun i es->if es=[] && !index=None then index:=Some i)graph.edges;
+@@ -23,7 +24,7 @@
+    let module B=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
+    let module S=Symbolic.Make(B) in
+    let module P=Property.Make(B) in
+-   let model=S.compile net config in check();
++   let model=S.compile ~check net config in check();
+    let prepared=Unix.gettimeofday() in
+    let reached=S.explore ~check model in
+    let solved=Unix.gettimeofday() in
+@@ -60,7 +61,7 @@
+      [exam,`Bool verdict]
+    | "LTLCardinality" | "LTLFireability" ->
+      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
+-     let verdicts,diagnostics=Ltl.solve ~check ~variables:(2*List.length model.vars) ~bound:config.bound net path in
++     let verdicts,diagnostics=Ltl.solve ~check ~variables:(2*List.length model.vars) ~bound:(match model.reduction with None->config.bound | Some r->Array.fold_left Z.max Z.zero r.bounds) net path in
+      ltl_diagnostics:=diagnostics;verdicts
+    | "UpperBounds" ->
+      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
+@@ -94,7 +95,8 @@
+      "trace",!trace;
+      "ltl",!ltl_diagnostics;
+      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
+-     "variables",`Int(2*List.length model.vars);"nodes",`Int nodes;
++     "variables",`Int(2*List.length model.vars);
++     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json net r);"nodes",`Int nodes;
+      "native_stats",native_stats;
+      "native_peak_bytes",i64 native.peak_bytes;
+      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(solved-.prepared);"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start)]]
+--- a/lib_mcc/symbolic.ml
++++ b/lib_mcc/symbolic.ml
+@@ -12,7 +12,7 @@
+   let eq a b=not' ((a &&& not' b) ||| (not' a &&& b))
+   type field={current:int array; next:int array; slot:int option}
+   type event={relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
+-  type model={net:Petri.t;config:Config.t;fields:field array;vars:int list;domain:B.t;initial:B.t;events:event array;global:B.t Lazy.t}
++  type model={net:Petri.t;config:Config.t;fields:field array;tokens:B.t array array option;reduction:Reduction.t option;vars:int list;domain:B.t;initial:B.t;events:event array;global:B.t Lazy.t}
+   let le bits constant =
+     if Z.sign constant<0 then f
+     else if Z.numbits constant>Array.length bits then t
+@@ -32,7 +32,7 @@
+   let at_most config bits n =
+     if config.Config.encoding="binary" then le bits n
+     else Array.to_list(Array.mapi(fun i v->if Z.leq (Z.of_int i) n then asserttrue v else f) bits) |> any
+-  let compile net config =
++  let compile_legacy net config =
+     let compressed=config.Config.encoding="nupn" in
+     if compressed && not(Z.equal config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
+     let groups=if compressed then Nupn.groups ~certificate:true net else
+@@ -133,7 +133,133 @@
+     let full_relation e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
+     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
+-    {net;config;fields;vars;domain;initial;events;global}
++    {net;config;fields;tokens=None;reduction=None;vars;domain;initial;events;global}
++  (* Logical token bits keep the original places visible after elimination. *)
++  let token_bits model i = match model.tokens with
++    | Some tokens->tokens.(i)
++    | None->let fld=model.fields.(i) in match fld.slot with
++      | Some slot->[|value {model.config with encoding="binary"} fld.current (Z.of_int slot)|]
++      | None when model.config.encoding="binary"->Array.map asserttrue fld.current
++      | None->Array.init(max 1(Z.numbits model.config.bound))(fun bit->
++        any(Array.to_list(Array.mapi(fun n v->if Z.testbit(Z.of_int n)bit then asserttrue v else f)fld.current)))
++  let constant_bits width n=Array.init width(fun bit->if Z.testbit n bit then t else f)
++  let bits_le bits constant =
++    if Z.sign constant<0 then f else if Z.numbits constant>Array.length bits then t else
++    let less=ref f and same=ref t in
++    for i=Array.length bits-1 downto 0 do
++      if Z.testbit constant i then less:= !less ||| (!same &&& not' bits.(i));
++      same:= !same &&& (if Z.testbit constant i then bits.(i) else not' bits.(i))
++    done; !less ||| !same
++  let add_bits width a b carry =
++    let carry=ref carry in
++    Array.init width(fun i->let x=if i<Array.length a then a.(i) else f
++      and y=if i<Array.length b then b.(i) else f in
++      let result=eq (eq x y) !carry in
++      carry:=(x &&& y) ||| (!carry &&& (x ||| y));result)
++  let compile_reduced ?(check=(fun()->())) net config =
++    let reduction=Reduction.analyze ~check net config in
++    if Z.gt reduction.after (Z.of_int 256) then Status.fail Unsupported
++      ("C68MT capacity exceeded after structural reductions: requires "^Z.to_string reduction.after^" variables, maximum 256 (before: "^Z.to_string reduction.before^")");
++    if Array.exists Fun.id (Array.mapi(fun i (p:Petri.place)->Z.gt p.initial reduction.bounds.(i))net.places) then
++      Status.fail Bound_exceeded "initial marking exceeds bound";
++    let groups=Array.copy reduction.groups in
++    let touches tr g=Array.exists(fun i->Z.sign tr.Petri.pre.(i)<>0 || Z.sign tr.post.(i)<>0)g.Reduction.places in
++    let degree g=Array.fold_left(fun n tr->if touches tr g then n+1 else n)0 net.transitions in
++    if config.order="nupn" then begin
++      let rank=Array.make (Array.length net.places)0 in
++      List.concat_map Array.to_list (Nupn.groups net) |> List.iteri(fun r i->rank.(i)<-r);
++      Array.sort(fun a b->Int.compare rank.(a.Reduction.places.(0)) rank.(b.Reduction.places.(0)))groups
++    end else if config.order="interaction" || config.order="hybrid" then
++      Array.sort(fun a b->let c=Int.compare(degree b)(degree a) in if c=0 then compare a.Reduction.places b.Reduction.places else c)groups;
++    if config.order="leaf-6" || config.order="hybrid" then begin
++      let group_width g=match g.Reduction.kind with
++        | Reduction.Exclusive->Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))
++        | Reduction.Counter->Z.to_int(Reduction.width config.encoding reduction.bounds.(g.places.(0)))
++        | Reduction.Conserved->Array.fold_left(fun n i->if i=g.places.(0) then n else n+Z.to_int(Reduction.width config.encoding reduction.bounds.(i)))0 g.places in
++      let remaining=ref(Array.to_list groups) and ordered=ref [] in
++      while !remaining<>[] do
++        check();let seed=List.hd !remaining in remaining:=List.tl !remaining;
++        let block=ref[seed] and used=ref(2*group_width seed) and searching=ref true in
++        while !searching do
++          let candidates=List.filter(fun g-> !used+2*group_width g<=6) !remaining in
++          match candidates with []->searching:=false | first::rest->
++            let score g=List.fold_left(fun n h->n+Array.fold_left(fun n tr->if touches tr g && touches tr h then n+1 else n)0 net.transitions)0 !block in
++            let best=List.fold_left(fun a b->if score b>score a then b else a)first rest in
++            remaining:=List.filter(fun g->g!=best) !remaining;used:= !used+2*group_width best;block:= !block@[best]
++        done;ordered:= !ordered @ !block
++      done;Array.blit(Array.of_list !ordered)0 groups 0 (Array.length groups)
++    end;
++    let n=Array.length net.places in
++    let fields=Array.make n {current=[||];next=[||];slot=None} in
++    let now=Array.make n [||] and later=Array.make n [||] and domains=ref [] and next_domains=ref [] and offset=ref 0 in
++    let allocate width=let current=Array.init width(fun b->2*(!offset+b)) and next=Array.init width(fun b->2*(!offset+b)+1) in
++      offset:= !offset+width;{current;next;slot=None} in
++    let counter i =
++      let bound=reduction.bounds.(i) in
++      let fld=allocate(Z.to_int(Reduction.width config.encoding bound)) in fields.(i)<-fld;
++      let bits vars=if Z.equal bound Z.zero then [|f|] else if config.encoding="binary" then Array.map asserttrue vars else
++        Array.init(max 1(Z.numbits bound))(fun bit->any(Array.to_list(Array.mapi(fun value v->if Z.testbit(Z.of_int value)bit then asserttrue v else f)vars))) in
++      now.(i)<-bits fld.current;later.(i)<-bits fld.next;
++      if config.encoding="one-hot" && Array.length fld.current>0 then begin
++        domains:=any(List.init(Array.length fld.current)(fun j->value config fld.current(Z.of_int j)))::!domains;
++        next_domains:=any(List.init(Array.length fld.next)(fun j->value config fld.next(Z.of_int j)))::!next_domains
++      end in
++    Array.iteri(fun i constant->match constant with None->() | Some v->let bits=constant_bits(max 1(Z.numbits v))v in now.(i)<-bits;later.(i)<-bits)reduction.constants;
++    Array.iter(fun g->check();match g.Reduction.kind with
++      | Reduction.Counter->counter g.places.(0)
++      | Reduction.Exclusive->
++        let fld=allocate(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))) in
++        let binary={config with encoding="binary"} in
++        Array.iteri(fun slot i->fields.(i)<-fld;now.(i)<-[|value binary fld.current(Z.of_int(slot+(if g.exact then 0 else 1)))|];later.(i)<-[|value binary fld.next(Z.of_int(slot+(if g.exact then 0 else 1)))|])g.places;
++        domains:=le fld.current(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))::!domains;
++        next_domains:=le fld.next(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))::!next_domains
++      | Reduction.Conserved->
++        let pivot=g.places.(0) in
++        Array.iter(fun i->if i<>pivot then counter i)g.places;
++        let others=Array.to_list g.places |> List.filter((<>)pivot) in
++        let width=max 1(Z.numbits(Z.add g.total (List.fold_left(fun n i->Z.add n reduction.bounds.(i))Z.zero others))) in
++        let reconstruct tokens constraints=
++          let sum=List.fold_left(fun bits i->add_bits width bits tokens.(i) f)(Array.make width f)others in
++          constraints:=bits_le sum g.total::!constraints;
++          add_bits width (constant_bits width g.total)(Array.map not' sum)t in
++        now.(pivot)<-reconstruct now domains;later.(pivot)<-reconstruct later next_domains;
++        fields.(pivot)<-{current=Array.of_list(List.concat_map(fun i->Array.to_list fields.(i).current)others);
++                        next=Array.of_list(List.concat_map(fun i->Array.to_list fields.(i).next)others);slot=None}
++    )groups;
++    Array.iteri(fun i bits->domains:=bits_le bits reduction.bounds.(i)::!domains;
++      next_domains:=bits_le later.(i) reduction.bounds.(i)::!next_domains)now;
++    let domain=all !domains and next_domain=all !next_domains in
++    let bit_value bits v=if Z.sign v<0 || Z.numbits v>Array.length bits then f else
++      all(Array.to_list(Array.mapi(fun b bit->if Z.testbit v b then bit else not' bit)bits)) in
++    let initial=domain &&& all(Array.to_list(Array.mapi(fun i bits->bit_value bits net.places.(i).initial)now)) in
++    let vars=List.init !offset(fun i->2*i) in
++    let events=Array.map(fun (tr:Petri.transition)->check();
++      let guard=all(Array.to_list(Array.mapi(fun i pre->not'(bits_le now.(i)(Z.pred pre)))tr.pre)) in
++      let affected=ref [] in
++      Array.iter(fun g->if Array.exists(fun i->not(Z.equal tr.pre.(i)tr.post.(i)))g.Reduction.places then
++        affected:=Array.to_list g.places @ !affected)groups;
++      let overflow=guard &&& any(Array.to_list(Array.mapi(fun i pre->let delta=Z.sub tr.post.(i)pre in
++        if Z.sign delta>0 then not'(bits_le now.(i)(Z.sub reduction.bounds.(i)delta)) else f)tr.pre)) in
++      let updates=List.map(fun i->let width=max(Array.length now.(i))(Array.length later.(i)) in
++        let expected=add_bits width now.(i)(constant_bits width(Z.sub tr.post.(i)tr.pre.(i)))f in
++        all(List.init width(fun bit->eq expected.(bit)(if bit<Array.length later.(i) then later.(i).(bit) else f)))) !affected in
++      let level=List.fold_left(fun level i->Array.fold_left max level fields.(i).current)0 !affected in
++      {id=tr.id;guard;overflow;affected= !affected;level;relation=guard &&& not' overflow &&& next_domain &&& all updates}
++    )net.transitions in
++    (* next_domain on unchanged fields needs their frame even for local images.
++       Apply only constraints involving changed groups in the local relation. *)
++    let events=Array.map(fun e->
++      let frames=all(Array.to_list(Array.mapi(fun i fld->if List.mem i e.affected then t else
++        all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)) in
++      (* Quantify unchanged next variables immediately: keep the local image API. *)
++      let unchanged=Array.to_list(Array.mapi(fun i fld->if List.mem i e.affected then [] else Array.to_list fld.next)fields) |> List.concat |> List.sort_uniq Int.compare in
++      {e with relation=and_exists(VarsSet.from_list unchanged)e.relation frames})events in
++    let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
++      if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
++    {net;config;fields;tokens=Some now;reduction=Some reduction;vars;domain;initial;events;global}
++  let compile ?check net config =
++    if config.Config.reduction="structural" && config.encoding<>"nupn" then compile_reduced ?check net config
++    else compile_legacy net config
+   let full_relation model e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
+   let full_image model relation states =
+@@ -190,17 +316,13 @@
+         reached:= !reached ||| next;frontier:=next
+       done; !reached
+     end
+-  let marking model marking=model.domain &&& all(Array.to_list(Array.mapi(fun i fld->
+-    match fld.slot with None->value model.config fld.current marking.(i)
+-    | Some slot->let occupied=value {model.config with encoding="binary"} fld.current (Z.of_int slot) in
+-      if Z.equal marking.(i) Z.zero then not' occupied else if Z.equal marking.(i) Z.one then occupied else f) model.fields))
+-  let decode model assignment=Array.map(fun fld->
+-    if fld.slot<>None then
+-      let code=Array.fold_left(fun n (b,v)->if assignment v then Z.add n (Z.shift_left Z.one b) else n) Z.zero (Array.mapi(fun b v->b,v)fld.current) in
+-      if Z.equal code (Z.of_int(Option.get fld.slot)) then Z.one else Z.zero
+-    else if model.config.encoding="one-hot" then
+-      let result=ref Z.zero in Array.iteri(fun i v->if assignment v then result:=Z.of_int i) fld.current; !result
+-    else Array.fold_left(fun n (b,v)->if assignment v then Z.add n (Z.shift_left Z.one b) else n) Z.zero (Array.mapi(fun b v->b,v) fld.current)) model.fields
++  let marking model marking=model.domain &&& all(Array.to_list(Array.mapi(fun i n->
++    let bits=token_bits model i in
++    if Z.sign n<0 || Z.numbits n>Array.length bits then f else
++    all(Array.to_list(Array.mapi(fun b bit->if Z.testbit n b then bit else not' bit)bits)))marking))
++  let decode model assignment=Array.mapi(fun i _->
++    Array.fold_left(fun n (bit,predicate)->if fetch assignment predicate then Z.add n(Z.shift_left Z.one bit) else n)Z.zero
++      (Array.mapi(fun bit predicate->bit,predicate)(token_bits model i)))model.fields
+   let witness ?(check=(fun()->())) model ~reached ~target =
+     if equals target f then None else begin
+       let pick set =
+--- a/bin/mcc.ml
++++ b/bin/mcc.ml
+@@ -2,7 +2,7 @@
+ let emit value=Yojson.Safe.pretty_to_channel stdout value;print_newline()
+ let child () =
+  let path=ref None and properties=ref None and yaml=ref None and options=ref [] in
+- let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->x<>"--child" && x<>"--inspect-config") in
++ let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->x<>"--child" && x<>"--inspect-config" && x<>"--analyze") in
+  let rec parse=function
+  | []->()
+  | "--properties"::p::rest->properties:=Some p;parse rest
+@@ -18,12 +18,21 @@
+  let config=List.fold_left(fun c (k,v)->Config.apply c k v) config !options in
+  Config.validate config;
+  if List.mem "--inspect-config" (Array.to_list Sys.argv) then (emit(`Assoc["status",`String "CONFIG";"model",`String path;"config",Config.to_json config]);exit 0);
++ if List.mem "--analyze" (Array.to_list Sys.argv) then begin
++   let started=Unix.gettimeofday() in
++   let check()=if Unix.gettimeofday()-.started>config.timeout then Status.fail Timeout "preparation timeout" in
++   let net=Pnml.parse path in check();
++   emit(`Assoc["status",`String "PREPARED";"model_sha256",`String(Hash.sha path);
++     "bound",`String(if config.bounds="certified" then "auto" else Z.to_string config.bound);"layouts",Preparation.layouts ~check net config;
++     "elapsed_seconds",`Float(Unix.gettimeofday()-.started)]);exit 0
++ end;
+  let result=Solver.run ?properties:!properties path config in
+  emit(`Assoc["status",`String "SOLVED";"model_sha256",`String(Solver.sha path);"properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));"config",Config.to_json config;"result",result])
+-let help="MCC: fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound 1] [--strategy bfs-frontier|bfs-reached|saturation|explicit] [--encoding binary|one-hot] [--workers 4] [--timeout 30] [--memory 16GiB]"
++let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound auto|INTEGER] [--reduction structural|none] [--strategy bfs-frontier|bfs-reached|saturation|explicit] [--encoding binary|one-hot] [--workers 4] [--timeout 30] [--memory 16GiB]"
+ let () =
+  try
+   if Array.length Sys.argv=1 || List.mem "--help" (Array.to_list Sys.argv) then print_endline help
++  else if List.mem "--analyze" (Array.to_list Sys.argv) then child()
+   else if List.mem "--inspect-config" (Array.to_list Sys.argv) then child()
+   else if List.mem "--child" (Array.to_list Sys.argv) then child()
+   else begin
+@@ -31,6 +40,7 @@
+     match args with
+     | ["--yaml-json";path]->emit(Config.yaml_json path)
+     | ("fetch"|"index"|"list")::_->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_data.py"::args))
++    | "prepare"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_prepare.py"::"--executable"::Sys.executable_name::rest))
+     | "sweep"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_sweep.py"::"--executable"::Sys.executable_name::rest))
+     | _->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_run.py"::"--executable"::Sys.executable_name::"--"::args))
+   end
+--- /dev/null
++++ b/scripts/mcc_prepare.py
+@@ -0,0 +1,84 @@
++#!/usr/bin/env python3
++"""Resumable structural admission, separate from benchmark measurements."""
++import argparse
++import collections
++import hashlib
++import json
++import math
++import pathlib
++import resource
++import subprocess
++import time
++from mcc_data import ROOT, atomic
++
++
++def identity(executable):
++    digest = hashlib.sha256()
++    for path in [pathlib.Path(executable), ROOT / 'catalogue.json']:
++        digest.update(path.read_bytes())
++    return digest.hexdigest()
++
++
++def limit_memory():
++    resource.setrlimit(resource.RLIMIT_AS, (2 * 1024**3, 2 * 1024**3))
++
++
++def main():
++    ap = argparse.ArgumentParser(description=__doc__)
++    ap.add_argument('--edition', type=int, default=2026)
++    ap.add_argument('--bound', default='auto')
++    ap.add_argument('--report', type=pathlib.Path, required=True)
++    ap.add_argument('--timeout', type=float, default=30)
++    ap.add_argument('--limit', type=int, help='Only analyze the first N instances, smallest XML first')
++    ap.add_argument('--executable', required=True)
++    args = ap.parse_args()
++    if (args.bound != 'auto' and (not args.bound.isdigit())) or not math.isfinite(args.timeout) or args.timeout <= 0 or (args.limit is not None and args.limit < 1):
++        ap.error('invalid preparation limits')
++    fingerprint = identity(args.executable)
++    report = json.loads(args.report.read_text()) if args.report.exists() else dict(
++        format_version=1, edition=args.edition, bound=str(args.bound), solver_sha256=fingerprint, instances={})
++    if (report['edition'], report['bound'], report['solver_sha256']) != (args.edition, str(args.bound), fingerprint):
++        raise ValueError('preparation code, corpus or bound changed; use a new report')
++    entries = [e for e in json.loads((ROOT / 'catalogue.json').read_text())['instances'] if e['edition'] == args.edition]
++    entries.sort(key=lambda e: (e.get('bytes', 0), e['id']))
++    if args.limit:
++        entries = entries[:args.limit]
++    for entry in entries:
++        if entry['id'] in report['instances']:
++            continue
++        if entry['kind'] != 'pt':
++            result = dict(status='UNSUPPORTED', message='colored model: preparation requires a verified unfolding')
++        elif entry.get('error'):
++            result = dict(status='INVALID_INPUT', message=str(entry['error']))
++        else:
++            command = [args.executable, '--analyze', str(ROOT / entry['model']), '--bound', str(args.bound), '--timeout', str(args.timeout)]
++            started = time.monotonic()
++            try:
++                process = subprocess.run(command, capture_output=True, text=True, timeout=args.timeout, preexec_fn=limit_memory)
++                result = json.loads(process.stdout)
++                if result.get('model_sha256') not in (None, entry['sha256']):
++                    result = dict(status='INVALID_INPUT', message='model digest differs from catalogue')
++            except subprocess.TimeoutExpired:
++                result = dict(status='TIMEOUT', message='preparation timeout')
++            except (ValueError, OSError) as error:
++                result = dict(status='INTERNAL_ERROR', message=str(error))
++            result.update(command=command, elapsed_seconds=time.monotonic() - started)
++        result['model_sha256'] = entry['sha256']
++        # Keep the resumable index compact: full per-place certificates can be large.
++        if result.get('layouts'):
++            detail = args.report.parent / (args.report.name + '.details') / (hashlib.sha256(entry['id'].encode()).hexdigest() + '.json')
++            atomic(detail, result)
++            result = dict(result, detail_path=str(detail), detail_sha256=hashlib.sha256(detail.read_bytes()).hexdigest(),
++                          layouts={name: {key: value for key, value in layout.items() if key not in ('bounds', 'groups')}
++                                   for name, layout in result['layouts'].items()})
++        report['instances'][entry['id']] = result
++        atomic(args.report, report)
++    counts = collections.Counter(row['status'] for row in report['instances'].values())
++    admitted = sum(any(layout.get('admissible', False) for layout in row.get('layouts', {}).values())
++                   for row in report['instances'].values())
++    print(json.dumps(dict(report=str(args.report), analyzed=len(report['instances']), admitted=admitted, statuses=dict(counts)), indent=2))
++    return 0
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+--- a/scripts/mcc_sweep.py
++++ b/scripts/mcc_sweep.py
+@@ -12,6 +12,7 @@
+ import sys
+ import time
+ from mcc_data import ROOT, atomic
++from mcc_prepare import identity as preparation_identity
+ 
+ EXAMS = ('StateSpace', 'ReachabilityDeadlock', 'OneSafe', 'StableMarking',
+          'QuasiLiveness', 'Liveness', 'UpperBounds', 'ReachabilityCardinality',
+@@ -50,10 +51,17 @@
+             entry['transitions'], entry.get('bytes', 0), entry['id'])
+ 
+ 
++def options_for(entry, options):
++    # Unknown preparation is kept: only the solver may reject it after reducing.
++    layouts = entry.get('preparation', {}).get('layouts', {})
++    return tuple(option for option in options
++                 if layouts.get(option['encoding'], {}).get('admissible') is not False)
++
++
+ def families(entries):
+     result = {}
+     for entry in entries:
+-        if entry['kind'] == 'pt' and not entry['error'] and entry['places'] <= 128:
++        if entry['kind'] == 'pt' and not entry.get('error') and options_for(entry, tuple(grid())):
+             result.setdefault(entry['family'], []).append(entry)
+     for rows in result.values():
+         rows.sort(key=size)
+@@ -80,7 +88,7 @@
+     """
+     groups = families(entries)
+     options = tuple(grid())
+-    compact = tuple(o for o in options if o['encoding'] != 'one-hot')
++    choices_by_id = {e['id']: options_for(e, options) for rows in groups.values() for e in rows}
+     queue, seen = [], set()
+ 
+     def push(family, instance_index, exam_index, option_index):
+@@ -88,7 +96,7 @@
+         if key in seen or instance_index >= len(groups[family]):
+             return
+         entry = groups[family][instance_index]
+-        choices = options if 4 * entry['places'] <= 256 else compact
++        choices = choices_by_id[entry['id']]
+         if exam_index >= len(exams(entry)) or option_index >= len(choices):
+             return
+         seen.add(key)
+@@ -101,7 +109,7 @@
+     while queue:
+         _, option_index, _, exam_index, family, instance_index = heapq.heappop(queue)
+         entry = groups[family][instance_index]
+-        choices = options if 4 * entry['places'] <= 256 else compact
++        choices = choices_by_id[entry['id']]
+         push(family, instance_index + 1, exam_index, option_index)
+         push(family, instance_index, exam_index + 1, option_index)
+         push(family, instance_index, exam_index, option_index + 1)
+@@ -221,6 +229,7 @@
+     ap.add_argument('--campaign', default='pilot-2026')
+     ap.add_argument('--executable', required=True)
+     ap.add_argument('--plan', type=int, metavar='N', help='Show the first N planned trials, without running or modifying anything')
++    ap.add_argument('--preparation', type=pathlib.Path, help='Digest-verified report from mcc prepare; filter only after reduction')
+     ap.add_argument('--verbose', action='store_true', help='Also print the full completed-trial list')
+     args = ap.parse_args()
+     if pathlib.Path(args.campaign).name != args.campaign:
+@@ -229,11 +238,21 @@
+     if not 0 < budget <= 7200:
+         raise ValueError('campaign budget must be between 0 and two hours')
+     entries = [e for e in json.loads((ROOT / 'catalogue.json').read_text())['instances'] if e['edition'] == args.edition]
++    if args.preparation:
++        report = json.loads(args.preparation.read_text())
++        if (report['edition'], report['bound'], report['solver_sha256']) != (args.edition, 'auto', preparation_identity(args.executable)):
++            raise ValueError('preparation code, corpus or bound changed; regenerate the report')
++        for entry in entries:
++            row = report['instances'].get(entry['id'])
++            if row:
++                if row['model_sha256'] != entry['sha256']:
++                    raise ValueError('preparation model digest mismatch: ' + entry['id'])
++                entry['preparation'] = row
+     if args.plan is not None:
+         if args.plan < 1:
+             raise ValueError('--plan must be positive')
+         plan = [dict(instance=e['id'], family=e['family'], places=e['places'], transitions=e['transitions'],
+-                     exam=exam, options=options) for e, exam, options in itertools.islice(trials(entries), args.plan)]
++                     exam=exam, options=options, preparation=e.get('preparation', {}).get('layouts', {}).get(options['encoding'])) for e, exam, options in itertools.islice(trials(entries), args.plan)]
+         print(json.dumps(dict(edition=args.edition, plan=plan), indent=2))
+         return 0
+     directory = ROOT / 'runs' / args.campaign
+@@ -244,6 +263,8 @@
+     if state['edition'] != args.edition:
+         raise ValueError('campaign edition mismatch')
+     identity = hashlib.sha256()
++    if args.preparation:
++        identity.update(args.preparation.read_bytes())
+     inputs = [pathlib.Path(args.executable), ROOT / 'catalogue.json', ROOT / 'converters.json'] + sorted(pathlib.Path('scripts').glob('*.py'))
+     if (ROOT / 'references.json').exists():
+         inputs.append(ROOT / 'references.json')
+@@ -254,7 +275,7 @@
+     if state.get('solver_sha256', identity) != identity and state['completed']:
+         raise ValueError('campaign solver or corpus changed; start a new campaign')
+     state['solver_sha256'] = identity
+-    state['scheduler'] = 'small-first-diagonal-v2'
++    state['scheduler'] = 'reduced-small-first-diagonal-v3'
+     state.setdefault('pruned', {})
+     try:
+         root = cgroup_root()
+--- a/test_mcc/dune
++++ b/test_mcc/dune
+@@ -12,7 +12,7 @@
+ (rule
+  (alias runtest)
+  (deps test_pipeline.py
+-       ../scripts/mcc_data.py ../scripts/mcc_ltl.py ../scripts/mcc_sweep.py
++       ../scripts/mcc_data.py ../scripts/mcc_prepare.py ../scripts/mcc_ltl.py ../scripts/mcc_sweep.py
+        ../scripts/mcc_benchkit.py ../scripts/mcc_run.py ../scripts/mcc_reference.py ../scripts/mcc_import.py
+        ../bin/mcc.exe ../data_mcc/fixtures/cycle.pnml)
+  (action (run python3 %{dep:test_pipeline.py} ../scripts
+--- a/test_mcc/test_mcc.ml
++++ b/test_mcc/test_mcc.ml
+@@ -10,7 +10,7 @@
+  let graph=Explicit.explore ~bound net in
+  List.iter(fun encoding->List.iter(fun relation->List.iter(fun strategy->
+   if relation<>"global" || strategy<>"saturation" then begin
+-  let config={Config.defaults with bound;encoding;strategy;relation;workers=1} in
++  let config={Config.defaults with bounds="uniform";bound;encoding;strategy;relation;workers=1} in
+   let model=S.compile net config in
+   let reached=S.explore model in
+   if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s: got %s expected %d" encoding strategy (B.count_exact model.vars reached) (Array.length graph.states));
+@@ -73,7 +73,8 @@
+   compare {Petri.places;transitions;metadata=[]} (Z.of_int 2)
+  done;
+  let oversized={net with places=Array.init 129(fun i->({Petri.id=string_of_int i;initial=Z.zero}:Petri.place));transitions=[||]} in
+- expect_status Unsupported(fun()->S.compile oversized Config.defaults);
++ expect_status Unsupported(fun()->S.compile oversized {Config.defaults with reduction="none"});
++ let cm=S.compile oversized Config.defaults in assert(cm.vars=[]);assert(B.count_exact cm.vars(S.explore cm)="1");
+  let m=S.compile net {Config.defaults with workers=1} in let r=S.explore m in
+  let check()=() in
+  assert(B.equals r (P.evaluate ~check m r (Property.AG(Property.EF(Property.Fireable["go"])))));
+@@ -127,3 +128,58 @@
+    [Property.Le(Property.Tokens["large"],Property.Constant n);Property.Le(Property.Constant n,Property.Tokens["large"])])
+  [Z.pred initial;initial;Z.succ initial];
+  print_endline "Aggregated symbolic predicates preserve exact large integers"
++
++let () =
++ let place i initial=({Petri.id="r"^string_of_int i;initial=Z.of_int initial}:Petri.place) in
++ let transition id pre post=({Petri.id;pre=Array.map Z.of_int pre;post=Array.map Z.of_int post}:Petri.transition) in
++ let net places transitions={Petri.places;transitions;metadata=[]} in
++ (* A conserved pair reconstructs the eliminated counter, including values >1. *)
++ let pair=net [|place 0 3;place 1 0;place 2 5|] [|
++   transition "move" [|1;0;5|] [|0;1;5|];transition "back" [|0;1;5|] [|1;0;5|]|] in
++ compare pair (Z.of_int 15);
++ let model=S.compile pair {Config.defaults with bound=Z.of_int 15;workers=1} in
++ assert(List.length model.vars=2);
++ let reduction=Option.get model.reduction in
++ assert(reduction.constants.(2)=Some(Z.of_int 5));
++ assert(Z.equal reduction.bounds.(0)(Z.of_int 3));
++ let graph=Explicit.explore ~bound:(Z.of_int 15) pair and reached=S.explore model in
++ B.iter(fun bindings->
++   let marking=S.decode model(fun v->List.assoc v bindings) in
++   assert(Array.exists((=)marking)graph.states);
++   Array.iteri(fun i (p:Petri.place)->
++     let formula=Property.Le(Property.Tokens[p.id],Property.Constant marking.(i)) in
++     let satisfied=P.evaluate ~check:(fun()->()) model reached formula in
++     assert(not(B.equals B.f (B.(&&&) (S.marking model marking) satisfied)))
++   )pair.places
++ )model.vars reached;
++ (* Four places with one token: exact conservation removes the empty code. *)
++ let ring n=net (Array.init n(fun i->place i (if i=0 then 1 else 0)))
++   (Array.init n(fun i->let pre=Array.make n 0 and post=Array.make n 0 in
++    pre.(i)<-1;post.((i+1)mod n)<-1;transition(string_of_int i)pre post)) in
++ let large=ring 130 in
++ let model=S.compile large {Config.defaults with workers=1} in
++ assert(2*List.length model.vars=16);
++ assert(B.count_exact model.vars(S.explore model)="130");
++ expect_status Unsupported(fun()->S.compile large {Config.defaults with reduction="none"});
++ (* A single transition changes two independent conserved pairs. The automatic
++    discovery must prove exclusivity without relying on NUPN metadata. *)
++ let coupled=net [|place 0 1;place 1 0;place 2 1;place 3 0|] [|
++  transition "go" [|1;0;1;0|] [|0;1;0;1|];transition "back" [|0;1;0;1|] [|1;0;1;0|]|] in
++ compare coupled (Z.of_int 7);
++ let r=Reduction.analyze coupled {Config.defaults with bound=Z.of_int 7} in
++ assert(Z.equal r.after(Z.of_int 4));
++ (* No conservation certificate for independent token producers. *)
++ let sources=net(Array.init 129(fun i->place i 0))
++   (Array.init 129(fun i->let post=Array.make 129 0 in post.(i)<-1;transition(string_of_int i)(Array.make 129 0)post)) in
++ let r=Reduction.analyze sources Config.defaults in assert(Z.equal r.after(Z.of_int 258));
++ expect_status Unsupported(fun()->S.compile sources Config.defaults);
++ let fixed=net [|place 0 2|] [|transition "disabled" [|3|] [|3|];transition "noop" [|0|] [|0|]|] in
++ compare fixed (Z.of_int 3);
++ let too_high=net [|place 0 2|] [||] in
++ expect_status Bound_exceeded(fun()->S.compile too_high {Config.defaults with bounds="uniform"});
++ let source_initial=net [|place 0 2|] [|transition "grow" [|0|] [|1|]|] in
++ expect_status Bound_exceeded(fun()->S.compile source_initial Config.defaults);
++ let constant_auto=S.compile too_high Config.defaults in
++ assert(B.count_exact constant_auto.vars(S.explore constant_auto)="1");
++ assert(S.decode constant_auto(fun _->false)=[|Z.of_int 2|]);
++ print_endline "Structural reductions: reconstruction, bounds, exclusivity, constants and capacity passed"
+--- a/test_mcc/test_pipeline.py
++++ b/test_mcc/test_pipeline.py
+@@ -2,6 +2,7 @@
+ sys.path.insert(0,str(pathlib.Path(sys.argv.pop(1)).resolve()))
+ import mcc_data as data
+ import mcc_sweep as sweep
++import mcc_prepare as prepare
+ import mcc_ltl as ltl
+ import mcc_benchkit as bk
+ import mcc_import as importer
+@@ -60,7 +61,15 @@
+   self.assertTrue(any(exam=='ReachabilityDeadlock' for _,exam,_ in planned))
+   self.assertTrue(any(options['strategy']=='saturation' for _,_,options in planned))
+   keys=[sweep.trial_key(e,exam,options) for e,exam,options in planned];self.assertEqual(len(keys),len(set(keys)))
+-  self.assertFalse(any(e['id']=='ARM' and o['encoding']=='one-hot' for e,_,o in planned))
++  self.assertTrue(any(e['id']=='ARM' and o['encoding']=='one-hot' for e,_,o in planned))
++  large=self.entry('large','Large',1000,10)
++  large['preparation']={'layouts':{'binary':{'admissible':True,'variables_after':'20'},'one-hot':{'admissible':False},'nupn':{'admissible':False}}}
++  admitted=list(itertools.islice(sweep.trials([large]),10));self.assertTrue(admitted)
++  self.assertTrue(all(o['encoding']=='binary' for _,_,o in admitted))
++  large['preparation']['layouts']['binary']['admissible']=False
++  self.assertEqual(list(sweep.trials([large])),[])
++  large['preparation']['layouts']['binary']={'status':'TIMEOUT'}
++  self.assertTrue(list(itertools.islice(sweep.trials([large]),1)))
+   single=[self.entry('only','f')];self.assertEqual(len(list(sweep.trials(single))),6*360)
+  def test_sweep_pruning_requires_proof(self):
+   options=dict(sweep.BASELINE,encoding='nupn')
+@@ -161,6 +170,32 @@
+    result=run('--config',str(config),'--bound','1');self.assertEqual(result['result']['states'],'2');self.assertEqual(result['config']['strategy'],'saturation')
+    config.write_text(json.dumps({'exams':{'StateSpace':{'model_sha256':'wrong','options':{'workers':1}}}}))
+    self.assertEqual(run('--config',str(config))['status'],'INVALID_INPUT')
++ def test_preparation(self):
++  result=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE],text=True))
++  self.assertEqual(result['status'],'PREPARED')
++  self.assertEqual(result['layouts']['binary']['variables_after'],'2')
++  self.assertTrue(result['layouts']['binary']['admissible'])
++  self.assertFalse(result['layouts']['nupn']['admissible'])
++  solved=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--workers','1'],text=True))
++  with tempfile.TemporaryDirectory() as directory:
++   yaml=pathlib.Path(directory,'saved.yaml');yaml.write_text(json.dumps(solved['config']))
++   replay=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--config',str(yaml)],text=True))
++   self.assertEqual(replay['result']['states'],solved['result']['states'])
++   self.assertEqual(replay['config']['bound'],'auto')
++ def test_preparation_resume_and_identity(self):
++  with tempfile.TemporaryDirectory() as directory:
++   root=pathlib.Path(directory);report=root/'preparation.json'
++   entry=self.entry('large','Large',1000,2);entry['sha256']='model'
++   (root/'catalogue.json').write_text(json.dumps({'instances':[entry]}))
++   value={'status':'PREPARED','model_sha256':'model','layouts':{'binary':{'variables_after':'12','admissible':True}}}
++   argv=['mcc_prepare.py','--executable',EXE,'--report',str(report)]
++   with mock.patch.object(prepare,'ROOT',root),mock.patch.object(prepare.subprocess,'run',return_value=types.SimpleNamespace(stdout=json.dumps(value))),mock.patch.object(sys,'argv',argv),contextlib.redirect_stdout(io.StringIO()):
++    self.assertEqual(prepare.main(),0)
++    before=report.read_bytes();self.assertEqual(prepare.main(),0);self.assertEqual(report.read_bytes(),before)
++    with mock.patch.object(sys,'argv',argv+['--bound','2']):
++     with self.assertRaises(ValueError):prepare.main()
++    (root/'catalogue.json').write_text('{}')
++    with self.assertRaises(ValueError):prepare.main()
+  def test_supervision(self):
+   root=pathlib.Path(EXE).parents[1]
+   result=subprocess.run([EXE,FIXTURE,'--workers','1','--timeout','0.000001'],cwd=root,capture_output=True,text=True)

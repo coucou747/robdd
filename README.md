@@ -1,882 +1,650 @@
-# ROBDD et puissance 4
+# ROBDD : implémentations, jeux et vérification symbolique
 
-Démonstration de divers optimisations sur les ROBDD, ainsi que de leur utilité pour savoir qui gagne au puissance 4.
+Ce dépôt est un banc d’expérimentation de **ROBDD** (*Reduced Ordered Binary Decision Diagrams*), écrit en OCaml et en C. Il sert à comparer des représentations, des algorithmes et des stratégies de mémoire sur des problèmes dont les résultats peuvent être vérifiés indépendamment.
 
-On peut utiliser un arbre binaire pour représenter un plateau de jeu qui respecte certaines propriétés : on met un certain nombre de variables booléennes pour représenter le tableau, et l'arbre de décision binaire permet de dire si la propriété est respectée.
-à partir de ça, on encode des propriétés : le premier joueur gagne, le second joueur gagne, la partie est terminée et c'est match nul.
-Mais on peut aussi encoder la propriété d'une transition : avec les variables qui représentent deux plateaux, on peut encoder ce qu'est un mouvement valide.
+Les applications suivent trois directions :
 
-Ainsi on peut partir des positions finales, puis appliquer la transition pour savoir quels plateaux peuvent mener à une position finale donnée : quels plateaux permettent de gagner en 1 coup, perdre en 1 coup ou faire null en 1 coup. En effectuant en boucle cette opération, on peut calculer ce qui permet de gagner et perdre en X coups, jusqu'à ne plus avoir de plateaux à manipuler.
+- **Connect4 / Puissance 4** : représenter les plateaux et les coups légaux, explorer les positions, puis déterminer les victoires, défaites et nulles par négamax symbolique.
+- **Finales d’échecs** : construire des tables de résultats et de distances au mat, traiter les captures et promotions entre matériels, puis vérifier des règles de finales.
+- **Model Checking Contest (MCC)** : appliquer les mêmes opérations à des réseaux de Petri bornés, aux propriétés d’accessibilité et aux logiques temporelles. Cette partie reste une piste expérimentale, avec des limites de capacité et des statuts explicites.
 
-En effectuant des && avec le plateau de départ, on peut déterminer si le premier joueur a une solution gagnante, ou si c'est le second joueur, ou si le jeu est équilibré.
+Un ROBDD représente un ensemble d’affectations booléennes. Un jeu ou un réseau de Petri devient un ensemble d’états ; une relation sur plusieurs copies des variables décrit ses transitions. Les opérations booléennes, la quantification et les points fixes permettent alors de calculer des ensembles de positions sans les stocker une par une.
 
+La prochaine version MCC prépare les [réductions du nombre de variables](data_mcc/updates/structural-reductions/README.md). Elle est testée et reste à installer après la campagne en cours.
 
-Le projet est organisé en bibliothèques OCaml construites avec Dune :
+## Sommaire
 
-- `lib/robdd/intf.mli` définit les interfaces des variables et des ROBDD.
-- `lib/robdd/plain.ml` implémente les ROBDD à deux terminaux ;
-  `complemented.ml` utilise des liens complémentés ; `table.ml` ajoute une
-  représentation par table de vérité `int64` pour les fonctions d'au plus six
-  variables et utilise des graphes pour les autres.
-- `lib/connect4/case.ml` définit les variables d'un plateau ;
-  `solver.ml` fournit un foncteur paramétré par une implémentation ROBDD.
-- `test/` contient des foncteurs de test appliqués aux implémentations OCaml
-  et C, ainsi que des tests du calcul des plateaux avec et sans gravité. Le
-  foncteur `test_chess.ml` vérifie les problèmes des n tours et des n reines
-  sur des échiquiers de taille 0 à 6, avec un oracle indépendant.
-- `bin/main.ml` instancie le solveur et affiche les résultats.
+- [Installation, compilation et tests communs](#installation-compilation-et-tests-communs)
+- [Implémentations ROBDD](#implémentations-robdd)
+- [Connect4 / Puissance 4](#connect4--puissance-4)
+- [Finales d’échecs](#finales-déchecs)
+- [Symétries et canonisation](#symétries-et-canonisation)
+- [Piste MCC : réseaux de Petri](#piste-mcc--réseaux-de-petri)
+- [Organisation du dépôt et protocole de mesure](#organisation-du-dépôt-et-protocole-de-mesure)
 
-Construire et tester :
+Tous les chemins et commandes ci-dessous partent de la **racine du dépôt**. Les rapports Markdown sont reliés dans la section concernée ; certains décrivent une version historique du moteur, dont les paramètres peuvent différer des valeurs actuelles.
+
+## Installation, compilation et tests communs
+
+L’environnement de référence est Linux, avec OCaml 5, Dune, Python 3, un compilateur C compatible GNU C11, pthreads et les bibliothèques de développement GMP. Les versions OCaml et Dune validées sont **5.4.1** et **3.23.1**. Les dépendances OCaml directes et transitives sont figées dans [fourinarow.opam](fourinarow.opam) et [fourinarow.opam.locked](fourinarow.opam.locked), notamment Zarith, Xmlm, Yaml, Yojson et Digestif.
 
 ```sh
-dune build
+opam install . --deps-only --locked
+
+eval "$(opam env)"
+dune build @all
 dune runtest
 ```
 
-Exécuter par exemple un petit plateau :
+`dune runtest` comprend les tests des ROBDD, de Connect4, des échecs, des collecteurs de mesures et de MCC. Certains tests construisent réellement de petites tables de finales ; ce n’est donc pas une simple vérification de compilation. Les contrôles exhaustifs les plus coûteux ont des alias séparés, indiqués plus bas.
+
+Pour préparer les programmes et le superviseur de mesures en mode release :
 
 ```sh
-dune exec bin/main.exe -- --width 2 --height 2 --align 2 --implementation table
+dune build --profile release \
+  bin/main.exe bin/chessSolve.exe bin/chessrules.exe bin/mcc.exe \
+  bench/rss_monitor.exe
 ```
 
-Comparer les implémentations sur un plateau 4 × 3 avec gravité (C65 est
-exclue) :
+Dans l’environnement de travail où Xmlm et Zarith ont été construits localement sous `/tmp/mcc-deps/lib`, leur découverte peut nécessiter :
 
 ```sh
-FOURINAROW_BENCH=1 dune build @benchmark-connect4 --force
+export OCAMLPATH="/tmp/mcc-deps/lib${OCAMLPATH:+:$OCAMLPATH}"
 ```
 
-Le benchmark lance `bin/main.exe` une fois par implémentation dans un processus
-isolé et enregistre temps, pic RSS, appels OCaml↔C et gagnant dans
-`bench/connect4.json`, avec le graphique correspondant dans `bench/connect4.svg`.
+Ce chemin temporaire n’est pas une dépendance portable du projet : sur une nouvelle machine, installer les paquets décrits dans le manifeste.
 
-![Benchmark Puissance 4x4x3](bench/connect4.svg)
+Le [rapport de validation MCC](data_mcc/REPORT.md) documente aussi deux échecs préexistants de la suite générale, reproduits sur sa révision de référence : `test_material_oracle` et un cas de promotion de `test_chess_solve.py`. Consulter le détail daté plutôt que de déduire une réussite globale des seuls tests d’un sous-ensemble.
 
-Un second benchmark plus long utilise un plateau 5 × 4, un alignement de 4,
-une limite de 10 minutes par exécution et une limite d'espace virtuel de 10 Gio.
-Il compare les trois implémentations OCaml, C simple, C68 et C68 avec le pool
-`NOMALLOC` :
+## Implémentations ROBDD
 
-```sh
-FOURINAROW_BENCH=1 dune build @benchmark-connect4-serious --force
-```
+### Interface commune et représentations
 
-Ses mesures sont enregistrées dans `bench/connect4_serious.json` et son SVG
-dans `bench/connect4_serious.svg`.
+La bibliothèque Dune `robdds`, accessible par `Robdds`, expose les mêmes opérations à travers [Intf.S](lib/robdd/intf.mli). Les solveurs sont paramétrés par cette interface : changer de backend permet de comparer les moteurs sur le même problème.
 
-![Benchmark Puissance 4 5 × 4 : C68 avec et sans pool NOMALLOC](bench/connect4_serious.svg)
-
-Sur cette mesure unique, le pool réduit le pic RSS de C68 de 483,3 à 412,7 Mio,
-avec le même nombre d'appels C (14 984). Le temps reste similaire : 131,94 s
-contre 131,08 s ; le gain observé porte donc surtout sur la mémoire.
-
-Pour mesurer séparément l'exploration avant négamax, le mode perft de C68 donne
-le nombre de positions distinctes et le temps de génération à chaque pli :
-
-```sh
-dune exec bin/main.exe -- --width 5 --height 4 --align 4 --gravity --implementation c68 --perft --c-stats
-```
-
-Ce perft fusionne les transpositions dans le ROBDD ; il compte des plateaux
-distincts par pli, pas les séquences de coups.
-
-Pour chronométrer aussi le négamax et chaque primitive appelée dans C68 :
-
-```sh
-dune exec bin/main.exe -- --width 5 --height 4 --align 4 --gravity --implementation c68 --profile-c68 --c-stats
-```
-
-Le cache AND est maintenant conservé pendant chaque opération native
-`remove_variables`, puis nettoyé à sa fin. Cela permet aux OR internes de
-réutiliser les résultats du cache et évite un balayage complet de ses
-compartiments après chaque AND. Sur une mesure du plateau 5 × 4, le nombre de
-nettoyages est passé d'environ 890 000 à 4 927 sur l'ensemble du solveur, et le
-temps total mesuré dans `and_remove_caches` de 21,6 s à 7,0 s. Pendant le
-négamax, `remove_variables` est passé de 48,2 s à 28,9 s ; le temps mural du
-négamax était de 119,5 s puis 101,3 s. Ces durées proviennent de deux
-exécutions distinctes et varient d'un run à l'autre ; elles montrent surtout
-l'effet du changement de portée du cache, pas un benchmark contrôlé.
-
-Le profil distingue aussi `and_internal_inclusive`, `and_internal_exclusive`
-et `findInCacheAnd`. La durée inclusive additionne chaque appel récursif et
-peut donc dépasser le temps mural. La durée exclusive retire les appels
-`and_` imbriqués et les recherches de cache directes ; `findInCacheAnd` est
-affiché séparément. Sur des profils instrumentés 5 × 4, le négamax a compté
-37,2 millions d'appels récursifs à `and_` en C et 38,9 millions d'appels à
-`op` en OCaml. Le cache C a reçu 19,8 millions de recherches, avec 132,6
-millions de sondes au total (6,7 en moyenne), une chaîne maximale observée de
-29 et 15,8 millions d'échecs. Ces mesures ne montrent pas de longues chaînes
-catastrophiques pour `LENCACHEAND=10000`, mais le coût des recherches reste
-notable : 16,3 s mesurées dans `findInCacheAnd` pendant le négamax. Le temps
-exclusif de `and_` est de 46,1 s. Ces minutages par appel ajoutent du coût au
-benchmark ; ils servent à localiser le travail, pas à comparer les temps
-muraux.
-
-Le parcours `remove_variables` OCaml utilise maintenant un seul cache pour
-tous les OR de quantification d'un appel, comme le cache AND partagé pendant
-le parcours natif C68. Avant ce changement, le négamax créait 2 079 236 tables
-de hachage pour ces OR, pour environ 19,1 s de créations mesurées. Avec le
-cache partagé, le profil OCaml mesure 14,8 s dans `remove_variables` au lieu de
-34,3 s, et 61,3 s pour tout le négamax au lieu de 79,6 s. Le profil compte aussi
-33,7 millions d'appels récursifs à `op` contre 38,9 millions auparavant.
-
-Sur une exécution normale du solveur complet 5 × 4, la version OCaml à liens
-complémentés a pris 73,3 s et atteint 1 757 104 Kio de RSS; C68 a pris 113,0 s
-et atteint 419 600 Kio. Les deux annoncent une victoire forcée du premier
-joueur depuis le plateau vide. Ce sont des échantillons uniques, comparés aux
-exécutions précédentes plutôt qu'une série contrôlée; les durées profilées
-incluent le coût des compteurs et ne sont pas directement comparables aux
-durées normales.
-
-Les options `--width`, `--height`, `--align`, `--gravity` et
-`--implementation` permettent de choisir le plateau et la représentation
-(`plain`, `complemented`, `table` ou les variantes C ci-dessous). Par défaut, le programme calcule le
-plateau 4 × 4 sans gravité comme la version d'origine. Le coût en temps et en
-mémoire augmente rapidement avec les dimensions.
-
-## Implémentations C
-
-Chaque fichier C possède un foncteur qui satisfait la même interface OCaml :
-
-| Fichier | Foncteur | Option de l'exécutable |
+| Sélecteur CLI | Module OCaml | Représentation et choix principaux |
 | --- | --- | --- |
-| `robdd.c` | `Robdds.C_simple.Make` | `c` |
-| `robdd_64.c` | `Robdds.C64.Make` | `c64` |
-| `robdd_65.c` | `Robdds.C65.Make` | `c65` |
-| `robdd_66.c` | `Robdds.C66.Make` | `c66` |
-| `robdd_67.c` | `Robdds.C67.Make` | `c67` |
-| `robdd_68.c` | `Robdds.C68.Make` | `c68` |
-| `robdd_68.c` avec `NOMALLOC` | `Robdds.C68_noalloc.Make` | `c68-noalloc` |
+| `plain` | `Robdds.Plain.Make` | Graphe OCaml à deux terminaux, réduction des branches égales et partage des nœuds par table faible ; mémoire gérée par le GC OCaml. |
+| `complemented` | `Robdds.Complemented.Make` | Graphe OCaml avec arêtes complémentées : une polarité représente la négation sans reconstruire systématiquement le graphe. |
+| `table` | `Robdds.Table.Make` | Tables de vérité `int64` pour les fonctions utilisant au plus six variables ; recours au graphe complémenté au-delà. |
+| `c` | `Robdds.C_simple.Make` | ROBDD binaire natif, deux terminaux, table unique et comptage de références. Référence C simple sans feuilles de vérité compactes. |
+| `c64` | `Robdds.C64.Make` | Valeurs étiquetées, feuilles `uint64_t` sur les indices 0 à 5, nœuds partagés et indicateur de négation ; caches temporaires pour AND. |
+| `c65` | `Robdds.C65.Make` | Valeurs allouées contenant une union table/nœud ; NAND sert de base à NOT, AND et OR. Variante conservée pour les comparaisons historiques. |
+| `c66` | `Robdds.C66.Make` | Valeurs étiquetées table/pointeur sans polarité sur les références binaires ; opérations construites autour de NAND et de caches temporaires. |
+| `c67` | `Robdds.C67.Make` | Représentation hybride avec polarité sur les références binaires et AND direct à caches temporaires. |
+| `c68` | `Robdds.C68.Make` | Feuilles 64 bits, arêtes complémentées, normalisation, table unique khash, caches persistants à deux générations et budget natif commun. |
+| `c68-noalloc` | `Robdds.C68_noalloc.Make` | Même logique que C68 avec réserves de nœuds réutilisables (`NOMALLOC`), pour mesurer l’effet de l’allocation. |
+| `c68mt` | `Robdds.C68MT.Make` | Adaptation parallèle de C68 : graphe canonique partagé, tables et caches segmentés, pool natif, réserves locales et GC global coordonné. |
 
-`robdd.c`, auparavant inachevé, est maintenant une implémentation binaire à
-comptage de références et table unique. Les autres versions conservent leur
-stockage hybride, avec des tables de vérité pour les six indices inférieurs.
+Les feuilles 64 bits représentent les **64 affectations de six variables**, pas une limite générale à 64 variables. Pour C68 et C68MT, l’indice de variable est codé sur 8 bits : le modèle complet doit tenir dans **256 variables**, copies d’états et auxiliaires comprises.
 
-Les foncteurs C prennent une `Robdds.Intf.IndexedVariable` : chaque variable
-fournit un indice C stable, unique et compatible avec l'ordre des variables.
-Les indices diminuent en descendant dans le graphe. Les opérations `ET`, `OU`
-et `NON` utilisent directement ces indices et sont exécutées côté C, sans
-reconstruire leurs opérandes. L'adaptateur conserve une correspondance entre
-indices et variables OCaml pour les opérations telles que `fetch` et `iter`.
+Les versions C historiques sont dans `lib/robdd/c/robdd*.c`, derrière des adaptateurs `backend_*.c` et les stubs OCaml. Elles conservent des différences de représentation, de cache et de durée de vie des nœuds ; ce ne sont pas seulement des réglages d’un unique moteur.
 
-`Chess.Square.Indexed` et `Connect4.Case.Indexed` créent une numérotation dense
-pour un échiquier ou un plateau de dimensions fixées. Pour un type de variable
-personnalisé, son module doit fournir `index` et respecter les contraintes
-décrites dans `lib/robdd/intf.mli`. Un renommage qui change les indices des
-variables présentes reconstruit le graphe ; un renommage sans effet le réutilise.
-Le comptage et l'itération restent également côté OCaml.
+Sur x86-64, les nœuds C68 occupent 40 octets ; C68MT les compacte à 32 octets. Les valeurs hybrides occupent 16 octets. Le détail du stockage, de l’internement, des références et de la concurrence figure dans les documents associés :
 
-Chaque valeur native est détenue par un bloc personnalisé OCaml. Son finaliseur
-relâche une référence C ; les branches empruntées sont retenues avant d'être
-exposées à OCaml. Un verrou protège les caches et compteurs globaux des versions
-C, y compris pendant les finalisations et les accès depuis plusieurs domaines.
-Les tests incluent des collections forcées, la libération des poignées et des
-appels concurrents ; ils nécessitent OCaml 5 pour les domaines.
+- [Adaptateurs C, caches et gestion mémoire](lib/robdd/c/README.md).
+- [C68MT : invariants, ordonnanceur, GC, placement des threads et validation](lib/robdd/c/C68MT.md).
+- [Conception des caches globaux segmentés](c68_caches_globaux_segmentes.md).
+- [khash : intégration et licence](lib/robdd/c/KHASH.md).
 
-## Benchmarks : huit tours, reines et cavaliers
+### Opérations et instrumentation
 
-![Temps et pic de mémoire résidente pour les huit tours](bench/rooks.svg)
+L’interface fournit notamment :
 
-![Temps et pic de mémoire résidente pour les huit reines](bench/queens.svg)
+- AND, OR, NOT, conjonctions et disjonctions groupées ;
+- quantification existentielle et `and_exists`, fusion de AND et de la projection ;
+- renommage ordonné, échange de paires adjacentes et inversion de polarités de variables ;
+- `fetch`, `iter`, comptage des affectations et taille physique des graphes.
 
-![Temps et pic de mémoire résidente pour les huit cavaliers](bench/knights.svg)
+`count` conserve son contrat historique d’entier machine. **`count_exact` renvoie un entier décimal exact**, y compris au-delà de la capacité d’un `int`. `count_nodes` compte les nœuds de décision physiques distincts, sans les terminaux ni les feuilles en table compacte. Le nombre d’affectations, le nombre de nœuds et le RSS mesurent donc des choses différentes.
 
-Ces graphiques sont des instantanés obtenus sur la machine et à la date indiquées
-dans les données détaillées : [tours](bench/rooks.json), [reines](bench/queens.json)
-et [cavaliers](bench/knights.json). Sur un échiquier 8 × 8, chaque version
-construit le même ROBDD à partir du modèle partagé avec les tests, puis compte
-les placements de huit pièces qui ne s'attaquent pas. Les résultats attendus
-sont respectivement **40 320**, **92** et **379 978 716** ; un autre résultat
-est signalé comme une erreur. Le temps indiqué est
-le temps mural d'un processus, lancement compris. Chaque version est exécutée
-séquentiellement, une seule fois, avec une limite de 60 secondes et de 2 Gio
-d'espace d'adressage virtuel ; une barre hachurée indique un dépassement de
-temps, une barre orange une mémoire insuffisante et une barre rouge une autre
-erreur. Pour une exécution interrompue, le temps affiché est celui écoulé avant
-l'arrêt ; ce n'est pas un temps de résolution.
-La version C65 est exclue de ces benchmarks : elle dépasse la limite de
-60 secondes sur les trois problèmes.
+`Robdds.Monitored_robdd.Make(B)` mesure les appels publics et leur temps mural cumulé. Les interfaces C exigent des indices stables, uniques et compatibles avec l’ordre des variables. Le renommage doit préserver l’ordre relatif des variables présentes ; les contraintes exactes sont dans [intf.mli](lib/robdd/intf.mli).
 
-La mémoire indiquée est le **pic de mémoire résidente (RSS)** du processus de
-calcul, mesuré par le système avec `wait4`, en Mio. Elle comprend les pages
-résidentes du runtime OCaml et des allocations C, ainsi que celles des
-bibliothèques chargées ; elle ne comprend pas la mémoire virtuelle non
-résidente. Cette mesure ne repose pas sur les statistiques du ramasse-miettes
-OCaml. Chaque version est mesurée dans un nouveau processus ; un superviseur
-léger évite d'inclure le pic mémoire du programme Python qui dessine le
-graphique. Pour une exécution interrompue, la valeur marquée d'un astérisque
-est le pic observé jusqu'à l'arrêt. La limite de 2 Gio porte sur l'espace
-d'adressage virtuel, et non sur le RSS.
-Le troisième panneau compte les appels des stubs OCaml vers C, relevés par
-`C_stats` dans le processus mesuré. La lecture du compteur et les callbacks de
-hachage, comparaison et finalisation sont exclus ; les trois implémentations
-OCaml affichent zéro. Un astérisque indique un compte partiel relevé après la
-construction, lorsque le processus est ensuite interrompu pendant le comptage ;
-« n.d. » indique une interruption avant la lecture du compteur.
-Il s'agit d'une comparaison indicative : une mesure unique, la charge de la
-machine et l'ordre des variables influencent les résultats.
-
-Pour régénérer le graphique et le fichier JSON sous Linux ou macOS :
+### Mémoire et parallélisme
 
 ```sh
-FOURINAROW_BENCH=1 dune build @benchmark-chess --force
+export ROBDD_C68_MEMORY_LIMIT=2GiB
+export ROBDD_C68MT_MEMORY_LIMIT=2GiB
 ```
 
-La variable `FOURINAROW_BENCH` active cette règle coûteuse, qui reste ainsi
-inactive pendant une compilation ou des tests ordinaires. Dune copie les deux
-résultats SVG et JSON dans `bench/`. Les alias `@benchmark-rooks`,
-`@benchmark-queens` et `@benchmark-knights` permettent aussi de mesurer un seul
-problème. Les benchmarks sont exécutés séquentiellement pour éviter qu'ils se
-perturbent. Le script de tracé n'utilise que la bibliothèque standard de Python 3.
+Ces plafonds natifs couvrent les allocations suivies par chaque moteur ; ils ne sont **pas** des limites du RSS total du processus. Les anciens paramètres de nombre d’entrées `ROBDD_C68_AND_CACHE_LIMIT` et `ROBDD_C68_ANDEXISTS_CACHE_LIMIT`, encore cités dans certains rapports historiques, sont désormais ignorés.
 
-Pour régénérer tous les benchmarks — Puissance 4 standard et sérieux, huit
-tours, huit reines et huit cavaliers — en une seule commande :
+C68MT est configuré une fois par processus avec `workers` et `segments`. Les CLI utilisent par défaut 4 workers et 256 segments ; le nombre de segments doit être une puissance de deux. Le moteur choisit un socket dans le masque CPU autorisé et y place ses workers. Une nouvelle configuration nécessite un nouveau processus.
+
+### Tester les moteurs
 
 ```sh
-FOURINAROW_BENCH=1 dune build \
-  @benchmark-connect4 @benchmark-connect4-serious @benchmark-chess --force
+dune exec test/test_robdd.exe
+dune exec test/test_and_exists.exe
+dune exec test/test_count_nodes.exe
+dune exec test/test_swap_adjacent.exe
+dune exec test/test_c_gc.exe
+dune exec test/test_c68mt.exe
+dune exec test_mcc/test_exact.exe
 ```
 
-Les trois lignes OCaml correspondent à trois façons de stocker un ROBDD :
+Ces tests complètent la suite générale : sémantique des opérations, canonicité, quantification, renommage, comptages, partage, collecte et concurrence. Les commandes de sondes natives avec ASan/UBSan et ThreadSanitizer sont détaillées dans les documents C liés ci-dessus.
 
-- **Graphe classique** (`plain`) : chaque nœud teste une variable et pointe vers
-  deux branches, avec deux terminaux distincts pour vrai et faux. Les nœuds
-  identiques sont partagés ; pour nier une fonction, cette version parcourt le
-  graphe et construit son complément.
-- **Liens complémentés** (`complemented`) : un indicateur sur une référence
-  signifie que la fonction pointée est inversée. Une fonction et sa négation
-  peuvent ainsi partager le même graphe, et nier une fonction consiste à changer
-  cet indicateur. Les nœuds et les opérations récursives sont mémorisés.
-- **Tables 64 bits** (`table`) : une fonction qui dépend d'au plus six variables
-  peut être stockée directement comme une table de vérité dans un entier 64 bits.
-  Certaines opérations deviennent alors des opérations sur les bits. Si la
-  fonction entière dépend de plus de six variables, cette implémentation utilise
-  le graphe à liens complémentés ; elle ne remplace pas automatiquement les
-  feuilles de ce grand graphe par des tables.
+### Benchmarks natifs et C68MT
 
-Ces trois lignes exécutent le même problème. Les temps incluent toutes les
-opérations nécessaires à la construction et au comptage ; ils ne mesurent pas
-isolément une seule optimisation. Les valeurs peuvent varier d'un essai à l'autre.
-
-Les versions C utilisent d'autres représentations :
-
-- **c** stocke des nœuds binaires partagés par une table unique et libérés par
-  comptage de références. **c65** utilise des feuilles en tables de vérité
-  allouées et partage les nœuds binaires par une table unique. **c66** stocke
-  les tables directement dans la valeur ROBDD et utilise en plus un cache
-  temporaire pour `NAND`. **c67** ajoute des liens complémentés ; **c68**
-  normalise davantage leur représentation. **c64** est une autre variante avec
-  liens complémentés, dont les nœuds forment directement les chaînes de sa
-  table de hachage. **c68-noalloc** utilise le même algorithme que **c68**, mais
-  réutilise les nœuds binaires libérés via une réserve `NOMALLOC` par blocs de
-  100 000. Le benchmark Puissance 4 compare ces deux modes côte à côte.
-
-C68 conserve les tables de vérité en ligne. Une valeur `robdd_i` fait donc
-toujours 16 octets ; ses tags sont regroupés dans un octet. L'en-tête compact
-ramène chaque nœud binaire `robdd_s` de 48 à 40 octets en encodant l'indice sur
-8 bits et le compteur de références sur 24 bits. C68 et C68-noalloc acceptent
-donc des indices de variable de 0 à 255 ; un dépassement du compteur de
-références est traité comme une erreur fatale plutôt que de boucler.
-
-Sur le benchmark 5 × 4, le pic RSS C68 est passé de 494 960 Kio à 418 744 Kio
-(−15,4 %). Le temps mesuré dans deux essais isolés était de 110,0 s puis 114,2 s ;
-cette différence ne permet pas de conclure à une régression de temps.
-
-Les hachages des variantes C mélangent séparément les composantes des clés :
-une branche nulle ou deux opérandes identiques ne regroupent ainsi plus
-systématiquement les recherches dans un même compartiment. La table des nœuds
-de `66` utilise 100 003 compartiments. Le cache de nœuds de `65` partage les
-résultats construits, mais ne mémorise pas les appels récursifs à `NAND`.
-
-C68 et C68-noalloc utilisent désormais khash 0.2.8 et un cache AND persistant
-à deux générations adaptatives. `ROBDD_C68_MEMORY_LIMIT` fixe leur budget
-natif global (par exemple `50Go`) ; par défaut, il vaut la moitié de la mémoire
-effective disponible, limite du conteneur comprise. Les diagnostics et le vidage
-explicite sont exposés par `C_stats.c68_cache_stats` et `C_stats.c68_cache_clear` ;
-voir les [détails de gestion mémoire et des références](lib/robdd/c/README.md) et
-la [comparaison avant/après](bench/c68_comparison.md).
-
-L'interface BDD propose aussi `and_exists vars a b`, équivalent à
-`remove_variables vars (a &&& b)`. C68 et C68-noalloc fusionnent les deux
-opérations dans un seul parcours ; les autres backends les enchaînent.
-Les projections des finales d'échecs et les images/préimages de Puissance 4
-utilisent cet opérateur. Son cache persistant possède deux générations
-indépendantes du cache AND et partage son budget mémoire. Les diagnostics sont
-disponibles via `C_stats.c68_and_exists_cache_stats`. Les anciens réglages
-`ROBDD_C68_AND_CACHE_LIMIT` et `ROBDD_C68_ANDEXISTS_CACHE_LIMIT` sont ignorés.
-
-`polarity_flip vars bdd` inverse simultanément la polarité de la liste de
-variables, sans changer l'ordre du diagramme : `polarity_flip [x] (asserttrue x)`
-donne `assertfalse x`. Les doublons sont ignorés et les variables absentes sont
-sans effet. Toutes les versions utilisent un cache de parcours. C68 et
-C68-noalloc disposent d'un parcours natif avec permutation des tables 64 bits et
-cache persistant, partagé entre racines complémentaires. Ce cache participe au
-budget mémoire global ; `c68_cache_clear` vide les trois caches natifs.
-
-La comparaison [AndExists avant/après](bench/and_exists_comparison.md) vérifie
-les mêmes classements et mesure temps et pic mémoire sur trois processus
-neufs par configuration.
-
-![AndExists avant/après](bench/and_exists_comparison.svg)
-
-Le détail actualisé des onze matériels à trois pièces est disponible dans
-[and_exists_material.json](bench/and_exists_material.json) et
-[and_exists_material.svg](bench/and_exists_material.svg). Le graphique matériel
-principal conserve la génération existante à quatre pièces.
-
-Les résultats C incluent les passages par la couche OCaml, notamment la gestion
-des variables. Les opérations `ET`, `OU`, `NON` et le parcours de comptage sont
-calculés côté C ; OCaml prépare la liste des indices pour ce dernier.
-Le benchmark mesure donc l'implémentation utilisable depuis OCaml, pas uniquement
-les opérateurs C isolés. Il ne permet pas d'attribuer à lui seul un écart à une
-seule optimisation.
-
-Les implémentations ne combinent pas toutes les listes de contraintes de la
-même manière : les versions OCaml classique et à liens complémentés les trient
-et partagent un cache pendant la conjonction ; la version OCaml à tables et les
-adaptateurs C les combinent dans l'ordre fourni. C68 et C68-noalloc partagent
-leur cache AND entre opérations ; les autres backends C conservent leurs scopes
-de cache historiques. L'ordre des opérations et le partage du cache peuvent fortement
-modifier le coût de construction, notamment pour les cavaliers. Ces graphiques
-comparent donc les implémentations complètes, pas seulement leurs représentations.
-
-### Finale roi et tour contre roi
+Microbenchmark du cache AND, avec et sans réserves de nœuds :
 
 ```sh
-dune exec bin/chessSolve.exe -- --white-king e1 --black-king h8 --rook a1 --turn white
+dune build --profile release \
+  bench/c68_cache_benchmark.exe bench/c68_noalloc_cache_benchmark.exe
+_build/default/bench/c68_cache_benchmark.exe
+_build/default/bench/c68_noalloc_cache_benchmark.exe
 ```
 
-Les cases utilisent la notation algébrique et le trait vaut `white` ou `black`.
-La tour est blanche. L'exécutable rejette les positions illégales, affiche tous
-les meilleurs premiers coups et une ligne principale déterministe. Une distance
-est donnée en **demi-coups** jusqu'au mat ; un nul peut mener à la capture de la
-tour, au pat ou à une position répétée. Le calcul ne modélise pas les règles des
-50 et 75 coups.
-
-Le modèle spécialisé `Chess.King_rook_symbolic` reste disponible pour les
-tests et les comparaisons de performances. Le CLI utilise désormais
-`Chess.Material_endgames` avec C68 (voir la section CLI générique ci-dessous).
-Chaque état comporte 19 bits : six par roi, six pour la tour et un bit indiquant
-sa capture. Les deux joueurs ont des ensembles distincts ; le trait n'occupe
-pas de bit. Le classement construit les préimages ROBDD jusqu'au point fixe :
-les Blancs minimisent la distance au mat et les Noirs évitent le mat ou le
-retardent. Le calcul construit la table complète au démarrage, ce qui peut
-prendre plusieurs secondes. Les règles génériques des pièces se trouvent dans
-`Chess.Endgames`. Le modèle roi-tour utilise directement ce foncteur pour ses
-transitions, ses contrôles d'échec et l'extraction des coups ; son encodage
-décrit les cases et les mises à jour des bits. Pour les modèles avec pions ou
-roque, l'encodage fournit aussi les droits issus de l'historique et les mises à
-jour des coups spéciaux ; le foncteur vérifie leurs conditions de jeu.
-
-Le modèle spécialisé compte aussi les positions légales gagnantes pour
-les Blancs et nulles. Les états sont comptés séparément selon le trait et les
-positions où la tour est capturée sont incluses, avec sa case canonique. Un mat
-déjà présent compte parmi les positions gagnantes. Les états illégaux sont exclus.
-
-Pour mesurer uniquement la classification et le comptage, sans conserver les
-couches de distance ni extraire de ligne principale :
+Comparaison C68 / C68MT, puis rendu des résultats :
 
 ```sh
-FOURINAROW_BENCH=1 dune build @benchmark-king-rook --force
+dune build --profile release \
+  bench/c68_native_reference.exe bench/c68mt_native.exe bench/rss_monitor.exe
+
+python3 bench/c68mt_benchmark.py \
+  --workers 1 2 4 8 16 --output /tmp/c68mt-native.json
+
+python3 bench/c68mt_plot.py --kind native \
+  --input /tmp/c68mt-native.json --output /tmp/c68mt-native.svg
+
+# Charge dépassant le seuil de parallélisation AND/AndExists.
+python3 bench/c68mt_benchmark.py --width 16 --depth 40 \
+  --output /tmp/c68mt-above30.json
+
+# Parcours de comptage et de renommage.
+python3 bench/c68mt_benchmark.py --workloads count rename \
+  --width 2048 --depth 48 --workers 1 6 16 \
+  --output /tmp/c68mt-walks.json
+
+# Lots plus larges pour le multi-AND.
+python3 bench/c68mt_benchmark.py --workloads multi_and \
+  --width 32 --depth 20 --operands 32 --output /tmp/c68mt-multi32.json
+python3 bench/c68mt_plot.py --kind multi \
+  --input /tmp/c68mt-multi32.json --output /tmp/c68mt-multi32.svg
 ```
 
-Le benchmark lance chaque backend dans un processus distinct, avec une limite
-par défaut de 30 secondes et de 1 536 Mio d'espace mémoire virtuel. Il écrit
-`bench/king_rook.json` avec la durée, le pic RSS, les comptes par trait et le
-statut (notamment les dépassements de temps), ainsi que `bench/king_rook.svg`
-qui compare les temps et les pics mémoire. Une mesure unique est effectuée
-par backend. Les paramètres et la liste des backends sont modifiables via les options de
-`python3 bench/king_rook_benchmark.py --help`. Le script prend les chemins des
-exécutables construits `_build/default/bench/king_rook_worker.exe` et
-`_build/default/bench/rss_monitor.exe`, puis le chemin du fichier JSON de sortie.
-
-On peut également régénérer le graphique à partir des mesures déjà enregistrées,
-sans relancer le benchmark :
+Pour comparer aussi les applications :
 
 ```sh
-python3 bench/king_rook_benchmark.py --render bench/king_rook.json bench/king_rook.svg
+dune build --profile release \
+  bench/material_worker.exe bench/king_rook_worker.exe \
+  bench/king_bishop_knight_worker.exe bin/main.exe bench/rss_monitor.exe
+
+python3 bench/c68mt_benchmark.py \
+  --workloads KQvK KRvK KBNvK connect4 --workers 4 8 16 \
+  --timeout 45 --repeats 1 --output /tmp/c68mt-games.json
+
+python3 bench/c68mt_plot.py --kind games \
+  --input /tmp/c68mt-games.json --output /tmp/c68mt-games.svg
 ```
 
-![fin de parties roi tour](bench/king_rook.svg)
-
-Les deux finales utilisent le même foncteur `Chess.Endgames.Solver` pour les
-préimages, le classement minimax, les distances et l'extraction des coups. Le
-module `Game` de chaque finale fournit son encodage, ses états légaux et ses
-conversions de positions et de coups. Ce solveur traite les finales où seuls
-les Blancs peuvent mater ; il ne modélise pas les victoires noires.
-
-### Finale roi, fou et cavalier contre roi
-
-`Chess.King_bishop_knight.Make(B)` construit les relations légales avec
-`Chess.Endgames.Make`. Chaque état possède 26 bits : six par roi, six pour la
-case du cavalier et un pour sa capture, puis six pour la case du fou et un
-pour sa capture. Le trait est représenté par deux ensembles distincts. Une
-pièce capturée est représentée par `None` et une case canonique. Si le fou ou
-le cavalier est pris, la position est nulle par matériel insuffisant.
-
-`build ()` calcule le point fixe complet ; `build ~max_plies:n ()` limite le
-calcul à `n` demi-coups. Dans un calcul limité, une position non encore
-classée vaut `Unknown` : seuls les mats découverts et les nulles déjà prouvées
-(capture ou pat) sont annoncés. `exact_mates`, `known_draws`,
-`iter_positions` et `layer_counts` donnent accès aux positions déjà classées et
-aux comptes par distance et par trait. `best_moves` et `principal_variation`
-renvoient `None` si la position n'est pas encore classée.
-`totals ~present_only:true` limite les comptes aux positions où les deux pièces
-sont présentes, pour les comparer aux tables KBNK. Les règles de répétition et
-des 50/75 coups restent hors modèle.
-
-L'instantané `bench/king_bishop_knight_analysis.json` conserve les couches du
-calcul C68 effectivement terminées ; son champ `complete` indique si le point
-fixe a été atteint. Il ne faut pas déduire un nombre total de nulles d'un
-instantané incomplet.
-
-Les 33 couches et totaux publiés par les sources externes sont recopiés
-séparément dans `bench/king_bishop_knight_reference.json` : ce fichier de
-référence ne doit pas être confondu avec le résultat ROBDD.
-
-Le calcul C68 complet a convergé. Sur la machine du benchmark (Xeon E5-2665),
-une exécution a pris environ 2 h 39 min ; le graphique ci-dessous mesure
-uniquement les cinq premiers demi-coups. Avec les quatre pièces présentes, le
-calcul donne
-les résultats ci-dessous, conformes à l'OEIS et à la table KBNK de
-[xegtb](https://github.com/farshim/xegtb) :
-
-| Trait | Positions légales | Mat forcé par les Blancs | Nulles |
-| --- | ---: | ---: | ---: |
-| Blancs | 10 875 504 | 10 822 184 | 53 320 |
-| Noirs | 13 660 584 | 11 188 168 | 2 472 416 |
-
-Les 33 couches blanches concordent avec l'OEIS, dont 1 840 mats en 1,
-1 200 en 2 et 3 216 en 3. Le plus long est un mat en 33 coups blancs.
-
-Les tests comparent notamment les premières couches à la séquence
-[OEIS A274683](https://oeis.org/A274683) et des positions de mat en 1, 2 et 3
-à l'[analyse de Leslie-Hurd](https://www.gilith.com/chess/endgames/kbn_k.html)
-et à la [table de finales Lichess](https://tablebase.lichess.ovh/).
-Les références concernent les positions avec fou et cavalier présents ; elles
-indiquent un mat maximal en 33 coups blancs et incluent aussi des positions
-nulles même lorsque les deux pièces sont encore présentes.
-
-Pour comparer les backends sur les trois premières couches de mat (jusqu'à
-5 demi-coups) et produire un JSON ainsi qu'un SVG :
+Le collecteur de métriques détaillées sépare les exécutions de production, les compteurs internes et les profils CPU :
 
 ```sh
-FOURINAROW_BENCH=1 dune build @benchmark-king-bishop-knight --force
+python3 -B bench/c68mt_metrics.py --timeout 90 --repeats 3
+python3 -B bench/c68mt_metrics.py --render-only
 ```
-![fin de parties fou cavalier](bench/king_bishop_knight.svg)
 
-Chaque backend est exécuté séparément, avec 45 secondes et 3 072 Mio d'espace
-virtuel au maximum par défaut. Les couches terminées restent enregistrées même
-si le temps est dépassé. Pour mesurer le point fixe plutôt que cette profondeur
-bornée, utiliser l'option `--full` du script
-`bench/king_bishop_knight_benchmark.py` ; les limites peuvent être modifiées avec
-`--timeout` et `--memory-mib`. Un calcul borné ne donne pas le nombre total de
-nulles. Aucun exécutable destiné à l'utilisateur n'est ajouté.
+Il reconstruit ses exécutables de mesure, met à jour son document et son SVG, et conserve les données temporaires sous `/tmp`. Le rapport précise l’affinité CPU et les conditions utilisées ; le masque CPU ne réserve pas les cœurs contre d’autres processus.
 
-Le test exhaustif, séparé de `dune runtest` en raison de son coût, compare les
-33 couches aux données OEIS, vérifie les totaux KBNK et une position nulle au
-trait blanc :
+Pour collecter la phase actuelle de la comparaison AndExists :
 
 ```sh
-dune build @test-king-bishop-knight-full
+dune build --profile release \
+  bench/material_worker.exe bin/main.exe bench/rss_monitor.exe
+python3 bench/and_exists_benchmark.py --phase after \
+  --material-worker _build/default/bench/material_worker.exe \
+  --main _build/default/bin/main.exe \
+  --monitor _build/default/bench/rss_monitor.exe
 ```
 
-### Résolution entre espaces matériels
-
-`Chess.Material_endgames` construit un espace distinct pour chaque matériel.
-Il couvre deux rois et un nombre configurable de fous, cavaliers, tours, dames
-et pions, blancs ou noirs. Les pièces identiques sont ordonnées par case et
-renumérotées après chaque coup. Une capture retire réellement un champ de
-coordonnées ; une promotion remplace le type du pion dans le matériel cible.
-
-`Chess.Endgames.Between(B)(Source)(Target)(Updates)` applique les règles communes
-à deux modules d'affectation indépendants. Il impose la légalité aux deux
-extrémités et calcule les préimages en quantifiant les variables du **module
-cible**. Les deux espaces peuvent avoir des nombres de variables différents.
-Les règles de déplacement restent dans `Endgames.Make`.
-
-`Endgames.Retrograde` résout les gains, pertes et nulles du point de vue du
-joueur au trait, en combinant les transitions internes et les résultats déjà
-résolus des arcs externes. Les captures diminuent le nombre de pièces ; les
-promotions diminuent le nombre de pions à nombre de pièces constant. Cet ordre
-lexicographique permet de résoudre les dépendances avant leur espace source.
-Les cycles restants sont classés nuls après convergence. Les relations de
-transition temporaires sont libérées après la classification du matériel.
-
-Exemple de construction du moteur générique :
-
-```ocaml
-module Config = struct
-  let max_pieces = 4 (* les deux rois sont inclus *)
-  let squares = List.init 64 (fun s -> s mod 8, s / 8)
-end
-module V = Chess.Material_endgames.Variables(Config)
-module B = Robdds.C68.Make(V)
-module Finals = Chess.Material_endgames.Make(B)(Config)
-
-(* Les cinq finales de base sont résolues, puis la fermeture des combinaisons
-   demandées par captures et promotions. Les tables sont mises en cache. *)
-let tables = Finals.solve_counts ~bishops:1 ~knights:1 ()
-```
-
-`solve` traite un seul matériel et ses dépendances ; `solve_family` ajoute les
-cinq bases KR/KQ/KN/KB/KP, puis traite les matériels demandés par rang croissant.
-KP dépend des quatre promotions : les quatre autres bases sont donc calculées
-avant lui. `solve_up_to ~max_pieces:N ()` énumère tous les matériels jusqu'à N
-pièces, avec les deux couleurs par défaut. Pour un matériel mixte, fournir à
-`solve` une liste contenant exactement les deux rois et les autres pièces avec
-leurs couleurs. `outcome`, `successors` et `best_moves` fonctionnent aussi lors
-d'un changement d'espace. Par défaut le choix optimal porte sur W/L/D.
-`solve ~distances:true` ajoute les distances minimax en demi-coups : le gagnant
-précipite le mat, le perdant le retarde, et une capture ou promotion ajoute un
-demi-coup à la distance de la table destination. Le mat vaut zéro et les nulles
-n'ont pas de distance. `distance` et `principal_variation` donnent accès à ces
-résultats ; les tables W/L/D déjà en cache peuvent être enrichies.
-
-Le domaine est explicitement **sans droits de roque**. La prise en passant est
-encodée par quatre bits lorsque les deux couleurs possèdent un pion ; les coups
-créent, consomment ou effacent ce droit. Les règles de répétition et des 50/75
-coups restent hors modèle. Les rois seuls et un unique fou ou cavalier sont
-initialisés comme matériels morts ; les autres nulles proviennent du point fixe.
-Le nombre de matériels et la taille des relations augmentent avec les effectifs :
-`solve_counts` limite la construction à la fermeture des combinaisons demandées.
-
-Les tests ordinaires couvrent les arcs, les quatre promotions avec et sans
-capture, la prise en passant et sa sécurité, la canonicalisation et un oracle
-explicite exhaustif sur 3 × 3. La vérification complète sur 8 × 8 des cinq bases,
-des comptes roi-tour et des successeurs comparés au générateur existant se lance
-séparément :
+Une vraie comparaison avant/après exige de conserver les exécutables de la version précédente. La phase de référence s’appelle ainsi, en remplaçant les deux chemins par ces binaires conservés :
 
 ```sh
-dune build @test-material-endgames-full --force
+python3 bench/and_exists_benchmark.py --phase before \
+  --material-worker /chemin/ancienne-version/material_worker.exe \
+  --main /chemin/ancienne-version/main.exe \
+  --monitor _build/default/bench/rss_monitor.exe
 ```
 
-### Benchmark des tables génériques (C68)
+Relancer deux fois le même moteur ne reconstitue pas cette référence.
+
+Rapports associés :
+
+- [Comparaison historique C68, khash et caches](bench/c68_comparison.md).
+- [Comparaison avant/après AndExists et commandes des deux phases](bench/and_exists_comparison.md).
+- [Document de référence des métriques C68MT](bench/c68mt_metrics.md).
+
+## Connect4 / Puissance 4
+
+`bin/main.exe` résout une variante paramétrable : largeur, hauteur, longueur d’alignement et gravité optionnelle. Le solveur construit les transitions légales, explore les couches de positions accessibles depuis le plateau vide, puis remonte les résultats gagnant/perdant/nul. Les tailles de graphes et les temps des opérations ROBDD permettent de relier le résultat du jeu au coût de sa représentation.
+
+### Exécuter le solveur
 
 ```sh
-./chesstables.sh --max-pieces 3
-# Forme courte, pour toutes les finales jusqu’à quatre pièces :
-./chesstables.sh 4
+# Petit exemple rapide, sans gravité.
+dune exec bin/main.exe -- \
+  --width 2 --height 2 --align 2 --implementation table
+
+# Gravité et moteur natif séquentiel.
+dune exec bin/main.exe -- \
+  --width 4 --height 3 --align 3 --gravity --implementation c68
+
+# Moteur parallèle.
+dune exec bin/main.exe -- \
+  --width 4 --height 3 --align 3 --gravity \
+  --implementation c68mt --workers 4 --segments 256
+
+# Options disponibles.
+dune exec bin/main.exe -- --help
 ```
 
-Le script compile le solveur C68 en mode release, puis génère
-[bench/material.svg](bench/material.svg) et [bench/material.json](bench/material.json).
-Le nombre maximal inclut les deux rois et vaut 3 par défaut : 2 produit KvK seul,
-3 produit onze matériels et 4 en produit 66. Toutes les combinaisons de types
-et de couleurs jusqu’à ce maximum sont incluses. C68 accepte ici jusqu’à 20
-pièces sans canonisation, ou 13 avec trois copies, selon sa capacité d’indices ; le coût du calcul croît fortement avec ce
-nombre. Le script n’impose pas de délai par défaut ; `--timeout 3600` permet
-de le limiter à une heure. `./chesstables.sh --help` décrit les options.
-
-![Tables génériques de finales avec C68](bench/material.svg)
-
-L'ordre des variables est également configurable :
+`--implementation` accepte les onze sélecteurs du tableau ROBDD. Le script `run.sh` compile en release, lance le solveur et affiche temps mural et pic RSS, en excluant la compilation :
 
 ```sh
-./chesstables.sh 3 --canonicalization none --variable-order interleaved
-./chesstables.sh 3 --canonicalization none --variable-order separated
+./run.sh --width 5 --height 4 --align 4 --gravity --implementation c68
 ```
 
-Sans canonisation, l'ordre entrelace déjà les deux copies : `(bit0,courant)`,
-`(bit0,suivant)`, `(bit1,courant)`, `(bit1,suivant)`, etc. L'ordre `separated`
-place tous les bits courants avant tous les bits suivants. La disposition des
-bits et des pièces dans chaque échiquier reste identique. Le choix s'effectue
-à la construction du modèle, avec
-`Chess.Material_endgames.Variables_with_order` ; `compare` et les indices C
-suivent la même permutation. `Variables` conserve l'ordre entrelacé par défaut.
+Sans arguments, `run.sh` choisit son propre cas par défaut, plus grand ; il ne reprend pas les défauts de la CLI.
 
-Le benchmark comparatif utilise des processus neufs, C68, un cache de 500 000
-entrées par génération et les onze matériels jusqu'à trois pièces. Il vérifie
-les comptes connus et leur égalité entre les ordres ; il mesure les temps et
-le pic RSS, sans profilage. Les limites par processus sont de 600 s et 8 Gio
-d'espace virtuel ; les essais interrompus et leurs matériels terminés sont
-conservés dans le JSON.
+### Encodages et relations de transition
+
+| Option | Représentation |
+| --- | --- |
+| `--encoding classic` | Deux variables par case ; avec ou sans gravité. |
+| `--encoding bock` | Encodage Böck à sentinelle, `W(H+1)` variables par état, ordre Morton ; gravité obligatoire. |
+| `--encoding bock-columns` | Même encodage Böck, variables regroupées par colonne et hauteur ; gravité obligatoire. |
+| `--col-tables` | Une relation par colonne et par joueur ; les images/préimages sont calculées séparément, puis réunies par OR. |
+
+Les copies des états sont entrelacées. Elles désignent les états source/cible d’une relation, pas les deux joueurs. Le nombre de copies compte dans la capacité du backend.
 
 ```sh
-FOURINAROW_BENCH=1 dune build --profile release @benchmark-material-orders --force
-# Un seul essai par ordre :
-python3 bench/material_order_benchmark.py _build/default/bench/material_worker.exe \
-  _build/default/bench/rss_monitor.exe bench/material_orders.json \
-  --svg bench/material_orders.svg --reference bench/material_reference.json --samples 1
+./run.sh --width 5 --height 4 --align 4 --gravity \
+  --implementation c68mt --workers 4 \
+  --encoding bock-columns --col-tables
 ```
 
-Sur un essai à trois pièces, l'ordre actuel termine les onze matériels en
-25,1 s (196 Mio au pic). L'ordre séparé atteint la limite de 600 s avec seulement
-KvK et KQvK terminés (857 Mio au pic). KQvK demande 6,11 s contre 371,65 s,
-avec les mêmes comptes. Le défaut reste donc entrelacé.
-
-![Comparaison des ordres des variables C68](bench/material_orders.svg)
-
-Les mesures et limites sont enregistrées dans
-[bench/material_orders.json](bench/material_orders.json) ; le protocole et les
-résultats sont détaillés dans [bench/material_orders.md](bench/material_orders.md).
-
-La règle Dune reste disponible (trois pièces par défaut) :
+Pour examiner les coûts avec C68 :
 
 ```sh
-FOURINAROW_BENCH=1 CHESS_MAX_PIECES=3 dune build @benchmark-material --force
+dune exec bin/main.exe -- --implementation c68 \
+  --width 5 --height 4 --align 4 --gravity --perft --c-stats
+
+dune exec bin/main.exe -- --implementation c68 \
+  --width 5 --height 4 --align 4 --gravity --profile-c68 --c-stats
 ```
 
-Le graphique affiche, pour chaque matériel, le temps propre de construction et
-les nombres de positions gagnantes, perdantes et nulles pour chaque trait.
-Les valeurs sont relatives au joueur au trait : une position perdante au trait
-noir dans KQvK est un gain blanc. Les pièces sont présentes dans leur table ;
-les rois seuls après capture sont comptés dans KvK.
+`--perft` explore les couches sans négamax et exige C68. `--profile` accepte C68 ou `complemented` ; `--profile-c68` en est un alias.
 
-Les dépendances sont déjà résolues au début de chaque mesure. Le chronométrage
-inclut la construction de l'espace, des relations et du point fixe, et exclut
-le comptage, enregistré séparément dans le JSON. Les tables restent en mémoire
-pour les dépendances suivantes. Il s'agit d'une mesure unique par matériel,
-sans répétition ni règle des 50/75 coups.
+### Renommage, permutation et alternance
 
-Chaque génération vérifie les partitions et la symétrie des couleurs de tous
-les matériels. Pour les finales jusqu’à trois pièces, elle vérifie aussi les
-comptes connus avec [material_reference.json](bench/material_reference.json). Les valeurs dame/tour
-viennent du [recensement xegtb](https://github.com/farshim/xegtb). Pour le pion,
-le [compte publié des bitbases KPK](https://talkchess.com/forum3/viewtopic.php?start=10&t=51847)
-est donné pour les fichiers a–d, les deux traits réunis : 111 282 gains et
-54 394 nulles. Le benchmark multiplie ces nombres par deux pour a–h, sans
-présenter les comptes par trait comme des références externes. Les finales
-fou/cavalier sont entièrement nulles ; leurs domaines légaux sont obtenus par
-énumération indépendante des placements. Les couleurs sont également comparées
-par symétrie.
+`--symbolic-method rename|swap|alternating` compare trois façons de gérer les copies des variables. `rename` est le défaut. `swap` utilise la permutation de paires adjacentes ; `alternating` garde chaque pli dans la copie produite par la transition et normalise les résultats à la fin.
 
-`dune runtest` exécute le vrai programme C68 et vérifie les valeurs connues,
-les partitions, les deux couleurs, le collecteur et le contenu du SVG. Cette
-vérification ajoute le temps de génération des onze tables aux tests ordinaires.
-
-
-Les opérations de projection des finales sont partagées dans
-`Chess.Symbolic_space` : préimages, images, restriction à une position et
-renommage des variables source/cible. `Chess.Binary_fields` fournit les tests
-de valeur, les égalités, la comparaison et le décodage des champs, à partir de
-listes de bits indépendantes de leur disposition. Les finales spécialisées et
-le modèle matériel générique utilisent ces deux briques sans changer leurs
-encodages respectifs.
-
-
-### CLI générique et distances au mat
-
-`chessSolve` utilise le modèle matériel générique avec C68 et les distances
-activées. L'ancienne option `--rook` reste disponible ; `--queen`, `--bishop`,
-`--knight` et `--pawn` désignent également des pièces blanches. Toutes sont
-répétables. Les options `--white-rook`, `--black-rook`, etc. permettent de
-préciser la couleur pour chacun de ces cinq types.
+`swap` et `alternating` exigent **C68MT, deux copies et aucune canonisation**, sans `--perft` ni `--profile` :
 
 ```sh
-dune exec bin/chessSolve.exe -- --white-king c7 --black-king a8 --rook b1 --turn white
-dune exec bin/chessSolve.exe -- --white-king a1 --black-king c3 --black-pawn c2 --turn black
+dune exec bin/main.exe -- --implementation c68mt --workers 4 \
+  --width 5 --height 4 --align 4 --gravity \
+  --encoding bock-columns --copies 2 --canonicalization none \
+  --symbolic-method alternating --col-tables --symbolic-benchmark
 ```
 
-Le programme affiche le camp gagnant, le nombre de demi-coups, les meilleurs
-premiers coups et une ligne déterministe sous jeu optimal. La ligne traverse
-les captures et promotions vers les autres tables ; seuls les changements de
-pièces sont affichés. `--en-passant f6` représente un droit de prise en passant
-valide pour la position saisie. Les positions restent sans droits de roque.
-Les benchmarks gardent le calcul W/L/D seul, sans coût de stockage des couches.
+`--symbolic-benchmark` produit des lignes JSON par phase : construction, exploration, négamax, normalisation, validation et diagnostics. Les comptages et tailles de graphes restent dans les diagnostics.
 
-`Chess.Optimal_play` partage la sélection des coups et le parcours des lignes
-principales entre les finales spécialisées et le modèle matériel générique.
-L'ordre des coups reste défini par chaque modèle. `Chess.Minimax_predecessors`
-partage les prédécesseurs existentiels/universels et l'extension monotone des
-ensembles entre W/L/D et les horizons de distance. Les boucles gardent leurs
-critères d'arrêt respectifs : stabilisation des valeurs pour W/L/D, couverture
-des positions décisives pour les distances, même après des couches vides.
-
-### Canonisation des échiquiers et de Puissance 4
-
-Les solveurs acceptent `--canonicalization none|transition|project|filter`
-(`auto` utilise le défaut du modèle). `transition` prépare la transition entre
-formes canoniques ; `project` développe les cibles, calcule leurs antécédents,
-puis les recanonise avec une relation C ; `filter` garde directement les
-antécédents satisfaisant `IsCanonical`. Ces projections utilisent `and_exists`.
-Les modes canoniques emploient trois copies, entrelacées par défaut :
-`(bit0,S1)`, `(bit0,S2)`, `(bit0,S3)`, puis le bit suivant.
+### Tests et benchmarks Connect4
 
 ```sh
-dune exec bin/chessSolve.exe -- --white-king c7 --black-king a8 --rook b1 --turn white --canonicalization filter
-./chesstables.sh 3 --canonicalization transition
-dune exec bin/main.exe -- --width 5 --height 4 --align 4 --gravity --implementation c68 --canonicalization filter
-# Régénérer les deux comparaisons, trois processus neufs par configuration :
-./canonical-bench.sh
-```
+dune exec test/test_solver.exe
+dune exec test/test_connect4_encoding.exe
+python3 test/test_connect4_encoding_cli.py _build/default/bin/main.exe
+python3 test/test_symbolic_methods_cli.py _build/default/bin/main.exe
 
-Le module générique `Chess.Symetries.Make(B)(Encoding)` construit les symétries
-sans dépendre de l'ordre des variables : D4 sans pion, identité et miroir des
-colonnes avec pions. Les couleurs et le trait sont conservés, la prise en
-passant est transformée et un droit de roque possible impose l'identité.
-Puissance 4 avec gravité utilise le miroir horizontal ; sans gravité, le
-rectangle permet quatre symétries et le carré huit.
+# Comparaison des backends sur 4×3, puis sur le cas 5×4 plus coûteux.
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-connect4 --force
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-connect4-serious --force
 
-Les résultats publics restent physiques, y compris les distances et les coups.
-Le développement des orbites tient compte des stabilisateurs ; les comptes
-canoniques sont consultables séparément. C68 permet jusqu'à 13 pièces avec
-trois copies, contre 20 avec deux copies. `--copies 3 --canonicalization none`
-sert de contrôle pour isoler le coût du placement des variables.
+# Comparaison des encodages, avec C68 et C68MT.
+dune build --profile release bin/main.exe bench/rss_monitor.exe
+python3 bench/connect4_encoding_benchmark.py \
+  _build/default/bin/main.exe _build/default/bench/rss_monitor.exe \
+  bench/connect4_encoding_comparison
 
-![Canonisation des onze finales jusqu’à trois pièces](bench/canonical-chess.svg)
-
-![Comparaison d'ordres de variables pour les symétries d'échecs](bench/canonical-chess-orders.svg)
-
-![Canonisation de Puissance 4 5 × 4 avec gravité](bench/canonical-connect4.svg)
-
-Le modèle matériel utilise `transition` par défaut : sur les onze finales,
-sa médiane entrelacée est de 75,8 s, contre 96,1 s pour `filter` et 127,5 s pour
-`project`. La référence sans canonisation prend 7,8 s et utilise moins de
-mémoire ; `--canonicalization none` permet de la conserver. Le nouvel ordre
-coordonnées accélère les trois stratégies canoniques de 2 à 4,6 fois, mais
-ralentit le calcul sans canonisation ; il reste donc optionnel.
-
-Puissance 4 conserve `none` par défaut : chacune des trois variantes canoniques
-atteint la limite de 600 s sur le 5 × 4, contre 18,9 s pour la référence.
-Ces essais interrompus sont affichés comme tels dans le SVG. Roi-tour utilise
-également `transition` après sa qualification complète. Roi-fou-cavalier garde
-`none` : sa référence complète passe, mais les trois candidats canoniques
-atteignent 600 s. Les détails sont dans
-[canonical-specialized.json](bench/canonical-specialized.json).
-
-Le [protocole et les relations](bench/canonical.md) détaillent les variantes,
-les contrôles et la sélection des valeurs par défaut. Les données brutes sont
-[canonical-chess.json](bench/canonical-chess.json) et
-[canonical-connect4.json](bench/canonical-connect4.json). Le graphique
-`material.svg` à quatre pièces reste conservé.
-Le benchmark des ordres adaptés aux symétries est dans
-[canonical-chess-orders.json](bench/canonical-chess-orders.json).
-
-Le backend parallèle **c68mt** s'initialise par
-`Robdds.C68MT.Make(Config)(Var)`, où `Config` fournit `workers` et `segments`
-(4 et 256 sont les valeurs CLI par défaut). AND, multi-AND et AndExists utilisent
-un pool natif, un graphe canonique partagé et des caches segmentés. Exemple :
-`dune exec bin/main.exe -- --implementation c68mt --workers 4 --segments 256 --width 4 --height 3 --align 3 --gravity`.
-Son budget indépendant se règle avec `ROBDD_C68MT_MEMORY_LIMIT` ; les diagnostics
-et le GC explicite sont `C68MT.stats ()` et `C68MT.collect ()`.
-Voir les [invariants et commandes de validation](lib/robdd/c/C68MT.md).
-
-Il reprend la représentation et les algorithmes natifs de C68 : valeurs de
-16 octets et nœuds de 40 octets sur x86-64. Les adaptations multithread portent
-sur les tables partagées, la durée de vie des références, le GC et l'ordonnanceur.
-
-### Encodages de Puissance 4
-
-`--encoding classic|bock|bock-columns` sélectionne la représentation (`classic` par défaut).
-Les règles, l'exploration, la canonisation et le négamax sont communs.
-`classic` conserve deux variables par case et fonctionne avec ou sans gravité.
-`bock` exige explicitement `--gravity` et utilise exactement `W(H+1)` variables
-par état, sans bit global : chaque colonne non nulle porte une sentinelle à
-son bit à 1 le plus haut ; les bits inférieurs donnent les couleurs des pièces
-(1 pour le premier joueur, 0 pour le second). Une colonne vide a seulement
-son bit du bas à 1 ; une colonne entièrement nulle est invalide.
-
-```sh
-dune exec bin/main.exe -- --encoding bock --gravity --width 5 --height 4 --align 4 --implementation c68
-```
-
-Pour `classic` et `bock`, l'ordre Morton est conservé. Les deux ou trois
-copies restent entrelacées dans les trois variantes.
-Les modes `--perft`, `--profile` et les stratégies `--canonicalization` restent
-disponibles avec leurs restrictions de backend habituelles. La construction
-symbolique ne stocke pas le plateau dans un entier machine ; les limites du
-backend choisi continuent de s'appliquer.
-
-`bock-columns` fournit la même représentation Böck sans ordre Morton : les
-variables sont ordonnées par colonne, puis par hauteur du bas vers le haut,
-sentinelle comprise. Les copies restent entrelacées à chaque hauteur. Cette
-variante exige aussi `--gravity` et conserve exactement `W(H+1)` variables par
-état. Les règles, le solveur et la canonisation restent communs.
-
-```sh
-dune exec bin/main.exe -- --encoding bock-columns --gravity --width 5 --height 4 --align 4 --implementation c68
-```
-
-`--col-tables` construit une relation de transition par colonne et par joueur.
-Pour chaque image ou préimage, le solveur applique `AndExists` séparément à
-chaque relation, puis fusionne les ensembles obtenus par OU. Cette partition
-sert à la fois à l'exploration et au négamax, avec les trois encodages et les
-stratégies de canonisation. Elle fonctionne aussi sans gravité avec `classic`.
-Sans cette option, chaque joueur conserve une seule relation de transition.
-Les modes `--perft` et `--profile` permettent de comparer les deux approches.
-
-```sh
-./run.sh --width 6 --height 5 --align 4 --gravity --implementation c68mt --workers 4 --encoding bock-columns --col-tables
-```
-
-La bibliothèque expose cette variante par
-`Solver.Make_with_transition_tables(Encoding)(B)(Options)`, avec
-`Options.col_tables`. Le premier champ de chaque couche contient la liste des
-relations. Les foncteurs existants conservent leurs signatures et la relation
-unique.
-
-`count_nodes : B.t -> int` compte les nœuds de décision physiques distincts
-accessibles depuis une racine. Les sous-graphes partagés et les liens
-complémentés sont comptés une seule fois ; les terminaux et les feuilles en
-table compacte sont exclus. `Robdds.Count_nodes.Make` fournit le parcours
-générique OCaml avec cache local. C68MT utilise un parcours parallèle avec un
-cache de visite propre à l'appel, libéré après jonction de toutes les tâches.
-
-Le solveur affiche ces tailles avec les nombres de possibilités. En mode
-`--col-tables`, il détaille chaque relation de colonne, sans reconstruire leur
-union pour l'affichage. Les lignes « Nœuds du pli » donnent les tailles des
-quatre ensembles de la couche ; en perft, la taille correspond au ROBDD
-regroupant les positions accessibles du pli.
-
-`Robdds.Monitored_robdd.Make(B)` conserve les types et opérations de `B`, et
-ajoute `snapshot ()` et `reset ()`. Il mesure les appels publics (AND, OR,
-AndExists, renommage, quantification, comptages, etc.) avec leurs appels et
-temps muraux cumulés, y compris les appels qui lèvent une exception. Les
-opérations internes de `B` ne sont pas comptées une seconde fois. La CLI
-Puissance 4 utilise ce foncteur et affiche le bilan trié par temps décroissant
-à la fin, pour tous les backends. Les lignes `count` et `count_nodes` incluent
-le coût des diagnostics d'affichage ; le temps C68MT mesure l'attente de
-l'opération entière et non la somme des temps CPU de ses workers.
-
-Les tests dédiés comparent les plateaux décodés, les transitions, les couches
-et les résultats W/D/L à un oracle explicite. Ils couvrent les sentinelles,
-les diagonales, les dimensions égales à un et toutes les stratégies canoniques.
-Ils corrigent aussi une inversion préexistante dans la remontée négamax des
-victoires terminales intermédiaires : sur 3×2 avec gravité et alignement 3,
-la position initiale est nulle.
-
-La campagne dédiée contient six mesures 5×4 : les trois variantes avec C68
-et C68MT à quatre workers.
-[rapport Markdown](bench/connect4_encoding_comparison.md),
-[graphique SVG](bench/connect4_encoding_comparison.svg),
-[données et sorties JSON](bench/connect4_encoding_comparison.json).
-Pour lancer une nouvelle campagne (cela remplace ces trois rapports) :
-
-```sh
-dune build bin/main.exe bench/rss_monitor.exe
-python3 bench/connect4_encoding_benchmark.py _build/default/bin/main.exe _build/default/bench/rss_monitor.exe bench/connect4_encoding_comparison
-```
-
-### Méthodes symboliques Puissance 4
-
-`--symbolic-method rename|swap|alternating` choisit la méthode ; `rename` reste
-le défaut. `swap` remplace les transferts entre copies par une permutation des
-paires adjacentes. `alternating` prépare les relations avec source et destination
-échangées, puis conserve chaque pli dans la copie `pli mod 2`. Ses boucles
-d'exploration et de négamax n'effectuent aucun renommage ni permutation. Les
-prédicats terminaux sont construits directement pour chaque copie et les
-résultats sont normalisés vers la copie 0 après le négamax.
-
-`swap` et `alternating` nécessitent `--implementation c68mt --copies 2
---canonicalization none`. Ils acceptent `--col-tables` ; chaque partition est
-quantifiée avant fusion par OU. L'inversion des relations ne change ni le
-joueur ni les règles.
-
-`--symbolic-benchmark` exécute le solveur silencieusement et émet des lignes
-JSON `SYMBOLIC_PHASE` et `SYMBOLIC_RESULT`. Construction, exploration, négamax,
-normalisation, validation et diagnostics sont mesurés séparément, avec appels
-et temps ROBDD. Les comptages et tailles des graphes sont réservés aux diagnostics.
-
-La campagne reproductible et ses résultats sont décrits dans
-[bench/connect4_symbolic.md](bench/connect4_symbolic.md). Après compilation release
-et vérification, lancer :
-
-```sh
+# Six configurations de méthodes symboliques, exécutées successivement.
 python3 bench/connect4_symbolic_benchmark.py \
   _build/default/bin/main.exe _build/default/bench/rss_monitor.exe \
   bench/connect4_symbolic
 ```
 
-Le script réalise exactement six mesures successives, sans répétition ni
-échauffement, et sauvegarde Markdown, SVG et JSON après chacune.
+Les deux scripts de comparaison remplacent les fichiers Markdown, JSON et SVG correspondant au préfixe de sortie. Les tests CLI des encodages et des méthodes symboliques font également partie de `dune runtest`.
+
+Rapports et archives :
+
+- [Comparaison actuelle des encodages](bench/connect4_encoding_comparison.md).
+- [Profil détaillé Classic / Böck](bench/connect4_encoding_profile.md).
+- [Méthodes symboliques : protocole et résultats](bench/connect4_symbolic.md).
+- [Campagne des méthodes avant les unions groupées](bench/connect4_symbolic_before_multi_and/connect4_symbolic.md).
+- [Archive des encodages, ordre Morton](bench/archive/connect4_encoding_morton_only/connect4_encoding_comparison.md).
+- [Archive des encodages avec contention](bench/archive/connect4_encoding_contended/connect4_encoding_comparison.md).
+
+## Finales d’échecs
+
+La bibliothèque `chess` propose des modèles spécialisés roi-tour contre roi et roi-fou-cavalier contre roi, ainsi qu’un modèle matériel générique. Ce dernier construit les dépendances entre matériels nécessaires aux captures et promotions. Les classifications **W/D/L** sont relatives au joueur au trait ; les **DTM** donnent les distances au mat en demi-coups, avec mat à distance zéro.
+
+La CLI générique ne modélise pas les droits de roque ni la règle des 50 coups. La prise en passant peut être fournie explicitement. Ces tables et les vérifications de règles sont donc relatives à cette sémantique, pas à une partie FIDE munie de tout son historique.
+
+### Résoudre une position
+
+```sh
+# Roi et tour contre roi.
+dune exec bin/chessSolve.exe -- \
+  --white-king c7 --black-king a8 --rook b1 --turn white
+
+# Matériel noir et choix du trait.
+dune exec bin/chessSolve.exe -- \
+  --white-king a1 --black-king c3 --black-bishop c2 --turn black
+
+# Backend parallèle et canonisation explicite.
+dune exec bin/chessSolve.exe -- \
+  --white-king c7 --black-king a8 --rook b1 --turn white \
+  --implementation c68mt --workers 4 --segments 256 \
+  --canonicalization filter
+
+dune exec bin/chessSolve.exe -- --help
+```
+
+`--rook`, `--queen`, `--bishop`, `--knight` et `--pawn` ajoutent des pièces blanches. Les formes `--white-*` et `--black-*` permettent de choisir la couleur ; ces options sont répétables. `--en-passant f6` décrit une case de prise en passant compatible avec la position et le trait.
+
+Le programme génère les tables requises, affiche le résultat de la position, les meilleurs coups et une ligne principale. Les calculs complets peuvent être longs, même si la saisie de la position est courte.
+
+### Tester les finales
+
+```sh
+dune exec test/test_chess.exe
+dune exec test/test_king_rook.exe
+dune exec test/test_king_bishop_knight.exe
+dune exec test/test_material_endgames.exe
+dune exec test/test_optimal_play.exe
+python3 test/test_chess_solve.py _build/default/bin/chessSolve.exe
+
+# Contrôles exhaustifs, volontairement séparés des tests ordinaires.
+dune build @test-king-bishop-knight-full --force
+dune build @test-material-endgames-full --force
+```
+
+Les tests ordinaires emploient notamment des espaces réduits et des oracles indépendants. Les contrôles `full` poursuivent les calculs exhaustifs et peuvent demander beaucoup plus de mémoire et de temps.
+
+### Benchmarks de placements : tours, reines et cavaliers
+
+Ces problèmes de contraintes comparent les moteurs sans résoudre une finale : placer des pièces qui ne s’attaquent pas sur des échiquiers de tailles croissantes.
+
+```sh
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-chess --force
+
+# Chaque famille peut aussi être relancée séparément.
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-rooks --force
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-queens --force
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-knights --force
+```
+
+Les sorties sont les couples JSON/SVG `bench/rooks`, `bench/queens` et `bench/knights`.
+
+### Benchmarks des finales spécialisées et génériques
+
+```sh
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-king-rook --force
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-king-bishop-knight --force
+
+# Tables génériques, deux rois compris dans le nombre de pièces.
+./chesstables.sh 3
+./chesstables.sh 4 --timeout 3600
+./chesstables.sh --help
+
+# Même générateur via un alias Dune.
+FOURINAROW_BENCH=1 CHESS_MAX_PIECES=3 \
+  dune build --profile release @benchmark-material --force
+```
+
+`chesstables.sh` construit en release puis met à jour `bench/material.json` et `bench/material.svg`, avec contrôle des références connues. Il ne fixe pas de délai par défaut. `--timeout` permet de borner les essais ; un résultat interrompu ne constitue pas une table complète.
+
+Le benchmark roi-fou-cavalier est borné à un horizon par défaut. Pour demander le point fixe complet et choisir ses limites :
+
+```sh
+dune build --profile release bench/king_bishop_knight_worker.exe bench/rss_monitor.exe
+python3 bench/king_bishop_knight_benchmark.py \
+  _build/default/bench/king_bishop_knight_worker.exe \
+  _build/default/bench/rss_monitor.exe \
+  /tmp/king-bishop-knight-full.json --svg /tmp/king-bishop-knight-full.svg \
+  --full --timeout 3600 --memory-mib 8192
+```
+
+Les scripts spécialisés acceptent aussi `--backends c68 c68mt --workers 4 --segments 256`. Leurs aides précisent les limites par processus :
+
+```sh
+python3 bench/king_rook_benchmark.py --help
+python3 bench/king_bishop_knight_benchmark.py --help
+```
+
+Pour redessiner les résultats sans recalculer les tables :
+
+```sh
+python3 bench/material_benchmark.py --reference bench/material_reference.json \
+  --render bench/material.json /tmp/material.svg
+python3 bench/king_rook_benchmark.py --render bench/king_rook.json /tmp/king-rook.svg
+python3 bench/king_bishop_knight_benchmark.py \
+  --render bench/king_bishop_knight.json /tmp/king-bishop-knight.svg
+```
+
+### Ordre des variables
+
+Le générateur générique expose `interleaved`, `separated` et `coordinates`. Pour isoler l’ordre des copies sans ajouter de quotient par symétrie :
+
+```sh
+./chesstables.sh 3 --canonicalization none --variable-order interleaved
+./chesstables.sh 3 --canonicalization none --variable-order separated
+
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-material-orders --force
+
+# Variante avec un seul essai par ordre et fichiers séparés.
+dune build --profile release bench/material_worker.exe bench/rss_monitor.exe
+python3 bench/material_order_benchmark.py \
+  _build/default/bench/material_worker.exe _build/default/bench/rss_monitor.exe \
+  /tmp/material-orders.json --svg /tmp/material-orders.svg \
+  --reference bench/material_reference.json --samples 1
+```
+
+Le [rapport sur les ordres des variables](bench/material_orders.md) décrit l’encodage et les conditions de la comparaison historique.
+
+### Vérifier des règles de finales
+
+`chessrules` vérifie les formulations du catalogue sur les ensembles calculés, dans les deux couleurs. Il écrit un rapport avec domaines, durées, statuts et témoins. Une règle peut être réfutée : le but est de vérifier sa formulation, pas de lui attribuer automatiquement un résultat favorable.
+
+```sh
+dune exec bin/chessrules.exe -- --list-rules
+
+# Catalogue complet ; calcul potentiellement long, rapport remplacé progressivement.
+dune exec bin/chessrules.exe -- --output chessrules.md
+
+# Tests rapides et contrôle des rapports.
+dune exec test/test_chessrules.exe
+python3 test/test_chessrules_report.py _build/default/bin/chessrules.exe
+
+# Validations longues explicitement demandées.
+dune build @test-chessrules-backends --force
+dune build @test-chessrules-full --force
+```
+
+`--rule ID` sélectionne une règle et peut être répété. Les options `--implementation c68|c68mt`, `--workers`, `--segments` et `--canonicalization` permettent de choisir le moteur. Les codes de sortie distinguent conformité au registre, violation inattendue et erreur technique ; un rapport partiel reste disponible après interruption technique.
+
+Documentation des finales et des règles :
+
+- [Conception de la résolution symbolique des finales](finales_echecs_robdd.md).
+- [Catalogue des règles exactes et obligations de vérification](regles_finales_echecs_robdd.md).
+- [Guide du programme de vérification](chessrules.README.md).
+- [Rapport de règles fourni dans le dépôt](chessrules.md), dont la sélection et les paramètres sont indiqués dans le document.
+- [État de l’art et bibliographie](etat_art.md).
+
+## Symétries et canonisation
+
+Les jeux partagent `Robdds.Quotient` et `Chess.Symetries`. Les stratégies `none`, `transition`, `project` et `filter` comparent différentes utilisations des représentants canoniques. `auto` choisit le défaut du modèle. Les stratégies canoniques emploient trois copies des variables ; sans canonisation, deux copies suffisent généralement.
+
+Connect4 exploite notamment le miroir horizontal avec gravité. Les finales sans pions utilisent les symétries de l’échiquier ; les pions restreignent les transformations admissibles. Les résultats publics sont développés vers les positions physiques, avec prise en compte des stabilisateurs.
+
+```sh
+# Campagne regroupant les échecs, les ordres adaptés et Connect4.
+./canonical-bench.sh
+
+# Les mêmes campagnes par alias Dune.
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-canonical --force
+
+# Relances individuelles.
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-canonical-chess --force
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-canonical-chess-orders --force
+FOURINAROW_BENCH=1 dune build --profile release @benchmark-canonical-connect4 --force
+
+# Qualification des modèles spécialisés, après la comparaison générique.
+dune build --profile release bench/canonical_special_worker.exe bench/rss_monitor.exe
+python3 bench/canonical_qualify.py
+
+# Comparaisons exhaustives des jeux avec et sans canonisation.
+dune build @test-canonical-games --force
+```
+
+Le [protocole de canonisation](bench/canonical.md) détaille les relations, la qualification et les mesures. Les sorties principales sont `bench/canonical-chess`, `bench/canonical-chess-orders` et `bench/canonical-connect4`, en JSON/SVG. La qualification spécialisée produit `bench/canonical-specialized.json`.
+
+## Piste MCC : réseaux de Petri
+
+`Lib_mcc` et `bin/mcc.exe` appliquent le moteur aux réseaux de Petri PNML. L’interpréteur explicite sert d’oracle ; les explorations symboliques utilisent BFS sur l’ensemble atteint, BFS sur frontière ou saturation, avec relations locales, partitionnées ou globales selon leur compatibilité.
+
+Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. LTL utilise un automate de Büchi produit par une version figée de Spot, puis un produit explicite. Les réseaux colorés nécessitent une variante P/T officielle vérifiée ou un convertisseur avec correspondance d’identifiants contrôlée.
+
+### Acquisition et exécution locale
+
+Le corpus 2026 acquis contient **1 953 instances de 147 familles**. Les archives et XML volumineux sont conservés localement et ignorés par Git ; les manifestes, digests, fixtures et configurations sont versionnables.
+
+```sh
+dune build bin/mcc.exe
+
+dune exec bin/mcc.exe -- fetch --edition 2026
+dune exec bin/mcc.exe -- index --edition 2026
+dune exec bin/mcc.exe -- list --edition 2026
+
+dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
+  --exam StateSpace --strategy bfs-frontier --workers 4 \
+  --memory 16GiB --timeout 30
+
+dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
+  --exam CTLFireability --properties data_mcc/fixtures/cycle-properties.xml \
+  --config data_mcc/fixtures/cycle.yaml
+
+dune exec bin/mcc.exe -- --help
+```
+
+Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. La borne uniforme vaut 1 par défaut ; `--bound N` permet une relance explicite. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
+
+Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Un tir sortant de la borne n’est pas supprimé silencieusement. La limite C68MT de 256 variables reste appliquée.
+
+### Tests, références et convertisseurs
+
+```sh
+dune runtest test_mcc
+
+# Chemins des convertisseurs figés présents dans l’environnement de travail.
+export MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba
+export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
+python3 test_mcc/test_converters.py
+
+# Import de références depuis l’archive CSV officielle déjà téléchargée.
+python3 scripts/mcc_reference.py \
+  --instances Sudoku-PT-AN01 ShieldRVt-PT-001A Eratosthenes-PT-010 Referendum-COL-0010
+```
+
+Les versions et digests sont dans [converters.json](data_mcc/converters.json) ; les modalités de reconstruction sont dans le rapport MCC. Une absence de convertisseur ou une correspondance d’identifiants non fiable donne un statut explicite.
+
+Les quatre examens génériques colorés sont désormais installés : ils conservent les regroupements de places et de transitions d’origine, avec sommes de jetons et activation d’au moins une liaison. Exemple :
+
+```sh
+_build/default/bin/mcc.exe data_mcc/fixtures/colored-bindings.pnml \
+  --exam Liveness --workers 1
+```
+
+La [notice du paquet de mise à jour](data_mcc/updates/colored-generics/README.md) conserve son historique et ses validations : 20 contrôles officiels colorés et 39 contrôles P/T. Le [bilan du premier pilote](data_mcc/PILOT_2026.md) distingue ces validations des essais de sélection.
+
+### Campagne mesurée et cgroups
+
+Le pilote utilise un processus neuf par essai, 4 workers, un cgroup de 16 Gio, un budget natif de 12 Gio et au plus 30 secondes par essai. Le budget total par défaut est de deux heures, sans essais simultanés. La sélection concerne les seules configurations réellement exécutées dans la campagne courante ; les échecs et désaccords avec les références sont conservés. Les petites instances sont abordées en premier, avec une configuration de base par famille, puis des tours alternant modèles, examens et configurations. Le pilote actuel parcourt les instances P/T admissibles.
+
+Sur une machine Linux avec systemd 254 ou plus récent, ouvrir d’abord un shell délégué depuis le terminal habituel :
+
+```sh
+systemd-run --user --pty --collect \
+  --property=Delegate=memory \
+  --property=DelegateSubgroup=supervisor \
+  /bin/bash
+```
+
+Dans ce nouveau shell, revenir à la racine du dépôt puis activer le contrôleur pour les sous-groupes du pilote :
+
+```sh
+mcc_group=$(awk -F: '$1=="0" {print $3}' /proc/self/cgroup)
+export MCC_CGROUP_ROOT="/sys/fs/cgroup${mcc_group%/supervisor}"
+printf '+memory\n' > "$MCC_CGROUP_ROOT/cgroup.subtree_control"
+
+# Test court avec la version corrigée.
+_build/default/bin/mcc.exe sweep \
+  --edition 2026 --budget 5m --campaign pilot-2026-v2
+
+# Prolonger la même campagne jusqu’à deux heures cumulées, après vérification.
+_build/default/bin/mcc.exe sweep \
+  --edition 2026 --budget 2h --campaign pilot-2026-v2
+```
+
+Pour inspecter les prochaines tâches sans lancer d’essai :
+
+```sh
+_build/default/bin/mcc.exe sweep --edition 2026 --plan 20
+```
+
+Le résumé final affiche les compteurs sans la longue liste des essais ; `--verbose` restitue aussi cette liste. Pour une nouvelle version du solveur, utiliser un nouveau nom de campagne. Les résultats, commandes et journaux se trouvent sous `data_mcc/runs/<campagne>/`, et les sélections sous `data_mcc/strategies/2026/`. Sans cgroup mémoire utilisable, le pilote signale une erreur d’infrastructure ; la limite d’espace d’adressage des exécutions locales ne remplace pas cette isolation.
+
+L’adaptateur BenchKit attend un répertoire contenant `model.pnml` :
+
+```sh
+mcc_repo=$(pwd)
+(cd data_mcc/corpus/2026/Sudoku-PT-AN01/Sudoku-PT-AN01 && \
+  BK_EXAMINATION=StateSpace "$mcc_repo/scripts/BenchKit_head.sh")
+```
+
+Il produit les lignes officielles, dont les statuts de non-participation ou d’échec. Tester cet adaptateur localement ne signifie pas avoir exécuté la VM du kit ni soumis le programme au concours.
+
+Documentation MCC :
+
+- [Plan de recherche et d’intégration C68/MCC](mcc_c68_plan.md) : objectifs et propositions, à distinguer du code livré.
+- [Guide de la bibliothèque, des données et des commandes MCC](data_mcc/README.md).
+- [Rapport daté de validation et limites de la livraison initiale](data_mcc/REPORT.md).
+- [Bilan du pilote de deux heures, corrections et relance](data_mcc/PILOT_2026.md).
+- [Mise à jour séparée des examens génériques colorés](data_mcc/updates/colored-generics/README.md).
+
+## Organisation du dépôt et protocole de mesure
+
+| Chemin | Rôle |
+| --- | --- |
+| `lib/robdd/` | Interface et moteurs ROBDD OCaml/C, instrumentation et quotients. |
+| `lib/connect4/` | Encodages et solveur de Connect4. |
+| `lib/chess/` | Contraintes de placements, finales, symétries et vérificateur de règles. |
+| `lib_mcc/` | AST, sémantique Petri, encodage, propriétés, résolution et interfaces locales MCC. |
+| `bin/` | Les quatre exécutables `main`, `chessSolve`, `chessrules` et `mcc`. |
+| `test/`, `test_mcc/` | Tests d’opérations, oracles explicites, régressions et contrats des collecteurs. |
+| `bench/` | Workers, superviseur RSS, scripts de collecte et rapports de benchmarks. |
+| `data_mcc/`, `scripts/` | Manifestes MCC, configurations, acquisition, conversion et supervision. |
+
+Les alias de benchmark Dune sont activés par `FOURINAROW_BENCH=1`. `--force` relance une règle même si ses sorties existent ; les règles promues remplacent les JSON/SVG du dépôt. Les campagnes peuvent être longues et leurs limites sont celles de chaque collecteur, pas une garantie de résolution complète.
+
+Pour regrouper les trois campagnes historiques de base :
+
+```sh
+FOURINAROW_BENCH=1 dune build --profile release \
+  @benchmark-connect4 @benchmark-connect4-serious @benchmark-chess --force
+```
+
+Pour une comparaison exploitable, compiler avant la mesure, fixer encodage, ordre, stratégie, nombre de copies, budget mémoire et workers, puis utiliser des processus neufs. Éviter de lancer tests et autres campagnes pendant les mesures. Le temps mural, le CPU cumulé des workers, le RSS, les allocations natives et les temps instrumentés des primitives ne sont pas interchangeables. Les rapports liés conservent les conditions et les interruptions ; un timeout n’est ni un résultat nul ni une preuve d’équivalence.

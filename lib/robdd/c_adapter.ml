@@ -261,6 +261,24 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     done;
     C_native.count indices bdd.root
 
+  let count_exact vars bdd =
+    let sorted=List.sort Var.compare vars in
+    let indices=List.map index sorted in
+    let rec check = function a::(b::_ as rest) ->
+      if a<=b then invalid_arg "count_exact: duplicate or incompatible variables";
+      check rest | _ -> () in
+    check indices;
+    let module Exact=Count_exact.Make(Var)(struct
+      type t=C_native.t
+      (* Native custom comparison/hash includes complement and compact leaves. *)
+      type key=C_native.t
+      let key n=n
+      let view n=let v=top n in
+        if v<0 then `Terminal(truth n)
+        else let y,no=children n in `Node(IntMap.find v bdd.vars,y,no)
+    end) in
+    Exact.count vars bdd.root
+
   let iter fn vars bdd =
     let vars = Array.of_list (List.sort Var.compare vars) in
     let rec loop i acc a =

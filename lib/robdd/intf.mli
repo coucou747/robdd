@@ -41,6 +41,9 @@ module type S = sig
       variables du diagramme et éventuellement de variables supplémentaires. *)
   val count : var list -> t -> int
 
+  (** Exact decimal cardinality; rejects duplicate or missing variables. *)
+  val count_exact : var list -> t -> string
+
   (** Distinct reachable physical decision nodes, excluding terminals and
       compact truth-table leaves. Sharing and complemented edges count once.
       Uses a cache local to the call, released before returning. *)

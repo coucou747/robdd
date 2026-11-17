@@ -1,0 +1,37 @@
+{
+  "spot": {
+    "version": "2.14.4",
+    "source_url": "https://www.lrde.epita.fr/dload/spot/spot-2.14.4.tar.gz",
+    "source_sha256": "c8f168b32668a397656a47affb1ef2aebc1de891c30b6e0d04327e9106204666",
+    "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935",
+    "command": [
+      "ltl2tgba",
+      "--ba",
+      "--state-based-acceptance",
+      "-H1",
+      "-f",
+      "<negated formula>"
+    ],
+    "libraries": {
+      "libspotgen.so.0.0.0": "f23661cda8064520be83392b6a14109495a059b551abb6248ee571209124444e",
+      "libspotltsmin.so.0.0.0": "596fa1a8f9c5a90a54c4e6c54da4fef33687ea4e409b4bdf2b8703f851918900",
+      "libspot.so.0.0.0": "f7871cfd5b841d91aa7c62577841812df929694e57e997709c4b74d3be2c2dcf",
+      "libbddx.so.0.0.0": "b474318c7a4b7257fc13b83d2a0a70a7fa632bfc78160f888e6187f5166a190b"
+    }
+  },
+  "unfolder": {
+    "version": "2.0.0",
+    "source_url": "https://github.com/dalzilio/mcc/archive/refs/tags/v2.0.0.tar.gz",
+    "source_sha256": "ff4fcf0170e7832f3cfa34353e5d45d3ea8e93f3c470062a0b50c48390c0c922",
+    "binary_sha256": "867c0d4894c290ee511d0f963466a2e9cecef9eaf4cfec4b6c7265105076de93",
+    "command": [
+      "mcc-unfold",
+      "pnml",
+      "--properties",
+      "-i",
+      "<input>",
+      "-o",
+      "-"
+    ]
+  }
+}

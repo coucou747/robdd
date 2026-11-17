@@ -3,7 +3,7 @@ module Make (B:Intf.S) = struct
   type stat = { operation:string; calls:int64; seconds:float }
   let names=[|"AND";"OR";"AndExists";"conj";"disj";"not";
     "asserttrue";"assertfalse";"assertvar";"equal_var";"equals";"fetch";
-    "count";"count_nodes";"iter";"rename_variables";"polarity_flip";"remove_variables";"swap_adjacent"|]
+    "count";"count_nodes";"iter";"rename_variables";"polarity_flip";"remove_variables";"swap_adjacent";"count_exact"|]
   let calls=Array.make (Array.length names) 0L
   let seconds=Array.make (Array.length names) 0.
   let reset () = Array.fill calls 0 (Array.length calls) 0L; Array.fill seconds 0 (Array.length seconds) 0.
@@ -41,4 +41,5 @@ module Make (B:Intf.S) = struct
   let polarity_flip vars a=measure 16 (fun () -> B.polarity_flip vars a)
   let remove_variables vars a=measure 17 (fun () -> B.remove_variables vars a)
   let swap_adjacent vars a=measure 18 (fun () -> B.swap_adjacent vars a)
+  let count_exact vars a=measure 19 (fun () -> B.count_exact vars a)
 end

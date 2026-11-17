@@ -1,0 +1,29 @@
+{
+  "status": "passed",
+  "mcc_tests": "OCAMLPATH=/tmp/mcc-deps/lib dune runtest test_mcc",
+  "pipeline_tests": 12,
+  "real_converter_tests": 3,
+  "synthetic_capacity": {
+    "places": 130,
+    "before": 260,
+    "after": 16,
+    "reachable_states": 130
+  },
+  "official_state_counts": {
+    "Sudoku-PT-AN01": 2,
+    "Eratosthenes-PT-010": 32,
+    "ShieldRVt-PT-001A": 33
+  },
+  "prepared_large_models": 6,
+  "admitted_large_models": 3,
+  "full_corpus_preparation": "not_run_while_campaign_active",
+  "scope": "P/T preparation; reductions also apply after verified colored conversion in individual solving",
+  "discovery": "bounded structural heuristics, unit-coefficient invariants; not exhaustive",
+  "installer_tests": [
+    "running campaign rejects without writes",
+    "modified source rejects before writes",
+    "payload and file digests",
+    "installation matches staged sources",
+    "idempotent installation"
+  ]
+}

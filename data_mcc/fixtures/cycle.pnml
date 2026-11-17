@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<pnml xmlns="http://www.pnml.org/version-2009/grammar/pnml">
+ <net id="cycle" type="http://www.pnml.org/version-2009/grammar/ptnet"><page id="page">
+  <place id="p"><initialMarking><text>1</text></initialMarking></place><place id="q"/>
+  <transition id="go"/><transition id="back"/>
+  <arc id="a" source="p" target="go"/><arc id="b" source="go" target="q"/>
+  <arc id="c" source="q" target="back"/><arc id="d" source="back" target="p"/>
+ </page></net>
+</pnml>

@@ -1,0 +1,16 @@
+opam-version: "2.0"
+synopsis: "ROBDD games and bounded Petri net verification"
+maintainer: "local"
+authors: "fourinarow contributors"
+license: "UNLICENSED"
+build: [["dune" "build" "-p" name "-j" jobs]]
+run-test: [["dune" "runtest" "-p" name "-j" jobs]]
+depends: [
+  "ocaml" {= "5.4.1"}
+  "dune" {= "3.23.1"}
+  "xmlm" {= "1.4.0"}
+  "zarith" {= "1.14"}
+  "yaml" {= "3.2.0"}
+  "yojson" {= "3.0.0"}
+  "digestif" {= "1.4.1"}
+]

@@ -255,6 +255,15 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
         else 2 * count tl t
     in count vars t
 
+  module Exact = Count_exact.Make(Var)(struct
+    type nonrec t=t
+    type key=int
+    let key n=n.id
+    let view n=match n.t with True->`Terminal true | False->`Terminal false
+      | Tree(v,y,n)->`Node(v,y,n)
+  end)
+  let count_exact=Exact.count
+
   let iter f vars t =
     let vars = List.sort Var.compare vars in
     let rec iter acc vars t = match vars, t.t with

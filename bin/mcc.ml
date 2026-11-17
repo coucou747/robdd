@@ -1,0 +1,42 @@
+open Lib_mcc
+let emit value=Yojson.Safe.pretty_to_channel stdout value;print_newline()
+let child () =
+ let path=ref None and properties=ref None and yaml=ref None and options=ref [] in
+ let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->x<>"--child" && x<>"--inspect-config") in
+ let rec parse=function
+ | []->()
+ | "--properties"::p::rest->properties:=Some p;parse rest
+ | "--config"::p::rest->yaml:=Some p;parse rest
+ | flag::value::rest when String.starts_with ~prefix:"--" flag->
+   options:= !options @ [String.sub flag 2 (String.length flag-2),value];parse rest
+ | arg::rest when not(String.starts_with ~prefix:"--" arg) && !path=None ->path:=Some arg;parse rest
+ | _->Status.fail Invalid_input "expected model.pnml and --option value" in
+ parse args;
+ let path=match !path with Some p->p | None->Status.fail Invalid_input "missing model.pnml" in
+ let exam=List.assoc_opt "exam" !options |> Option.value ~default:Config.defaults.exam in
+ let config=match !yaml with None->Config.defaults | Some p->Config.load ~model:path ?properties:!properties p exam {Config.defaults with exam} in
+ let config=List.fold_left(fun c (k,v)->Config.apply c k v) config !options in
+ Config.validate config;
+ if List.mem "--inspect-config" (Array.to_list Sys.argv) then (emit(`Assoc["status",`String "CONFIG";"model",`String path;"config",Config.to_json config]);exit 0);
+ let result=Solver.run ?properties:!properties path config in
+ emit(`Assoc["status",`String "SOLVED";"model_sha256",`String(Solver.sha path);"properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));"config",Config.to_json config;"result",result])
+let help="MCC: fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound 1] [--strategy bfs-frontier|bfs-reached|saturation|explicit] [--encoding binary|one-hot] [--workers 4] [--timeout 30] [--memory 16GiB]"
+let () =
+ try
+  if Array.length Sys.argv=1 || List.mem "--help" (Array.to_list Sys.argv) then print_endline help
+  else if List.mem "--inspect-config" (Array.to_list Sys.argv) then child()
+  else if List.mem "--child" (Array.to_list Sys.argv) then child()
+  else begin
+    let args=Array.to_list Sys.argv |> List.tl in
+    match args with
+    | ["--yaml-json";path]->emit(Config.yaml_json path)
+    | ("fetch"|"index"|"list")::_->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_data.py"::args))
+    | "sweep"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_sweep.py"::"--executable"::Sys.executable_name::rest))
+    | _->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_run.py"::"--executable"::Sys.executable_name::"--"::args))
+  end
+ with
+ | Status.Error(status,message)->emit(`Assoc["status",`String(Status.to_string status);"message",`String message]);exit 2
+ | Out_of_memory->emit(`Assoc["status",`String "OUT_OF_MEMORY"]);exit 2
+ | Sys_error message ->
+   emit(`Assoc["status",`String "INVALID_INPUT";"message",`String message]);exit 2
+ | exn->emit(`Assoc["status",`String "INTERNAL_ERROR";"message",`String(Printexc.to_string exn)]);exit 2

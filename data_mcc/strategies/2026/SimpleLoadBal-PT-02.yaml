@@ -1,0 +1,335 @@
+{
+  "instance": "SimpleLoadBal-PT-02",
+  "exams": {
+    "StateSpace": {
+      "state": "selected",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": {
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "1",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-7ed917a70228362ae39e06dd",
+        "data_mcc/runs/pilot-2026-v2/trial-1f364febecf89646859d61a0"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "832",
+        "deadlocks": "0",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "nodes": 481.0,
+        "native_stats": {
+          "memory_bytes": 13286462.0,
+          "peak_bytes": 13313486.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 3744.0,
+          "live_nodes": 47201.0,
+          "tasks": 22323.0,
+          "helped_tasks": 11529.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 108654338.0,
+              "executed_tasks": 8413.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 78870446.0,
+              "executed_tasks": 5073.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 78883692.0,
+              "executed_tasks": 4970.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 61198873.0,
+              "executed_tasks": 3867.0
+            }
+          ]
+        },
+        "native_peak_bytes": 13313486.0,
+        "timings": {
+          "parse": 0.004052877426147461,
+          "prepare": 0.022745132446289062,
+          "solve": 0.2912318706512451,
+          "properties": 1.1920928955078125e-06,
+          "diagnostics": 0.0006098747253417969,
+          "count_exact": 0.0024030208587646484
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.37330072303302586,
+        "peak_rss_kib": 15132.0,
+        "cpu_seconds": 0.594877
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-7ed917a70228362ae39e06dd",
+      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 2.0
+      }
+    },
+    "ReachabilityDeadlock": {
+      "state": "selected",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": {
+        "exam": "ReachabilityDeadlock",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "1",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-bddf2a9915dc83118b637314"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "832",
+        "deadlocks": "0",
+        "verdicts": {
+          "deadlock": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "nodes": 481.0,
+        "native_stats": {
+          "memory_bytes": 13290830.0,
+          "peak_bytes": 13295438.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 3746.0,
+          "live_nodes": 47201.0,
+          "tasks": 22214.0,
+          "helped_tasks": 11465.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 110633215.0,
+              "executed_tasks": 8544.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 81757000.0,
+              "executed_tasks": 5201.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 77534652.0,
+              "executed_tasks": 4806.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 59446273.0,
+              "executed_tasks": 3663.0
+            }
+          ]
+        },
+        "native_peak_bytes": 13295438.0,
+        "timings": {
+          "parse": 0.003406047821044922,
+          "prepare": 0.021916866302490234,
+          "solve": 0.34479212760925293,
+          "properties": 0.0,
+          "diagnostics": 0.0024521350860595703,
+          "count_exact": 0.0013568401336669922
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.4350283700041473,
+        "peak_rss_kib": 15100.0,
+        "cpu_seconds": 0.601091
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-bddf2a9915dc83118b637314",
+      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
+    },
+    "OneSafe": {
+      "state": "selected",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": {
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "1",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-ca760f64abf41fd394e5176f"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "832",
+        "deadlocks": "0",
+        "verdicts": {
+          "OneSafe": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64,
+        "nodes": 481,
+        "native_stats": {
+          "memory_bytes": 13282398,
+          "peak_bytes": 13285230,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 6208,
+          "live_nodes": 47201,
+          "tasks": 23818,
+          "helped_tasks": 11478,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 117432967,
+              "executed_tasks": 9147
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 85616332,
+              "executed_tasks": 5684
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 83349983,
+              "executed_tasks": 5273
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 61382552,
+              "executed_tasks": 3714
+            }
+          ]
+        },
+        "native_peak_bytes": 13285230,
+        "timings": {
+          "parse": 0.0043909549713134766,
+          "prepare": 0.03104710578918457,
+          "solve": 0.3059990406036377,
+          "properties": 0.05974698066711426,
+          "diagnostics": 0.0006570816040039062,
+          "count_exact": 0.0013489723205566406
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.47871327004395425,
+        "peak_rss_kib": 15100,
+        "cpu_seconds": 0.691786
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-ca760f64abf41fd394e5176f",
+      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1
+      }
+    },
+    "StableMarking": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "QuasiLiveness": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "Liveness": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "UpperBounds": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "4f893cb98eb813a3c5fc2b9e6e8d5b81efd18dfa0983ff688e4733e71b489ce7"
+    },
+    "ReachabilityCardinality": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "aa3db7b92a2b622ff61f282c2d8854114b9537a3fb4aa9f9af395a07811eb61b"
+    },
+    "ReachabilityFireability": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "7c69e9af005bea1bf19ccebb0fbe43d86a3a850474b135c20978e389d4b6de27"
+    },
+    "CTLCardinality": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "79269f44aa5df163ffff30d77cf3236bc7bdd31b13a56498285863c441d16d1c"
+    },
+    "CTLFireability": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "f15d9a48530e4cd9d03c03fc0f47625d11d8b1d81228ae6cd0ee4689d87833c4"
+    },
+    "LTLCardinality": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "3573c044957df65c33b27310269e1023cf5349aca5376a918ea859d3e7e6f02c"
+    },
+    "LTLFireability": {
+      "state": "untested",
+      "model_sha256": "4b34b6169f9ccbcb934cd32e29bcf5f2be5abecabcbece0ef980afbada6f2400",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "2909f7aed6f94f20c932ed6989d39846a57c63d2003f791158a7c023fe5db2b4"
+    }
+  }
+}

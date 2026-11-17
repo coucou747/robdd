@@ -1,0 +1,181 @@
+{
+  "instance": "AirplaneLD-PT-0010",
+  "exams": {
+    "StateSpace": {
+      "state": "selected",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": {
+        "exam": "StateSpace",
+        "strategy": "saturation",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "1",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-7e92045c919da3e743b4c590",
+        "data_mcc/runs/pilot-2026-v2/trial-547752c8c0fddd03e6bf7c92"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "43463",
+        "deadlocks": "6112",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 178,
+        "nodes": 409,
+        "native_stats": {
+          "memory_bytes": 2252598614,
+          "peak_bytes": 2252653644,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 8747,
+          "live_nodes": 19684032,
+          "tasks": 160441,
+          "helped_tasks": 121341,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 20132748855,
+              "executed_tasks": 43398
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 17258334869,
+              "executed_tasks": 42280
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 17893924984,
+              "executed_tasks": 37859
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 17295418042,
+              "executed_tasks": 36904
+            }
+          ]
+        },
+        "native_peak_bytes": 2252653644,
+        "timings": {
+          "parse": 0.006808042526245117,
+          "prepare": 0.039285898208618164,
+          "solve": 27.602351188659668,
+          "properties": 9.5367431640625e-07,
+          "diagnostics": 0.06611299514770508,
+          "count_exact": 0.004173994064331055
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 27.932296180864796,
+        "peak_rss_kib": 2204416,
+        "cpu_seconds": 75.710271
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-547752c8c0fddd03e6bf7c92",
+      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 2
+      }
+    },
+    "ReachabilityDeadlock": {
+      "state": "no_successful_run",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-5a2c60d8734421d397c8e262"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
+    },
+    "OneSafe": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "StableMarking": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "QuasiLiveness": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "Liveness": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "UpperBounds": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "d0726b694cbc9a2155cf6a081275027f94a38b46cc8fe81699dd88ee595c2dba"
+    },
+    "ReachabilityCardinality": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "648a6b809f3253bb314a1d2ebd2c9a5a34f4c82dff0b968d59971430949093c0"
+    },
+    "ReachabilityFireability": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "92db88a905abe29172e6f958a681b0e829113ddb8c025cedb3eeee27f201e8f1"
+    },
+    "CTLCardinality": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "97bd3452a1ec11b2b689a7e23bc4abdbb7fe2c821cebdabffb24bf836566faf3"
+    },
+    "CTLFireability": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "bd8179a8337f6f6ab88c2c0836cdc92f6ba9f77becfd80f6593d249413548558"
+    },
+    "LTLCardinality": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "342fb026243a5585c699322f02ffe80f96ad0f1480f0bf70254bfd34b31c5397"
+    },
+    "LTLFireability": {
+      "state": "untested",
+      "model_sha256": "c8b8cd792dcc0e9235e5ef44381f31f97fdb77607ac85f88578d1876ff167c4b",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "efe80357791d1ce68774a2b4169c0fd1b96d6ab724897ceeb8c47e4ef95db41a"
+    }
+  }
+}

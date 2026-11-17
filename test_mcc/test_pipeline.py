@@ -1,0 +1,170 @@
+import io,json,pathlib,sys,tarfile,tempfile,unittest,subprocess,os
+sys.path.insert(0,str(pathlib.Path(sys.argv.pop(1)).resolve()))
+import mcc_data as data
+import mcc_sweep as sweep
+import mcc_ltl as ltl
+import mcc_benchkit as bk
+import mcc_import as importer
+import xml.etree.ElementTree as ET
+from unittest import mock
+import itertools,contextlib,types
+EXE=str(pathlib.Path(sys.argv.pop(1)).resolve())
+FIXTURE=str(pathlib.Path(sys.argv.pop(1)).resolve())
+class Pipeline(unittest.TestCase):
+ def archive(self,root,name,type=tarfile.REGTYPE,content=b'ok'):
+  p=root/'input.tar.gz'
+  with tarfile.open(p,'w:gz') as tar:
+   entry=tarfile.TarInfo(name);entry.type=type;entry.size=len(content) if type==tarfile.REGTYPE else 0;entry.linkname='/outside'
+   tar.addfile(entry,io.BytesIO(content) if entry.size else None)
+  return p
+ def test_extraction(self):
+  for name,kind in [('../escape',tarfile.REGTYPE),('/absolute',tarfile.REGTYPE),('link',tarfile.SYMTYPE),('hard',tarfile.LNKTYPE)]:
+   with tempfile.TemporaryDirectory() as d:
+    root=pathlib.Path(d)
+    with self.assertRaises(ValueError): data.extract(self.archive(root,name,kind),root/'dest',[100,10])
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);archive=self.archive(root,'file')
+   with self.assertRaises(ValueError):data.extract(archive,root/'out',[1,10])
+ def test_nested_resume(self):
+  old=data.ROOT
+  with tempfile.TemporaryDirectory() as d:
+   try:
+    root=pathlib.Path(d);inner=self.archive(root,'instance/model.pnml',content=pathlib.Path(FIXTURE).read_bytes())
+    data.ROOT=root/'data';(data.ROOT/'archives').mkdir(parents=True)
+    outer=data.ROOT/'archives/INPUTS-2026.tar.gz'
+    with tarfile.open(outer,'w:gz') as t:t.add(inner,arcname='INPUTS-2026/instance.tgz')
+    data.fetch(2026,100000,20);receipt=data.ROOT/'corpus/2026/receipt.json';before=receipt.read_bytes();data.fetch(2026,100000,20);self.assertEqual(before,receipt.read_bytes())
+    model=receipt.parent/'instance/instance/model.pnml'
+    self.assertTrue(model.exists());data.index(2026);data.index(2026)
+    model.write_text(model.read_text()+'<!-- changed -->')
+    with self.assertRaises(ValueError):data.index(2026)
+    with open(outer,'ab') as f:f.write(b'changed')
+    with self.assertRaises(ValueError):data.fetch(2026,100000,20)
+   finally:data.ROOT=old
+ def test_selection(self):
+  self.assertIsNone(sweep.rank({'status':'TIMEOUT'}));self.assertIsNone(sweep.rank({'status':'SOLVED','reference_disagreement':True}))
+  self.assertEqual(len(list(sweep.grid())),360)
+  self.assertEqual(sweep.duration('2h'),7200)
+  self.assertEqual(bk.render({'status':'UNSUPPORTED'},'StateSpace'),['DO_NOT_COMPETE'])
+ def entry(self,id,family,places=2,transitions=1):
+  return dict(id=id,family=family,places=places,transitions=transitions,bytes=10,kind='pt',error=None,edition=2026,model=id+'.pnml',properties=[])
+ def test_sweep_fair_rounds(self):
+  entries=[self.entry('ARM','AlphabetFirst',87,33676),self.entry('small','LastFamily',4,1),self.entry('small-2','LastFamily',5,2),self.entry('middle','Middle',10,10)]
+  grid=list(sweep.grid());self.assertEqual(grid[0],sweep.BASELINE)
+  self.assertEqual(len({json.dumps(o,sort_keys=True) for o in grid}),360)
+  planned=list(itertools.islice(sweep.trials(entries),100))
+  first=planned[:3]
+  self.assertEqual([e['id'] for e,_,_ in first],['small','middle','ARM'])
+  self.assertTrue(all(exam=='StateSpace' and options==sweep.BASELINE for _,exam,options in first))
+  self.assertTrue(any(e['id']=='small-2' for e,_,_ in planned))
+  self.assertTrue(any(exam=='ReachabilityDeadlock' for _,exam,_ in planned))
+  self.assertTrue(any(options['strategy']=='saturation' for _,_,options in planned))
+  keys=[sweep.trial_key(e,exam,options) for e,exam,options in planned];self.assertEqual(len(keys),len(set(keys)))
+  self.assertFalse(any(e['id']=='ARM' and o['encoding']=='one-hot' for e,_,o in planned))
+  single=[self.entry('only','f')];self.assertEqual(len(list(sweep.trials(single))),6*360)
+ def test_sweep_pruning_requires_proof(self):
+  options=dict(sweep.BASELINE,encoding='nupn')
+  reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
+  self.assertEqual(reason,'encoding:nupn')
+  state={'pruned':{'i':{reason:'trial-proof'}}};entry=self.entry('i','f')
+  self.assertTrue(sweep.pruned(state,entry,options));self.assertFalse(sweep.pruned(state,entry,sweep.BASELINE))
+  self.assertIsNone(sweep.nupn_failure({'status':'TIMEOUT'},options))
+  self.assertIsNone(sweep.nupn_failure({'status':'BOUND_EXCEEDED'},options))
+  self.assertIsNone(sweep.rank({'status':'SOLVED','isolation':'rlimit-as'}))
+ def test_sweep_incremental_selection_and_resume(self):
+  # Unit-level controller/worker doubles; no claim of real cgroup isolation.
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);data_root=root/'data';data_root.mkdir();group_root=root/'groups';group_root.mkdir()
+   entries=[self.entry('small','Z'),self.entry('other','A',3,2)]
+   (data_root/'catalogue.json').write_text(json.dumps({'instances':entries}));(data_root/'converters.json').write_text('{}')
+   for e in entries:
+    path=data_root/'strategies/2026'/ (e['id']+'.yaml');path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps({'instance':e['id'],'exams':{exam:{'state':'untested','options':None,'evidence':[]} for exam in sweep.exams(e)}}))
+   def read_yaml(command,**kwargs):return pathlib.Path(command[-1]).read_text()
+   calls=[]
+   def worker(command,**kwargs):
+    run_dir=pathlib.Path(command[command.index('--run-dir')+1]);run_dir.mkdir(parents=True,exist_ok=True)
+    args=command[command.index('--')+1:];opts=dict(zip(args[1::2],args[2::2]));calls.append((args[0],opts['--exam'],opts['--strategy'],opts['--group']))
+    config={key[2:]:value for key,value in opts.items()}
+    result=dict(status='SOLVED',config=config,result={'states':'2','verdicts':{}},isolation='cgroup-v2',elapsed_seconds=0.01,peak_rss_kib=1,cpu_seconds=0.01,run_id=str(run_dir),code_revision='unit-test',source_sha256='unit-test',model_sha256='model',properties_sha256=None)
+    (run_dir/'result.json').write_text(json.dumps(result));return types.SimpleNamespace(stdout=json.dumps(result))
+   def clock():
+    ticks=itertools.count();return lambda:next(ticks)/10
+   def run(budget):
+    argv=['mcc_sweep.py','--executable',EXE,'--budget',budget,'--campaign','test']
+    output=io.StringIO()
+    with mock.patch.object(sweep,'ROOT',data_root),mock.patch.object(sweep,'cgroup_root',return_value=group_root),mock.patch.object(sweep,'configure_group'),mock.patch.object(sweep.subprocess,'check_output',side_effect=read_yaml),mock.patch.object(sweep.subprocess,'run',side_effect=worker),mock.patch.object(sweep.time,'monotonic',side_effect=clock()),mock.patch.object(sys,'argv',argv),contextlib.redirect_stdout(output):
+     self.assertEqual(sweep.main(),0)
+    return json.loads(output.getvalue())
+   summary=run('1s');self.assertNotIn('completed',summary);self.assertGreaterEqual(summary['completed_count'],2);self.assertGreaterEqual(summary['selected_sections'],2)
+   before=list(calls)
+   # Simulate a crash after committing the result and before publishing YAML.
+   yaml=data_root/'strategies/2026/small.yaml';config=json.loads(yaml.read_text());config['exams']['StateSpace']={'state':'untested','options':None,'evidence':[]};yaml.write_text(json.dumps(config))
+   resumed=run('2s');self.assertGreater(resumed['completed_count'],summary['completed_count'])
+   self.assertFalse(set(before)&set(calls[len(before):]))
+   self.assertEqual(json.loads(yaml.read_text())['exams']['StateSpace']['state'],'selected')
+   # A faster result from a different campaign must not win this selection.
+   foreign=data_root/'runs/foreign/trial';foreign.mkdir(parents=True);r=json.loads(next((data_root/'runs/test').glob('trial-*/result.json')).read_text());r['elapsed_seconds']=0.00001;r['run_id']=str(foreign);(foreign/'result.json').write_text(json.dumps(r))
+   config=json.loads(yaml.read_text());config['exams']['StateSpace']['evidence'].append(str(foreign));yaml.write_text(json.dumps(config))
+   with mock.patch.object(sweep,'ROOT',data_root),mock.patch.object(sweep.subprocess,'check_output',side_effect=read_yaml):sweep.select_section(entries[0],'StateSpace',data_root/'runs/test',EXE)
+   self.assertNotEqual(json.loads(yaml.read_text())['exams']['StateSpace']['selected_run'],str(foreign))
+ def test_colored_mapping_validation(self):
+  source=ET.fromstring('<net><page><place id="p"/><transition id="t"/></page></net>')
+  pt=ET.fromstring('<net><page><place id="p_red"/><place id="p_blue"/><transition id="red"/><transition id="blue"/></page></net>')
+  valid='<toolspecific><places><place id="p"><name>p_red</name><name>p_blue</name></place></places><transitions><transition id="t"><name>red</name><name>blue</name></transition></transitions></toolspecific>'
+  maps=importer.validate_maps(source,pt,ET.fromstring(valid),complete=True)
+  self.assertEqual(maps['transitions']['t'],['red','blue'])
+  variants=[valid.replace('<name>blue</name>',''),valid.replace('<name>blue</name>','<name>red</name>'),valid.replace('<name>blue</name>','<name>missing</name>'),valid.replace('<transition id="t">','<transition id="unknown">'),valid.replace('<transitions>','<transitions/><transitions>')]
+  for invalid in variants:
+   with self.subTest(mapping=invalid),self.assertRaises(importer.Unsupported):importer.validate_maps(source,pt,ET.fromstring(invalid),complete=True)
+  missing=ET.fromstring('<net><page><place id="p"/><transition id="t"/><transition id="omitted"/></page></net>')
+  with self.assertRaises(importer.Unsupported):importer.validate_maps(missing,pt,ET.fromstring(valid),complete=True)
+  # Empty quantifier domains have their mathematical identities; explicitly
+  # mapped transitions without bindings are not quasi-live or live.
+  empty=ET.fromstring('<net><page/></net>')
+  for exam,expected in [('OneSafe','true'),('StableMarking','false'),('QuasiLiveness','true'),('Liveness','true')]:
+   formula=importer.generic_property(exam,{'places':{},'transitions':{}},empty).getroot().find('property/formula')[0]
+   self.assertEqual(formula.tag,expected)
+  explicit_empty=ET.fromstring('<toolspecific><places><place id="p"/></places><transitions><transition id="t"/></transitions></toolspecific>')
+  self.assertEqual(importer.validate_maps(source,empty,explicit_empty,complete=True)['transitions']['t'],[])
+  # StableMarking initial totals must remain exact beyond machine integers.
+  big=ET.fromstring('<net><page><place id="a"><initialMarking><text>9223372036854775808</text></initialMarking></place><place id="b"><initialMarking><text>1</text></initialMarking></place></page></net>')
+  query=importer.generic_property('StableMarking',{'places':{'p':['a','b']},'transitions':{}},big)
+  self.assertEqual([n.text for n in query.getroot().iter('integer-constant')],['9223372036854775809']*2)
+ def test_hoa(self):
+  aut=ltl.hoa('''HOA: v1
+States: 2
+Start: 1
+AP: 1 "p0"
+Acceptance: 1 Inf(0)
+--BODY--
+State: 0 {0}
+[t] 0
+State: 1
+[0] 0
+[!0] 1
+--END--''')
+  self.assertTrue(ltl.accepting_cycle([[0]],aut,[{'p0':True}]))
+  self.assertFalse(ltl.accepting_cycle([[0]],aut,[{'p0':False}]))
+  # No accepting cycle: a branching DAG, including cross edges between siblings.
+  dag=(0,{1},{0:[(('constant',True),1),(('constant',True),2)],1:[],2:[(('constant',True),1)]})
+  self.assertFalse(ltl.accepting_cycle([[0]],dag,[{}]))
+ def test_cli(self):
+  def run(*args):
+   p=subprocess.run([EXE,'--child',FIXTURE,*args],capture_output=True,text=True);return json.loads(p.stdout)
+  self.assertEqual(run('--workers','1')['result']['states'],'2')
+  self.assertEqual(run('--bound','0','--workers','1')['status'],'BOUND_EXCEEDED')
+  self.assertEqual(run('--encoding','nupn')['status'],'UNSUPPORTED')
+  self.assertEqual(run('--timeout','inf')['status'],'INVALID_INPUT')
+  with tempfile.TemporaryDirectory() as d:
+   config=pathlib.Path(d,'config.yaml');config.write_text('workers: 1\nstrategy: saturation\nbound: 0\n')
+   result=run('--config',str(config),'--bound','1');self.assertEqual(result['result']['states'],'2');self.assertEqual(result['config']['strategy'],'saturation')
+   config.write_text(json.dumps({'exams':{'StateSpace':{'model_sha256':'wrong','options':{'workers':1}}}}))
+   self.assertEqual(run('--config',str(config))['status'],'INVALID_INPUT')
+ def test_supervision(self):
+  root=pathlib.Path(EXE).parents[1]
+  result=subprocess.run([EXE,FIXTURE,'--workers','1','--timeout','0.000001'],cwd=root,capture_output=True,text=True)
+  self.assertEqual(json.loads(result.stdout)['status'],'TIMEOUT')
+  result=subprocess.run([EXE,FIXTURE,'--workers','1','--memory','16MiB'],cwd=root,capture_output=True,text=True)
+  self.assertEqual(json.loads(result.stdout)['status'],'OUT_OF_MEMORY')
+if __name__=='__main__':unittest.main()

@@ -1,0 +1,424 @@
+{
+  "instance": "PhilosophersDyn-PT-03",
+  "exams": {
+    "StateSpace": {
+      "state": "selected",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": {
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "1",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-ddc7a04f05199e1bf31c0d13",
+        "data_mcc/runs/pilot-2026-v2/trial-386670a35ea323dbb02423f7"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "325",
+        "deadlocks": "45",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 60,
+        "nodes": 1260,
+        "native_stats": {
+          "memory_bytes": 35344902,
+          "peak_bytes": 35818726,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 4976,
+          "live_nodes": 110859,
+          "tasks": 12486,
+          "helped_tasks": 6088,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 115622151,
+              "executed_tasks": 4193
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 104401529,
+              "executed_tasks": 2996
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 96557761,
+              "executed_tasks": 2899
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 95596969,
+              "executed_tasks": 2398
+            }
+          ]
+        },
+        "native_peak_bytes": 35818726,
+        "timings": {
+          "parse": 0.010251998901367188,
+          "prepare": 0.034217119216918945,
+          "solve": 0.1849370002746582,
+          "properties": 1.9073486328125e-06,
+          "diagnostics": 0.0023620128631591797,
+          "count_exact": 0.03819012641906738
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.31632813182659447,
+        "peak_rss_kib": 41824,
+        "cpu_seconds": 0.58824
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-ddc7a04f05199e1bf31c0d13",
+      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 2
+      }
+    },
+    "ReachabilityDeadlock": {
+      "state": "selected",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": {
+        "exam": "ReachabilityDeadlock",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "1",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v2/trial-a9f98846d305cd6585b17790"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "325",
+        "deadlocks": "45",
+        "verdicts": {
+          "deadlock": true
+        },
+        "trace": {
+          "transitions": [
+            "Initialize_3_1",
+            "SearchForks_1",
+            "Leave_3_1_1",
+            "TakeRight_1_1"
+          ],
+          "markings": [
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1"
+            ],
+            [
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0"
+            ],
+            [
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0"
+            ],
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "1",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            [
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ]
+          ]
+        },
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 60.0,
+        "nodes": 1260.0,
+        "native_stats": {
+          "memory_bytes": 40596446.0,
+          "peak_bytes": 40596446.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 5481.0,
+          "live_nodes": 209644.0,
+          "tasks": 27682.0,
+          "helped_tasks": 13155.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 259819193.0,
+              "executed_tasks": 8093.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 222125454.0,
+              "executed_tasks": 6826.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 215695157.0,
+              "executed_tasks": 6480.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 201834454.0,
+              "executed_tasks": 6283.0
+            }
+          ]
+        },
+        "native_peak_bytes": 40596446.0,
+        "timings": {
+          "parse": 0.011100053787231445,
+          "prepare": 0.03780078887939453,
+          "solve": 0.18872308731079102,
+          "properties": 0.0,
+          "diagnostics": 0.2879159450531006,
+          "count_exact": 0.0040280818939208984
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.592836458934471,
+        "peak_rss_kib": 42344.0,
+        "cpu_seconds": 1.211551
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v2/trial-a9f98846d305cd6585b17790",
+      "code_revision": "8fa9486ade5cc764c13505683ac58c426fa5e80c",
+      "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
+      "campaign": "pilot-2026-v2",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
+    },
+    "OneSafe": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "StableMarking": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "QuasiLiveness": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "Liveness": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": null
+    },
+    "UpperBounds": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "632ab10b5e66eedf9cea12fdd8eb336d9e2698d00e6732757f1c90707129ad20"
+    },
+    "ReachabilityCardinality": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "e721528693a8ff4d382e2579b168f77e8384f8201bb8bf1a7b7999fdb3645e74"
+    },
+    "ReachabilityFireability": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "92c4ffb7d7bd41d95c48efae5457756f0e22870feb88acc5978477ea501f2561"
+    },
+    "CTLCardinality": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "ae2068100ac26535d1ad8f2b4aa78f9e440406bedef37aa63c29d0f211b5b473"
+    },
+    "CTLFireability": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "f108c97f1add5d680e5f9bb08eceb2663b3410906f9235bc78f55b18f97d9bb3"
+    },
+    "LTLCardinality": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "94f37a3aecd242e00905ad0071ed65317c6dff5a0c83356a1411828c1746c568"
+    },
+    "LTLFireability": {
+      "state": "untested",
+      "model_sha256": "1661665507d83b62ed20e1f13e262e17a7ef316900a77085b305345e540e8f45",
+      "options": null,
+      "evidence": [],
+      "properties_sha256": "243a9349bed93701269a3decd2f9ab21a1b67b0bc87c869d135008356516c417"
+    }
+  }
+}
