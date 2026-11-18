@@ -10,7 +10,7 @@ Les applications suivent trois directions :
 
 Un ROBDD représente un ensemble d’affectations booléennes. Un jeu ou un réseau de Petri devient un ensemble d’états ; une relation sur plusieurs copies des variables décrit ses transitions. Les opérations booléennes, la quantification et les points fixes permettent alors de calculer des ensembles de positions sans les stocker une par une.
 
-La version MCC v4 intègre les réductions de variables, les mises à jour locales sans copie, chaining et la worklist de deltas. Voir les [algorithmes, validations et commandes de campagne nocturne](data_mcc/ALGORITHMS_STATUS.md) et la [spécification des algorithmes](mcc_algorithms.md).
+Le moteur MCC intègre les réductions de variables, les mises à jour locales sans copie, chaining et la worklist de deltas. Voir les [algorithmes, validations et commandes de campagne nocturne](data_mcc/ALGORITHMS_STATUS.md) et la [spécification des algorithmes](mcc_algorithms.md). Les [bornes initiales et 48 confirmations](data_mcc/CONFIRMATIONS.md) sont disponibles dans l’ajustement v5.
 
 ## Sommaire
 
@@ -96,7 +96,7 @@ L’interface fournit notamment :
 - renommage ordonné, échange de paires adjacentes et inversion de polarités de variables ;
 - `fetch`, `iter`, comptage des affectations et taille physique des graphes.
 
-`count` conserve son contrat historique d’entier machine. **`count_exact` renvoie un entier décimal exact**, y compris au-delà de la capacité d’un `int`. `count_nodes` compte les nœuds de décision physiques distincts, sans les terminaux ni les feuilles en table compacte. Le nombre d’affectations, le nombre de nœuds et le RSS mesurent donc des choses différentes.
+`count` conserve son contrat historique d’entier machine. **`count_exact` renvoie un entier décimal exact**, y compris au-delà de la capacité d’un `int`. `count_nodes` compte les nœuds de décision physiques distincts, sans les terminaux ni les feuilles en table compacte. Le nombre d’affectations, le nombre de nœuds et le RSS mesurent donc des choses différentes. C68MT propose aussi `count_exact_with_nodes` pour obtenir les deux comptes dans un seul parcours natif ; voir les [optimisations du comptage et des diagnostics MCC](data_mcc/COUNTING_OPTIMIZATION.md).
 
 `Robdds.Monitored_robdd.Make(B)` mesure les appels publics et leur temps mural cumulé. Les interfaces C exigent des indices stables, uniques et compatibles avec l’ordre des variables. Le renommage doit préserver l’ordre relatif des variables présentes ; les contraintes exactes sont dans [intf.mli](lib/robdd/intf.mli).
 
@@ -540,7 +540,7 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
 dune exec bin/mcc.exe -- --help
 ```
 
-Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. Par défaut, `--bound auto` utilise les bornes certifiées par place et la borne 1 sans certificat ; `--bound N` impose un plafond uniforme. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
+Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. Par défaut, `--bound auto` utilise les bornes certifiées par place et `max(1, marquage initial)` sans certificat ; `--bound N` impose un plafond uniforme. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
 
 Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Un tir sortant de la borne n’est pas supprimé silencieusement. La limite C68MT de 256 variables reste appliquée.
 
@@ -572,7 +572,7 @@ La [notice du paquet de mise à jour](data_mcc/updates/colored-generics/README.m
 
 ### Campagne mesurée et cgroups
 
-Le pilote utilise un processus neuf par essai, 4 workers, un cgroup de 16 Gio, un budget natif de 12 Gio et au plus 30 secondes par essai. Le budget total par défaut est de deux heures, sans essais simultanés. La sélection concerne les seules configurations réellement exécutées dans la campagne courante ; les échecs et désaccords avec les références sont conservés. Les petits modèles comparent d’abord neuf profils couvrant les moteurs et les contrôles relationnels, puis des tours alternent modèles, examens et réglages. Le budget peut être porté à 8 h ou 12 h ; il est cumulatif par campagne. Le pilote actuel parcourt les instances P/T admissibles.
+Le pilote utilise un processus neuf par essai, 4 workers, un cgroup de 16 Gio, un budget natif de 12 Gio et au plus 30 secondes par essai. Le budget total par défaut est de deux heures, sans essais simultanés. La sélection concerne les seules configurations réellement exécutées dans la campagne courante ; les échecs et désaccords avec les références sont conservés. Les petits modèles comparent d’abord neuf profils couvrant les moteurs et les contrôles relationnels, puis des tours alternent modèles, examens et réglages. Le budget peut être porté à 8 h ou 12 h ; il est cumulatif par campagne. Le pilote actuel parcourt les instances P/T admissibles. Les succès cgroup déjà mesurés sont automatiquement repris entre campagnes si le binaire, les digests du modèle et des propriétés ainsi que toutes les options concordent. Les timeouts et résultats d'autres binaires sont réessayés.
 
 Sur une machine Linux avec systemd 254 ou plus récent, ouvrir d’abord un shell délégué depuis le terminal habituel :
 
@@ -594,17 +594,18 @@ export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
 
 # Préparer les modèles avant de lancer les mesures.
 _build/default/bin/mcc.exe prepare --edition 2026 --timeout 1 \
-  --report data_mcc/runs/preparation-2026-v4.json
+  --report data_mcc/runs/preparation-2026-v8.json
 
-# Test court avec la version actuelle.
+# Nouvelle campagne : les résultats strictement identiques déjà mesurés
+# avec ce binaire sont réutilisés, les autres configurations sont lancées.
 _build/default/bin/mcc.exe sweep \
-  --edition 2026 --budget 5m --campaign pilot-2026-v4 \
-  --preparation data_mcc/runs/preparation-2026-v4.json
+  --edition 2026 --budget 12h --campaign pilot-2026-v8 \
+  --preparation data_mcc/runs/preparation-2026-v8.json
 
 # Prolonger la même campagne jusqu’à huit heures cumulées, après vérification.
 _build/default/bin/mcc.exe sweep \
-  --edition 2026 --budget 8h --campaign pilot-2026-v4 \
-  --preparation data_mcc/runs/preparation-2026-v4.json
+  --edition 2026 --budget 8h --campaign pilot-2026-v7 \
+  --preparation data_mcc/runs/preparation-2026-v7.json
 ```
 
 Pour inspecter les prochaines tâches sans lancer d’essai :
@@ -612,6 +613,10 @@ Pour inspecter les prochaines tâches sans lancer d’essai :
 ```sh
 _build/default/bin/mcc.exe sweep --edition 2026 --plan 20
 ```
+
+Le plan signale `reusable_from` quand un succès cgroup identique existe déjà.
+La campagne le copie avec son origine et ne le recompte pas dans le budget
+temps. `--no-reuse` force volontairement une campagne sans réutilisation.
 
 Le résumé final affiche les compteurs sans la longue liste des essais ; `--verbose` restitue aussi cette liste. Pour une nouvelle version du solveur, utiliser un nouveau nom de campagne. Les résultats, commandes et journaux se trouvent sous `data_mcc/runs/<campagne>/`, et les sélections sous `data_mcc/strategies/2026/`. Sans cgroup mémoire utilisable, le pilote signale une erreur d’infrastructure ; la limite d’espace d’adressage des exécutions locales ne remplace pas cette isolation.
 
@@ -631,6 +636,9 @@ Documentation MCC :
 - [Guide de la bibliothèque, des données et des commandes MCC](data_mcc/README.md).
 - [Rapport daté de validation et limites de la livraison initiale](data_mcc/REPORT.md).
 - [Bilan du pilote de deux heures, corrections et relance](data_mcc/PILOT_2026.md).
+- [Analyse des huit heures : moteurs, bornes, ressources et prochaine campagne ciblée](data_mcc/analysis/pilot-2026-v4/README.md).
+- [Optimisation de la préparation : mesures avant/après et diagnostics v6](data_mcc/PREPARATION_OPTIMIZATION.md).
+- [Comptage exact natif, comptage fusionné des nœuds et blocages v7](data_mcc/COUNTING_OPTIMIZATION.md).
 - [Archive du paquet de réductions structurelles déjà intégré](data_mcc/updates/structural-reductions/README.md).
 - [Mise à jour séparée des examens génériques colorés](data_mcc/updates/colored-generics/README.md).
 

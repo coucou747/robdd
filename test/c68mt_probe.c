@@ -4,6 +4,8 @@
 /* Also executable without OCaml: cc -pthread -std=gnu11 -O1 -g
    -DC68MT_STANDALONE -Ilib/robdd/c test/c68mt_probe.c -o /tmp/c68mt */
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 #include <pthread.h>
 #include <sched.h>
 #include <errno.h>
@@ -301,6 +303,31 @@ static mt_bdd build_walk_mt(unsigned width,unsigned depth) {
   }
   mt_bdd out=layer[0]; for(unsigned i=1;i<width;i++) mt_unpin(layer[i]);
   free(layer); free(next); assert(!atomic_load(&ctx.failed)); return out;
+}
+static void test_exact_count_mt(void) {
+  backend_68mt_collect(); mt_enter();
+  mt_bdd root=build_mt(12,17); mt_leave();
+  int vars[13]; for(unsigned i=0;i<13;i++) vars[i]=12-i;
+  uintptr_t expected=0,nodes=0,physical=0; char decimal[79],reference[79];
+  assert(mt_count_native(&root,vars,13,&expected)==COUNT_OK);
+  snprintf(reference,sizeof(reference),"%llu",(unsigned long long)expected);
+  assert(backend_68mt_count_nodes(&root,&physical)==COUNT_OK);
+  mt_enter(); size_t before=mt.used; mt_leave();
+  for(unsigned i=0;i<5;i++) {
+    assert(backend_68mt_count_exact(&root,vars,13,decimal,&nodes)==COUNT_OK);
+    assert(!strcmp(decimal,reference) && nodes==physical);
+  }
+  mt_enter(); assert(mt.used==before); size_t saved=mt.limit;
+  pthread_mutex_lock(&mt.memory_lock); mt.limit=1; pthread_mutex_unlock(&mt.memory_lock);
+  mt_leave();
+  assert(backend_68mt_count_exact(&root,vars,13,decimal,&nodes)==COUNT_OUT_OF_MEMORY);
+  mt_bdd truth=mt_table(UINT64_MAX);
+  assert(backend_68mt_count_exact(&truth,vars,13,decimal,&nodes)==COUNT_OK);
+  assert(!strcmp(decimal,"8192") && !nodes);
+  mt_enter(); pthread_mutex_lock(&mt.memory_lock); mt.limit=saved; pthread_mutex_unlock(&mt.memory_lock); mt_leave();
+  assert(backend_68mt_count_exact(&root,vars,13,decimal,&nodes)==COUNT_OK);
+  assert(!strcmp(decimal,reference));
+  mt_enter(); mt_unpin(root); mt_leave(); backend_68mt_collect();
 }
 static void test_count_memo_purge_mt(void) {
   backend_68mt_collect(); mt_enter(); assert(!mt.reclaimables);
@@ -1546,6 +1573,7 @@ static void test_c68mt(unsigned workers) {
   test_transforms_mt();
   test_swap_adjacent_mt();
   test_parallel_walks_mt();
+  test_exact_count_mt();
   test_count_memo_purge_mt();
   test_count_concurrent_gc_mt();
   mt_enter();

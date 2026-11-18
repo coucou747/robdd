@@ -2,6 +2,7 @@
 """Sequential MCC selection, with small-first, fair rounds and resumable evidence."""
 import argparse
 import collections
+import shutil
 import hashlib
 import heapq
 import itertools
@@ -158,6 +159,81 @@ def trial_path(directory, key):
     return directory / ('trial-' + hashlib.sha256(key.encode()).hexdigest()[:24])
 
 
+def reusable_trials(entries, executable, target):
+    """Index exact successful configurations from campaigns with this binary.
+
+    A cached result is evidence only when the original campaign kept its
+    executable, the model/properties digests still match, and the completed
+    run used cgroup-v2. Old failures are deliberately retried.
+    """
+    binary = hashlib.sha256(pathlib.Path(executable).read_bytes()).hexdigest()
+    by_id = {entry['id']: entry for entry in entries}
+    index = {}
+    runs_root = ROOT / 'runs'
+    if not runs_root.is_dir():
+        return index
+    for campaign in sorted(runs_root.iterdir()):
+        if not campaign.is_dir() or campaign.resolve() == target.resolve():
+            continue
+        snapshot = campaign / 'mcc.exe'
+        if not snapshot.is_file() or hashlib.sha256(snapshot.read_bytes()).hexdigest() != binary:
+            continue
+        state_path = campaign / 'campaign.json'
+        if not state_path.is_file():
+            continue
+        try:
+            state = json.loads(state_path.read_text())
+        except (OSError, ValueError):
+            continue
+        for old_key in state.get('completed', []):
+            try:
+                old_dir = trial_path(campaign, old_key) if ':' in old_key else campaign / ('trial-' + old_key)
+                if ':' in old_key:
+                    instance, exam, encoded = old_key.split(':', 2)
+                    options = json.loads(encoded)
+                else:
+                    metadata = json.loads((old_dir / 'trial.json').read_text())
+                    trial = metadata.get('trial', metadata)
+                    instance, exam = trial['instance'], trial['exam']
+                    options = trial['options']
+                entry = by_id[instance]
+                result_path = old_dir / 'result.json'
+                if not result_path.is_file():
+                    continue
+                result = json.loads(result_path.read_text())
+                if result.get('status') != 'SOLVED' or result.get('isolation') != 'cgroup-v2':
+                    continue
+                if result.get('reference_disagreement') or result.get('model_sha256') != entry['sha256']:
+                    continue
+                property_row = next((p for p in entry.get('properties', [])
+                                     if pathlib.Path(p['path']).stem == exam), None)
+                expected_properties = property_row['sha256'] if property_row else None
+                if result.get('properties_sha256') != expected_properties:
+                    continue
+                config = result.get('config', {})
+                if float(config.get('timeout', 0)) < 30:
+                    continue
+                if any(str(config.get(name)) != str(value) for name, value in options.items()):
+                    continue
+                identity = trial_key(entry, exam, options)
+                index.setdefault(identity, []).append((result_path, campaign.name))
+            except (KeyError, TypeError, ValueError, OSError):
+                continue
+    return index
+
+
+def reuse_trial(source, campaign_name, destination, key, directory):
+    destination.mkdir(parents=True, exist_ok=True)
+    result = json.loads(source.read_text())
+    result['run_id'] = str(destination)
+    result['reused_from'] = str(source.parent)
+    result['reused_from_campaign'] = campaign_name
+    atomic(destination / 'result.json', result)
+    atomic(destination / 'trial.json', dict(key=key, reused_from=str(source.parent),
+                                             reused_from_campaign=campaign_name))
+    return result
+
+
 def rank(run):
     if run.get('status') != 'SOLVED' or run.get('reference_disagreement') or run.get('isolation') != 'cgroup-v2':
         return None
@@ -264,6 +340,7 @@ def main():
     ap.add_argument('--executable', required=True)
     ap.add_argument('--plan', type=int, metavar='N', help='Show the first N planned trials, without running or modifying anything')
     ap.add_argument('--preparation', type=pathlib.Path, help='Digest-verified report from mcc prepare; filter only after reduction')
+    ap.add_argument('--no-reuse', action='store_true', help='Do not import exact solved trials from other campaigns using this executable')
     ap.add_argument('--verbose', action='store_true', help='Also print the full completed-trial list')
     args = ap.parse_args()
     if pathlib.Path(args.campaign).name != args.campaign:
@@ -282,14 +359,20 @@ def main():
                 if row['model_sha256'] != entry['sha256']:
                     raise ValueError('preparation model digest mismatch: ' + entry['id'])
                 entry['preparation'] = row
+    directory = ROOT / 'runs' / args.campaign
+    reuse_index = {} if args.no_reuse else reusable_trials(entries, args.executable, directory)
     if args.plan is not None:
         if args.plan < 1:
             raise ValueError('--plan must be positive')
-        plan = [dict(instance=e['id'], family=e['family'], places=e['places'], transitions=e['transitions'],
-                     exam=exam, options=options, preparation=e.get('preparation', {}).get('layouts', {}).get(options['encoding'])) for e, exam, options in itertools.islice(trials(entries), args.plan)]
-        print(json.dumps(dict(edition=args.edition, plan=plan), indent=2))
+        plan = []
+        for e, exam, options in itertools.islice(trials(entries), args.plan):
+            key = trial_key(e, exam, options)
+            candidates = reuse_index.get(key, [])
+            plan.append(dict(instance=e['id'], family=e['family'], places=e['places'], transitions=e['transitions'],
+                             exam=exam, options=options, preparation=e.get('preparation', {}).get('layouts', {}).get(options['encoding']),
+                             reusable_from=candidates[0][1] if candidates else None))
+        print(json.dumps(dict(edition=args.edition, reusable_trials=sum(bool(x['reusable_from']) for x in plan), plan=plan), indent=2))
         return 0
-    directory = ROOT / 'runs' / args.campaign
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / 'campaign.lock').open('a') as campaign_lock:
         try:
@@ -356,6 +439,7 @@ def main():
         state.update(status='running')
         state.pop('infrastructure_error', None)
         start, prior = time.monotonic(), state['elapsed_seconds']
+        reused_count = int(state.get('reused_count', 0))
         for entry, exam, options in trials(entries):
             elapsed = prior + time.monotonic() - start
             if elapsed >= budget:
@@ -364,6 +448,23 @@ def main():
             if key in completed or pruned(state, entry, options):
                 continue
             run_dir = trial_path(directory, key)
+            reusable = reuse_index.get(key, [])
+            if reusable:
+                source, source_campaign = reusable[0]
+                result = reuse_trial(source, source_campaign, run_dir, key, directory)
+                completed.add(key)
+                state['completed'].append(key)
+                reused_count += 1
+                state['reused_count'] = reused_count
+                statuses[result['status']] += 1
+                state['trial_statuses'] = dict(statuses)
+                atomic(state_path, state)
+                if record_evidence(entry, exam, run_dir, directory, args.executable):
+                    selected.add((entry['id'], exam))
+                state['selected_sections'] = len(selected)
+                state['instances_tried'] = len({k.split(':', 1)[0] for k in state['completed']})
+                atomic(state_path, state)
+                continue
             group = root / ('mcc-' + str(os.getpid()))
             group.mkdir()
             try:

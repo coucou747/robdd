@@ -2,7 +2,7 @@
    original incidence matrix; discovery is a bounded heuristic, never a proof. *)
 type kind = Counter | Exclusive | Conserved
 type group = { places:int array; kind:kind; exact:bool; total:Z.t }
-type t = { groups:group array; constants:Z.t option array; bounds:Z.t array; certified:bool array;
+type t = { groups:group array; constants:Z.t option array; bounds:Z.t array; certified:bool array; initial_floor:bool array;
            before:Z.t; after:Z.t; tightened:int; certificates:int; searched:int; truncated:bool }
 let width encoding bound =
  if Z.equal bound Z.zero then Z.zero else
@@ -19,7 +19,12 @@ let analyze ?(check=(fun()->())) net config =
  let constants=Array.init n(fun i->if Array.for_all(fun (tr:Petri.transition)->Z.equal tr.pre.(i) tr.post.(i))net.transitions
    then Some net.places.(i).initial else None) in
  let known=Array.map Option.is_some constants in
- let bounds=Array.init n(fun i->match constants.(i) with None->config.Config.bound | Some v->if config.bounds="uniform" then Z.min config.bound v else v) in
+ (* An uncertified domain must at least contain the given initial marking.
+    This is a starting domain, not a boundedness certificate: overflow checks
+    remain mandatory. Explicit uniform limits retain their original meaning. *)
+ let bounds=Array.init n(fun i->match constants.(i) with
+   | None->if config.Config.bounds="uniform" then config.bound else Z.max config.bound net.places.(i).initial
+   | Some v->if config.bounds="uniform" then Z.min config.bound v else v) in
  let effects=Array.make n [] and negative=Array.make (Array.length net.transitions) [] in
  Array.iteri(fun t (tr:Petri.transition)->check();Array.iteri(fun i pre->let d=Z.sub tr.post.(i) pre in
    if Z.sign d<>0 then effects.(i)<-(t,d)::effects.(i);
@@ -108,7 +113,8 @@ let analyze ?(check=(fun()->())) net config =
    | Exclusive->Z.of_int(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0))))
    | Conserved->Array.fold_left(fun acc i->if i=g.places.(0) then acc else Z.add acc (width config.encoding bounds.(i)))Z.zero g.places in
    Z.add acc (Z.mul (Z.of_int 2)bits))Z.zero groups in
- {groups;constants;bounds;certified=known;before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
+ let initial_floor=Array.init n(fun i->config.bounds<>"uniform" && not known.(i) && Z.gt net.places.(i).initial config.bound) in
+ {groups;constants;bounds;certified=known;initial_floor;before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
   after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched= !searched;truncated= !truncated}
 let to_json ?required net r =
  let required=Option.value ~default:r.after required in
@@ -120,6 +126,7 @@ let to_json ?required net r =
  "constant_places",`Int(Array.fold_left(fun n v->if v=None then n else n+1)0 r.constants);
  "tightened_bounds",`Int r.tightened;
  "certified_place_bounds",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.certified);
+ "initial_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.initial_floor);
  "certificates",`Int r.certificates;"discovery_seeds",`Int r.searched;"discovery_truncated",`Bool r.truncated;
- "bounds",`List(Array.to_list(Array.mapi(fun i b->`Assoc["place",`String net.places.(i).id;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i)])r.bounds));
+ "bounds",`List(Array.to_list(Array.mapi(fun i b->`Assoc["place",`String net.places.(i).id;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i);"initial_floor",`Bool r.initial_floor.(i)])r.bounds));
  "groups",`List(Array.to_list(Array.map(fun g->`Assoc["places",ids g;"kind",`String(match g.kind with Counter->"counter"|Exclusive->"exclusive"|Conserved->"conserved");"exact",`Bool g.exact;"total",`String(Z.to_string g.total)])r.groups))]

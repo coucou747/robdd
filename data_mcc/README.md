@@ -20,13 +20,21 @@ dune exec bin/mcc.exe -- sweep --edition 2026 --budget 2h
 
 Les options explicites remplacent celles du YAML, puis les valeurs par défaut. Les grands entiers YAML doivent être entre guillemets. Le modèle est le chemin positionnel ; les formules sont fournies par `--properties`. Les chemins ci-dessus sont relatifs à la racine du dépôt.
 
+L’[analyse des huit heures de pilot-2026-v4](analysis/pilot-2026-v4/README.md) compare les profils à réglages identiques, les ressources et les causes des dépassements de borne. Les données et une proposition de campagne ciblée y sont disponibles.
+
 ## Solveur
+
+Les [optimisations de comptage et de diagnostics v7](COUNTING_OPTIMIZATION.md) ajoutent un parcours natif exact fusionné et restreignent les blocages aux états atteints.
+
+La [préparation optimisée v6](PREPARATION_OPTIMIZATION.md) détaille le profilage, les gains mesurés et les checkpoints de timeout.
+
+L’[ajustement v5](CONFIRMATIONS.md) relève les bornes initiales non certifiées et fournit le pilote des 48 essais répétés.
 
 La [version v4](ALGORITHMS_STATUS.md) détaille les mises à jour sans copie, les nouveaux moteurs, les métriques et les commandes de préparation/campagne. La [spécification algorithmique](../mcc_algorithms.md) distingue les fermetures actuelles de la saturation récursive restant à développer.
 
 - `--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit` ; l'oracle explicite propose StateSpace et ReachabilityDeadlock.
 - `--relation local|partitioned|global` ; la relation globale est réservée aux deux BFS ; les autres moteurs emploient les événements locaux ou partitionnés.
-- `--encoding binary|one-hot|nupn` ; `--bound auto` utilise les bornes certifiées par place (1 sans preuve), `--bound N` impose un plafond uniforme.
+- `--encoding binary|one-hot|nupn` ; `--bound auto` utilise les bornes certifiées par place (`max(1, marquage initial)` sans preuve), `--bound N` impose un plafond uniforme.
 - `--order pnml|interaction|nupn|leaf-6|hybrid` ; les copies temporaires nécessaires restent entrelacées ; leaf-6 groupe des champs couplés dans des blocs de six variables ; hybride combine le degré et ce groupement.
 - `--group 1|8|32` dans la grille ; toute taille positive est acceptée en exécution directe.
 
@@ -83,11 +91,15 @@ Le premier pilote a épuisé ses deux heures sur un seul modèle, sans succès. 
 # Plan sans exécution ni cgroup.
 _build/default/bin/mcc.exe sweep --edition 2026 --plan 20
 
+# Préparation de la nouvelle version, distincte du rapport historique v4.
+_build/default/bin/mcc.exe prepare --edition 2026 --timeout 1 \
+  --report data_mcc/runs/preparation-2026-v7.json
+
 # Dans le terminal délégué : essai court, puis prolongation si concluant.
-_build/default/bin/mcc.exe sweep --edition 2026 --budget 5m --campaign pilot-2026-v4 \
-  --preparation data_mcc/runs/preparation-2026-v4.json
-_build/default/bin/mcc.exe sweep --edition 2026 --budget 8h --campaign pilot-2026-v4 \
-  --preparation data_mcc/runs/preparation-2026-v4.json
+_build/default/bin/mcc.exe sweep --edition 2026 --budget 5m --campaign pilot-2026-v7 \
+  --preparation data_mcc/runs/preparation-2026-v7.json
+_build/default/bin/mcc.exe sweep --edition 2026 --budget 8h --campaign pilot-2026-v7 \
+  --preparation data_mcc/runs/preparation-2026-v7.json
 ```
 
 Le JSON final est un résumé compact ; `--verbose` inclut aussi tous les identifiants d’essai. Les fichiers `campaign.json` conservent toujours la liste complète pour la reprise. Les refus NUPN dont la cause est indépendante de la configuration permettent d’éviter les essais redondants ; les timeouts ne sont pas interprétés comme des incompatibilités générales.

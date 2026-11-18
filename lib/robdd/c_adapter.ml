@@ -2,7 +2,10 @@
    graphes du foncteur. La table locale permet de retrouver la variable OCaml
    à partir d'un indice, sans reconstruire les opérandes des opérations. *)
 module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
-    : Intf.S with type var = Var.t = struct
+    : sig
+      include Intf.S with type var = Var.t
+      val count_exact_with_nodes : var list -> t -> string * int
+    end = struct
   module VarsSet = struct
     include Set.Make(Var)
     let from_list = List.fold_left (fun s v -> add v s) empty
@@ -261,7 +264,7 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     done;
     C_native.count indices bdd.root
 
-  let count_exact vars bdd =
+  let count_exact_generic vars bdd =
     let sorted=List.sort Var.compare vars in
     let indices=List.map index sorted in
     let rec check = function a::(b::_ as rest) ->
@@ -278,6 +281,20 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
         else let y,no=children n in `Node(IntMap.find v bdd.vars,y,no)
     end) in
     Exact.count vars bdd.root
+
+  let count_exact_with_nodes vars bdd =
+    let sorted=List.sort Var.compare vars in
+    let indices=Array.of_list(List.map index sorted) in
+    for i=1 to Array.length indices-1 do
+      if indices.(i-1)<=indices.(i) then invalid_arg "count_exact: duplicate or incompatible variables"
+    done;
+    if version=7 && Array.length indices<=256 && Array.for_all(fun i->i<256)indices
+    then C_native.count_exact indices bdd.root
+    else count_exact_generic vars bdd,count_nodes bdd
+
+  let count_exact vars bdd =
+    if version=7 then fst(count_exact_with_nodes vars bdd)
+    else count_exact_generic vars bdd
 
   let iter fn vars bdd =
     let vars = Array.of_list (List.sort Var.compare vars) in

@@ -52,6 +52,7 @@ static void *robdd_multi_and_fallback(const struct robdd_backend *backend,
    résultats suivent l'arithmétique modulaire des entiers OCaml. */
 enum robdd_count_status robdd_count(const struct robdd_backend *, const void *,
                                     const int *, size_t, uintptr_t *);
+enum robdd_count_status backend_68mt_count_exact(const void *, const int *, size_t, char *, uintptr_t *);
 void *backend_68mt_swap_adjacent(const void *);
 enum robdd_count_status backend_68mt_count_nodes(const void *, uintptr_t *);
 /* Les six variables de poids faible sont encodées dans la table. */

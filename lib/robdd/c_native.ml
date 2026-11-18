@@ -34,3 +34,5 @@ external c68mt_collect : unit -> unit = "caml_robdd_c68mt_collect"
 external c68mt_stats : unit -> int64 array = "caml_robdd_c68mt_stats"
 
 external swap_adjacent : t -> t = "caml_robdd_swap_adjacent"
+
+external count_exact : int array -> t -> string * int = "caml_robdd_count_exact"

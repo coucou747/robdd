@@ -12,11 +12,11 @@
         "diagnostics": "false",
         "reduction": "structural",
         "exam": "StateSpace",
-        "strategy": "bfs-frontier",
+        "strategy": "hierarchical-closure",
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 1,
+        "group": 8,
         "bound": "auto",
         "workers": 4,
         "timeout": 30.0,
@@ -42,7 +42,25 @@
         "data_mcc/runs/pilot-2026-v4/trial-1e4aede53460759dd9e6accd",
         "data_mcc/runs/pilot-2026-v4/trial-2120ec9e94cc6f62e75d38b9",
         "data_mcc/runs/pilot-2026-v4/trial-44e9ae0bd53d2b0282fe7ad8",
-        "data_mcc/runs/pilot-2026-v4/trial-bee307c21faec0c147a192de"
+        "data_mcc/runs/pilot-2026-v4/trial-bee307c21faec0c147a192de",
+        "data_mcc/runs/pilot-2026-v8/trial-242d8d882851299996e52337",
+        "data_mcc/runs/pilot-2026-v8/trial-eeaaa0fb069e88c060fb361f",
+        "data_mcc/runs/pilot-2026-v8/trial-af0c520062630c21f213bd79",
+        "data_mcc/runs/pilot-2026-v8/trial-9055a4e4f1075125b23076fb",
+        "data_mcc/runs/pilot-2026-v8/trial-43cbefcfc9be51b6095c1fd8",
+        "data_mcc/runs/pilot-2026-v8/trial-e8aaf4608cba8285725d047c",
+        "data_mcc/runs/pilot-2026-v8/trial-1d5c0edde9601561d292315b",
+        "data_mcc/runs/pilot-2026-v8/trial-79d46aa9316d7501862e3143",
+        "data_mcc/runs/pilot-2026-v8/trial-0345760e2c3f5e765d494cfc",
+        "data_mcc/runs/pilot-2026-v8/trial-6bc68e238a0422b8986de881",
+        "data_mcc/runs/pilot-2026-v8/trial-1c0d32695f3fd02398c2f291",
+        "data_mcc/runs/pilot-2026-v8/trial-827a05b85ca7cb1b21ff79b1",
+        "data_mcc/runs/pilot-2026-v8/trial-12f170a2369ee9f1bf3d8f1f",
+        "data_mcc/runs/pilot-2026-v8/trial-8af56a73b20ec4ccedbb1bbc",
+        "data_mcc/runs/pilot-2026-v8/trial-1e4aede53460759dd9e6accd",
+        "data_mcc/runs/pilot-2026-v8/trial-2120ec9e94cc6f62e75d38b9",
+        "data_mcc/runs/pilot-2026-v8/trial-44e9ae0bd53d2b0282fe7ad8",
+        "data_mcc/runs/pilot-2026-v8/trial-bee307c21faec0c147a192de"
       ],
       "properties_sha256": null,
       "result": {
@@ -54,29 +72,44 @@
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
         "variables": 52,
         "state_variables": 27,
+        "counting": {
+          "states_and_nodes": 7.200241088867188e-05,
+          "deadlock_set": 0.004124164581298828,
+          "deadlocks": 0.00021004676818847656
+        },
+        "preparation": {
+          "reduction": 0.0020208358764648438,
+          "ordering": 0.00015306472778320312,
+          "layout": 0.0002720355987548828,
+          "fields": 0.0063169002532958984,
+          "domain": 0.0010230541229248047,
+          "initial": 0.0006780624389648438,
+          "events": 0.08588504791259766,
+          "grouping": 4.506111145019531e-05
+        },
         "exploration": {
-          "symbolic_images": 968,
+          "symbolic_images": 735,
           "symbolic_preimages": 0,
-          "rounds": 11,
+          "rounds": 93,
           "pending_peak_batches": 0,
           "batch_merges": 0,
           "intermediate_peak_decision_nodes": null,
           "intermediate_node_seconds": 0.0,
           "simple_events": 63,
           "relational_events": 25,
-          "event_groups": 88
+          "event_groups": 11
         },
         "symbolic_total": {
-          "symbolic_images": 968,
+          "symbolic_images": 735,
           "symbolic_preimages": 0,
-          "rounds": 11,
+          "rounds": 93,
           "pending_peak_batches": 0,
           "batch_merges": 0,
           "intermediate_peak_decision_nodes": null,
           "intermediate_node_seconds": 0.0,
           "simple_events": 63,
           "relational_events": 25,
-          "event_groups": 88
+          "event_groups": 11
         },
         "reduction": {
           "variables_before": "534",
@@ -87,6 +120,7 @@
           "constant_places": 32,
           "tightened_bounds": 0,
           "certified_place_bounds": 89,
+          "initial_floor_places": 0,
           "certificates": 54,
           "discovery_seeds": 57,
           "discovery_truncated": false,
@@ -94,447 +128,536 @@
             {
               "place": "stp4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_11",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_12",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_13",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_14",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_15",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_16",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_17",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_18",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_19",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_20",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_11",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_12",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_13",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_14",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_15",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_16",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_17",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_18",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_19",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_20",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "WeightPossibleVal_on",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "WeightPossibleVal_off",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Right_Wheel_on",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Right_Wheel_off",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Left_Wheel_on",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Left_Wheel_off",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P6",
               "bound": "6",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Plane_On_Ground_Signal_no_T",
               "bound": "6",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Plane_On_Ground_Signal_no_F",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -682,57 +805,58 @@
           ]
         },
         "nodes": 109,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 12615182,
-          "peak_bytes": 12652204,
+          "memory_bytes": 10887414,
+          "peak_bytes": 10949422,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 31205,
-          "live_nodes": 28202,
-          "tasks": 9157,
-          "helped_tasks": 1738,
+          "operations": 15704,
+          "live_nodes": 18900,
+          "tasks": 8716,
+          "helped_tasks": 1378,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 32902815,
-              "executed_tasks": 3198
+              "cpu_ns": 29437159,
+              "executed_tasks": 3480
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 28538821,
-              "executed_tasks": 2497
+              "cpu_ns": 23135109,
+              "executed_tasks": 2386
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 23751408,
-              "executed_tasks": 1952
+              "cpu_ns": 18954230,
+              "executed_tasks": 1551
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 16464993,
-              "executed_tasks": 1510
+              "cpu_ns": 14652021,
+              "executed_tasks": 1299
             }
           ]
         },
         "native_solve": {
-          "operations": 1738,
-          "nodes_created": 21930,
-          "live_nodes_start": 5997,
-          "live_nodes_end": 27927,
+          "operations": 1790,
+          "nodes_created": 12035,
+          "live_nodes_start": 5878,
+          "live_nodes_end": 17913,
           "collections": 0,
           "gc_ns": 0,
           "caches": {
             "and": {
-              "hits": 3641,
-              "misses": 24914,
+              "hits": 5383,
+              "misses": 13965,
               "evictions": 0
             },
             "and_exists": {
-              "hits": 1405,
-              "misses": 24687,
-              "evictions": 21664
+              "hits": 1967,
+              "misses": 17532,
+              "evictions": 15418
             },
             "polarity_flip": {
               "hits": 0,
@@ -744,26 +868,26 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 12652204,
+        "native_peak_bytes": 10949422,
         "timings": {
-          "parse": 0.006574153900146484,
-          "prepare": 0.12409591674804688,
-          "solve": 0.09491395950317383,
-          "properties": 0.00023102760314941406,
-          "diagnostics": 0.00031113624572753906,
-          "count_exact": 0.0008509159088134766,
-          "count_nodes": 9.799003601074219e-05
+          "parse": 0.007111072540283203,
+          "prepare": 0.11466097831726074,
+          "solve": 0.10213398933410645,
+          "properties": 0.01637887954711914,
+          "diagnostics": 0.0003039836883544922,
+          "count_exact": 0.0044062137603759766,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.26695660618133843,
-        "peak_rss_kib": 15136,
-        "cpu_seconds": 0.341093
+        "elapsed_seconds": 0.2815451321657747,
+        "peak_rss_kib": 15100,
+        "cpu_seconds": 0.32182499999999997
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-6bc68e238a0422b8986de881",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
-      "campaign": "pilot-2026-v4",
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-e8aaf4608cba8285725d047c",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 18
       }
@@ -800,10 +924,19 @@
         "data_mcc/runs/pilot-2026-v4/trial-5b8e232fac530ec3599c9e0f",
         "data_mcc/runs/pilot-2026-v4/trial-a3ea70f973a56022df26a4fc",
         "data_mcc/runs/pilot-2026-v4/trial-b1fa2de584702c10d071410f",
-        "data_mcc/runs/pilot-2026-v4/trial-0bf65dae90d24c9d4b73a924"
+        "data_mcc/runs/pilot-2026-v4/trial-0bf65dae90d24c9d4b73a924",
+        "data_mcc/runs/pilot-2026-v8/trial-bbbb1eac753ff2aec75608be",
+        "data_mcc/runs/pilot-2026-v8/trial-039a157e697a4697ddda6195",
+        "data_mcc/runs/pilot-2026-v8/trial-d629533b97f5502e0fae22c9",
+        "data_mcc/runs/pilot-2026-v8/trial-cf5472afda606e030cee7b99",
+        "data_mcc/runs/pilot-2026-v8/trial-3c7512965f438be40294753e",
+        "data_mcc/runs/pilot-2026-v8/trial-5b8e232fac530ec3599c9e0f",
+        "data_mcc/runs/pilot-2026-v8/trial-a3ea70f973a56022df26a4fc",
+        "data_mcc/runs/pilot-2026-v8/trial-b1fa2de584702c10d071410f",
+        "data_mcc/runs/pilot-2026-v8/trial-0bf65dae90d24c9d4b73a924"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v4",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 9.0
       },
@@ -1466,6 +1599,21 @@
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
         "variables": 52.0,
         "state_variables": 27.0,
+        "counting": {
+          "states_and_nodes": 7.104873657226562e-05,
+          "deadlock_set": 0.014442920684814453,
+          "deadlocks": 0.00017905235290527344
+        },
+        "preparation": {
+          "reduction": 0.0020389556884765625,
+          "ordering": 0.00015306472778320312,
+          "layout": 0.0002779960632324219,
+          "fields": 0.00642085075378418,
+          "domain": 0.000988006591796875,
+          "initial": 0.0006699562072753906,
+          "events": 0.0859231948852539,
+          "grouping": 0.00011897087097167969
+        },
         "exploration": {
           "symbolic_images": 466.0,
           "symbolic_preimages": 0.0,
@@ -1499,6 +1647,7 @@
           "constant_places": 32.0,
           "tightened_bounds": 0.0,
           "certified_place_bounds": 89.0,
+          "initial_floor_places": 0.0,
           "certificates": 54.0,
           "discovery_seeds": 57.0,
           "discovery_truncated": false,
@@ -1506,447 +1655,536 @@
             {
               "place": "stp4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "SpeedPossibleVal_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Left_Wheel_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Speed_Right_Wheel_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_11",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_12",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_13",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_14",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_15",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_16",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_17",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_18",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_19",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "AltitudePossibleVal_20",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_11",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_12",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_13",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_14",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_15",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_16",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_17",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_18",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_19",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "TheAltitude_20",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "WeightPossibleVal_on",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "WeightPossibleVal_off",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Right_Wheel_on",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Right_Wheel_off",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "stp1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Left_Wheel_on",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Weight_Left_Wheel_off",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P6",
               "bound": "6",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Plane_On_Ground_Signal_no_T",
               "bound": "6",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Plane_On_Ground_Signal_no_F",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "P1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -2094,56 +2332,57 @@
           ]
         },
         "nodes": 109.0,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 12441286.0,
-          "peak_bytes": 12455454.0,
+          "memory_bytes": 12512646.0,
+          "peak_bytes": 12561830.0,
           "memory_limit": 12884901888.0,
           "collections": 0.0,
           "gc_ns": 0.0,
-          "operations": 32218.0,
-          "live_nodes": 24917.0,
-          "tasks": 12283.0,
-          "helped_tasks": 1985.0,
+          "operations": 16663.0,
+          "live_nodes": 25483.0,
+          "tasks": 12400.0,
+          "helped_tasks": 1987.0,
           "refused_reservations": 0.0,
           "workers": [
             {
               "cpu_id": 0.0,
-              "cpu_ns": 60428512.0,
-              "executed_tasks": 4603.0
+              "cpu_ns": 59683163.0,
+              "executed_tasks": 4564.0
             },
             {
               "cpu_id": 1.0,
-              "cpu_ns": 43870145.0,
-              "executed_tasks": 3141.0
+              "cpu_ns": 47016765.0,
+              "executed_tasks": 3285.0
             },
             {
               "cpu_id": 2.0,
-              "cpu_ns": 38752117.0,
-              "executed_tasks": 2501.0
+              "cpu_ns": 40709678.0,
+              "executed_tasks": 2486.0
             },
             {
               "cpu_id": 3.0,
-              "cpu_ns": 32719508.0,
-              "executed_tasks": 2038.0
+              "cpu_ns": 31051782.0,
+              "executed_tasks": 2065.0
             }
           ]
         },
         "native_solve": {
           "operations": 1103.0,
           "nodes_created": 8657.0,
-          "live_nodes_start": 5997.0,
-          "live_nodes_end": 14654.0,
+          "live_nodes_start": 5878.0,
+          "live_nodes_end": 14535.0,
           "collections": 0.0,
           "gc_ns": 0.0,
           "caches": {
             "and": {
-              "hits": 4502.0,
-              "misses": 10728.0,
+              "hits": 4498.0,
+              "misses": 10745.0,
               "evictions": 0.0
             },
             "and_exists": {
-              "hits": 1287.0,
-              "misses": 16703.0,
+              "hits": 1270.0,
+              "misses": 16507.0,
               "evictions": 14828.0
             },
             "polarity_flip": {
@@ -2156,25 +2395,25 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 12455454.0,
+        "native_peak_bytes": 12561830.0,
         "timings": {
-          "parse": 0.006327152252197266,
-          "prepare": 0.12330293655395508,
-          "solve": 0.08381199836730957,
-          "properties": 0.00020885467529296875,
-          "diagnostics": 0.09953927993774414,
-          "count_exact": 0.0005369186401367188,
-          "count_nodes": 0.00010204315185546875
+          "parse": 0.007189035415649414,
+          "prepare": 0.11348795890808105,
+          "solve": 0.09965300559997559,
+          "properties": 0.0008099079132080078,
+          "diagnostics": 0.10542011260986328,
+          "count_exact": 0.014693021774291992,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.3277759561315179,
-        "peak_rss_kib": 15124.0,
-        "cpu_seconds": 0.490838
+        "elapsed_seconds": 0.385269186925143,
+        "peak_rss_kib": 15112.0,
+        "cpu_seconds": 0.479197
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-cf5472afda606e030cee7b99",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-cf5472afda606e030cee7b99",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40"
     },
     "OneSafe": {
       "state": "selected",

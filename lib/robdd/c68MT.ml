@@ -1,7 +1,11 @@
 (** One shared native manager per process. Reapplying the functor requires
     exactly the same configuration. [workers=1] provides the sequential mode. *)
 module Make (Config : sig val workers : int val segments : int end)
-    (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
+    (Var : Intf.IndexedVariable) : sig
+      include Intf.S with type var = Var.t
+      (* Exact assignments and physical decision nodes in one traversal. *)
+      val count_exact_with_nodes : var list -> t -> string * int
+    end = struct
   let () = C_native.c68mt_init Config.workers Config.segments
   include C_adapter.Make(struct let version = 7 end)(Var)
 end

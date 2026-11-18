@@ -255,6 +255,29 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {
   CAMLreturn(Val_long((intnat)(result & (UINTPTR_MAX >> 1))));
 }
 
+CAMLprim value caml_robdd_count_exact(value vvars,value vv) {
+  CAMLparam2(vvars,vv); CAMLlocal2(out,decimal);
+  COUNT_EXTERNAL_CALL();
+  if(Handle(vv)->version!=7) caml_invalid_argument("count_exact: C68MT required");
+  mlsize_t n=Wosize_val(vvars);
+  int vars[256]; char buffer[79]; uintptr_t nodes=0;
+  if(n>256) caml_invalid_argument("count_exact: native domain exceeds 256");
+  for(mlsize_t i=0;i<n;i++) {
+    intnat v=Long_val(Field(vvars,i));
+    if(v<0 || v>255 || (i && vars[i-1]<=v)) caml_invalid_argument("count_exact: invalid indices");
+    vars[i]=(int)v;
+  }
+  const void *root=Handle(vv)->node;
+  caml_enter_blocking_section();
+  enum robdd_count_status status=backend_68mt_count_exact(root,vars,n,buffer,&nodes);
+  caml_leave_blocking_section();
+  if(status==COUNT_MISSING_VARIABLE) caml_invalid_argument("count_exact: missing variable");
+  if(status!=COUNT_OK || nodes>(UINTPTR_MAX>>1)) caml_raise_out_of_memory();
+  decimal=caml_copy_string(buffer); out=caml_alloc_tuple(2);
+  Store_field(out,0,decimal); Store_field(out,1,Val_long((intnat)nodes));
+  CAMLreturn(out);
+}
+
 CAMLprim value caml_robdd_node_id(value vv) {
   CAMLparam1(vv);
   COUNT_EXTERNAL_CALL();

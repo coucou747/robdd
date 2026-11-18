@@ -81,6 +81,29 @@ class Pipeline(unittest.TestCase):
   self.assertIsNone(sweep.nupn_failure({'status':'TIMEOUT'},options))
   self.assertIsNone(sweep.nupn_failure({'status':'BOUND_EXCEEDED'},options))
   self.assertIsNone(sweep.rank({'status':'SOLVED','isolation':'rlimit-as'}))
+ def test_reuse_requires_exact_cgroup_evidence_and_binary(self):
+  import hashlib
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp);runs=root/'runs';runs.mkdir();campaign=runs/'old';campaign.mkdir()
+   exe=root/'mcc.exe';exe.write_bytes(b'exact solver')
+   (campaign/'mcc.exe').write_bytes(exe.read_bytes())
+   model=root/'model.pnml';model.write_text('<pnml/>');model_sha=hashlib.sha256(model.read_bytes()).hexdigest()
+   entry=dict(id='tiny',sha256=model_sha,properties=[])
+   opts=dict(sweep.BASELINE)
+   key=sweep.trial_key(entry,'StateSpace',opts);old_key='tiny:StateSpace:'+json.dumps(opts,sort_keys=True)
+   folder=sweep.trial_path(campaign,old_key);folder.mkdir()
+   (campaign/'campaign.json').write_text(json.dumps({'completed':[old_key]}))
+   result=dict(status='SOLVED',isolation='cgroup-v2',model_sha256=model_sha,properties_sha256=None,
+    config={**opts,'exam':'StateSpace','bound':'auto','reduction':'structural','diagnostics':'false','workers':4,'memory':'16GiB','timeout':30.0},result={'states':'2'})
+   (folder/'result.json').write_text(json.dumps(result))
+   with mock.patch.object(sweep,'ROOT',root):
+    cache=sweep.reusable_trials([entry],exe,runs/'new')
+    self.assertIn(key,cache)
+    result['isolation']='rlimit-as';(folder/'result.json').write_text(json.dumps(result))
+    self.assertNotIn(key,sweep.reusable_trials([entry],exe,runs/'new'))
+    result['isolation']='cgroup-v2';(folder/'result.json').write_text(json.dumps(result))
+    (campaign/'mcc.exe').write_bytes(b'other solver')
+    self.assertNotIn(key,sweep.reusable_trials([entry],exe,runs/'new'))
  def test_sweep_incremental_selection_and_resume(self):
   # Unit-level controller/worker doubles; no claim of real cgroup isolation.
   with tempfile.TemporaryDirectory() as directory:
@@ -162,7 +185,18 @@ State: 1
  def test_cli(self):
   def run(*args):
    p=subprocess.run([EXE,'--child',FIXTURE,*args],capture_output=True,text=True);return json.loads(p.stdout)
-  self.assertEqual(run('--workers','1')['result']['states'],'2')
+  solved=run('--workers','1')
+  self.assertEqual(solved['result']['states'],'2')
+  self.assertEqual(solved['result']['nodes_source'],'count_exact')
+  self.assertIsInstance(solved['result']['nodes'],int)
+  self.assertEqual(solved['result']['timings']['count_nodes'],0)
+  counting=solved['result']['counting']
+  self.assertEqual(set(counting),{'states_and_nodes','deadlock_set','deadlocks'})
+  self.assertAlmostEqual(sum(counting.values()),solved['result']['timings']['count_exact'],places=6)
+  stages=solved['result']['preparation']
+  self.assertTrue({'reduction','ordering','layout','fields','domain','initial','events','grouping'}.issubset(stages))
+  self.assertTrue(all(value>=0 for value in stages.values()))
+  self.assertLessEqual(sum(stages.values()),solved['result']['timings']['prepare']+.001)
   self.assertEqual(run('--bound','0','--workers','1')['status'],'BOUND_EXCEEDED')
   self.assertEqual(run('--encoding','nupn')['status'],'UNSUPPORTED')
   self.assertEqual(run('--timeout','inf')['status'],'INVALID_INPUT')
@@ -245,6 +279,20 @@ State: 1
     exe.write_bytes(b'second-version')
     with self.assertRaises(ValueError):prepare.main()
     self.assertEqual(snapshot.read_bytes(),b'first-version')
+ def test_uncertified_initial_floor_cli(self):
+  with tempfile.TemporaryDirectory() as directory:
+   model=pathlib.Path(directory,'stock.pnml')
+   model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'><place id='stock'><initialMarking><text>3</text></initialMarking></place><place id='empty'/><transition id='drain'/><transition id='empty-drain'/><arc id='a' source='stock' target='drain'/><arc id='b' source='empty' target='empty-drain'/></page></net></pnml>")
+   for strategy in ['bfs-frontier','explicit']:
+    result=json.loads(subprocess.check_output([EXE,'--child',str(model),'--workers','1','--strategy',strategy],text=True))
+    self.assertEqual(result['status'],'SOLVED');self.assertEqual(result['result']['states'],'4')
+    self.assertEqual(result['result']['deadlocks'],'1')
+    rejected=subprocess.run([EXE,'--child',str(model),'--workers','1','--strategy',strategy,'--bound','1'],capture_output=True,text=True)
+    self.assertEqual(json.loads(rejected.stdout)['status'],'BOUND_EXCEEDED')
+   prepared=json.loads(subprocess.check_output([EXE,'--analyze',str(model)],text=True))['layouts']['binary']
+   bounds={b['place']:b for b in prepared['bounds']}
+   self.assertEqual(bounds['stock']['bound'],'3');self.assertEqual(bounds['empty']['bound'],'1')
+   self.assertFalse(bounds['stock']['certificate']);self.assertTrue(bounds['stock']['initial_floor'])
  def test_supervision(self):
   root=pathlib.Path(EXE).parents[1]
   result=subprocess.run([EXE,FIXTURE,'--workers','1','--timeout','0.000001'],cwd=root,capture_output=True,text=True)

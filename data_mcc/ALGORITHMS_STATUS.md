@@ -1,5 +1,7 @@
 # Exploration MCC : version v4
 
+L’[ajustement v5 des bornes initiales et le pilote des confirmations](CONFIRMATIONS.md) complètent ces moteurs. Les chiffres de préparation ci-dessous restent ceux de la campagne v4.
+
 La version v4 intègre les réductions structurelles et les nouveaux moteurs décrits
 ci-dessous. Aucun installateur supplémentaire n'est nécessaire. Le document
 [`mcc_algorithms.md`](../mcc_algorithms.md) reste la spécification de conception ;
@@ -43,7 +45,7 @@ avec reconstruction d'un compteur, groupes exclusifs certifiés, bornes par plac
 Leur découverte est structurelle et non exhaustive ; les invariants généraux à
 coefficients quelconques ne sont pas calculés.
 
-`--bound auto` exploite les bornes certifiées ; une place sans preuve commence à 1.
+`--bound auto` exploite les bornes certifiées ; depuis v5, une place sans preuve commence à `max(1, marquage initial)`.
 `--bound N` impose un plafond uniforme. Un dépassement atteignable produit
 `BOUND_EXCEEDED`, y compris avec les affectations directes : une sortie occupée
 n'est jamais transformée silencieusement en interdiction de tir P/T.
@@ -166,15 +168,15 @@ leur applique les réductions après conversion vérifiée.
 
 ```sh
 _build/default/bin/mcc.exe prepare --edition 2026 --timeout 1 \
-  --report data_mcc/runs/preparation-2026-v4.json
+  --report data_mcc/runs/preparation-2026-v7.json
 
 # Facultatif : compléter les analyses inconnues avec davantage de temps.
 # À effectuer avant le démarrage du sweep utilisant ce rapport.
 _build/default/bin/mcc.exe prepare --edition 2026 --timeout 30 --retry-incomplete \
-  --report data_mcc/runs/preparation-2026-v4.json
+  --report data_mcc/runs/preparation-2026-v7.json
 
 _build/default/bin/mcc.exe sweep --edition 2026 --budget 8h --plan 20 \
-  --preparation data_mcc/runs/preparation-2026-v4.json
+  --preparation data_mcc/runs/preparation-2026-v7.json
 ```
 
 Le délai d'une seconde est une première passe de classement, pas une preuve
@@ -191,8 +193,8 @@ export MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba
 export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
 
 _build/default/bin/mcc.exe sweep --edition 2026 --budget 8h \
-  --campaign pilot-2026-v4 \
-  --preparation data_mcc/runs/preparation-2026-v4.json
+  --campaign pilot-2026-v7 \
+  --preparation data_mcc/runs/preparation-2026-v7.json
 ```
 
 Le plafond de deux heures est supprimé : toute durée positive finie est acceptée,
@@ -213,7 +215,11 @@ rester inchangés ; changer de version demande un nouveau nom de campagne.
 ## Mesures disponibles et limites
 
 Le JSON sépare parsing, préparation, résolution, propriétés, comptage exact et
-diagnostics. Le comptage exact reste final. `count_nodes` final a son propre temps.
+diagnostics. Le comptage exact reste final. Depuis les [optimisations v7](COUNTING_OPTIMIZATION.md),
+le nombre de nœuds final est obtenu dans le même parcours natif que la
+cardinalité : `timings.count_nodes` vaut zéro et le coût commun figure dans
+`timings.count_exact`. `counting` sépare états/nœuds, construction des blocages
+et cardinalité des blocages.
 `exploration` est figé à la fin du calcul atteint ; `symbolic_total` inclut les
 applications supplémentaires des propriétés et des traces.
 

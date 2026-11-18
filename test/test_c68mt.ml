@@ -17,6 +17,9 @@ let test () =
   let vars = [0;1;250;255] in
   let check root reference =
     assert(count vars root = S.count vars reference);
+    let exact,nodes=count_exact_with_nodes vars root in
+    assert(exact=S.count_exact vars reference);
+    assert(nodes=count_nodes root);
     for mask=0 to 15 do
       let get v =
         let rec bit i = function [] -> false | x::xs -> if x=v then mask land (1 lsl i) <> 0 else bit (i+1) xs in

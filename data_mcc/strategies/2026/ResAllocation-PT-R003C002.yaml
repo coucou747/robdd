@@ -5,14 +5,14 @@
       "state": "selected",
       "model_sha256": "866df8f5d950ea994b210e37fe9b9ade3a8bb6c6cc0352934126341a58ea2375",
       "options": {
-        "transition-repr": "relation",
+        "transition-repr": "auto",
         "event-order": "pnml",
         "event-groups": "size",
         "batch-limit": 64,
         "diagnostics": "false",
         "reduction": "structural",
         "exam": "StateSpace",
-        "strategy": "bfs-frontier",
+        "strategy": "delta-worklist",
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
@@ -33,7 +33,16 @@
         "data_mcc/runs/pilot-2026-v4/trial-374b1cf06c453efa29e834ec",
         "data_mcc/runs/pilot-2026-v4/trial-e6415694b513572fe48acf71",
         "data_mcc/runs/pilot-2026-v4/trial-cbdcd4ee422bf5748bb7119b",
-        "data_mcc/runs/pilot-2026-v4/trial-4f72afe7ccdb918c651de7e6"
+        "data_mcc/runs/pilot-2026-v4/trial-4f72afe7ccdb918c651de7e6",
+        "data_mcc/runs/pilot-2026-v8/trial-0a4ae4fe2be98762eaad3a70",
+        "data_mcc/runs/pilot-2026-v8/trial-e94f93d9a191407fd82026f6",
+        "data_mcc/runs/pilot-2026-v8/trial-60bc2b04fd747bffb6c64f10",
+        "data_mcc/runs/pilot-2026-v8/trial-0492502af3ef88d4f6229740",
+        "data_mcc/runs/pilot-2026-v8/trial-a876c19a28d6b6546ac9c1fd",
+        "data_mcc/runs/pilot-2026-v8/trial-374b1cf06c453efa29e834ec",
+        "data_mcc/runs/pilot-2026-v8/trial-e6415694b513572fe48acf71",
+        "data_mcc/runs/pilot-2026-v8/trial-cbdcd4ee422bf5748bb7119b",
+        "data_mcc/runs/pilot-2026-v8/trial-4f72afe7ccdb918c651de7e6"
       ],
       "properties_sha256": null,
       "result": {
@@ -43,41 +52,57 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 18,
+        "variables": 9,
         "state_variables": 9,
+        "counting": {
+          "states_and_nodes": 5.2928924560546875e-05,
+          "deadlock_set": 0.00018310546875,
+          "deadlocks": 0.0001308917999267578
+        },
+        "preparation": {
+          "reduction": 0.0003027915954589844,
+          "ordering": 0.0001690387725830078,
+          "layout": 0.00016808509826660156,
+          "fields": 0.0004429817199707031,
+          "domain": 0.0009291172027587891,
+          "initial": 0.0004949569702148438,
+          "events": 0.0028798580169677734,
+          "grouping": 8.106231689453125e-06
+        },
         "exploration": {
-          "symbolic_images": 56,
+          "symbolic_images": 160,
           "symbolic_preimages": 0,
-          "rounds": 7,
-          "pending_peak_batches": 0,
+          "rounds": 20,
+          "pending_peak_batches": 7,
           "batch_merges": 0,
           "intermediate_peak_decision_nodes": null,
           "intermediate_node_seconds": 0.0,
-          "simple_events": 0,
-          "relational_events": 8,
+          "simple_events": 8,
+          "relational_events": 0,
           "event_groups": 1
         },
         "symbolic_total": {
-          "symbolic_images": 56,
+          "symbolic_images": 160,
           "symbolic_preimages": 0,
-          "rounds": 7,
-          "pending_peak_batches": 0,
+          "rounds": 20,
+          "pending_peak_batches": 7,
           "batch_merges": 0,
           "intermediate_peak_decision_nodes": null,
           "intermediate_node_seconds": 0.0,
-          "simple_events": 0,
-          "relational_events": 8,
+          "simple_events": 8,
+          "relational_events": 0,
           "event_groups": 1
         },
         "reduction": {
           "variables_before": "24",
-          "variables_after": "18",
+          "variables_after": "9",
           "paired_variables_after": "18",
           "admissible": true,
           "initial_within_bounds": true,
           "constant_places": 0,
           "tightened_bounds": 0,
           "certified_place_bounds": 12,
+          "initial_floor_places": 0,
           "certificates": 6,
           "discovery_seeds": 12,
           "discovery_truncated": false,
@@ -85,62 +110,74 @@
             {
               "place": "p_0_0",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "r_0_0",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "p_0_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "r_0_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "p_0_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "r_0_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "p_1_0",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "r_1_0",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "p_1_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "r_1_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "p_1_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "r_1_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -221,58 +258,59 @@
             }
           ]
         },
-        "nodes": 24,
+        "nodes": 7,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 8546494,
-          "peak_bytes": 8628132,
+          "memory_bytes": 8528902,
+          "peak_bytes": 8598158,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 798,
-          "live_nodes": 552,
-          "tasks": 367,
+          "operations": 832,
+          "live_nodes": 258,
+          "tasks": 344,
           "helped_tasks": 0,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 1843516,
-              "executed_tasks": 197
+              "cpu_ns": 806215,
+              "executed_tasks": 156
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 599229,
-              "executed_tasks": 86
+              "cpu_ns": 615979,
+              "executed_tasks": 96
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 359625,
-              "executed_tasks": 43
+              "cpu_ns": 468556,
+              "executed_tasks": 46
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 427770,
-              "executed_tasks": 41
+              "cpu_ns": 450899,
+              "executed_tasks": 46
             }
           ]
         },
         "native_solve": {
-          "operations": 105,
-          "nodes_created": 379,
-          "live_nodes_start": 147,
-          "live_nodes_end": 526,
+          "operations": 539,
+          "nodes_created": 201,
+          "live_nodes_start": 37,
+          "live_nodes_end": 238,
           "collections": 0,
           "gc_ns": 0,
           "caches": {
             "and": {
               "hits": 59,
-              "misses": 318,
+              "misses": 429,
               "evictions": 0
             },
             "and_exists": {
               "hits": 0,
-              "misses": 700,
-              "evictions": 638
+              "misses": 583,
+              "evictions": 422
             },
             "polarity_flip": {
               "hits": 0,
@@ -284,26 +322,26 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 8628132,
+        "native_peak_bytes": 8598158,
         "timings": {
-          "parse": 0.0015189647674560547,
-          "prepare": 0.005988121032714844,
-          "solve": 0.0044329166412353516,
-          "properties": 0.0016829967498779297,
-          "diagnostics": 0.00026607513427734375,
+          "parse": 0.0014920234680175781,
+          "prepare": 0.008153915405273438,
+          "solve": 0.006000041961669922,
+          "properties": 0.0005559921264648438,
+          "diagnostics": 0.00030803680419921875,
           "count_exact": 0.0003669261932373047,
-          "count_nodes": 8.821487426757812e-05
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.05692778900265694,
-        "peak_rss_kib": 15084,
-        "cpu_seconds": 0.025243
+        "elapsed_seconds": 0.05980239692144096,
+        "peak_rss_kib": 15372,
+        "cpu_seconds": 0.030095999999999998
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-e6415694b513572fe48acf71",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
-      "campaign": "pilot-2026-v4",
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-60bc2b04fd747bffb6c64f10",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 9
       }

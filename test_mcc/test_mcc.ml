@@ -178,7 +178,10 @@ let () =
  let too_high=net [|place 0 2|] [||] in
  expect_status Bound_exceeded(fun()->S.compile too_high {Config.defaults with bounds="uniform"});
  let source_initial=net [|place 0 2|] [|transition "grow" [|0|] [|1|]|] in
- expect_status Bound_exceeded(fun()->S.compile source_initial Config.defaults);
+ let growing=S.compile source_initial Config.defaults in
+ assert((Option.get growing.reduction).bounds.(0)=Z.of_int 2);
+ expect_status Bound_exceeded(fun()->S.explore growing);
+ expect_status Bound_exceeded(fun()->S.compile source_initial {Config.defaults with bounds="uniform"});
  let constant_auto=S.compile too_high Config.defaults in
  assert(B.count_exact constant_auto.vars(S.explore constant_auto)="1");
  assert(S.decode constant_auto(fun _->false)=[|Z.of_int 2|]);
@@ -232,3 +235,76 @@ let () =
    expect_status Bound_exceeded(fun()->S.explore model))
  ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
  print_endline "Direct updates, cases, event orders/groups, bounded delta queue and 200 state variables passed"
+
+let () =
+ let net={Petri.places=[|{id="stock";initial=Z.of_int 3};{id="empty";initial=Z.zero}|];
+  transitions=[|{id="drain";pre=[|Z.one;Z.zero|];post=[|Z.zero;Z.zero|]};
+                {id="empty-drain";pre=[|Z.zero;Z.one|];post=[|Z.zero;Z.zero|]}|];metadata=[]} in
+ let reduction=Reduction.analyze net Config.defaults in
+ assert(reduction.bounds=[|Z.of_int 3;Z.one|]);
+ assert(reduction.certified=[|false;false|]);
+ assert(reduction.initial_floor=[|true;false|]);
+ let graph=Explicit.explore ~bounds:reduction.bounds ~bound:Z.one net in
+ assert(Array.length graph.states=4);
+ List.iter(fun encoding->List.iter(fun representation->List.iter(fun strategy->
+   let model=S.compile net {Config.defaults with encoding;representation;strategy;workers=1} in
+   let reached=S.explore model in
+   let expected=S.any(Array.to_list(Array.map(S.marking model)graph.states)) in
+   assert(B.equals reached expected);
+   assert(B.count_exact model.vars reached="4");
+   assert(B.count_exact model.vars(S.deadlocks model reached)="1");
+   (match S.witness model ~reached ~target:(S.deadlocks model reached) with
+    | Some(steps,markings)->assert(steps=["drain";"drain";"drain"]);assert(List.hd markings=Petri.initial net)
+    | None->assert false)
+ ) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) ["auto";"relation"]) ["binary";"one-hot"];
+ expect_status Bound_exceeded(fun()->S.compile net {Config.defaults with bounds="uniform";bound=Z.one});
+ let explicit_limit=Reduction.analyze net {Config.defaults with bounds="uniform";bound=Z.one} in
+ assert(explicit_limit.bounds=[|Z.one;Z.one|]);assert(explicit_limit.initial_floor=[|false;false|]);
+ let huge=Z.shift_left Z.one 128 in
+ let large={net with places=[|{id="stock";initial=huge}|];
+   transitions=[|{id="drain";pre=[|Z.one|];post=[|Z.zero|]}|]} in
+ let planned=Reduction.analyze large Config.defaults in
+ assert(Z.equal planned.bounds.(0)huge);assert(not planned.certified.(0));
+ expect_status Unsupported(fun()->S.compile large Config.defaults);
+ print_endline "Initial domains include uncertified markings, preserve explicit caps and recheck native capacity"
+
+let () =
+ (* Check every encoded marking, including unreachable ones. The weighted
+    event connects the third place structurally but cannot fire from total 2. *)
+ let net={Petri.places=[|{id="p";initial=Z.of_int 2};{id="q";initial=Z.zero};{id="r";initial=Z.zero}|];
+   transitions=[|{id="move";pre=[|Z.one;Z.zero;Z.zero|];post=[|Z.zero;Z.one;Z.zero|]};
+                 {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]}|];metadata=[]} in
+ List.iter(fun encoding->List.iter(fun relation->
+   let model=S.compile net {Config.defaults with encoding;relation;representation="relation";workers=1} in
+   let markings=ref [] in
+   B.iter(fun bindings->markings:=S.decode model(fun v->List.assoc v bindings)::!markings)model.vars model.domain;
+   assert(List.length !markings=6);
+   List.iter(fun marking->
+     let source=S.marking model marking in
+     Array.iter(fun(event:S.event)->let transition=Petri.transition net event.id in
+       let expected=if Petri.enabled transition marking then S.marking model(Petri.fire transition marking) else B.f in
+       assert(B.equals(S.image model event source)expected);
+       List.iter(fun target->
+         let actual=not(B.equals B.f(B.(&&&)source(S.preimage model event(S.marking model target)))) in
+         assert(actual=(Petri.enabled transition marking && Petri.fire transition marking=target))
+       )!markings
+     )model.events
+   )!markings
+ ) ["local";"partitioned";"global"]) ["binary";"one-hot"];
+ print_endline "Conserved pivots: exact images and preimages on all valid, including unreachable, markings"
+
+let () =
+ (* A conserved total does not authorize exceeding a smaller explicit place
+    limit. In particular the eliminated pivot may overflow on an enabled fire. *)
+ let net={Petri.places=[|{id="pivot";initial=Z.one};{id="source";initial=Z.one};{id="other";initial=Z.zero}|];
+  transitions=[|{id="into-pivot";pre=[|Z.zero;Z.one;Z.zero|];post=[|Z.one;Z.zero;Z.zero|]};
+                {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]};
+                {id="weighted-pivot";pre=[|Z.of_int 3;Z.zero;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]}|];metadata=[]} in
+ List.iter(fun encoding->List.iter(fun relation->
+  let model=S.compile net {Config.defaults with bounds="uniform";bound=Z.one;encoding;relation;workers=1} in
+  let group=(Option.get model.reduction).groups.(0) in
+  assert(group.kind=Reduction.Conserved);
+  assert(group.places.(0)=0);
+  expect_status Bound_exceeded(fun()->S.explore model)
+ ) ["local";"partitioned";"global"]) ["binary";"one-hot"];
+ print_endline "Conserved pivot overflow is still rejected under a smaller explicit bound"

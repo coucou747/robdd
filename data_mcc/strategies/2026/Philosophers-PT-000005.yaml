@@ -16,7 +16,7 @@
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 32,
+        "group": 8,
         "bound": "auto",
         "workers": 4,
         "timeout": 30.0,
@@ -43,7 +43,25 @@
         "data_mcc/runs/pilot-2026-v4/trial-1ddcaf42af668cb5c3541be7",
         "data_mcc/runs/pilot-2026-v4/trial-70023bfa4dab3a6b9e5cf1e3",
         "data_mcc/runs/pilot-2026-v4/trial-cf47bfdbea2af799ef3bee7a",
-        "data_mcc/runs/pilot-2026-v4/trial-068ea485f525cd663eaf5c48"
+        "data_mcc/runs/pilot-2026-v4/trial-068ea485f525cd663eaf5c48",
+        "data_mcc/runs/pilot-2026-v8/trial-8b469781e5f9b26ef5579054",
+        "data_mcc/runs/pilot-2026-v8/trial-286ec6632a55aa2f37132592",
+        "data_mcc/runs/pilot-2026-v8/trial-03b75396ce45b1e07bab3829",
+        "data_mcc/runs/pilot-2026-v8/trial-0c2f95eabeb10a23862677bd",
+        "data_mcc/runs/pilot-2026-v8/trial-214fd552dcf06b57012b23b5",
+        "data_mcc/runs/pilot-2026-v8/trial-2ce5d14801c8704406bc78dd",
+        "data_mcc/runs/pilot-2026-v8/trial-cd5db916befdc1b4999ca442",
+        "data_mcc/runs/pilot-2026-v8/trial-4ffe52cddddcec2bde4a07b7",
+        "data_mcc/runs/pilot-2026-v8/trial-9b04e4babf01ffe796f98ce0",
+        "data_mcc/runs/pilot-2026-v8/trial-5b107156a36a41b1b966c12c",
+        "data_mcc/runs/pilot-2026-v8/trial-9a37903e30ba296b70819993",
+        "data_mcc/runs/pilot-2026-v8/trial-f9f6d7c4ffdb56e416d51919",
+        "data_mcc/runs/pilot-2026-v8/trial-90365ef9eed9c10c714298d4",
+        "data_mcc/runs/pilot-2026-v8/trial-a01129ffb9de4fa5b24bb1e0",
+        "data_mcc/runs/pilot-2026-v8/trial-1ddcaf42af668cb5c3541be7",
+        "data_mcc/runs/pilot-2026-v8/trial-70023bfa4dab3a6b9e5cf1e3",
+        "data_mcc/runs/pilot-2026-v8/trial-cf47bfdbea2af799ef3bee7a",
+        "data_mcc/runs/pilot-2026-v8/trial-068ea485f525cd663eaf5c48"
       ],
       "properties_sha256": null,
       "result": {
@@ -55,6 +73,21 @@
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
         "variables": 15,
         "state_variables": 15,
+        "counting": {
+          "states_and_nodes": 6.890296936035156e-05,
+          "deadlock_set": 0.0008070468902587891,
+          "deadlocks": 0.00014090538024902344
+        },
+        "preparation": {
+          "reduction": 0.00045990943908691406,
+          "ordering": 0.00013518333435058594,
+          "layout": 0.0001850128173828125,
+          "fields": 0.001416921615600586,
+          "domain": 0.0006959438323974609,
+          "initial": 0.0004551410675048828,
+          "events": 0.010803937911987305,
+          "grouping": 1.1920928955078125e-05
+        },
         "exploration": {
           "symbolic_images": 150,
           "symbolic_preimages": 0,
@@ -65,7 +98,7 @@
           "intermediate_node_seconds": 0.0,
           "simple_events": 25,
           "relational_events": 0,
-          "event_groups": 1
+          "event_groups": 4
         },
         "symbolic_total": {
           "symbolic_images": 150,
@@ -77,7 +110,7 @@
           "intermediate_node_seconds": 0.0,
           "simple_events": 25,
           "relational_events": 0,
-          "event_groups": 1
+          "event_groups": 4
         },
         "reduction": {
           "variables_before": "50",
@@ -88,6 +121,7 @@
           "constant_places": 0,
           "tightened_bounds": 0,
           "certified_place_bounds": 25,
+          "initial_floor_places": 0,
           "certificates": 10,
           "discovery_seeds": 25,
           "discovery_truncated": false,
@@ -95,127 +129,152 @@
             {
               "place": "Think_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -317,51 +376,52 @@
           ]
         },
         "nodes": 143,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 9038686,
-          "peak_bytes": 9041166,
+          "memory_bytes": 8983582,
+          "peak_bytes": 9032766,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 2807,
-          "live_nodes": 3798,
-          "tasks": 795,
+          "operations": 1158,
+          "live_nodes": 3618,
+          "tasks": 890,
           "helped_tasks": 0,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 2129932,
-              "executed_tasks": 410
+              "cpu_ns": 2666580,
+              "executed_tasks": 455
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 1431173,
-              "executed_tasks": 205
+              "cpu_ns": 1544447,
+              "executed_tasks": 233
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 1047306,
-              "executed_tasks": 90
+              "cpu_ns": 953646,
+              "executed_tasks": 101
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 1104372,
-              "executed_tasks": 90
+              "cpu_ns": 911761,
+              "executed_tasks": 101
             }
           ]
         },
         "native_solve": {
-          "operations": 342,
-          "nodes_created": 3269,
+          "operations": 360,
+          "nodes_created": 3290,
           "live_nodes_start": 126,
-          "live_nodes_end": 3395,
+          "live_nodes_end": 3416,
           "collections": 0,
           "gc_ns": 0,
           "caches": {
             "and": {
-              "hits": 527,
-              "misses": 3665,
+              "hits": 534,
+              "misses": 3748,
               "evictions": 0
             },
             "and_exists": {
@@ -379,26 +439,26 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 9041166,
+        "native_peak_bytes": 9032766,
         "timings": {
-          "parse": 0.0023500919342041016,
-          "prepare": 0.017825841903686523,
-          "solve": 0.007172107696533203,
-          "properties": 0.00020885467529296875,
-          "diagnostics": 0.0003349781036376953,
-          "count_exact": 0.00074005126953125,
-          "count_nodes": 0.00014495849609375
+          "parse": 0.0025560855865478516,
+          "prepare": 0.01688098907470703,
+          "solve": 0.009723901748657227,
+          "properties": 0.0011410713195800781,
+          "diagnostics": 0.0002741813659667969,
+          "count_exact": 0.001016855239868164,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.07141589792445302,
-        "peak_rss_kib": 14844,
-        "cpu_seconds": 0.04294
+        "elapsed_seconds": 0.07671733107417822,
+        "peak_rss_kib": 15148,
+        "cpu_seconds": 0.046424
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-9a37903e30ba296b70819993",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
-      "campaign": "pilot-2026-v4",
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-8b469781e5f9b26ef5579054",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 18
       }
@@ -414,7 +474,7 @@
         "diagnostics": "false",
         "reduction": "structural",
         "exam": "ReachabilityDeadlock",
-        "strategy": "chaining",
+        "strategy": "hierarchical-closure",
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
@@ -435,7 +495,16 @@
         "data_mcc/runs/pilot-2026-v4/trial-572ab43ab5e199c2de9467af",
         "data_mcc/runs/pilot-2026-v4/trial-c8dbf1482f9e488e9c6a4d8a",
         "data_mcc/runs/pilot-2026-v4/trial-b92360384cc25d55edebd5b6",
-        "data_mcc/runs/pilot-2026-v4/trial-20e6a665a610fe2fbfa2953d"
+        "data_mcc/runs/pilot-2026-v4/trial-20e6a665a610fe2fbfa2953d",
+        "data_mcc/runs/pilot-2026-v8/trial-612d23c0c3842e3849a19e88",
+        "data_mcc/runs/pilot-2026-v8/trial-214eb71c034783fc3db1e8d8",
+        "data_mcc/runs/pilot-2026-v8/trial-70a2406678e4d70b47e8696e",
+        "data_mcc/runs/pilot-2026-v8/trial-552089c6c2b6e8485b1f860f",
+        "data_mcc/runs/pilot-2026-v8/trial-aeef6a91424fb53bebf76678",
+        "data_mcc/runs/pilot-2026-v8/trial-572ab43ab5e199c2de9467af",
+        "data_mcc/runs/pilot-2026-v8/trial-c8dbf1482f9e488e9c6a4d8a",
+        "data_mcc/runs/pilot-2026-v8/trial-b92360384cc25d55edebd5b6",
+        "data_mcc/runs/pilot-2026-v8/trial-20e6a665a610fe2fbfa2953d"
       ],
       "properties_sha256": null,
       "result": {
@@ -621,10 +690,25 @@
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
         "variables": 15.0,
         "state_variables": 15.0,
+        "counting": {
+          "states_and_nodes": 7.987022399902344e-05,
+          "deadlock_set": 0.00013208389282226562,
+          "deadlocks": 0.00014090538024902344
+        },
+        "preparation": {
+          "reduction": 0.0004780292510986328,
+          "ordering": 0.0001430511474609375,
+          "layout": 0.0001709461212158203,
+          "fields": 0.0019750595092773438,
+          "domain": 0.0005719661712646484,
+          "initial": 0.0005509853363037109,
+          "events": 0.011955022811889648,
+          "grouping": 1.0967254638671875e-05
+        },
         "exploration": {
-          "symbolic_images": 50.0,
+          "symbolic_images": 96.0,
           "symbolic_preimages": 0.0,
-          "rounds": 2.0,
+          "rounds": 26.0,
           "pending_peak_batches": 0.0,
           "batch_merges": 0.0,
           "intermediate_peak_decision_nodes": null,
@@ -634,9 +718,9 @@
           "event_groups": 4.0
         },
         "symbolic_total": {
-          "symbolic_images": 72.0,
+          "symbolic_images": 118.0,
           "symbolic_preimages": 125.0,
-          "rounds": 2.0,
+          "rounds": 26.0,
           "pending_peak_batches": 0.0,
           "batch_merges": 0.0,
           "intermediate_peak_decision_nodes": null,
@@ -654,6 +738,7 @@
           "constant_places": 0.0,
           "tightened_bounds": 0.0,
           "certified_place_bounds": 25.0,
+          "initial_floor_places": 0.0,
           "certificates": 10.0,
           "discovery_seeds": 25.0,
           "discovery_truncated": false,
@@ -661,127 +746,152 @@
             {
               "place": "Think_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Think_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Fork_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch1_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Catch2_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Eat_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -883,57 +993,58 @@
           ]
         },
         "nodes": 143.0,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 9467862.0,
-          "peak_bytes": 9468294.0,
+          "memory_bytes": 9397534.0,
+          "peak_bytes": 9446718.0,
           "memory_limit": 12884901888.0,
           "collections": 0.0,
           "gc_ns": 0.0,
-          "operations": 3098.0,
-          "live_nodes": 5858.0,
-          "tasks": 1237.0,
+          "operations": 1459.0,
+          "live_nodes": 5625.0,
+          "tasks": 1103.0,
           "helped_tasks": 0.0,
           "refused_reservations": 0.0,
           "workers": [
             {
               "cpu_id": 0.0,
-              "cpu_ns": 3805646.0,
-              "executed_tasks": 603.0
+              "cpu_ns": 4425295.0,
+              "executed_tasks": 559.0
             },
             {
               "cpu_id": 1.0,
-              "cpu_ns": 1968649.0,
-              "executed_tasks": 332.0
+              "cpu_ns": 2257044.0,
+              "executed_tasks": 296.0
             },
             {
               "cpu_id": 2.0,
-              "cpu_ns": 1205491.0,
-              "executed_tasks": 151.0
+              "cpu_ns": 1156751.0,
+              "executed_tasks": 125.0
             },
             {
               "cpu_id": 3.0,
-              "cpu_ns": 1071262.0,
-              "executed_tasks": 151.0
+              "cpu_ns": 1100607.0,
+              "executed_tasks": 123.0
             }
           ]
         },
         "native_solve": {
-          "operations": 254.0,
-          "nodes_created": 2241.0,
+          "operations": 284.0,
+          "nodes_created": 2155.0,
           "live_nodes_start": 126.0,
-          "live_nodes_end": 2367.0,
+          "live_nodes_end": 2281.0,
           "collections": 0.0,
           "gc_ns": 0.0,
           "caches": {
             "and": {
-              "hits": 1050.0,
-              "misses": 3476.0,
+              "hits": 707.0,
+              "misses": 2422.0,
               "evictions": 0.0
             },
             "and_exists": {
-              "hits": 540.0,
-              "misses": 3123.0,
-              "evictions": 3048.0
+              "hits": 492.0,
+              "misses": 3476.0,
+              "evictions": 3355.0
             },
             "polarity_flip": {
               "hits": 0.0,
@@ -945,26 +1056,26 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 9468294.0,
+        "native_peak_bytes": 9446718.0,
         "timings": {
-          "parse": 0.00226593017578125,
-          "prepare": 0.017409086227416992,
-          "solve": 0.011941909790039062,
-          "properties": 0.00020599365234375,
-          "diagnostics": 0.010601997375488281,
-          "count_exact": 0.00046706199645996094,
-          "count_nodes": 0.00014400482177734375
+          "parse": 0.002624988555908203,
+          "prepare": 0.04162883758544922,
+          "solve": 0.010960102081298828,
+          "properties": 0.0006220340728759766,
+          "diagnostics": 0.012475013732910156,
+          "count_exact": 0.0003528594970703125,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.09375734906643629,
-        "peak_rss_kib": 14840.0,
-        "cpu_seconds": 0.060422
+        "elapsed_seconds": 0.1138768910896033,
+        "peak_rss_kib": 15100.0,
+        "cpu_seconds": 0.064998
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-214eb71c034783fc3db1e8d8",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
-      "campaign": "pilot-2026-v4",
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-572ab43ab5e199c2de9467af",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 9.0
       }

@@ -47,6 +47,10 @@ def run(executable,args,run_dir=None,cgroup=None):
         oom=int(events.get('oom_kill',0))>0
     stderr=(run_dir/'stderr.log').read_text(errors='replace')
     if oom or not timed_out and ('Not enough heap memory' in stderr or 'Fatal error: out of memory' in stderr): result=dict(status='OUT_OF_MEMORY')
+    progress=run_dir/'progress.json'
+    if progress.exists():
+        try: result['last_progress']=json.loads(progress.read_text())
+        except (ValueError,OSError): pass
     try: revision=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip();dirty=bool(subprocess.check_output(['git','status','--porcelain'],text=True))
     except Exception: revision=None;dirty=True
     result.update(command=command,elapsed_seconds=elapsed,peak_rss_kib=usage.ru_maxrss,cpu_seconds=usage.ru_utime+usage.ru_stime,code_revision=revision,code_dirty=dirty,exit_code=p.returncode,isolation='cgroup-v2' if cgroup else 'rlimit-as',run_id=str(run_dir))

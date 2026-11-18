@@ -198,7 +198,7 @@ réserves locales sans réveil collectif. Les conditions et leur padding sont
 comptabilisés dans le budget et libérés après jonction des threads lors d’un
 échec d’initialisation. Aucun thread n’est créé par opération.
 
-Le comptage, le renommage et la collecte du support utilisent le pool existant.
+Le comptage historique `count`, le renommage et la collecte du support utilisent le pool existant.
 Au-dessus de la variable 30, un parcours propose une branche à un worker
 inoccupé et traite l’autre localement. Les branches déjà mémorisées sont
 résolues avant la création d’une tâche. Les mêmes limites de demande et de pile
@@ -569,3 +569,25 @@ Le cache partagé appartient à cet appel uniquement. Chaque résultat publié
 possède une référence ; les générations, blocs et références sont libérés
 après jonction de toutes les tâches, même après un échec d'allocation. Ce cache
 ne participe pas aux purges de récupération mémoire.
+
+## Comptage exact et comptage fusionné des nœuds
+
+`count_exact` utilise un parcours natif séquentiel direct, distinct du parcours
+parallèle à arithmétique machine décrit plus haut. Le mémo local associe un
+nœud physique à un entier de cinq mots, suffisant pour `2^256`. Les compléments
+sont traités par soustraction au nombre total d’affectations du suffixe ; les
+feuilles compactes utilisent leur popcount et les variables sautées un décalage
+exact. Aucun enfant n’est matérialisé dans une poignée OCaml.
+
+`count_exact_with_nodes` renvoie simultanément la cardinalité décimale et le
+nombre de décisions physiques distinctes (la taille du mémo). Les feuilles
+compactes ne sont pas des nœuds de décision. Les allocations temporaires passent
+par le budget natif et sont libérées sur succès ou erreur. Ce mémo exact n’est
+pas purgé en cours de parcours ; si son agrandissement ne peut être réservé
+après récupération, l’appel signale un manque de mémoire. Les racines restent
+protégées pendant les points de synchronisation avec le GC.
+
+Les univers de plus de 256 variables, ou contenant des indices supérieurs à
+255 absents du graphe, passent par le compteur générique exact. La capacité
+native du graphe reste inchangée. Voir les
+[mesures et tests MCC](../../../data_mcc/COUNTING_OPTIMIZATION.md).

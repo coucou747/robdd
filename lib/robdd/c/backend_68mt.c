@@ -537,6 +537,7 @@ static int mt_rename_sequential_impl(const void *root, const int *from, const in
 }
 
 #include "c68mt_walk.h"
+#include "c68mt_exact.h"
 
 static int mt_rename_impl(const void *root,const int *from,const int *to,size_t n,
                           void **out,int **support,size_t *support_count) {

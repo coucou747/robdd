@@ -41,10 +41,26 @@
         "data_mcc/runs/pilot-2026-v4/trial-5d4eeedefce40c2283122926",
         "data_mcc/runs/pilot-2026-v4/trial-08fed7cc71efa8422592cac8",
         "data_mcc/runs/pilot-2026-v4/trial-35a5db7be8d165ec08a9e7a4",
-        "data_mcc/runs/pilot-2026-v4/trial-0e71ce955bc7889032a61e02"
+        "data_mcc/runs/pilot-2026-v4/trial-0e71ce955bc7889032a61e02",
+        "data_mcc/runs/pilot-2026-v8/trial-462b4afe01f9721574c2caf1",
+        "data_mcc/runs/pilot-2026-v8/trial-2625288d1184dfd589c5ee02",
+        "data_mcc/runs/pilot-2026-v8/trial-6538b27711478e3e1c5717fb",
+        "data_mcc/runs/pilot-2026-v8/trial-9dc95a9f262cb146a651bd28",
+        "data_mcc/runs/pilot-2026-v8/trial-df3e54e181d692f734de11f7",
+        "data_mcc/runs/pilot-2026-v8/trial-c3c8840daed29f8d4b22266e",
+        "data_mcc/runs/pilot-2026-v8/trial-e0fe76f2529a79741139efcb",
+        "data_mcc/runs/pilot-2026-v8/trial-35842e626be4a4ec83579c1e",
+        "data_mcc/runs/pilot-2026-v8/trial-90989b5fef1003ed873e0b33",
+        "data_mcc/runs/pilot-2026-v8/trial-d444f5e0c1fae3a6dd4f6d1c",
+        "data_mcc/runs/pilot-2026-v8/trial-cc7d29aec80eddabfc8140c0",
+        "data_mcc/runs/pilot-2026-v8/trial-5ff747ad54b7bb2fc8aef273",
+        "data_mcc/runs/pilot-2026-v8/trial-5d4eeedefce40c2283122926",
+        "data_mcc/runs/pilot-2026-v8/trial-08fed7cc71efa8422592cac8",
+        "data_mcc/runs/pilot-2026-v8/trial-35a5db7be8d165ec08a9e7a4",
+        "data_mcc/runs/pilot-2026-v8/trial-0e71ce955bc7889032a61e02"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v4",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 15,
         "UNSUPPORTED": 1
@@ -58,6 +74,21 @@
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
         "variables": 104,
         "state_variables": 52,
+        "counting": {
+          "states_and_nodes": 0.00017499923706054688,
+          "deadlock_set": 0.016954898834228516,
+          "deadlocks": 0.00022792816162109375
+        },
+        "preparation": {
+          "reduction": 0.00041413307189941406,
+          "ordering": 0.0001468658447265625,
+          "layout": 0.00019407272338867188,
+          "fields": 0.005879878997802734,
+          "domain": 0.0006852149963378906,
+          "initial": 0.0010399818420410156,
+          "events": 0.07490181922912598,
+          "grouping": 3.719329833984375e-05
+        },
         "exploration": {
           "symbolic_images": 11,
           "symbolic_preimages": 0,
@@ -91,6 +122,7 @@
           "constant_places": 0,
           "tightened_bounds": 0,
           "certified_place_bounds": 13,
+          "initial_floor_places": 0,
           "certificates": 1,
           "discovery_seeds": 12,
           "discovery_truncated": false,
@@ -98,67 +130,80 @@
             {
               "place": "A1",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A2",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A3",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A4",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A5",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "B5",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A6",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A7",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A8",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A9",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A10",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A11",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A12",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -269,37 +314,38 @@
           ]
         },
         "nodes": 581,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 17010198,
-          "peak_bytes": 17043342,
+          "memory_bytes": 18325830,
+          "peak_bytes": 18409766,
           "memory_limit": 12884901888,
           "collections": 0,
           "gc_ns": 0,
-          "operations": 23231,
-          "live_nodes": 39320,
-          "tasks": 11966,
-          "helped_tasks": 2413,
+          "operations": 23311,
+          "live_nodes": 43859,
+          "tasks": 13102,
+          "helped_tasks": 2887,
           "refused_reservations": 0,
           "workers": [
             {
               "cpu_id": 0,
-              "cpu_ns": 54035368,
-              "executed_tasks": 4828
+              "cpu_ns": 58585460,
+              "executed_tasks": 5258
             },
             {
               "cpu_id": 1,
-              "cpu_ns": 47041638,
-              "executed_tasks": 3572
+              "cpu_ns": 54959342,
+              "executed_tasks": 3851
             },
             {
               "cpu_id": 2,
-              "cpu_ns": 41620043,
-              "executed_tasks": 1891
+              "cpu_ns": 46946397,
+              "executed_tasks": 2020
             },
             {
               "cpu_id": 3,
-              "cpu_ns": 35645660,
-              "executed_tasks": 1675
+              "cpu_ns": 41147437,
+              "executed_tasks": 1973
             }
           ]
         },
@@ -312,13 +358,13 @@
           "gc_ns": 0,
           "caches": {
             "and": {
-              "hits": 34951,
-              "misses": 62433,
+              "hits": 34773,
+              "misses": 61956,
               "evictions": 0
             },
             "and_exists": {
-              "hits": 3983,
-              "misses": 36741,
+              "hits": 4000,
+              "misses": 36606,
               "evictions": 0
             },
             "polarity_flip": {
@@ -331,25 +377,25 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 17043342,
+        "native_peak_bytes": 18409766,
         "timings": {
-          "parse": 0.005412101745605469,
-          "prepare": 0.0926058292388916,
-          "solve": 0.16579604148864746,
-          "properties": 0.00031304359436035156,
-          "diagnostics": 0.00043082237243652344,
-          "count_exact": 0.004486083984375,
-          "count_nodes": 0.0001888275146484375
+          "parse": 0.006122112274169922,
+          "prepare": 0.10592985153198242,
+          "solve": 0.18188214302062988,
+          "properties": 0.0007100105285644531,
+          "diagnostics": 0.0003941059112548828,
+          "count_exact": 0.017357826232910156,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.3273608011659235,
-        "peak_rss_kib": 20184,
-        "cpu_seconds": 0.431373
+        "elapsed_seconds": 0.36755440291017294,
+        "peak_rss_kib": 21392,
+        "cpu_seconds": 0.4733029999999999
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-35842e626be4a4ec83579c1e",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-35842e626be4a4ec83579c1e",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40"
     },
     "ReachabilityDeadlock": {
       "state": "selected",
@@ -383,10 +429,19 @@
         "data_mcc/runs/pilot-2026-v4/trial-450815f4fa7a053199ecd50f",
         "data_mcc/runs/pilot-2026-v4/trial-455dcdf836fffc950bed6199",
         "data_mcc/runs/pilot-2026-v4/trial-a84b8bbf0c10fff41b69b8e5",
-        "data_mcc/runs/pilot-2026-v4/trial-6c1265ff9027340926108ee1"
+        "data_mcc/runs/pilot-2026-v4/trial-6c1265ff9027340926108ee1",
+        "data_mcc/runs/pilot-2026-v8/trial-31adc0a14e086889f1fcd49f",
+        "data_mcc/runs/pilot-2026-v8/trial-2d0ad0ac655601057f1d90e0",
+        "data_mcc/runs/pilot-2026-v8/trial-75959469b79f2e8a002fa358",
+        "data_mcc/runs/pilot-2026-v8/trial-0e8afbc9d1bd6f127f21bca7",
+        "data_mcc/runs/pilot-2026-v8/trial-2c9480ac17fc2dd1265128a3",
+        "data_mcc/runs/pilot-2026-v8/trial-450815f4fa7a053199ecd50f",
+        "data_mcc/runs/pilot-2026-v8/trial-455dcdf836fffc950bed6199",
+        "data_mcc/runs/pilot-2026-v8/trial-a84b8bbf0c10fff41b69b8e5",
+        "data_mcc/runs/pilot-2026-v8/trial-6c1265ff9027340926108ee1"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-v4",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
         "SOLVED": 9.0
       },
@@ -533,6 +588,21 @@
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
         "variables": 104.0,
         "state_variables": 52.0,
+        "counting": {
+          "states_and_nodes": 0.00015306472778320312,
+          "deadlock_set": 0.015635967254638672,
+          "deadlocks": 0.0002551078796386719
+        },
+        "preparation": {
+          "reduction": 0.0003428459167480469,
+          "ordering": 0.00014400482177734375,
+          "layout": 0.00021696090698242188,
+          "fields": 0.0059070587158203125,
+          "domain": 0.0007679462432861328,
+          "initial": 0.0011661052703857422,
+          "events": 0.07780599594116211,
+          "grouping": 5.602836608886719e-05
+        },
         "exploration": {
           "symbolic_images": 11.0,
           "symbolic_preimages": 0.0,
@@ -566,6 +636,7 @@
           "constant_places": 0.0,
           "tightened_bounds": 0.0,
           "certified_place_bounds": 13.0,
+          "initial_floor_places": 0.0,
           "certificates": 1.0,
           "discovery_seeds": 12.0,
           "discovery_truncated": false,
@@ -573,67 +644,80 @@
             {
               "place": "A1",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A2",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A3",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A4",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A5",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "B5",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A6",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A7",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A8",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A9",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A10",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A11",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "A12",
               "bound": "13",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -744,37 +828,38 @@
           ]
         },
         "nodes": 581.0,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 16676078.0,
-          "peak_bytes": 18091174.0,
+          "memory_bytes": 17044238.0,
+          "peak_bytes": 18458862.0,
           "memory_limit": 12884901888.0,
           "collections": 0.0,
           "gc_ns": 0.0,
-          "operations": 23864.0,
-          "live_nodes": 56039.0,
-          "tasks": 16762.0,
-          "helped_tasks": 5027.0,
+          "operations": 23942.0,
+          "live_nodes": 60575.0,
+          "tasks": 18032.0,
+          "helped_tasks": 5576.0,
           "refused_reservations": 0.0,
           "workers": [
             {
               "cpu_id": 0.0,
-              "cpu_ns": 75300959.0,
-              "executed_tasks": 6362.0
+              "cpu_ns": 83038127.0,
+              "executed_tasks": 6687.0
             },
             {
               "cpu_id": 1.0,
-              "cpu_ns": 67321174.0,
-              "executed_tasks": 4731.0
+              "cpu_ns": 79225040.0,
+              "executed_tasks": 5126.0
             },
             {
               "cpu_id": 2.0,
-              "cpu_ns": 57385017.0,
-              "executed_tasks": 2926.0
+              "cpu_ns": 61283835.0,
+              "executed_tasks": 3047.0
             },
             {
               "cpu_id": 3.0,
-              "cpu_ns": 55189819.0,
-              "executed_tasks": 2743.0
+              "cpu_ns": 60708664.0,
+              "executed_tasks": 3172.0
             }
           ]
         },
@@ -787,13 +872,13 @@
           "gc_ns": 0.0,
           "caches": {
             "and": {
-              "hits": 34507.0,
-              "misses": 61373.0,
+              "hits": 35189.0,
+              "misses": 63058.0,
               "evictions": 0.0
             },
             "and_exists": {
-              "hits": 3954.0,
-              "misses": 36630.0,
+              "hits": 4024.0,
+              "misses": 36810.0,
               "evictions": 0.0
             },
             "polarity_flip": {
@@ -806,25 +891,25 @@
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 18091174.0,
+        "native_peak_bytes": 18458862.0,
         "timings": {
-          "parse": 0.0055620670318603516,
-          "prepare": 0.08089780807495117,
-          "solve": 0.1519780158996582,
-          "properties": 0.0002789497375488281,
-          "diagnostics": 0.07223296165466309,
-          "count_exact": 0.0024940967559814453,
-          "count_nodes": 0.00027298927307128906
+          "parse": 0.0055429935455322266,
+          "prepare": 0.10499310493469238,
+          "solve": 0.17498779296875,
+          "properties": 0.001310110092163086,
+          "diagnostics": 0.08932971954345703,
+          "count_exact": 0.016044139862060547,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 0.3579749120399356,
-        "peak_rss_kib": 20460.0,
-        "cpu_seconds": 0.547755
+        "elapsed_seconds": 0.4506670879200101,
+        "peak_rss_kib": 21888.0,
+        "cpu_seconds": 0.6057009999999999
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-a84b8bbf0c10fff41b69b8e5",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add"
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-a84b8bbf0c10fff41b69b8e5",
+      "code_revision": "123d27f10fcaf6ad8b8385ddd06882562620475c",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40"
     },
     "OneSafe": {
       "state": "no_successful_run",

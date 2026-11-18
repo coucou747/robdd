@@ -1,4 +1,5 @@
-(* Dynamic programming over signed nodes, with the universe position in the key. *)
+(* A node is counted once over its own suffix of the variable universe.
+   Skipped variables scale edges, rather than creating (node,position) entries. *)
 module Make (V : Intf.Variable) (N : sig
   type t
   type key
@@ -7,23 +8,33 @@ module Make (V : Intf.Variable) (N : sig
 end) = struct
   let count vars root =
     let vars=Array.of_list (List.sort V.compare vars) in
-    for i=1 to Array.length vars-1 do
+    let length=Array.length vars in
+    for i=1 to length-1 do
       if V.compare vars.(i-1) vars.(i)>=0 then invalid_arg "count_exact: duplicate variables"
     done;
+    let position v =
+      let rec search low high =
+        if low>=high then invalid_arg "count_exact: missing variable";
+        let mid=low+(high-low)/2 in
+        let c=V.compare vars.(mid) v in
+        if c=0 then mid else if c<0 then search (mid+1) high else search low mid
+      in search 0 length
+    in
     let cache=Hashtbl.create 256 in
-    let rec loop i node =
-      match Hashtbl.find_opt cache (N.key node,i) with
+    let rec loop node =
+      let key=N.key node in
+      match Hashtbl.find_opt cache key with
       | Some n -> n
       | None ->
         let n=match N.view node with
-        | `Terminal false -> Z.zero
-        | `Terminal true -> Z.shift_left Z.one (Array.length vars-i)
+        | `Terminal false -> length,Z.zero
+        | `Terminal true -> length,Z.one
         | `Node (v,yes,no) ->
-          if i=Array.length vars then invalid_arg "count_exact: missing variable";
-          let c=V.compare vars.(i) v in
-          if c>0 then invalid_arg "count_exact: missing variable"
-          else if c=0 then Z.add (loop (i+1) yes) (loop (i+1) no)
-          else Z.shift_left (loop (i+1) node) 1
-        in Hashtbl.add cache (N.key node,i) n; n
-    in Z.to_string (loop 0 root)
+          let i=position v in
+          let yi,y=loop yes and ni,n=loop no in
+          if yi<=i || ni<=i then invalid_arg "count_exact: incompatible node order";
+          i,Z.add (Z.shift_left y (yi-i-1)) (Z.shift_left n (ni-i-1))
+        in Hashtbl.add cache key n; n
+    in
+    let i,n=loop root in Z.to_string (Z.shift_left n i)
 end

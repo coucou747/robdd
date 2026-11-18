@@ -20,12 +20,15 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
 let run_pt ?properties ?generic_formula path config =
  Config.validate config;
  let start=Unix.gettimeofday() in
+ let progress=Progress.create ~started:start () in
+ progress "parse" None;
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
  if config.strategy="explicit" then begin
    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
    let bounds=if config.bounds="certified" then Some((Reduction.analyze ~check net config).bounds) else None in
+   progress "solve" None;
    let graph=Explicit.explore ~check ?bounds ~bound:config.bound net in
    let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
    let witness=if config.exam="ReachabilityDeadlock" then
@@ -42,19 +45,23 @@ let run_pt ?properties ?generic_formula path config =
    let module B=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
-   let model=S.compile ~check net config in check();
+   progress "prepare" None;
+   let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) net config in check();
    let native_start=Robdds.C68MT.stats() in
    let prepared=Unix.gettimeofday() in
+   progress "solve" None;
    let reached=S.explore ~check model in
    let solved=Unix.gettimeofday() in
    let native_solve=native_phase native_start (Robdds.C68MT.stats()) in
    let exploration=S.metrics_json model in
+   let deadlock_states=lazy(S.deadlocks ~check model reached) in
    let ltl_diagnostics=ref `Null and trace=ref `Null and diagnostics_seconds=ref 0. in
+   progress "properties" None;
    let verdicts=match config.exam with
    | "StateSpace"->[]
    | "ReachabilityDeadlock"->
      let started=Unix.gettimeofday() in
-     let deadlocks=S.deadlocks model reached in
+     let deadlocks=Lazy.force deadlock_states in
      let witness=S.witness ~check model ~reached ~target:deadlocks in
      trace:=(match witness with None->`Null | Some(transitions,markings)->`Assoc[
        "transitions",`List(List.map(fun id->`String id)transitions);
@@ -99,13 +106,20 @@ let run_pt ?properties ?generic_formula path config =
        let states=P.evaluate ~check model reached p.formula in
        p.id,`Bool(not(B.equals B.f (B.(&&&) states model.initial)))) properties
    | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
+   progress "count_exact"(Some "states_and_nodes");
    let count_start=Unix.gettimeofday() in
-   let states=B.count_exact model.vars reached in
-   let deadlocks=B.count_exact model.vars (S.deadlocks model reached) in
+   let states,nodes=B.count_exact_with_nodes model.vars reached in
+   check();let states_counted=Unix.gettimeofday() in
+   progress "count_exact"(Some "deadlock_set");
+   let deadlock_set=Lazy.force deadlock_states in
+   check();let deadlock_prepared=Unix.gettimeofday() in
+   progress "count_exact"(Some "deadlocks");
+   let deadlocks=B.count_exact model.vars deadlock_set in
    check();let counted=Unix.gettimeofday() in
+   progress "diagnostics" None;
    let native=Robdds.C68MT.stats() in
-   let node_start=Unix.gettimeofday() in let nodes=B.count_nodes reached in
-   let node_seconds=Unix.gettimeofday()-.node_start in
+   (* The exact traversal already counted physical nodes; no second walk. *)
+   let node_seconds=0. in
    let i64 n=`Intlit(Int64.to_string n) in
    let native_stats=`Assoc["memory_bytes",i64 native.memory_bytes;"peak_bytes",i64 native.peak_bytes;
      "memory_limit",i64 native.memory_limit;"collections",i64 native.collections;"gc_ns",i64 native.gc_ns;
@@ -119,8 +133,10 @@ let run_pt ?properties ?generic_formula path config =
      "ltl",!ltl_diagnostics;
      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
      "variables",`Int model.required_variables;"state_variables",`Int(List.length model.vars);
+     "counting",`Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)];
+     "preparation",`Assoc(List.map(fun(name,seconds)->name,`Float seconds)model.preparation_timings);
      "exploration",exploration;"symbolic_total",S.metrics_json model;
-     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",`Int nodes;
+     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",`Int nodes;"nodes_source",`String "count_exact";
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",i64 native.peak_bytes;
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]
