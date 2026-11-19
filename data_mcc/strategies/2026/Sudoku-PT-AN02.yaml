@@ -10,9 +10,9 @@
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 8,
+        "group": 8.0,
         "bound": "1",
-        "workers": 4,
+        "workers": 4.0,
         "timeout": 30.0,
         "memory": "16GiB"
       },
@@ -27,43 +27,43 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 40,
-        "nodes": 375,
+        "variables": 40.0,
+        "nodes": 375.0,
         "native_stats": {
-          "memory_bytes": 8821782,
-          "peak_bytes": 8821782,
-          "memory_limit": 12884901888,
-          "collections": 0,
-          "gc_ns": 0,
-          "operations": 488,
-          "live_nodes": 2501,
-          "tasks": 812,
-          "helped_tasks": 277,
-          "refused_reservations": 0,
+          "memory_bytes": 8821782.0,
+          "peak_bytes": 8821782.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 488.0,
+          "live_nodes": 2501.0,
+          "tasks": 812.0,
+          "helped_tasks": 277.0,
+          "refused_reservations": 0.0,
           "workers": [
             {
-              "cpu_id": 0,
-              "cpu_ns": 4475647,
-              "executed_tasks": 348
+              "cpu_id": 0.0,
+              "cpu_ns": 4475647.0,
+              "executed_tasks": 348.0
             },
             {
-              "cpu_id": 1,
-              "cpu_ns": 2900213,
-              "executed_tasks": 200
+              "cpu_id": 1.0,
+              "cpu_ns": 2900213.0,
+              "executed_tasks": 200.0
             },
             {
-              "cpu_id": 2,
-              "cpu_ns": 2706780,
-              "executed_tasks": 159
+              "cpu_id": 2.0,
+              "cpu_ns": 2706780.0,
+              "executed_tasks": 159.0
             },
             {
-              "cpu_id": 3,
-              "cpu_ns": 1705274,
-              "executed_tasks": 105
+              "cpu_id": 3.0,
+              "cpu_ns": 1705274.0,
+              "executed_tasks": 105.0
             }
           ]
         },
-        "native_peak_bytes": 8821782,
+        "native_peak_bytes": 8821782.0,
         "timings": {
           "parse": 0.0008101463317871094,
           "prepare": 0.00606989860534668,
@@ -75,7 +75,7 @@
       },
       "resources": {
         "elapsed_seconds": 0.06038192589767277,
-        "peak_rss_kib": 15104,
+        "peak_rss_kib": 15104.0,
         "cpu_seconds": 0.039368
       },
       "selected_run": "data_mcc/runs/pilot-2026-v2/trial-fa84e587cd487eff5ec6c690",
@@ -83,7 +83,7 @@
       "source_sha256": "150c7665e5b63a20d3fb9c790317c18197f675f140e8938c8d41510207df78b6",
       "campaign": "pilot-2026-v2",
       "trial_statuses": {
-        "SOLVED": 1
+        "SOLVED": 1.0
       }
     },
     "ReachabilityDeadlock": {
@@ -94,81 +94,4614 @@
       "properties_sha256": null
     },
     "OneSafe": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-8705afe82c299fa0fe7009d6"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "OneSafe": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00012612342834472656,
+          "deadlock_set": 0.00021505355834960938,
+          "deadlocks": 0.0001628398895263672
+        },
+        "preparation": {
+          "reduction": 0.00028514862060546875,
+          "ordering": 0.00015091896057128906,
+          "layout": 0.00014901161193847656,
+          "fields": 0.003698110580444336,
+          "domain": 0.0007758140563964844,
+          "initial": 0.0007901191711425781,
+          "events": 0.010690927505493164,
+          "grouping": 7.867813110351562e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 160.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9037438.0,
+          "peak_bytes": 9086622.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 2656.0,
+          "live_nodes": 5222.0,
+          "tasks": 1687.0,
+          "helped_tasks": 327.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 8393398.0,
+              "executed_tasks": 655.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 5388016.0,
+              "executed_tasks": 471.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 5330157.0,
+              "executed_tasks": 320.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3196245.0,
+              "executed_tasks": 241.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 48.0,
+              "misses": 1358.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3469.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9086622.0,
+        "timings": {
+          "parse": 0.0010919570922851562,
+          "prepare": 0.0410158634185791,
+          "solve": 0.014549016952514648,
+          "properties": 0.012084007263183594,
+          "diagnostics": 0.0002989768981933594,
+          "count_exact": 0.0005040168762207031,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.12411728920415044,
+        "peak_rss_kib": 15152.0,
+        "cpu_seconds": 0.081817
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-8705afe82c299fa0fe7009d6",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "StableMarking": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StableMarking",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6820015ace59115048a04689"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "StableMarking": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.0001308917999267578,
+          "deadlock_set": 0.021975040435791016,
+          "deadlocks": 0.00016307830810546875
+        },
+        "preparation": {
+          "reduction": 0.0002567768096923828,
+          "ordering": 0.0001380443572998047,
+          "layout": 0.0001571178436279297,
+          "fields": 0.003648996353149414,
+          "domain": 0.0006518363952636719,
+          "initial": 0.0007681846618652344,
+          "events": 0.010996818542480469,
+          "grouping": 7.867813110351562e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 480.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 10714862.0,
+          "peak_bytes": 10771964.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 3394.0,
+          "live_nodes": 19459.0,
+          "tasks": 10211.0,
+          "helped_tasks": 1817.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 92255269.0,
+              "executed_tasks": 2893.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 77242960.0,
+              "executed_tasks": 2592.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 72168069.0,
+              "executed_tasks": 2489.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 65988813.0,
+              "executed_tasks": 2237.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 47.0,
+              "misses": 1371.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3472.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 10771964.0,
+        "timings": {
+          "parse": 0.001132965087890625,
+          "prepare": 0.018908977508544922,
+          "solve": 0.014698982238769531,
+          "properties": 0.18900108337402344,
+          "diagnostics": 0.0002949237823486328,
+          "count_exact": 0.022269010543823242,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.30366486799903214,
+        "peak_rss_kib": 14848.0,
+        "cpu_seconds": 0.47693199999999997
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-6820015ace59115048a04689",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "QuasiLiveness": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "QuasiLiveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-20ea119538c039fba3a3f6fc"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "QuasiLiveness": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00014090538024902344,
+          "deadlock_set": 0.00022292137145996094,
+          "deadlocks": 0.0001571178436279297
+        },
+        "preparation": {
+          "reduction": 0.0003211498260498047,
+          "ordering": 0.0001418590545654297,
+          "layout": 0.00015306472778320312,
+          "fields": 0.00380706787109375,
+          "domain": 0.0006909370422363281,
+          "initial": 0.0007569789886474609,
+          "events": 0.01076197624206543,
+          "grouping": 8.821487426757812e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 64.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9616014.0,
+          "peak_bytes": 9665198.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 1842.0,
+          "live_nodes": 10411.0,
+          "tasks": 3318.0,
+          "helped_tasks": 909.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 22366333.0,
+              "executed_tasks": 1122.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 16715227.0,
+              "executed_tasks": 913.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 15806885.0,
+              "executed_tasks": 690.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 11261432.0,
+              "executed_tasks": 593.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 47.0,
+              "misses": 1347.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3459.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9665198.0,
+        "timings": {
+          "parse": 0.0010800361633300781,
+          "prepare": 0.04138803482055664,
+          "solve": 0.015890836715698242,
+          "properties": 0.03430819511413574,
+          "diagnostics": 0.0002760887145996094,
+          "count_exact": 0.0005209445953369141,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.13386837183497846,
+        "peak_rss_kib": 15148.0,
+        "cpu_seconds": 0.134448
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-20ea119538c039fba3a3f6fc",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "Liveness": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-de90c00be33c57cdf19c2c46"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Liveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00015211105346679688,
+          "deadlock_set": 0.00024580955505371094,
+          "deadlocks": 0.0001862049102783203
+        },
+        "preparation": {
+          "reduction": 0.0003390312194824219,
+          "ordering": 0.00017309188842773438,
+          "layout": 0.0001800060272216797,
+          "fields": 0.00420689582824707,
+          "domain": 0.0007090568542480469,
+          "initial": 0.0007119178771972656,
+          "events": 0.010409116744995117,
+          "grouping": 6.9141387939453125e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 32.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9359614.0,
+          "peak_bytes": 9408798.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 1729.0,
+          "live_nodes": 9571.0,
+          "tasks": 2220.0,
+          "helped_tasks": 499.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 14761702.0,
+              "executed_tasks": 762.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 11457436.0,
+              "executed_tasks": 643.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 9846765.0,
+              "executed_tasks": 422.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 9504778.0,
+              "executed_tasks": 393.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 47.0,
+              "misses": 1356.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3474.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9408798.0,
+        "timings": {
+          "parse": 0.0011320114135742188,
+          "prepare": 0.04119586944580078,
+          "solve": 0.015073060989379883,
+          "properties": 0.016464948654174805,
+          "diagnostics": 0.0003609657287597656,
+          "count_exact": 0.0005841255187988281,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.13912346703000367,
+        "peak_rss_kib": 15076.0,
+        "cpu_seconds": 0.103417
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-de90c00be33c57cdf19c2c46",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "UpperBounds": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "ebe13a64365498f6164d5189155160a0f62f6ff6e68ce6634624dc5fcbd4ceda"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-bb954626ad37d1dd8d958f9e"
+      ],
+      "properties_sha256": "ebe13a64365498f6164d5189155160a0f62f6ff6e68ce6634624dc5fcbd4ceda",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-UpperBounds-00": "4",
+          "Sudoku-PT-AN02-UpperBounds-01": "4",
+          "Sudoku-PT-AN02-UpperBounds-02": "4",
+          "Sudoku-PT-AN02-UpperBounds-03": "4",
+          "Sudoku-PT-AN02-UpperBounds-04": "4",
+          "Sudoku-PT-AN02-UpperBounds-05": "4",
+          "Sudoku-PT-AN02-UpperBounds-06": "4",
+          "Sudoku-PT-AN02-UpperBounds-07": "4",
+          "Sudoku-PT-AN02-UpperBounds-08": "1",
+          "Sudoku-PT-AN02-UpperBounds-09": "1",
+          "Sudoku-PT-AN02-UpperBounds-10": "1",
+          "Sudoku-PT-AN02-UpperBounds-11": "1",
+          "Sudoku-PT-AN02-UpperBounds-12": "1",
+          "Sudoku-PT-AN02-UpperBounds-13": "1",
+          "Sudoku-PT-AN02-UpperBounds-14": "1",
+          "Sudoku-PT-AN02-UpperBounds-15": "1"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00012183189392089844,
+          "deadlock_set": 0.0017650127410888672,
+          "deadlocks": 0.00018906593322753906
+        },
+        "preparation": {
+          "reduction": 0.00026106834411621094,
+          "ordering": 0.00014901161193847656,
+          "layout": 0.00015807151794433594,
+          "fields": 0.003106832504272461,
+          "domain": 0.0006711483001708984,
+          "initial": 0.0007789134979248047,
+          "events": 0.010396957397460938,
+          "grouping": 6.9141387939453125e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9206206.0,
+          "peak_bytes": 9255390.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 1658.0,
+          "live_nodes": 5222.0,
+          "tasks": 1494.0,
+          "helped_tasks": 315.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 7748021.0,
+              "executed_tasks": 563.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 4997482.0,
+              "executed_tasks": 449.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 4531958.0,
+              "executed_tasks": 281.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3350578.0,
+              "executed_tasks": 201.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 46.0,
+              "misses": 1360.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 15.0,
+              "misses": 3480.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9255390.0,
+        "timings": {
+          "parse": 0.0010139942169189453,
+          "prepare": 0.017650127410888672,
+          "solve": 0.01465296745300293,
+          "properties": 0.018027067184448242,
+          "diagnostics": 0.0009789466857910156,
+          "count_exact": 0.0020759105682373047,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.07751686405390501,
+        "peak_rss_kib": 15156.0,
+        "cpu_seconds": 0.07103499999999999
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-bb954626ad37d1dd8d958f9e",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "ReachabilityCardinality": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "17e158e96d1594cdeee5a90ec3782e76df2456c1a15844fd676206ecda767f76"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityCardinality",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-90082d984bee10b3716088fd"
+      ],
+      "properties_sha256": "17e158e96d1594cdeee5a90ec3782e76df2456c1a15844fd676206ecda767f76",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-00": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-01": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-02": false,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-03": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-04": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-05": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-06": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-07": false,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-08": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-09": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-10": false,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-11": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-12": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-13": true,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-14": false,
+          "Sudoku-PT-AN02-ReachabilityCardinality-2024-15": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00012302398681640625,
+          "deadlock_set": 0.0020949840545654297,
+          "deadlocks": 0.0001609325408935547
+        },
+        "preparation": {
+          "reduction": 0.00028705596923828125,
+          "ordering": 0.00014495849609375,
+          "layout": 0.00014400482177734375,
+          "fields": 0.003871917724609375,
+          "domain": 0.0006649494171142578,
+          "initial": 0.0008060932159423828,
+          "events": 0.010710000991821289,
+          "grouping": 7.152557373046875e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 160.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 12117334.0,
+          "peak_bytes": 12254094.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 19033.0,
+          "live_nodes": 19810.0,
+          "tasks": 42963.0,
+          "helped_tasks": 2015.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 130505820.0,
+              "executed_tasks": 23933.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 82058452.0,
+              "executed_tasks": 13494.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 45130338.0,
+              "executed_tasks": 2874.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 41781372.0,
+              "executed_tasks": 2662.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 48.0,
+              "misses": 1358.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 15.0,
+              "misses": 3472.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 12254094.0,
+        "timings": {
+          "parse": 0.0011458396911621094,
+          "prepare": 0.020936012268066406,
+          "solve": 0.01478719711303711,
+          "properties": 0.7917759418487549,
+          "diagnostics": 0.00030612945556640625,
+          "count_exact": 0.0023789405822753906,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.8903284599073231,
+        "peak_rss_kib": 15100.0,
+        "cpu_seconds": 1.149407
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-90082d984bee10b3716088fd",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "ReachabilityFireability": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "898d29181acf04732755cc476f3f0197245324602ede20170eaa98f5f55fd8b7"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-5921e565e9d1d28534b63dce"
+      ],
+      "properties_sha256": "898d29181acf04732755cc476f3f0197245324602ede20170eaa98f5f55fd8b7",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-00": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-01": true,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-02": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-03": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-04": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-05": true,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-06": true,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-07": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-08": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-09": true,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-10": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-11": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-12": true,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-13": false,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-14": true,
+          "Sudoku-PT-AN02-ReachabilityFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00010514259338378906,
+          "deadlock_set": 0.0023889541625976562,
+          "deadlocks": 0.00017309188842773438
+        },
+        "preparation": {
+          "reduction": 0.0002999305725097656,
+          "ordering": 0.00013899803161621094,
+          "layout": 0.00015497207641601562,
+          "fields": 0.0033910274505615234,
+          "domain": 0.0007359981536865234,
+          "initial": 0.0008389949798583984,
+          "events": 0.011229991912841797,
+          "grouping": 9.059906005859375e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 336.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9953998.0,
+          "peak_bytes": 10006364.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 3033.0,
+          "live_nodes": 13862.0,
+          "tasks": 9106.0,
+          "helped_tasks": 1749.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 76524059.0,
+              "executed_tasks": 2975.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 63789725.0,
+              "executed_tasks": 2364.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 58984428.0,
+              "executed_tasks": 2028.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 52549728.0,
+              "executed_tasks": 1739.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 48.0,
+              "misses": 1369.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3459.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 10006364.0,
+        "timings": {
+          "parse": 0.00109100341796875,
+          "prepare": 0.019441843032836914,
+          "solve": 0.014642000198364258,
+          "properties": 0.1910250186920166,
+          "diagnostics": 0.0003268718719482422,
+          "count_exact": 0.0026671886444091797,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.28452275414019823,
+        "peak_rss_kib": 15116.0,
+        "cpu_seconds": 0.421172
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-5921e565e9d1d28534b63dce",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "CTLCardinality": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "83dfde885fd7feaec18f96a7743878cea08fc57b58025bf301cdd1899ce9de56"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "CTLCardinality",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-da96c5aed899909921309f04"
+      ],
+      "properties_sha256": "83dfde885fd7feaec18f96a7743878cea08fc57b58025bf301cdd1899ce9de56",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-CTLCardinality-2024-00": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-01": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-02": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-03": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-04": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-05": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-06": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-07": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-08": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-09": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-10": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-11": false,
+          "Sudoku-PT-AN02-CTLCardinality-2024-12": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-13": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-14": true,
+          "Sudoku-PT-AN02-CTLCardinality-2024-15": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00010204315185546875,
+          "deadlock_set": 0.002629995346069336,
+          "deadlocks": 0.00016188621520996094
+        },
+        "preparation": {
+          "reduction": 0.00035500526428222656,
+          "ordering": 0.00020313262939453125,
+          "layout": 0.00021791458129882812,
+          "fields": 0.003596067428588867,
+          "domain": 0.000640869140625,
+          "initial": 0.0008411407470703125,
+          "events": 0.010150909423828125,
+          "grouping": 6.9141387939453125e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 912.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 12870878.0,
+          "peak_bytes": 12920062.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 11800.0,
+          "live_nodes": 32249.0,
+          "tasks": 39017.0,
+          "helped_tasks": 5476.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 250940528.0,
+              "executed_tasks": 16283.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 197245945.0,
+              "executed_tasks": 11456.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 183254447.0,
+              "executed_tasks": 5893.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 164279697.0,
+              "executed_tasks": 5385.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 46.0,
+              "misses": 1347.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3461.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 12920062.0,
+        "timings": {
+          "parse": 0.0011069774627685547,
+          "prepare": 0.02122783660888672,
+          "solve": 0.014821052551269531,
+          "properties": 0.769416093826294,
+          "diagnostics": 0.0003390312194824219,
+          "count_exact": 0.0028939247131347656,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.8806655129883438,
+        "peak_rss_kib": 15108.0,
+        "cpu_seconds": 1.4525769999999998
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-da96c5aed899909921309f04",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "CTLFireability": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "6cee0397c278d94838334b77c5f89cd01eda4542c413188ed50edaeaf767208c"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "CTLFireability",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c6720a41a964ee58e6eff448"
+      ],
+      "properties_sha256": "6cee0397c278d94838334b77c5f89cd01eda4542c413188ed50edaeaf767208c",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-CTLFireability-2024-00": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-01": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-02": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-03": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-04": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-05": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-06": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-07": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-08": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-09": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-10": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-11": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-12": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-13": true,
+          "Sudoku-PT-AN02-CTLFireability-2024-14": false,
+          "Sudoku-PT-AN02-CTLFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00011110305786132812,
+          "deadlock_set": 0.0027589797973632812,
+          "deadlocks": 0.00017786026000976562
+        },
+        "preparation": {
+          "reduction": 0.00032711029052734375,
+          "ordering": 0.00014090538024902344,
+          "layout": 0.00015687942504882812,
+          "fields": 0.003303050994873047,
+          "domain": 0.0007600784301757812,
+          "initial": 0.00080108642578125,
+          "events": 0.011077880859375,
+          "grouping": 8.106231689453125e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 1672.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 10869350.0,
+          "peak_bytes": 10918534.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 5326.0,
+          "live_nodes": 23134.0,
+          "tasks": 37515.0,
+          "helped_tasks": 10149.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 334993856.0,
+              "executed_tasks": 11692.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 283932132.0,
+              "executed_tasks": 9125.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 266356222.0,
+              "executed_tasks": 8921.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 242549442.0,
+              "executed_tasks": 7777.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 47.0,
+              "misses": 1362.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3470.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 10918534.0,
+        "timings": {
+          "parse": 0.001138925552368164,
+          "prepare": 0.022279024124145508,
+          "solve": 0.014795064926147461,
+          "properties": 0.7646698951721191,
+          "diagnostics": 0.000347137451171875,
+          "count_exact": 0.003047943115234375,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 0.8596751340664923,
+        "peak_rss_kib": 15164.0,
+        "cpu_seconds": 1.6544809999999999
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-c6720a41a964ee58e6eff448",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "LTLCardinality": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "cc92e2eaff7b234fddb491532fe0cb1d3b5a54e245aeba30a1baf6520d91dc33"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLCardinality",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-54c07f46d32529e90c8d227b"
+      ],
+      "properties_sha256": "cc92e2eaff7b234fddb491532fe0cb1d3b5a54e245aeba30a1baf6520d91dc33",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-LTLCardinality-00": false,
+          "Sudoku-PT-AN02-LTLCardinality-01": true,
+          "Sudoku-PT-AN02-LTLCardinality-02": true,
+          "Sudoku-PT-AN02-LTLCardinality-03": true,
+          "Sudoku-PT-AN02-LTLCardinality-04": true,
+          "Sudoku-PT-AN02-LTLCardinality-05": true,
+          "Sudoku-PT-AN02-LTLCardinality-06": false,
+          "Sudoku-PT-AN02-LTLCardinality-07": true,
+          "Sudoku-PT-AN02-LTLCardinality-08": false,
+          "Sudoku-PT-AN02-LTLCardinality-09": true,
+          "Sudoku-PT-AN02-LTLCardinality-10": false,
+          "Sudoku-PT-AN02-LTLCardinality-11": false,
+          "Sudoku-PT-AN02-LTLCardinality-12": false,
+          "Sudoku-PT-AN02-LTLCardinality-13": false,
+          "Sudoku-PT-AN02-LTLCardinality-14": false,
+          "Sudoku-PT-AN02-LTLCardinality-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "Sudoku-PT-AN02-LTLCardinality-00": false,
+            "Sudoku-PT-AN02-LTLCardinality-01": true,
+            "Sudoku-PT-AN02-LTLCardinality-02": true,
+            "Sudoku-PT-AN02-LTLCardinality-03": true,
+            "Sudoku-PT-AN02-LTLCardinality-04": true,
+            "Sudoku-PT-AN02-LTLCardinality-05": true,
+            "Sudoku-PT-AN02-LTLCardinality-06": false,
+            "Sudoku-PT-AN02-LTLCardinality-07": true,
+            "Sudoku-PT-AN02-LTLCardinality-08": false,
+            "Sudoku-PT-AN02-LTLCardinality-09": true,
+            "Sudoku-PT-AN02-LTLCardinality-10": false,
+            "Sudoku-PT-AN02-LTLCardinality-11": false,
+            "Sudoku-PT-AN02-LTLCardinality-12": false,
+            "Sudoku-PT-AN02-LTLCardinality-13": false,
+            "Sudoku-PT-AN02-LTLCardinality-14": false,
+            "Sudoku-PT-AN02-LTLCardinality-15": false
+          },
+          "required_variables": 76.0,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.00028514862060546875,
+          "deadlock_set": 0.0015528202056884766,
+          "deadlocks": 0.00020599365234375
+        },
+        "preparation": {
+          "reduction": 0.0003180503845214844,
+          "ordering": 0.00014400482177734375,
+          "layout": 0.00014901161193847656,
+          "fields": 0.0033588409423828125,
+          "domain": 0.0007891654968261719,
+          "initial": 0.0007479190826416016,
+          "events": 0.010448932647705078,
+          "grouping": 9.059906005859375e-06
+        },
+        "exploration": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 40.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 8.0,
+          "event_groups": 1.0
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 20.0,
+          "initial_floor_places": 0.0,
+          "certificates": 13.0,
+          "discovery_seeds": 20.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9039486.0,
+          "peak_bytes": 9088670.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 1658.0,
+          "live_nodes": 5222.0,
+          "tasks": 1485.0,
+          "helped_tasks": 308.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 8112911.0,
+              "executed_tasks": 570.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 4700647.0,
+              "executed_tasks": 441.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 4183153.0,
+              "executed_tasks": 270.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3495515.0,
+              "executed_tasks": 204.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75.0,
+          "nodes_created": 3200.0,
+          "live_nodes_start": 1826.0,
+          "live_nodes_end": 5026.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 47.0,
+              "misses": 1342.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 16.0,
+              "misses": 3477.0,
+              "evictions": 3200.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9088670.0,
+        "timings": {
+          "parse": 0.0010650157928466797,
+          "prepare": 0.02137589454650879,
+          "solve": 0.014946937561035156,
+          "properties": 1.1599600315093994,
+          "diagnostics": 0.0012061595916748047,
+          "count_exact": 0.0020439624786376953,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.2530256470199674,
+        "peak_rss_kib": 151860.0,
+        "cpu_seconds": 1.230168
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-54c07f46d32529e90c8d227b",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "LTLFireability": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "4070bcf5617b2ba1c7b1462add7636c2c054357edf824812798a06c6ac432876",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "c06cf0e2bb78b2e363dee5e9a62faa8655121b98dd362f2e4e2cda50726b4152"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLFireability",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3fb02ad6cf3172380eb27221"
+      ],
+      "properties_sha256": "c06cf0e2bb78b2e363dee5e9a62faa8655121b98dd362f2e4e2cda50726b4152",
+      "result": {
+        "states": "35",
+        "deadlocks": "6",
+        "verdicts": {
+          "Sudoku-PT-AN02-LTLFireability-00": false,
+          "Sudoku-PT-AN02-LTLFireability-01": false,
+          "Sudoku-PT-AN02-LTLFireability-02": true,
+          "Sudoku-PT-AN02-LTLFireability-03": false,
+          "Sudoku-PT-AN02-LTLFireability-04": false,
+          "Sudoku-PT-AN02-LTLFireability-05": true,
+          "Sudoku-PT-AN02-LTLFireability-06": true,
+          "Sudoku-PT-AN02-LTLFireability-07": true,
+          "Sudoku-PT-AN02-LTLFireability-08": false,
+          "Sudoku-PT-AN02-LTLFireability-09": true,
+          "Sudoku-PT-AN02-LTLFireability-10": true,
+          "Sudoku-PT-AN02-LTLFireability-11": true,
+          "Sudoku-PT-AN02-LTLFireability-12": true,
+          "Sudoku-PT-AN02-LTLFireability-13": true,
+          "Sudoku-PT-AN02-LTLFireability-14": false,
+          "Sudoku-PT-AN02-LTLFireability-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "Sudoku-PT-AN02-LTLFireability-00": false,
+            "Sudoku-PT-AN02-LTLFireability-01": false,
+            "Sudoku-PT-AN02-LTLFireability-02": true,
+            "Sudoku-PT-AN02-LTLFireability-03": false,
+            "Sudoku-PT-AN02-LTLFireability-04": false,
+            "Sudoku-PT-AN02-LTLFireability-05": true,
+            "Sudoku-PT-AN02-LTLFireability-06": true,
+            "Sudoku-PT-AN02-LTLFireability-07": true,
+            "Sudoku-PT-AN02-LTLFireability-08": false,
+            "Sudoku-PT-AN02-LTLFireability-09": true,
+            "Sudoku-PT-AN02-LTLFireability-10": true,
+            "Sudoku-PT-AN02-LTLFireability-11": true,
+            "Sudoku-PT-AN02-LTLFireability-12": true,
+            "Sudoku-PT-AN02-LTLFireability-13": true,
+            "Sudoku-PT-AN02-LTLFireability-14": false,
+            "Sudoku-PT-AN02-LTLFireability-15": false
+          },
+          "required_variables": 76,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68,
+        "state_variables": 34,
+        "counting": {
+          "states_and_nodes": 0.00014495849609375,
+          "deadlock_set": 0.0027320384979248047,
+          "deadlocks": 0.0001690387725830078
+        },
+        "preparation": {
+          "reduction": 0.0003299713134765625,
+          "ordering": 0.0001399517059326172,
+          "layout": 0.00015997886657714844,
+          "fields": 0.004003047943115234,
+          "domain": 0.0007319450378417969,
+          "initial": 0.0008039474487304688,
+          "events": 0.01067209243774414,
+          "grouping": 9.775161743164062e-06
+        },
+        "exploration": {
+          "symbolic_images": 40,
+          "symbolic_preimages": 0,
+          "rounds": 5,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 8,
+          "event_groups": 1
+        },
+        "symbolic_total": {
+          "symbolic_images": 40,
+          "symbolic_preimages": 0,
+          "rounds": 5,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 8,
+          "event_groups": 1
+        },
+        "reduction": {
+          "variables_before": "160",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 20,
+          "initial_floor_places": 0,
+          "certificates": 13,
+          "discovery_seeds": 20,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "12",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1",
+                "Board_0_0_1",
+                "Board_0_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_0_0",
+                "Board_1_0_1",
+                "Cells_1_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_1_1_0",
+                "Board_1_1_1",
+                "Cells_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            },
+            {
+              "places": [
+                "Columns_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "12"
+            }
+          ]
+        },
+        "nodes": 399,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 9035550,
+          "peak_bytes": 9084734,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 1658,
+          "live_nodes": 5222,
+          "tasks": 1466,
+          "helped_tasks": 304,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 7738726,
+              "executed_tasks": 550
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 4724776,
+              "executed_tasks": 438
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 4350757,
+              "executed_tasks": 250
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 3561632,
+              "executed_tasks": 228
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 75,
+          "nodes_created": 3200,
+          "live_nodes_start": 1826,
+          "live_nodes_end": 5026,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 48,
+              "misses": 1337,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 16,
+              "misses": 3453,
+              "evictions": 3200
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 9084734,
+        "timings": {
+          "parse": 0.001077890396118164,
+          "prepare": 0.02318406105041504,
+          "solve": 0.015000104904174805,
+          "properties": 1.0391998291015625,
+          "diagnostics": 0.001107931137084961,
+          "count_exact": 0.0030460357666015625,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 1.1345333340577781,
+        "peak_rss_kib": 151604,
+        "cpu_seconds": 1.110596
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-3fb02ad6cf3172380eb27221",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1
+      }
     }
   }
 }

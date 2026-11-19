@@ -8,7 +8,7 @@
         "transition-repr": "auto",
         "event-order": "pnml",
         "event-groups": "support",
-        "batch-limit": 64,
+        "batch-limit": 64.0,
         "diagnostics": "false",
         "reduction": "structural",
         "exam": "StateSpace",
@@ -16,9 +16,9 @@
         "relation": "local",
         "encoding": "binary",
         "order": "pnml",
-        "group": 8,
+        "group": 8.0,
         "bound": "auto",
-        "workers": 4,
+        "workers": 4.0,
         "timeout": 30.0,
         "memory": "16GiB"
       },
@@ -31,7 +31,16 @@
         "data_mcc/runs/pilot-2026-v4/trial-05a7fd13cb32bf1fb3a2d0a0",
         "data_mcc/runs/pilot-2026-v4/trial-abde983df29ec85c6b8776dc",
         "data_mcc/runs/pilot-2026-v4/trial-00757543b9985895391599fb",
-        "data_mcc/runs/pilot-2026-v4/trial-f6075da10ac6995fdcc65233"
+        "data_mcc/runs/pilot-2026-v4/trial-f6075da10ac6995fdcc65233",
+        "data_mcc/runs/pilot-2026-v8/trial-d25480ec54a5486d77ea73aa",
+        "data_mcc/runs/pilot-2026-v8/trial-0989b0c83a4c34dcfbbf1003",
+        "data_mcc/runs/pilot-2026-v8/trial-7d0cad8b9360196868f6d7f2",
+        "data_mcc/runs/pilot-2026-v8/trial-2a28dc04d7decbee85d2461d",
+        "data_mcc/runs/pilot-2026-v8/trial-73a570c97552e0a18d56b36f",
+        "data_mcc/runs/pilot-2026-v8/trial-05a7fd13cb32bf1fb3a2d0a0",
+        "data_mcc/runs/pilot-2026-v8/trial-abde983df29ec85c6b8776dc",
+        "data_mcc/runs/pilot-2026-v8/trial-00757543b9985895391599fb",
+        "data_mcc/runs/pilot-2026-v8/trial-f6075da10ac6995fdcc65233"
       ],
       "properties_sha256": null,
       "result": {
@@ -41,31 +50,46 @@
         "trace": null,
         "ltl": null,
         "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
-        "variables": 47,
-        "state_variables": 47,
+        "variables": 47.0,
+        "state_variables": 47.0,
+        "counting": {
+          "states_and_nodes": 0.0039980411529541016,
+          "deadlock_set": 0.3476858139038086,
+          "deadlocks": 0.0004181861877441406
+        },
+        "preparation": {
+          "reduction": 0.00928187370300293,
+          "ordering": 0.0002090930938720703,
+          "layout": 0.0007729530334472656,
+          "fields": 0.012460947036743164,
+          "domain": 0.0024361610412597656,
+          "initial": 0.0010209083557128906,
+          "events": 0.19541287422180176,
+          "grouping": 0.00036597251892089844
+        },
         "exploration": {
-          "symbolic_images": 895,
-          "symbolic_preimages": 0,
-          "rounds": 118,
-          "pending_peak_batches": 0,
-          "batch_merges": 0,
+          "symbolic_images": 895.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 118.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
           "intermediate_peak_decision_nodes": null,
           "intermediate_node_seconds": 0.0,
-          "simple_events": 210,
-          "relational_events": 0,
-          "event_groups": 27
+          "simple_events": 210.0,
+          "relational_events": 0.0,
+          "event_groups": 27.0
         },
         "symbolic_total": {
-          "symbolic_images": 895,
-          "symbolic_preimages": 0,
-          "rounds": 118,
-          "pending_peak_batches": 0,
-          "batch_merges": 0,
+          "symbolic_images": 895.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 118.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
           "intermediate_peak_decision_nodes": null,
           "intermediate_node_seconds": 0.0,
-          "simple_events": 210,
-          "relational_events": 0,
-          "event_groups": 27
+          "simple_events": 210.0,
+          "relational_events": 0.0,
+          "event_groups": 27.0
         },
         "reduction": {
           "variables_before": "262",
@@ -73,667 +97,799 @@
           "paired_variables_after": "94",
           "admissible": true,
           "initial_within_bounds": true,
-          "constant_places": 0,
-          "tightened_bounds": 0,
-          "certified_place_bounds": 131,
-          "certificates": 21,
-          "discovery_seeds": 131,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 131.0,
+          "initial_floor_places": 0.0,
+          "certificates": 21.0,
+          "discovery_seeds": 131.0,
           "discovery_truncated": true,
           "bounds": [
             {
               "place": "Ext_Mem_Acc_2_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_2_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_1_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_4_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_3_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_10_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Bus",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_9_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_6_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_5_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_8_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Ext_Mem_Acc_7_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Memory_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Active_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_4",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_3",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_2",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_1",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "Queue_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_6",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_5",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_8",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_7",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_10",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             },
             {
               "place": "OwnMemAcc_9",
               "bound": "1",
-              "certificate": true
+              "certificate": true,
+              "initial_floor": false
             }
           ],
           "groups": [
@@ -1157,91 +1313,92 @@
             }
           ]
         },
-        "nodes": 10564,
+        "nodes": 10564.0,
+        "nodes_source": "count_exact",
         "native_stats": {
-          "memory_bytes": 542099678,
-          "peak_bytes": 542103350,
-          "memory_limit": 12884901888,
-          "collections": 0,
-          "gc_ns": 0,
-          "operations": 225647,
-          "live_nodes": 4014390,
-          "tasks": 48093,
-          "helped_tasks": 14323,
-          "refused_reservations": 0,
+          "memory_bytes": 541229678.0,
+          "peak_bytes": 541241702.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 7440.0,
+          "live_nodes": 4003845.0,
+          "tasks": 55130.0,
+          "helped_tasks": 18452.0,
+          "refused_reservations": 0.0,
           "workers": [
             {
-              "cpu_id": 0,
-              "cpu_ns": 3268843635,
-              "executed_tasks": 14317
+              "cpu_id": 0.0,
+              "cpu_ns": 3567372375.0,
+              "executed_tasks": 16354.0
             },
             {
-              "cpu_id": 1,
-              "cpu_ns": 3103479719,
-              "executed_tasks": 12200
+              "cpu_id": 1.0,
+              "cpu_ns": 3368167220.0,
+              "executed_tasks": 13833.0
             },
             {
-              "cpu_id": 2,
-              "cpu_ns": 3128213348,
-              "executed_tasks": 11350
+              "cpu_id": 2.0,
+              "cpu_ns": 3225563711.0,
+              "executed_tasks": 12804.0
             },
             {
-              "cpu_id": 3,
-              "cpu_ns": 3006501796,
-              "executed_tasks": 10226
+              "cpu_id": 3.0,
+              "cpu_ns": 3130409682.0,
+              "executed_tasks": 12139.0
             }
           ]
         },
         "native_solve": {
-          "operations": 2256,
-          "nodes_created": 3754039,
-          "live_nodes_start": 1254,
-          "live_nodes_end": 3755293,
-          "collections": 0,
-          "gc_ns": 0,
+          "operations": 2256.0,
+          "nodes_created": 3754039.0,
+          "live_nodes_start": 1254.0,
+          "live_nodes_end": 3755293.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
           "caches": {
             "and": {
-              "hits": 975305,
-              "misses": 5205689,
-              "evictions": 0
+              "hits": 965713.0,
+              "misses": 5177461.0,
+              "evictions": 0.0
             },
             "and_exists": {
-              "hits": 1975474,
-              "misses": 5100547,
-              "evictions": 4210992
+              "hits": 1973124.0,
+              "misses": 5090010.0,
+              "evictions": 4210992.0
             },
             "polarity_flip": {
-              "hits": 0,
-              "misses": 0,
-              "evictions": 0
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
             }
           },
           "detailed_metrics_enabled": false,
           "internal_and_calls": null,
           "internal_and_exists_calls": null
         },
-        "native_peak_bytes": 542103350,
+        "native_peak_bytes": 541241702.0,
         "timings": {
-          "parse": 0.01355290412902832,
-          "prepare": 0.6262021064758301,
-          "solve": 4.824181079864502,
-          "properties": 0.012598037719726562,
-          "diagnostics": 0.014561891555786133,
-          "count_exact": 0.20108294486999512,
-          "count_nodes": 0.0015888214111328125
+          "parse": 0.014766931533813477,
+          "prepare": 0.2303760051727295,
+          "solve": 5.007142066955566,
+          "properties": 0.01877903938293457,
+          "diagnostics": 0.01891493797302246,
+          "count_exact": 0.35210204124450684,
+          "count_nodes": 0.0
         }
       },
       "resources": {
-        "elapsed_seconds": 5.804486199980602,
-        "peak_rss_kib": 576596,
-        "cpu_seconds": 13.830877999999998
+        "elapsed_seconds": 5.750765890115872,
+        "peak_rss_kib": 573048.0,
+        "cpu_seconds": 14.266033
       },
-      "selected_run": "data_mcc/runs/pilot-2026-v4/trial-2a28dc04d7decbee85d2461d",
-      "code_revision": "efd5401758f7dc59e283eb530f640fc96c90d0eb",
-      "source_sha256": "9405fac8c4802570190879c6769062be1abd127f0a2e8be45cd7fc6e0a6f5add",
-      "campaign": "pilot-2026-v4",
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-2a28dc04d7decbee85d2461d",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40",
+      "campaign": "pilot-2026-v8",
       "trial_statuses": {
-        "SOLVED": 9
+        "SOLVED": 9.0
       }
     },
     "ReachabilityDeadlock": {
@@ -1252,81 +1409,1519 @@
       "properties_sha256": null
     },
     "OneSafe": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ee35b379553be0d3cc4a79ab"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "1830519",
+        "deadlocks": "0",
+        "verdicts": {
+          "OneSafe": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 47.0,
+        "state_variables": 47.0,
+        "counting": {
+          "states_and_nodes": 0.004656076431274414,
+          "deadlock_set": 0.018121004104614258,
+          "deadlocks": 0.00017404556274414062
+        },
+        "preparation": {
+          "reduction": 0.00923299789428711,
+          "ordering": 0.00016379356384277344,
+          "layout": 0.0007731914520263672,
+          "fields": 0.010635852813720703,
+          "domain": 0.0024340152740478516,
+          "initial": 0.0010139942169189453,
+          "events": 0.16911005973815918,
+          "grouping": 9.393692016601562e-05
+        },
+        "exploration": {
+          "symbolic_images": 2520.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 12.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 210.0,
+          "relational_events": 0.0,
+          "event_groups": 27.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2520.0,
+          "symbolic_preimages": 27510.0,
+          "rounds": 12.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 210.0,
+          "relational_events": 0.0,
+          "event_groups": 27.0
+        },
+        "reduction": {
+          "variables_before": "262",
+          "variables_after": "47",
+          "paired_variables_after": "94",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 131.0,
+          "initial_floor_places": 0.0,
+          "certificates": 21.0,
+          "discovery_seeds": 131.0,
+          "discovery_truncated": true,
+          "bounds": [
+            {
+              "place": "Ext_Mem_Acc_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_2_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_1_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_4_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_3_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_10_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Bus",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_9_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_6_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_5_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_8_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Ext_Mem_Acc_7_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Memory_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Active_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Queue_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OwnMemAcc_9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Ext_Mem_Acc_2_1",
+                "Ext_Mem_Acc_3_1",
+                "Ext_Mem_Acc_4_1",
+                "Ext_Mem_Acc_5_1",
+                "Ext_Mem_Acc_6_1",
+                "Ext_Mem_Acc_7_1",
+                "Ext_Mem_Acc_8_1",
+                "Ext_Mem_Acc_9_1",
+                "Ext_Mem_Acc_10_1",
+                "Ext_Mem_Acc_1_2",
+                "Ext_Mem_Acc_3_2",
+                "Ext_Mem_Acc_4_2",
+                "Ext_Mem_Acc_5_2",
+                "Ext_Mem_Acc_7_2",
+                "Ext_Mem_Acc_6_2",
+                "Ext_Mem_Acc_9_2",
+                "Ext_Mem_Acc_8_2",
+                "Ext_Mem_Acc_1_3",
+                "Ext_Mem_Acc_10_2",
+                "Ext_Mem_Acc_4_3",
+                "Ext_Mem_Acc_2_3",
+                "Ext_Mem_Acc_6_3",
+                "Ext_Mem_Acc_5_3",
+                "Ext_Mem_Acc_8_3",
+                "Ext_Mem_Acc_7_3",
+                "Ext_Mem_Acc_10_3",
+                "Ext_Mem_Acc_9_3",
+                "Ext_Mem_Acc_2_4",
+                "Ext_Mem_Acc_1_4",
+                "Ext_Mem_Acc_6_4",
+                "Ext_Mem_Acc_7_4",
+                "Ext_Mem_Acc_3_4",
+                "Ext_Mem_Acc_5_4",
+                "Ext_Mem_Acc_10_4",
+                "Ext_Mem_Acc_1_5",
+                "Ext_Mem_Acc_8_4",
+                "Ext_Mem_Acc_9_4",
+                "Ext_Mem_Acc_4_5",
+                "Ext_Mem_Acc_6_5",
+                "Ext_Mem_Acc_2_5",
+                "Ext_Mem_Acc_3_5",
+                "Ext_Mem_Acc_9_5",
+                "Ext_Mem_Acc_10_5",
+                "Ext_Mem_Acc_7_5",
+                "Ext_Mem_Acc_8_5",
+                "Ext_Mem_Acc_4_6",
+                "Ext_Mem_Acc_3_6",
+                "Ext_Mem_Acc_2_6",
+                "Ext_Mem_Acc_1_6",
+                "Ext_Mem_Acc_9_6",
+                "Ext_Mem_Acc_8_6",
+                "Ext_Mem_Acc_7_6",
+                "Ext_Mem_Acc_5_6",
+                "Ext_Mem_Acc_3_7",
+                "Ext_Mem_Acc_2_7",
+                "Ext_Mem_Acc_1_7",
+                "Ext_Mem_Acc_10_6",
+                "Ext_Mem_Acc_8_7",
+                "Ext_Mem_Acc_6_7",
+                "Ext_Mem_Acc_5_7",
+                "Ext_Mem_Acc_4_7",
+                "Ext_Mem_Acc_3_8",
+                "Ext_Mem_Acc_4_8",
+                "Ext_Mem_Acc_5_8",
+                "Ext_Mem_Acc_6_8",
+                "Ext_Mem_Acc_9_7",
+                "Ext_Mem_Acc_10_7",
+                "Ext_Mem_Acc_1_8",
+                "Ext_Mem_Acc_2_8",
+                "Ext_Mem_Acc_2_9",
+                "Ext_Mem_Acc_3_9",
+                "Ext_Mem_Acc_4_9",
+                "Ext_Mem_Acc_5_9",
+                "Ext_Mem_Acc_7_8",
+                "Ext_Mem_Acc_9_8",
+                "Ext_Mem_Acc_10_8",
+                "Ext_Mem_Acc_1_9",
+                "Ext_Mem_Acc_2_10",
+                "Ext_Mem_Acc_1_10",
+                "Ext_Mem_Acc_4_10",
+                "Ext_Mem_Acc_3_10",
+                "Ext_Mem_Acc_7_9",
+                "Ext_Mem_Acc_6_9",
+                "Ext_Mem_Acc_10_9",
+                "Ext_Mem_Acc_8_9",
+                "Ext_Bus",
+                "Ext_Mem_Acc_9_10",
+                "Ext_Mem_Acc_6_10",
+                "Ext_Mem_Acc_5_10",
+                "Ext_Mem_Acc_8_10",
+                "Ext_Mem_Acc_7_10"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Memory_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Active_9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Queue_7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "OwnMemAcc_9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 10564.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 1028744246.0,
+          "peak_bytes": 1029933510.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 97878.0,
+          "live_nodes": 6681875.0,
+          "tasks": 198132.0,
+          "helped_tasks": 78006.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 5561152742.0,
+              "executed_tasks": 56529.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 5801730723.0,
+              "executed_tasks": 50991.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 6288232707.0,
+              "executed_tasks": 45106.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 5539298243.0,
+              "executed_tasks": 45506.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 5448.0,
+          "nodes_created": 6422480.0,
+          "live_nodes_start": 1254.0,
+          "live_nodes_end": 6423734.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 1402710.0,
+              "misses": 7128493.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 3670314.0,
+              "misses": 13897271.0,
+              "evictions": 12551928.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 1029933510.0,
+        "timings": {
+          "parse": 0.014431953430175781,
+          "prepare": 0.21651196479797363,
+          "solve": 9.475682973861694,
+          "properties": 1.6814289093017578,
+          "diagnostics": 0.05208706855773926,
+          "count_exact": 0.022951126098632812,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 11.634856794960797,
+        "peak_rss_kib": 1146460.0,
+        "cpu_seconds": 26.224241999999997
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-ee35b379553be0d3cc4a79ab",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "StableMarking": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1a2ab4e0782e3ee073460a63"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "QuasiLiveness": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-460b228a6ae48cefb7bf8bc9"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "Liveness": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-cd40d6b6bd524ab4be9613a5"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "UpperBounds": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "b5e0bfaec1f4587885d8a7c0b9c46de563dcd4c47052589cb3677f04d7c651e9"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-bb09d5ffb60d04a96298ca99"
+      ],
+      "properties_sha256": "b5e0bfaec1f4587885d8a7c0b9c46de563dcd4c47052589cb3677f04d7c651e9",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "ReachabilityCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "523af29f58fc0c4daabc5ba9292aecf4db2734119542e97327755211f597bd3b"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3d7efb3219d2691bcbfdadfd"
+      ],
+      "properties_sha256": "523af29f58fc0c4daabc5ba9292aecf4db2734119542e97327755211f597bd3b",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "ReachabilityFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "a0192295cef16931d3632986a843a1d78229852963a87b7d9a2cf6e85d078b9d"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b9fe6a26b82abfe80e3e1f5e"
+      ],
+      "properties_sha256": "a0192295cef16931d3632986a843a1d78229852963a87b7d9a2cf6e85d078b9d",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "CTLCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "742102245c80dd1dde3818bbfc9c38cb78b49cf13085712f444c96e1a82b2882"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-923d798820b60436a8906d32"
+      ],
+      "properties_sha256": "742102245c80dd1dde3818bbfc9c38cb78b49cf13085712f444c96e1a82b2882",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "CTLFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "62636cde9cd2c92aafd11f405fcc8b38fe99b8b37f7befd784312aab9cf0f87f"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1147c72bd61c446595a51ece"
+      ],
+      "properties_sha256": "62636cde9cd2c92aafd11f405fcc8b38fe99b8b37f7befd784312aab9cf0f87f",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "LTLCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "7a0beb13e9b7e112a32fdc1ef3691d8c219ca2cb76240b07bc1f4a7e4a5d3739"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-62893b963813f13bef5f121b"
+      ],
+      "properties_sha256": "7a0beb13e9b7e112a32fdc1ef3691d8c219ca2cb76240b07bc1f4a7e4a5d3739",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "LTLFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "e705251c9c4d830ad6caa7ef7957c05a831ee40e661a20a71b4bb2ee67843e0e",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "da01525ff6fbc9cf37b7f4b6ec72a6aa249354161851a9dbbe052f65fe5d6a4f"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-425b119aa6c230f7166786ee"
+      ],
+      "properties_sha256": "da01525ff6fbc9cf37b7f4b6ec72a6aa249354161851a9dbbe052f65fe5d6a4f",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1
+      }
     }
   }
 }

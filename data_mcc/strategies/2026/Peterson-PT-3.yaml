@@ -2,11 +2,1977 @@
   "instance": "Peterson-PT-3",
   "exams": {
     "StateSpace": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "relation",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StateSpace",
+        "strategy": "bfs-frontier",
+        "relation": "global",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-v8/trial-43f3a899583f977a5671c0aa",
+        "data_mcc/runs/pilot-2026-v8/trial-4d4c160023e218dc1d5a7264",
+        "data_mcc/runs/pilot-2026-v8/trial-aa24cc47443aa9cf6b0555a5",
+        "data_mcc/runs/pilot-2026-v8/trial-6fcb308b31f041c2bb9b73aa",
+        "data_mcc/runs/pilot-2026-v8/trial-b310c3b94724f6b1f513d038",
+        "data_mcc/runs/pilot-2026-v8/trial-885a2085dc4e8411790d7439",
+        "data_mcc/runs/pilot-2026-v8/trial-c457676b44180efd7034e35c",
+        "data_mcc/runs/pilot-2026-v8/trial-0d8a3a194fd847a897d031ec",
+        "data_mcc/runs/pilot-2026-v8/trial-2ea6d37d83d40afc12df3aa4"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-v8",
+      "trial_statuses": {
+        "TIMEOUT": 8.0,
+        "SOLVED": 1.0
+      },
+      "result": {
+        "states": "3407946",
+        "deadlocks": "0",
+        "verdicts": {},
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 68.0,
+        "state_variables": 34.0,
+        "counting": {
+          "states_and_nodes": 0.0031108856201171875,
+          "deadlock_set": 1.4402711391448975,
+          "deadlocks": 0.0006389617919921875
+        },
+        "preparation": {
+          "reduction": 0.026652097702026367,
+          "ordering": 0.0003368854522705078,
+          "layout": 0.0013120174407958984,
+          "fields": 0.04266810417175293,
+          "domain": 0.0039598941802978516,
+          "initial": 0.0023431777954101562,
+          "events": 1.0277550220489502,
+          "grouping": 0.0006191730499267578
+        },
+        "exploration": {
+          "symbolic_images": 130.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 130.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 332.0,
+          "event_groups": 42.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 130.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 130.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 332.0,
+          "event_groups": 42.0
+        },
+        "reduction": {
+          "variables_before": "488",
+          "variables_after": "68",
+          "paired_variables_after": "68",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 244.0,
+          "initial_floor_places": 0.0,
+          "certificates": 16.0,
+          "discovery_seeds": 244.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "IsEndLoop_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_0_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_3_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_2_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "IsEndLoop_1_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_3_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "EndTurn_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_0_T",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_3_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_0_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_1_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "BeginLoop_2_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_3_F",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_2_F",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_1_F",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_0_F",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_3_T",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_2_T",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WantSection_1_T",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_3_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_0_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_1_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestAlone_2_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_3_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestTurn_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_1_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_2_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_3_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "TestIdentity_0_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Idle_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Idle_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Idle_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Idle_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_2_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_1_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Turn_0_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "CS_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "CS_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "CS_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_3_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "CS_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "AskForSection_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "IsEndLoop_0_0_0",
+                "IsEndLoop_0_1_0",
+                "IsEndLoop_0_2_0",
+                "IsEndLoop_0_0_1",
+                "IsEndLoop_0_1_1",
+                "IsEndLoop_0_2_1",
+                "IsEndLoop_0_0_2",
+                "IsEndLoop_0_1_2",
+                "IsEndLoop_0_2_2",
+                "IsEndLoop_0_0_3",
+                "IsEndLoop_0_1_3",
+                "IsEndLoop_0_2_3",
+                "EndTurn_0_0",
+                "EndTurn_0_1",
+                "EndTurn_0_2",
+                "BeginLoop_0_0_0",
+                "BeginLoop_0_2_0",
+                "BeginLoop_0_1_0",
+                "BeginLoop_0_1_1",
+                "BeginLoop_0_0_1",
+                "BeginLoop_0_0_2",
+                "BeginLoop_0_2_1",
+                "BeginLoop_0_2_2",
+                "BeginLoop_0_1_2",
+                "BeginLoop_0_1_3",
+                "BeginLoop_0_0_3",
+                "BeginLoop_0_2_3",
+                "WantSection_0_F",
+                "TestAlone_0_0_2",
+                "TestAlone_0_1_2",
+                "TestAlone_0_2_2",
+                "TestAlone_0_0_1",
+                "TestAlone_0_1_1",
+                "TestAlone_0_2_1",
+                "TestAlone_0_2_3",
+                "TestTurn_0_0",
+                "TestTurn_0_1",
+                "TestAlone_0_0_3",
+                "TestAlone_0_1_3",
+                "TestIdentity_0_1_0",
+                "TestIdentity_0_2_0",
+                "TestTurn_0_2",
+                "TestIdentity_0_0_0",
+                "TestIdentity_0_2_1",
+                "TestIdentity_0_0_2",
+                "TestIdentity_0_0_1",
+                "TestIdentity_0_1_1",
+                "TestIdentity_0_1_3",
+                "TestIdentity_0_0_3",
+                "TestIdentity_0_2_2",
+                "TestIdentity_0_1_2",
+                "TestIdentity_0_2_3",
+                "AskForSection_0_2",
+                "AskForSection_0_1",
+                "AskForSection_0_0",
+                "CS_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "IsEndLoop_1_0_0",
+                "IsEndLoop_1_1_0",
+                "IsEndLoop_1_2_0",
+                "IsEndLoop_1_0_1",
+                "IsEndLoop_1_1_1",
+                "IsEndLoop_1_2_1",
+                "IsEndLoop_1_0_2",
+                "IsEndLoop_1_1_2",
+                "IsEndLoop_1_2_2",
+                "IsEndLoop_1_0_3",
+                "IsEndLoop_1_1_3",
+                "IsEndLoop_1_2_3",
+                "EndTurn_1_0",
+                "EndTurn_1_1",
+                "EndTurn_1_2",
+                "BeginLoop_1_1_0",
+                "BeginLoop_1_0_0",
+                "BeginLoop_1_0_1",
+                "BeginLoop_1_2_0",
+                "BeginLoop_1_2_1",
+                "BeginLoop_1_1_1",
+                "BeginLoop_1_1_2",
+                "BeginLoop_1_0_2",
+                "BeginLoop_1_0_3",
+                "BeginLoop_1_2_2",
+                "BeginLoop_1_2_3",
+                "BeginLoop_1_1_3",
+                "TestAlone_1_0_0",
+                "WantSection_1_F",
+                "TestAlone_1_2_0",
+                "TestAlone_1_1_0",
+                "TestAlone_1_0_2",
+                "TestAlone_1_1_2",
+                "TestAlone_1_2_3",
+                "TestTurn_1_0",
+                "TestAlone_1_2_2",
+                "TestAlone_1_0_3",
+                "TestAlone_1_1_3",
+                "TestIdentity_1_0_0",
+                "TestIdentity_1_1_0",
+                "TestTurn_1_1",
+                "TestTurn_1_2",
+                "TestIdentity_1_1_1",
+                "TestIdentity_1_2_1",
+                "TestIdentity_1_2_0",
+                "TestIdentity_1_0_1",
+                "TestIdentity_1_0_3",
+                "TestIdentity_1_2_2",
+                "TestIdentity_1_1_2",
+                "TestIdentity_1_0_2",
+                "TestIdentity_1_2_3",
+                "TestIdentity_1_1_3",
+                "AskForSection_1_1",
+                "AskForSection_1_0",
+                "CS_1",
+                "AskForSection_1_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "IsEndLoop_2_0_0",
+                "IsEndLoop_2_1_0",
+                "IsEndLoop_2_2_0",
+                "IsEndLoop_2_0_1",
+                "IsEndLoop_2_1_1",
+                "IsEndLoop_2_2_1",
+                "IsEndLoop_2_0_2",
+                "IsEndLoop_2_1_2",
+                "IsEndLoop_2_2_2",
+                "IsEndLoop_2_0_3",
+                "IsEndLoop_2_1_3",
+                "IsEndLoop_2_2_3",
+                "EndTurn_2_0",
+                "EndTurn_2_1",
+                "EndTurn_2_2",
+                "BeginLoop_2_1_0",
+                "BeginLoop_2_0_0",
+                "BeginLoop_2_0_1",
+                "BeginLoop_2_2_0",
+                "BeginLoop_2_2_1",
+                "BeginLoop_2_1_1",
+                "BeginLoop_2_1_2",
+                "BeginLoop_2_0_2",
+                "BeginLoop_2_0_3",
+                "BeginLoop_2_2_2",
+                "BeginLoop_2_2_3",
+                "BeginLoop_2_1_3",
+                "WantSection_2_F",
+                "TestAlone_2_2_0",
+                "TestAlone_2_1_0",
+                "TestAlone_2_0_0",
+                "TestAlone_2_0_1",
+                "TestAlone_2_1_1",
+                "TestAlone_2_2_1",
+                "TestAlone_2_2_3",
+                "TestTurn_2_0",
+                "TestAlone_2_0_3",
+                "TestAlone_2_1_3",
+                "TestIdentity_2_0_0",
+                "TestIdentity_2_1_0",
+                "TestTurn_2_1",
+                "TestTurn_2_2",
+                "TestIdentity_2_1_1",
+                "TestIdentity_2_2_1",
+                "TestIdentity_2_2_0",
+                "TestIdentity_2_0_1",
+                "TestIdentity_2_0_3",
+                "TestIdentity_2_2_2",
+                "TestIdentity_2_1_2",
+                "TestIdentity_2_0_2",
+                "TestIdentity_2_2_3",
+                "TestIdentity_2_1_3",
+                "AskForSection_2_1",
+                "AskForSection_2_0",
+                "CS_2",
+                "AskForSection_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "IsEndLoop_3_0_0",
+                "IsEndLoop_3_1_0",
+                "IsEndLoop_3_2_0",
+                "IsEndLoop_3_0_1",
+                "IsEndLoop_3_1_1",
+                "IsEndLoop_3_2_1",
+                "IsEndLoop_3_0_2",
+                "IsEndLoop_3_1_2",
+                "IsEndLoop_3_2_2",
+                "IsEndLoop_3_0_3",
+                "IsEndLoop_3_1_3",
+                "IsEndLoop_3_2_3",
+                "EndTurn_3_0",
+                "EndTurn_3_1",
+                "EndTurn_3_2",
+                "BeginLoop_3_1_0",
+                "BeginLoop_3_0_0",
+                "BeginLoop_3_0_1",
+                "BeginLoop_3_2_0",
+                "BeginLoop_3_2_1",
+                "BeginLoop_3_1_1",
+                "BeginLoop_3_1_2",
+                "BeginLoop_3_0_2",
+                "BeginLoop_3_0_3",
+                "BeginLoop_3_2_2",
+                "BeginLoop_3_2_3",
+                "BeginLoop_3_1_3",
+                "WantSection_3_F",
+                "TestAlone_3_2_0",
+                "TestAlone_3_1_0",
+                "TestAlone_3_0_0",
+                "TestAlone_3_2_1",
+                "TestAlone_3_0_2",
+                "TestAlone_3_1_2",
+                "TestAlone_3_0_1",
+                "TestAlone_3_1_1",
+                "TestTurn_3_0",
+                "TestAlone_3_2_2",
+                "TestIdentity_3_0_0",
+                "TestIdentity_3_1_0",
+                "TestTurn_3_1",
+                "TestTurn_3_2",
+                "TestIdentity_3_1_1",
+                "TestIdentity_3_2_1",
+                "TestIdentity_3_2_0",
+                "TestIdentity_3_0_1",
+                "TestIdentity_3_0_3",
+                "TestIdentity_3_2_2",
+                "TestIdentity_3_1_2",
+                "TestIdentity_3_0_2",
+                "TestIdentity_3_2_3",
+                "TestIdentity_3_1_3",
+                "AskForSection_3_1",
+                "AskForSection_3_0",
+                "CS_3",
+                "AskForSection_3_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WantSection_0_T",
+                "Idle_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WantSection_3_T",
+                "Idle_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WantSection_2_T",
+                "Idle_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WantSection_1_T",
+                "Idle_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Turn_2_1",
+                "Turn_2_2",
+                "Turn_2_0",
+                "Turn_2_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Turn_0_2",
+                "Turn_0_1",
+                "Turn_0_0",
+                "Turn_0_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Turn_1_2",
+                "Turn_1_0",
+                "Turn_1_1",
+                "Turn_1_3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 10014.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 1187189462.0,
+          "peak_bytes": 1187190638.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 1348605.0,
+          "live_nodes": 3195557.0,
+          "tasks": 721354.0,
+          "helped_tasks": 369640.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 6609442907.0,
+              "executed_tasks": 247327.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 6349674475.0,
+              "executed_tasks": 180247.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 6349961213.0,
+              "executed_tasks": 174977.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 6162206084.0,
+              "executed_tasks": 118803.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 1096119.0,
+          "nodes_created": 2775025.0,
+          "live_nodes_start": 26531.0,
+          "live_nodes_end": 2801556.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 2809918.0,
+              "misses": 3951336.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 1873937.0,
+              "misses": 10928556.0,
+              "evictions": 0.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 1187190638.0,
+        "timings": {
+          "parse": 0.023874998092651367,
+          "prepare": 1.130216121673584,
+          "solve": 14.975754976272583,
+          "properties": 0.028861045837402344,
+          "diagnostics": 0.03634810447692871,
+          "count_exact": 1.4440209865570068,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 17.84767367504537,
+        "peak_rss_kib": 1247436.0,
+        "cpu_seconds": 35.416169
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-v8/trial-0d8a3a194fd847a897d031ec",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "59161d964cab63d8fd30ae2057f9f147ed34637b23b52981b62bd0f0c72c8c40"
     },
     "ReachabilityDeadlock": {
       "state": "untested",
@@ -16,81 +1982,147 @@
       "properties_sha256": null
     },
     "OneSafe": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b034faf395528dd8ea5ff2f9"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "StableMarking": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-2225910acb60a5dbca3ec3f8"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "QuasiLiveness": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a6ebf17a22299144f67b9381"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "Liveness": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-26a136c4c9a882813b48b0a4"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "UpperBounds": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "a317cefc656cf39c37e5777b7ed682c1aeaf0bf74cac64388f6495ec7a10aa55"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-662d817e6b4104bf32d427ed"
+      ],
+      "properties_sha256": "a317cefc656cf39c37e5777b7ed682c1aeaf0bf74cac64388f6495ec7a10aa55",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "ReachabilityCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "52f7005e09e4ada3eaece4338c0528f571be326b733f01d203f37db5ce224f5d"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6f87b5c13abfd1b7b5f143a7"
+      ],
+      "properties_sha256": "52f7005e09e4ada3eaece4338c0528f571be326b733f01d203f37db5ce224f5d",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "ReachabilityFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "630a4ff47860d374ad69c5480c711d9b7c4c8820583307d635b2f51abd01ad01"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-9d4293a7cb55fc1d78365d9c"
+      ],
+      "properties_sha256": "630a4ff47860d374ad69c5480c711d9b7c4c8820583307d635b2f51abd01ad01",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "CTLCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "c8c2ae48ef8d3daa955fdbcc27b71dff4693f3c62b4611db95df293098574fa1"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-2c5322d480c13892395bcf0f"
+      ],
+      "properties_sha256": "c8c2ae48ef8d3daa955fdbcc27b71dff4693f3c62b4611db95df293098574fa1",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "CTLFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "cf618aae348907a384c67ad51a57d4eed057dda6795fdff9db3f08d1e7528fbb"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f399e723fb393de542ed1045"
+      ],
+      "properties_sha256": "cf618aae348907a384c67ad51a57d4eed057dda6795fdff9db3f08d1e7528fbb",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "LTLCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "3b63b1784b54e895f5cbd863d438a1d9f84d5f5d0fb808e4e629b5c7b6c5746d"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-8d1473ccb59f2ffb98963afc"
+      ],
+      "properties_sha256": "3b63b1784b54e895f5cbd863d438a1d9f84d5f5d0fb808e4e629b5c7b6c5746d",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "LTLFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "8b765fad9b8952781ad84b88a16cb8a76740c6a52cfe91b110c63e31b0f9ac77",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "143d42edc6779136e8779bd9ea7018f6a6ea10ea7924e4eb15c96deffece9214"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-13faf2892a64c023f6599be1"
+      ],
+      "properties_sha256": "143d42edc6779136e8779bd9ea7018f6a6ea10ea7924e4eb15c96deffece9214",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1
+      }
     }
   }
 }

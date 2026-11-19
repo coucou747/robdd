@@ -110,12 +110,13 @@ def schedule(entries):
         yield from sorted((rows[index] for rows in groups.values() if index < len(rows)), key=size)
 
 
-def exams(entry):
+def exams(entry, selected=None):
     properties = {pathlib.Path(p['path']).stem for p in entry.get('properties', [])}
-    return [exam for index, exam in enumerate(EXAMS) if index < 6 or exam in properties]
+    available = [exam for index, exam in enumerate(EXAMS) if index < 6 or exam in properties]
+    return [exam for exam in available if selected is None or exam in selected]
 
 
-def trials(entries):
+def trials(entries, selected_exams=None, exam_first=False):
     """Dovetail instance, exam and configuration ranks across all families.
 
     Each small family model gets the coarse algorithm profiles before tuning.
@@ -123,6 +124,20 @@ def trials(entries):
     """
     groups = families(entries)
     options = tuple(grid())
+    if exam_first:
+        # Run one configuration across the exam/model schedule before tuning
+        # variants. This gives a useful broad-coverage sample under a fixed
+        # wall-clock budget.
+        ordered_entries = tuple(entry for index in range(max(map(len, groups.values()), default=0))
+                                for entry in sorted((rows[index] for rows in groups.values() if index < len(rows)), key=size))
+        choices_by_id = {e['id']: options_for(e, options) for rows in groups.values() for e in rows}
+        for option in options:
+            for entry in ordered_entries:
+                if option not in choices_by_id[entry['id']]:
+                    continue
+                for exam in exams(entry, selected_exams):
+                    yield entry, exam, dict(option)
+        return
     coarse_count = len(coarse_profiles())
     choices_by_id = {e['id']: options_for(e, options) for rows in groups.values() for e in rows}
     queue, seen = [], set()
@@ -133,7 +148,7 @@ def trials(entries):
             return
         entry = groups[family][instance_index]
         choices = choices_by_id[entry['id']]
-        if exam_index >= len(exams(entry)) or option_index >= len(choices):
+        if exam_index >= len(exams(entry, selected_exams)) or option_index >= len(choices):
             return
         seen.add(key)
         heapq.heappush(queue, (instance_index + exam_index + option_index // coarse_count,
@@ -148,11 +163,21 @@ def trials(entries):
         push(family, instance_index + 1, exam_index, option_index)
         push(family, instance_index, exam_index + 1, option_index)
         push(family, instance_index, exam_index, option_index + 1)
-        yield entry, exams(entry)[exam_index], dict(choices[option_index])
+        yield entry, exams(entry, selected_exams)[exam_index], dict(choices[option_index])
 
 
 def trial_key(entry, exam, options):
     return entry['id'] + ':' + exam + ':' + json.dumps(options, sort_keys=True)
+
+
+def reuse_key(entry, exam, options):
+    """Canonical cache key across CLI JSON representations (8 and "8")."""
+    defaults = {'batch-limit': '64', 'bound': 'auto', 'diagnostics': 'false',
+                'reduction': 'structural', 'workers': '4', 'memory': '16GiB'}
+    normalized = {key: str(value).lower() if isinstance(value, bool) else str(value)
+                 for key, value in options.items()
+                 if key not in defaults or str(value).lower() != defaults[key]}
+    return entry['id'] + ':' + exam + ':' + json.dumps(normalized, sort_keys=True)
 
 
 def trial_path(directory, key):
@@ -215,7 +240,7 @@ def reusable_trials(entries, executable, target):
                     continue
                 if any(str(config.get(name)) != str(value) for name, value in options.items()):
                     continue
-                identity = trial_key(entry, exam, options)
+                identity = reuse_key(entry, exam, options)
                 index.setdefault(identity, []).append((result_path, campaign.name))
             except (KeyError, TypeError, ValueError, OSError):
                 continue
@@ -338,6 +363,8 @@ def main():
     ap.add_argument('--budget', default='2h')
     ap.add_argument('--campaign', default='pilot-2026')
     ap.add_argument('--executable', required=True)
+    ap.add_argument('--exams', help='Comma-separated exam names to run (default: all available exams)')
+    ap.add_argument('--exam-first', action='store_true', help='Prioritize coverage across selected exams before testing many solver variants')
     ap.add_argument('--plan', type=int, metavar='N', help='Show the first N planned trials, without running or modifying anything')
     ap.add_argument('--preparation', type=pathlib.Path, help='Digest-verified report from mcc prepare; filter only after reduction')
     ap.add_argument('--no-reuse', action='store_true', help='Do not import exact solved trials from other campaigns using this executable')
@@ -345,6 +372,15 @@ def main():
     args = ap.parse_args()
     if pathlib.Path(args.campaign).name != args.campaign:
         raise ValueError('campaign must be a simple name')
+    selected_exams = None
+    if args.exams:
+        requested = [name.strip() for name in args.exams.split(',') if name.strip()]
+        unknown = sorted(set(requested) - set(EXAMS))
+        if unknown:
+            raise ValueError('unknown exams: ' + ', '.join(unknown))
+        if not requested or len(requested) != len(set(requested)):
+            raise ValueError('--exams must contain unique exam names')
+        selected_exams = tuple(exam for exam in EXAMS if exam in requested)
     budget = duration(args.budget)
     if not math.isfinite(budget) or budget <= 0:
         raise ValueError('campaign budget must be finite and positive')
@@ -365,13 +401,15 @@ def main():
         if args.plan < 1:
             raise ValueError('--plan must be positive')
         plan = []
-        for e, exam, options in itertools.islice(trials(entries), args.plan):
+        for e, exam, options in itertools.islice(trials(entries, selected_exams, args.exam_first), args.plan):
             key = trial_key(e, exam, options)
-            candidates = reuse_index.get(key, [])
+            candidates = reuse_index.get(reuse_key(e, exam, options), [])
             plan.append(dict(instance=e['id'], family=e['family'], places=e['places'], transitions=e['transitions'],
                              exam=exam, options=options, preparation=e.get('preparation', {}).get('layouts', {}).get(options['encoding']),
                              reusable_from=candidates[0][1] if candidates else None))
-        print(json.dumps(dict(edition=args.edition, reusable_trials=sum(bool(x['reusable_from']) for x in plan), plan=plan), indent=2))
+        print(json.dumps(dict(edition=args.edition, exams=list(selected_exams) if selected_exams else 'all-available',
+                              scheduler='exam-first-diagonal-v1' if args.exam_first else 'coarse-algorithms-first-v4',
+                              reusable_trials=sum(bool(x['reusable_from']) for x in plan), plan=plan), indent=2))
         return 0
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / 'campaign.lock').open('a') as campaign_lock:
@@ -381,9 +419,13 @@ def main():
             raise RuntimeError('campaign already running: ' + args.campaign) from error
         state_path = directory / 'campaign.json'
         state = json.loads(state_path.read_text()) if state_path.exists() else dict(
-            edition=args.edition, elapsed_seconds=0, completed=[], status='running')
+            edition=args.edition, elapsed_seconds=0, completed=[], status='running',
+            exams=list(selected_exams) if selected_exams else None)
         if state['edition'] != args.edition:
             raise ValueError('campaign edition mismatch')
+        requested_exams = list(selected_exams) if selected_exams else None
+        if state.get('exams') != requested_exams:
+            raise ValueError('campaign exam selection mismatch; use a new campaign name')
         identity = hashlib.sha256()
         if args.preparation:
             identity.update(args.preparation.read_bytes())
@@ -397,8 +439,16 @@ def main():
         if state.get('solver_sha256', identity) != identity and state['completed']:
             raise ValueError('campaign solver or corpus changed; start a new campaign')
         state['solver_sha256'] = identity
-        state['scheduler'] = 'coarse-algorithms-first-v4'
+        scheduler = 'exam-first-diagonal-v1' if args.exam_first else 'coarse-algorithms-first-v4'
+        if state.get('scheduler', scheduler) != scheduler and state['completed']:
+            raise ValueError('campaign scheduler mismatch; use a new campaign name')
+        state['scheduler'] = scheduler
         state.setdefault('pruned', {})
+        snapshot = directory / 'mcc.exe'
+        if not snapshot.exists():
+            shutil.copy2(args.executable, snapshot)
+        elif hashlib.sha256(snapshot.read_bytes()).hexdigest() != hashlib.sha256(pathlib.Path(args.executable).read_bytes()).hexdigest():
+            raise ValueError('campaign executable snapshot mismatch')
         try:
             root = cgroup_root()
             probe = root / ('mcc-probe-' + str(os.getpid()))
@@ -440,7 +490,7 @@ def main():
         state.pop('infrastructure_error', None)
         start, prior = time.monotonic(), state['elapsed_seconds']
         reused_count = int(state.get('reused_count', 0))
-        for entry, exam, options in trials(entries):
+        for entry, exam, options in trials(entries, selected_exams, args.exam_first):
             elapsed = prior + time.monotonic() - start
             if elapsed >= budget:
                 break
@@ -448,7 +498,7 @@ def main():
             if key in completed or pruned(state, entry, options):
                 continue
             run_dir = trial_path(directory, key)
-            reusable = reuse_index.get(key, [])
+            reusable = reuse_index.get(reuse_key(entry, exam, options), [])
             if reusable:
                 source, source_campaign = reusable[0]
                 result = reuse_trial(source, source_campaign, run_dir, key, directory)

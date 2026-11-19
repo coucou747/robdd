@@ -16,81 +16,4652 @@
       "properties_sha256": null
     },
     "OneSafe": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-7483922e23f61b68feed5699"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "11776",
+        "deadlocks": "390",
+        "verdicts": {
+          "OneSafe": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192.0,
+        "state_variables": 96.0,
+        "counting": {
+          "states_and_nodes": 0.05802512168884277,
+          "deadlock_set": 0.0011699199676513672,
+          "deadlocks": 0.002480030059814453
+        },
+        "preparation": {
+          "reduction": 0.0006110668182373047,
+          "ordering": 0.00015997886657714844,
+          "layout": 0.00026106834411621094,
+          "fields": 0.015363931655883789,
+          "domain": 0.0024368762969970703,
+          "initial": 0.0021240711212158203,
+          "events": 0.04549407958984375,
+          "grouping": 2.002716064453125e-05
+        },
+        "exploration": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 1458.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "540",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 54.0,
+          "initial_floor_places": 0.0,
+          "certificates": 37.0,
+          "discovery_seeds": 54.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0",
+                "Board_0_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_2",
+                "Board_0_0_2",
+                "Board_0_1_2",
+                "Board_0_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0",
+                "Board_1_0_0",
+                "Board_1_1_0",
+                "Board_1_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_2",
+                "Board_1_0_2",
+                "Board_1_1_2",
+                "Board_1_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_0",
+                "Board_2_0_0",
+                "Board_2_1_0",
+                "Board_2_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_2",
+                "Board_2_0_2",
+                "Board_2_1_2",
+                "Board_2_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_0_1",
+                "Board_1_0_1",
+                "Board_2_0_1",
+                "Columns_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_1_1",
+                "Board_1_1_1",
+                "Board_2_1_1",
+                "Columns_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_2_1",
+                "Board_1_2_1",
+                "Board_2_2_1",
+                "Columns_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            }
+          ]
+        },
+        "nodes": 131561.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 207344574.0,
+          "peak_bytes": 226216414.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 11939.0,
+          "live_nodes": 2531869.0,
+          "tasks": 175721.0,
+          "helped_tasks": 149228.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 2034166072.0,
+              "executed_tasks": 43418.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1998537503.0,
+              "executed_tasks": 44167.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1928343942.0,
+              "executed_tasks": 44483.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1926507722.0,
+              "executed_tasks": 43653.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 380.0,
+          "nodes_created": 2451720.0,
+          "live_nodes_start": 6670.0,
+          "live_nodes_end": 2458390.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 8955.0,
+              "misses": 810649.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63292.0,
+              "misses": 3055232.0,
+              "evictions": 2973093.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 226216414.0,
+        "timings": {
+          "parse": 0.0025260448455810547,
+          "prepare": 0.06892991065979004,
+          "solve": 3.007535934448242,
+          "properties": 0.301408052444458,
+          "diagnostics": 0.00876307487487793,
+          "count_exact": 0.061675071716308594,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 3.5423993638250977,
+        "peak_rss_kib": 264700.0,
+        "cpu_seconds": 8.690104
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-7483922e23f61b68feed5699",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "StableMarking": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
       "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-482783ac630c08ba44411e7f"
+      ],
+      "properties_sha256": null,
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "QuasiLiveness": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "QuasiLiveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-d45aebaf59e1daef30046045"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "11776",
+        "deadlocks": "390",
+        "verdicts": {
+          "QuasiLiveness": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192.0,
+        "state_variables": 96.0,
+        "counting": {
+          "states_and_nodes": 0.046790122985839844,
+          "deadlock_set": 0.0010318756103515625,
+          "deadlocks": 0.0019381046295166016
+        },
+        "preparation": {
+          "reduction": 0.0006821155548095703,
+          "ordering": 0.013760089874267578,
+          "layout": 0.0004699230194091797,
+          "fields": 0.015585899353027344,
+          "domain": 0.002407073974609375,
+          "initial": 0.0021979808807373047,
+          "events": 0.048512935638427734,
+          "grouping": 2.09808349609375e-05
+        },
+        "exploration": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 729.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "540",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 54.0,
+          "initial_floor_places": 0.0,
+          "certificates": 37.0,
+          "discovery_seeds": 54.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0",
+                "Board_0_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_2",
+                "Board_0_0_2",
+                "Board_0_1_2",
+                "Board_0_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0",
+                "Board_1_0_0",
+                "Board_1_1_0",
+                "Board_1_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_2",
+                "Board_1_0_2",
+                "Board_1_1_2",
+                "Board_1_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_0",
+                "Board_2_0_0",
+                "Board_2_1_0",
+                "Board_2_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_2",
+                "Board_2_0_2",
+                "Board_2_1_2",
+                "Board_2_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_0_1",
+                "Board_1_0_1",
+                "Board_2_0_1",
+                "Columns_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_1_1",
+                "Board_1_1_1",
+                "Board_2_1_1",
+                "Columns_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_2_1",
+                "Board_1_2_1",
+                "Board_2_2_1",
+                "Columns_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            }
+          ]
+        },
+        "nodes": 131561.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 841279710.0,
+          "peak_bytes": 860156686.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 8606.0,
+          "live_nodes": 11208310.0,
+          "tasks": 1402151.0,
+          "helped_tasks": 1221306.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 14869422841.0,
+              "executed_tasks": 343568.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 14944232636.0,
+              "executed_tasks": 344136.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 15093728065.0,
+              "executed_tasks": 353532.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 14612067437.0,
+              "executed_tasks": 360915.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 380.0,
+          "nodes_created": 2451720.0,
+          "live_nodes_start": 6670.0,
+          "live_nodes_end": 2458390.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 8952.0,
+              "misses": 810002.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63289.0,
+              "misses": 3055684.0,
+              "evictions": 2973093.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 860156686.0,
+        "timings": {
+          "parse": 0.002559185028076172,
+          "prepare": 0.10453987121582031,
+          "solve": 3.120271921157837,
+          "properties": 18.191323041915894,
+          "diagnostics": 0.03339099884033203,
+          "count_exact": 0.04976010322570801,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 21.639883390860632,
+        "peak_rss_kib": 895732.0,
+        "cpu_seconds": 62.779903999999995
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-d45aebaf59e1daef30046045",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "Liveness": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": null
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6d2470efc0383ea2ea96babe"
+      ],
+      "properties_sha256": null,
+      "result": {
+        "states": "11776",
+        "deadlocks": "390",
+        "verdicts": {
+          "Liveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192.0,
+        "state_variables": 96.0,
+        "counting": {
+          "states_and_nodes": 0.05945301055908203,
+          "deadlock_set": 0.001374959945678711,
+          "deadlocks": 0.020707130432128906
+        },
+        "preparation": {
+          "reduction": 0.0006990432739257812,
+          "ordering": 0.00011491775512695312,
+          "layout": 0.0002491474151611328,
+          "fields": 0.012959957122802734,
+          "domain": 0.002048969268798828,
+          "initial": 0.0016350746154785156,
+          "events": 0.03905797004699707,
+          "grouping": 1.5974044799804688e-05
+        },
+        "exploration": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 108.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "540",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 54.0,
+          "initial_floor_places": 0.0,
+          "certificates": 37.0,
+          "discovery_seeds": 54.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0",
+                "Board_0_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_2",
+                "Board_0_0_2",
+                "Board_0_1_2",
+                "Board_0_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0",
+                "Board_1_0_0",
+                "Board_1_1_0",
+                "Board_1_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_2",
+                "Board_1_0_2",
+                "Board_1_1_2",
+                "Board_1_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_0",
+                "Board_2_0_0",
+                "Board_2_1_0",
+                "Board_2_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_2",
+                "Board_2_0_2",
+                "Board_2_1_2",
+                "Board_2_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_0_1",
+                "Board_1_0_1",
+                "Board_2_0_1",
+                "Columns_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_1_1",
+                "Board_1_1_1",
+                "Board_2_1_1",
+                "Columns_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_2_1",
+                "Board_1_2_1",
+                "Board_2_2_1",
+                "Columns_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            }
+          ]
+        },
+        "nodes": 131561.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 430260310.0,
+          "peak_bytes": 449132150.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 7033.0,
+          "live_nodes": 5485893.0,
+          "tasks": 441190.0,
+          "helped_tasks": 384388.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 6571656568.0,
+              "executed_tasks": 110475.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 6680807127.0,
+              "executed_tasks": 108742.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 6711301174.0,
+              "executed_tasks": 110808.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 6534695853.0,
+              "executed_tasks": 111165.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 380.0,
+          "nodes_created": 2451720.0,
+          "live_nodes_start": 6670.0,
+          "live_nodes_end": 2458390.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 8956.0,
+              "misses": 810323.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63301.0,
+              "misses": 3053334.0,
+              "evictions": 2973093.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 449132150.0,
+        "timings": {
+          "parse": 0.0035889148712158203,
+          "prepare": 0.07872605323791504,
+          "solve": 2.945507049560547,
+          "properties": 6.864390850067139,
+          "diagnostics": 0.0194699764251709,
+          "count_exact": 0.08153510093688965,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 10.094485551817343,
+        "peak_rss_kib": 490568.0,
+        "cpu_seconds": 28.301627
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-6d2470efc0383ea2ea96babe",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "UpperBounds": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "55b08003b41243530f0dece9dd3f5b2af84602def73b159b5ad1c4aff6c26062"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-53ef4e4e378c2cc136f0e560"
+      ],
+      "properties_sha256": "55b08003b41243530f0dece9dd3f5b2af84602def73b159b5ad1c4aff6c26062",
+      "result": {
+        "states": "11776",
+        "deadlocks": "390",
+        "verdicts": {
+          "Sudoku-PT-AN03-UpperBounds-00": "9",
+          "Sudoku-PT-AN03-UpperBounds-01": "9",
+          "Sudoku-PT-AN03-UpperBounds-02": "9",
+          "Sudoku-PT-AN03-UpperBounds-03": "9",
+          "Sudoku-PT-AN03-UpperBounds-04": "9",
+          "Sudoku-PT-AN03-UpperBounds-05": "9",
+          "Sudoku-PT-AN03-UpperBounds-06": "9",
+          "Sudoku-PT-AN03-UpperBounds-07": "9",
+          "Sudoku-PT-AN03-UpperBounds-08": "1",
+          "Sudoku-PT-AN03-UpperBounds-09": "1",
+          "Sudoku-PT-AN03-UpperBounds-10": "1",
+          "Sudoku-PT-AN03-UpperBounds-11": "1",
+          "Sudoku-PT-AN03-UpperBounds-12": "1",
+          "Sudoku-PT-AN03-UpperBounds-13": "1",
+          "Sudoku-PT-AN03-UpperBounds-14": "1",
+          "Sudoku-PT-AN03-UpperBounds-15": "1"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192.0,
+        "state_variables": 96.0,
+        "counting": {
+          "states_and_nodes": 0.04904508590698242,
+          "deadlock_set": 0.08930087089538574,
+          "deadlocks": 0.0021750926971435547
+        },
+        "preparation": {
+          "reduction": 0.0009560585021972656,
+          "ordering": 0.00015091896057128906,
+          "layout": 0.0003170967102050781,
+          "fields": 0.01571798324584961,
+          "domain": 0.002526998519897461,
+          "initial": 0.0021200180053710938,
+          "events": 0.04678487777709961,
+          "grouping": 2.002716064453125e-05
+        },
+        "exploration": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "540",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 54.0,
+          "initial_floor_places": 0.0,
+          "certificates": 37.0,
+          "discovery_seeds": 54.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0",
+                "Board_0_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_2",
+                "Board_0_0_2",
+                "Board_0_1_2",
+                "Board_0_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0",
+                "Board_1_0_0",
+                "Board_1_1_0",
+                "Board_1_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_2",
+                "Board_1_0_2",
+                "Board_1_1_2",
+                "Board_1_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_0",
+                "Board_2_0_0",
+                "Board_2_1_0",
+                "Board_2_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_2",
+                "Board_2_0_2",
+                "Board_2_1_2",
+                "Board_2_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_0_1",
+                "Board_1_0_1",
+                "Board_2_0_1",
+                "Columns_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_1_1",
+                "Board_1_1_1",
+                "Board_2_1_1",
+                "Columns_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_2_1",
+                "Board_1_2_1",
+                "Board_2_2_1",
+                "Columns_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            }
+          ]
+        },
+        "nodes": 131561.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 207960894.0,
+          "peak_bytes": 224470150.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 6851.0,
+          "live_nodes": 2531869.0,
+          "tasks": 167395.0,
+          "helped_tasks": 143409.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 1960040895.0,
+              "executed_tasks": 41102.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1916550673.0,
+              "executed_tasks": 41471.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1871611595.0,
+              "executed_tasks": 42503.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1872348123.0,
+              "executed_tasks": 42319.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 380.0,
+          "nodes_created": 2451720.0,
+          "live_nodes_start": 6670.0,
+          "live_nodes_end": 2458390.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 8956.0,
+              "misses": 809652.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63294.0,
+              "misses": 3053469.0,
+              "evictions": 2973093.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 224470150.0,
+        "timings": {
+          "parse": 0.0037038326263427734,
+          "prepare": 0.0712890625,
+          "solve": 2.990457057952881,
+          "properties": 3.714963912963867,
+          "diagnostics": 0.031590938568115234,
+          "count_exact": 0.14052104949951172,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 7.043632925953716,
+        "peak_rss_kib": 251540.0,
+        "cpu_seconds": 11.915038
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-53ef4e4e378c2cc136f0e560",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "ReachabilityCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "eb8b14e07f89199e9eacfc31dc212e3720b24c6376fb4dca793a5b01eb9adcd0"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-9deb9f4ef0f769ae8d8c2d6b"
+      ],
+      "properties_sha256": "eb8b14e07f89199e9eacfc31dc212e3720b24c6376fb4dca793a5b01eb9adcd0",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "ReachabilityFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "5d2eaf08032fa89cf086aad8501e56a731ba2fa23caa01ea7c9b854d0324c7f3"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-291027310b8b2521a0c3f0fb"
+      ],
+      "properties_sha256": "5d2eaf08032fa89cf086aad8501e56a731ba2fa23caa01ea7c9b854d0324c7f3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "CTLCardinality": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "ad789abce7b13c65963b308ee2e8468016557882fef8928e47ea551b6bd05c1d"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-745fee71a2996d548eddfa73"
+      ],
+      "properties_sha256": "ad789abce7b13c65963b308ee2e8468016557882fef8928e47ea551b6bd05c1d",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "CTLFireability": {
-      "state": "untested",
+      "state": "no_successful_run",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
       "options": null,
-      "evidence": [],
-      "properties_sha256": "b6537e05bded04a537265cae23d8ad96e8e6edea48fb18703098e75a2749c09f"
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e80aa7b2ebc4690ca1320d1d"
+      ],
+      "properties_sha256": "b6537e05bded04a537265cae23d8ad96e8e6edea48fb18703098e75a2749c09f",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "TIMEOUT": 1.0
+      }
     },
     "LTLCardinality": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "178de7a928c49d4f245d34248e700e976eb2007ecbc573c4ef9f8899156ba382"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLCardinality",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ab14e5e62572429c9a23a5d3"
+      ],
+      "properties_sha256": "178de7a928c49d4f245d34248e700e976eb2007ecbc573c4ef9f8899156ba382",
+      "result": {
+        "states": "11776",
+        "deadlocks": "390",
+        "verdicts": {
+          "Sudoku-PT-AN03-LTLCardinality-00": true,
+          "Sudoku-PT-AN03-LTLCardinality-01": true,
+          "Sudoku-PT-AN03-LTLCardinality-02": false,
+          "Sudoku-PT-AN03-LTLCardinality-03": true,
+          "Sudoku-PT-AN03-LTLCardinality-04": false,
+          "Sudoku-PT-AN03-LTLCardinality-05": false,
+          "Sudoku-PT-AN03-LTLCardinality-06": true,
+          "Sudoku-PT-AN03-LTLCardinality-07": true,
+          "Sudoku-PT-AN03-LTLCardinality-08": false,
+          "Sudoku-PT-AN03-LTLCardinality-09": false,
+          "Sudoku-PT-AN03-LTLCardinality-10": true,
+          "Sudoku-PT-AN03-LTLCardinality-11": false,
+          "Sudoku-PT-AN03-LTLCardinality-12": false,
+          "Sudoku-PT-AN03-LTLCardinality-13": false,
+          "Sudoku-PT-AN03-LTLCardinality-14": false,
+          "Sudoku-PT-AN03-LTLCardinality-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "Sudoku-PT-AN03-LTLCardinality-00": true,
+            "Sudoku-PT-AN03-LTLCardinality-01": true,
+            "Sudoku-PT-AN03-LTLCardinality-02": false,
+            "Sudoku-PT-AN03-LTLCardinality-03": true,
+            "Sudoku-PT-AN03-LTLCardinality-04": false,
+            "Sudoku-PT-AN03-LTLCardinality-05": false,
+            "Sudoku-PT-AN03-LTLCardinality-06": true,
+            "Sudoku-PT-AN03-LTLCardinality-07": true,
+            "Sudoku-PT-AN03-LTLCardinality-08": false,
+            "Sudoku-PT-AN03-LTLCardinality-09": false,
+            "Sudoku-PT-AN03-LTLCardinality-10": true,
+            "Sudoku-PT-AN03-LTLCardinality-11": false,
+            "Sudoku-PT-AN03-LTLCardinality-12": false,
+            "Sudoku-PT-AN03-LTLCardinality-13": false,
+            "Sudoku-PT-AN03-LTLCardinality-14": false,
+            "Sudoku-PT-AN03-LTLCardinality-15": false
+          },
+          "required_variables": 202.0,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192.0,
+        "state_variables": 96.0,
+        "counting": {
+          "states_and_nodes": 0.04626798629760742,
+          "deadlock_set": 0.08125710487365723,
+          "deadlocks": 0.0026578903198242188
+        },
+        "preparation": {
+          "reduction": 0.00044417381286621094,
+          "ordering": 0.00011181831359863281,
+          "layout": 0.0001690387725830078,
+          "fields": 0.012300968170166016,
+          "domain": 0.001934051513671875,
+          "initial": 0.0017881393432617188,
+          "events": 0.03521394729614258,
+          "grouping": 1.5020370483398438e-05
+        },
+        "exploration": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 270.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 10.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 27.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "540",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 54.0,
+          "initial_floor_places": 0.0,
+          "certificates": 37.0,
+          "discovery_seeds": 54.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0",
+                "Board_0_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_2",
+                "Board_0_0_2",
+                "Board_0_1_2",
+                "Board_0_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0",
+                "Board_1_0_0",
+                "Board_1_1_0",
+                "Board_1_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_2",
+                "Board_1_0_2",
+                "Board_1_1_2",
+                "Board_1_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_0",
+                "Board_2_0_0",
+                "Board_2_1_0",
+                "Board_2_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_2",
+                "Board_2_0_2",
+                "Board_2_1_2",
+                "Board_2_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_0_1",
+                "Board_1_0_1",
+                "Board_2_0_1",
+                "Columns_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_1_1",
+                "Board_1_1_1",
+                "Board_2_1_1",
+                "Columns_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_2_1",
+                "Board_1_2_1",
+                "Board_2_2_1",
+                "Columns_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            }
+          ]
+        },
+        "nodes": 131561.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 207340686.0,
+          "peak_bytes": 223849942.0,
+          "memory_limit": 12884901888.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "operations": 6851.0,
+          "live_nodes": 2531869.0,
+          "tasks": 170119.0,
+          "helped_tasks": 145356.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 1769279793.0,
+              "executed_tasks": 41484.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1751491396.0,
+              "executed_tasks": 42595.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1711957396.0,
+              "executed_tasks": 43424.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1786216646.0,
+              "executed_tasks": 42616.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 380.0,
+          "nodes_created": 2451720.0,
+          "live_nodes_start": 6670.0,
+          "live_nodes_end": 2458390.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 8954.0,
+              "misses": 810147.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63288.0,
+              "misses": 3054738.0,
+              "evictions": 2973093.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 223849942.0,
+        "timings": {
+          "parse": 0.0025780200958251953,
+          "prepare": 0.05679583549499512,
+          "solve": 2.712205171585083,
+          "properties": 8.404321908950806,
+          "diagnostics": 0.009092092514038086,
+          "count_exact": 0.13018298149108887,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 11.408567368984222,
+        "peak_rss_kib": 315996.0,
+        "cpu_seconds": 15.982094
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-ab14e5e62572429c9a23a5d3",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1.0
+      }
     },
     "LTLFireability": {
-      "state": "untested",
+      "state": "selected",
       "model_sha256": "064895796b6201bfb85a70dc3330d72a5d5c1da5ce23c6181ca1303cb81b959c",
-      "options": null,
-      "evidence": [],
-      "properties_sha256": "a7a9d5feda7ef7b4ba34f742be9561e81ccce45f7c0f6b046849a115f39f4936"
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLFireability",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
+      "evidence": [
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-4bb63a4be91bdc493252e2f0"
+      ],
+      "properties_sha256": "a7a9d5feda7ef7b4ba34f742be9561e81ccce45f7c0f6b046849a115f39f4936",
+      "result": {
+        "states": "11776",
+        "deadlocks": "390",
+        "verdicts": {
+          "Sudoku-PT-AN03-LTLFireability-00": false,
+          "Sudoku-PT-AN03-LTLFireability-01": true,
+          "Sudoku-PT-AN03-LTLFireability-02": false,
+          "Sudoku-PT-AN03-LTLFireability-03": false,
+          "Sudoku-PT-AN03-LTLFireability-04": true,
+          "Sudoku-PT-AN03-LTLFireability-05": false,
+          "Sudoku-PT-AN03-LTLFireability-06": true,
+          "Sudoku-PT-AN03-LTLFireability-07": false,
+          "Sudoku-PT-AN03-LTLFireability-08": false,
+          "Sudoku-PT-AN03-LTLFireability-09": false,
+          "Sudoku-PT-AN03-LTLFireability-10": false,
+          "Sudoku-PT-AN03-LTLFireability-11": false,
+          "Sudoku-PT-AN03-LTLFireability-12": false,
+          "Sudoku-PT-AN03-LTLFireability-13": true,
+          "Sudoku-PT-AN03-LTLFireability-14": false,
+          "Sudoku-PT-AN03-LTLFireability-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "Sudoku-PT-AN03-LTLFireability-00": false,
+            "Sudoku-PT-AN03-LTLFireability-01": true,
+            "Sudoku-PT-AN03-LTLFireability-02": false,
+            "Sudoku-PT-AN03-LTLFireability-03": false,
+            "Sudoku-PT-AN03-LTLFireability-04": true,
+            "Sudoku-PT-AN03-LTLFireability-05": false,
+            "Sudoku-PT-AN03-LTLFireability-06": true,
+            "Sudoku-PT-AN03-LTLFireability-07": false,
+            "Sudoku-PT-AN03-LTLFireability-08": false,
+            "Sudoku-PT-AN03-LTLFireability-09": false,
+            "Sudoku-PT-AN03-LTLFireability-10": false,
+            "Sudoku-PT-AN03-LTLFireability-11": false,
+            "Sudoku-PT-AN03-LTLFireability-12": false,
+            "Sudoku-PT-AN03-LTLFireability-13": true,
+            "Sudoku-PT-AN03-LTLFireability-14": false,
+            "Sudoku-PT-AN03-LTLFireability-15": false
+          },
+          "required_variables": 200,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 192,
+        "state_variables": 96,
+        "counting": {
+          "states_and_nodes": 0.045603036880493164,
+          "deadlock_set": 0.07319498062133789,
+          "deadlocks": 0.0021581649780273438
+        },
+        "preparation": {
+          "reduction": 0.0005331039428710938,
+          "ordering": 0.00014591217041015625,
+          "layout": 0.00022101402282714844,
+          "fields": 0.01516103744506836,
+          "domain": 0.002402067184448242,
+          "initial": 0.002209901809692383,
+          "events": 0.0438539981842041,
+          "grouping": 1.9073486328125e-05
+        },
+        "exploration": {
+          "symbolic_images": 270,
+          "symbolic_preimages": 0,
+          "rounds": 10,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 27,
+          "event_groups": 4
+        },
+        "symbolic_total": {
+          "symbolic_images": 270,
+          "symbolic_preimages": 0,
+          "rounds": 10,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0,
+          "relational_events": 27,
+          "event_groups": 4
+        },
+        "reduction": {
+          "variables_before": "540",
+          "variables_after": "192",
+          "paired_variables_after": "192",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 54,
+          "initial_floor_places": 0,
+          "certificates": 37,
+          "discovery_seeds": 54,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Rows_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Rows_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_0_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_1_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_0_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_1_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Board_2_2_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_1",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Cells_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_0_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_1_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_0",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Columns_2_2",
+              "bound": "27",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Rows_0_0",
+                "Board_0_0_0",
+                "Board_0_1_0",
+                "Board_0_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_0_2",
+                "Board_0_0_2",
+                "Board_0_1_2",
+                "Board_0_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_0",
+                "Board_1_0_0",
+                "Board_1_1_0",
+                "Board_1_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_1_2",
+                "Board_1_0_2",
+                "Board_1_1_2",
+                "Board_1_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_0",
+                "Board_2_0_0",
+                "Board_2_1_0",
+                "Board_2_2_0"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Rows_2_2",
+                "Board_2_0_2",
+                "Board_2_1_2",
+                "Board_2_2_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_0_1",
+                "Board_1_0_1",
+                "Board_2_0_1",
+                "Columns_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_1_1",
+                "Board_1_1_1",
+                "Board_2_1_1",
+                "Columns_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Board_0_2_1",
+                "Board_1_2_1",
+                "Board_2_2_1",
+                "Columns_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Cells_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Cells_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_0_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_1_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            },
+            {
+              "places": [
+                "Columns_2_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "27"
+            }
+          ]
+        },
+        "nodes": 131561,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 207340686,
+          "peak_bytes": 223849942,
+          "memory_limit": 12884901888,
+          "collections": 0,
+          "gc_ns": 0,
+          "operations": 6851,
+          "live_nodes": 2531869,
+          "tasks": 172135,
+          "helped_tasks": 147110,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 1773390235,
+              "executed_tasks": 42105
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 1856713810,
+              "executed_tasks": 43504
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 1781425834,
+              "executed_tasks": 42982
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 1723001891,
+              "executed_tasks": 43544
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 380,
+          "nodes_created": 2451720,
+          "live_nodes_start": 6670,
+          "live_nodes_end": 2458390,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 8952,
+              "misses": 810705,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 63302,
+              "misses": 3057541,
+              "evictions": 2973093
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 223849942,
+        "timings": {
+          "parse": 0.0024268627166748047,
+          "prepare": 0.06709909439086914,
+          "solve": 2.769339084625244,
+          "properties": 6.726648807525635,
+          "diagnostics": 0.009404897689819336,
+          "count_exact": 0.1209561824798584,
+          "count_nodes": 0.0
+        }
+      },
+      "resources": {
+        "elapsed_seconds": 9.772774242097512,
+        "peak_rss_kib": 321584,
+        "cpu_seconds": 14.426466
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-other-exams-v1/trial-4bb63a4be91bdc493252e2f0",
+      "code_revision": "34e93bd6b091a9d25b71287508e48e5c4a11fac8",
+      "source_sha256": "fb583aa2eae0088bd52f98b25e01d23ad21c9ca0da4225637de15a9ace541af3",
+      "campaign": "pilot-2026-other-exams-v1",
+      "trial_statuses": {
+        "SOLVED": 1
+      }
     }
   }
 }

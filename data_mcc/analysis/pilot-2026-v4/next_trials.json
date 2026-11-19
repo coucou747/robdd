@@ -1,0 +1,3981 @@
+{
+  "caution": "Do not assume runtime overflow proves unboundedness, or increase all bounds blindly.",
+  "comparison_timeout_budget_seconds": 1440,
+  "coverage_portfolio": {
+    "caution": "In-sample portfolio, selected after observing outcomes; not an unbiased estimate of future coverage.",
+    "four_profile_observed_coverage": 153,
+    "fourth_profile": {
+      "batch-limit": "64",
+      "bound": "auto",
+      "diagnostics": "false",
+      "encoding": "binary",
+      "event-groups": "size",
+      "event-order": "pnml",
+      "group": "1",
+      "memory": "16GiB",
+      "order": "leaf-6",
+      "reduction": "structural",
+      "relation": "local",
+      "strategy": "bfs-frontier",
+      "transition-repr": "auto",
+      "workers": "4"
+    },
+    "missing_pairs": [
+      [
+        "SieveSingleMsgMbox-PT-d0m04",
+        "StateSpace"
+      ]
+    ],
+    "observed_coverage": 152,
+    "profiles": [
+      "frontier_auto",
+      "frontier_global",
+      "block_support"
+    ],
+    "total_observed_coverage": 153
+  },
+  "initial_bound_change": "For uncertified places only, start at max(1, initial). Keep explicit uniform caps and runtime overflow checks. Recompute variable capacity before solving.",
+  "initial_bound_priority": [
+    {
+      "instance": "Angiogenesis-PT-05",
+      "maximum_initial": "5",
+      "model_sha256": "d80fabf15b5f2ae907e0ad957112512f6d3b3198c82fbe4cec23bcff9ae69db2",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "Akt"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "Gab1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "KdStar"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "Pip2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "P3k"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "Pg"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "Pten"
+        }
+      ]
+    },
+    {
+      "instance": "Angiogenesis-PT-10",
+      "maximum_initial": "10",
+      "model_sha256": "496b80b7ec691199c2cb519932673dfa812bc2c67149d149a2cd416780d34d26",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Akt"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Gab1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "KdStar"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Pip2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "P3k"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Pg"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Pten"
+        }
+      ]
+    },
+    {
+      "instance": "BridgeAndVehicles-PT-V04P05N02",
+      "maximum_initial": "5",
+      "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "ROUTE_A"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "CAPACITE"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "ROUTE_B"
+        }
+      ]
+    },
+    {
+      "instance": "BridgeAndVehicles-PT-V10P10N10",
+      "maximum_initial": "10",
+      "model_sha256": "0149f8b101d7b1913c9fcc37b465a26649eaf9731c262719fbad4bc58b5e9793",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "ROUTE_A"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "CAPACITE"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "ROUTE_B"
+        }
+      ]
+    },
+    {
+      "instance": "BugTracking-PT-q3m002",
+      "maximum_initial": "2",
+      "model_sha256": "c8d9cec7c81e0f458e19766fe92005c1bfde5523842da7ab4fe40c15722d3b3d",
+      "offending_places": []
+    },
+    {
+      "instance": "ClientsAndServers-PT-N0002P0",
+      "maximum_initial": "16",
+      "model_sha256": "75f8d36cc95dc42e497c3b4543c629e1749f8a6c2766bc9f189a5767ed4809ab",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "8",
+          "place": "Uf"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "6",
+          "place": "Mi"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "Si"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "16",
+          "place": "Ci"
+        }
+      ]
+    },
+    {
+      "instance": "ClientsAndServers-PT-N0005P0",
+      "maximum_initial": "40",
+      "model_sha256": "33c557e6080ec6f8115e068ecd0f2522c12dfa9972db365abac7c8beeecf120b",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "20",
+          "place": "Uf"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "15",
+          "place": "Mi"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Si"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "Ci"
+        }
+      ]
+    },
+    {
+      "instance": "CloudOpsManagement-PT-00080by00040",
+      "maximum_initial": "80",
+      "model_sha256": "b192ef1a6874caccf57ff52464540e92947582efd622b0209b91a15eaeb683c5",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "OsNotInstalled"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "ScUnavailable"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "80",
+          "place": "Wsr2NotDeployed"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "80",
+          "place": "Wsr1NotDeployed"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "80",
+          "place": "Wsr3NotDeployed"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "80",
+          "place": "Bounder1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "80",
+          "place": "Bounder2"
+        }
+      ]
+    },
+    {
+      "instance": "CloudOpsManagement-PT-02560by01280",
+      "maximum_initial": "2560",
+      "model_sha256": "b2057d2e51d4bd0ec3a502091d339203ec31b82ed61bdb0c961f8fb13b011483",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "1280",
+          "place": "OsNotInstalled"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "1280",
+          "place": "ScUnavailable"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2560",
+          "place": "Wsr2NotDeployed"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2560",
+          "place": "Wsr1NotDeployed"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2560",
+          "place": "Wsr3NotDeployed"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2560",
+          "place": "Bounder1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2560",
+          "place": "Bounder2"
+        }
+      ]
+    },
+    {
+      "instance": "DoubleLock-PT-p1s1",
+      "maximum_initial": "10",
+      "model_sha256": "1020caa1f67f2de23421ce9f45e84c90bb0dca2dba37e2a4b09f315f7fc8ce35",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "l0"
+        }
+      ]
+    },
+    {
+      "instance": "DoubleLock-PT-p3s1",
+      "maximum_initial": "10",
+      "model_sha256": "2a43269a9ce7b9e610352a6c99c39f8544c1a618e210f195029d6b7511efa658",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "l0"
+        }
+      ]
+    },
+    {
+      "instance": "ERK-PT-000010",
+      "maximum_initial": "10",
+      "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Raf1Star"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "RKIP"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "ERK"
+        }
+      ]
+    },
+    {
+      "instance": "ERK-PT-000100",
+      "maximum_initial": "100",
+      "model_sha256": "03610fd5a1037c696a3f9b91784f9946442f4d5e9e59c8e2d37792d0caa07892",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "100",
+          "place": "Raf1Star"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "100",
+          "place": "RKIP"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "100",
+          "place": "ERK"
+        }
+      ]
+    },
+    {
+      "instance": "FMS-PT-00002",
+      "maximum_initial": "3",
+      "model_sha256": "47e455192c65da3265a5274a1c892af6ef58a290aa27b20d43a651a612bc7ca5",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P2"
+        }
+      ]
+    },
+    {
+      "instance": "FMS-PT-00020",
+      "maximum_initial": "20",
+      "model_sha256": "50c9a6f15d03029b80531954587b313fb2b32b97f1a07862fec99e44ded85213",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "20",
+          "place": "P1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "20",
+          "place": "P2"
+        }
+      ]
+    },
+    {
+      "instance": "FileSystem-PT-N02I05B05",
+      "maximum_initial": "2",
+      "model_sha256": "6efd33988dc4f3994e5e6bb2c65baff16d0f4c7c838a43648049023e8e0129bd",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "idle"
+        }
+      ]
+    },
+    {
+      "instance": "FunctionPointer-PT-a002",
+      "maximum_initial": "2",
+      "model_sha256": "6002e992e719da691742db55ac311fdbd6a4d3dc57f9e5c430132eeae046c6c1",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "l0"
+        }
+      ]
+    },
+    {
+      "instance": "FunctionPointer-PT-a004",
+      "maximum_initial": "4",
+      "model_sha256": "964ca40fbf913693e47f11fcb703d94c2c3796e598db8752fbbcae4634b6a74d",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "l0"
+        }
+      ]
+    },
+    {
+      "instance": "GPPP-PT-C0001N0000000001",
+      "maximum_initial": "7",
+      "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "ATP"
+        }
+      ]
+    },
+    {
+      "instance": "GPPP-PT-C0001N0000000010",
+      "maximum_initial": "40",
+      "model_sha256": "0eaa132ba14ee7f9be26b0093c1d9f9796d6fff0fea026093ff067e8521d6648",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "ATP"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "GSSG"
+        }
+      ]
+    },
+    {
+      "instance": "HospitalTriage-PT-none",
+      "maximum_initial": "4",
+      "model_sha256": "eea953aef588346f92468c7bbbc004e54469cd7672f4410571edd27b39721b1f",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "P24"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P26"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P27"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P38"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "P44"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "P56"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "P88"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P117"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P127"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "P163"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "P171"
+        }
+      ]
+    },
+    {
+      "instance": "HouseConstruction-PT-00002",
+      "maximum_initial": "2",
+      "model_sha256": "fd680dc9fc930cfaa3010ff9f3351ace965a190cb14a2be52b69e1977b2475a4",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "p1"
+        }
+      ]
+    },
+    {
+      "instance": "HouseConstruction-PT-00005",
+      "maximum_initial": "5",
+      "model_sha256": "6e8b98a63cf8e2c7098e4dee363032d763a37dfd1d2b22808174ad758652b621",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "p1"
+        }
+      ]
+    },
+    {
+      "instance": "IOTPpurchase-PT-C03M03P03D03",
+      "maximum_initial": "3",
+      "model_sha256": "15f521b57c2854da31fe00411b2129a521b924ce7d16e4205d54dfa57585e1f8",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "ConsumerOffer_p1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "DeliveryHandlerDelivery_p8_0"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "MerchantOffer_p2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "PaymentHandlerPayment_p5_0"
+        }
+      ]
+    },
+    {
+      "instance": "IOTPpurchase-PT-C05M04P03D02",
+      "maximum_initial": "5",
+      "model_sha256": "1dbaa871a3a2639db95257b4c45c8e58da28296a9e0994082d0f1b77d51098e6",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "ConsumerOffer_p1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "DeliveryHandlerDelivery_p8_0"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "MerchantOffer_p2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "PaymentHandlerPayment_p5_0"
+        }
+      ]
+    },
+    {
+      "instance": "LeafsetExtension-PT-S16C2",
+      "maximum_initial": "2",
+      "model_sha256": "1baba649cc5d87037334a7377962f3279ea34e00caed720ba3a99cc4430e084a",
+      "offending_places": []
+    },
+    {
+      "instance": "MAPK-PT-00040",
+      "maximum_initial": "40",
+      "model_sha256": "274fe4ee3a0f5562a2ba0dfa0022126dc2e3aa9d71167484fc7c6881047ecd13",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "20",
+          "place": "MEK"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "20",
+          "place": "Phase2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "30",
+          "place": "Phase3"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "30",
+          "place": "ERK"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "Raf"
+        }
+      ]
+    },
+    {
+      "instance": "MAPK-PT-00080",
+      "maximum_initial": "80",
+      "model_sha256": "956a7ff62bc081eff3b0872f40a2bd56c9218bc3e5a8237b9c9aa014196d24e8",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "MEK"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "40",
+          "place": "Phase2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "60",
+          "place": "Phase3"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "60",
+          "place": "ERK"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "80",
+          "place": "Raf"
+        }
+      ]
+    },
+    {
+      "instance": "Medical-PT-02",
+      "maximum_initial": "2",
+      "model_sha256": "09cea87656240ff4e50766036fc499c9b206d3b55c5b64641e328ebfdf93f873",
+      "offending_places": []
+    },
+    {
+      "instance": "MultiCrashLeafsetExtension-PT-S16C02",
+      "maximum_initial": "2",
+      "model_sha256": "408bb14f12509409a86b5d6fc31a32b659e0e0bc24beebc63aa5e732bcb5177c",
+      "offending_places": []
+    },
+    {
+      "instance": "Murphy-PT-D1N010",
+      "maximum_initial": "10",
+      "model_sha256": "e461235b8a59e1680e91b58ba9aa49cf4ff28a6b04007c2a2d434b2da190fddd",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "p1_1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "p1_2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "p5_1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "p5_2"
+        }
+      ]
+    },
+    {
+      "instance": "Murphy-PT-D2N050",
+      "maximum_initial": "50",
+      "model_sha256": "e587b5c36e3e55380b73d299b9d4a35f6262de6414e2e60124b87e440277fa36",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "50",
+          "place": "p1_1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "50",
+          "place": "p1_2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "50",
+          "place": "p1_3"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "p5_1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "p5_2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "p5_3"
+        }
+      ]
+    },
+    {
+      "instance": "PGCD-PT-D02N005",
+      "maximum_initial": "5",
+      "model_sha256": "aa356ed6d0f8642d3edecc978c3cce05b8d722716bbb3e08743bdc5b42000a6b",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "p1_1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "p1_2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "p1_3"
+        }
+      ]
+    },
+    {
+      "instance": "PGCD-PT-D02N006",
+      "maximum_initial": "6",
+      "model_sha256": "dd8c4b692fc3396942940efb638fdabca4d146a8ec22cd2740eaee8b2dfe65ac",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "6",
+          "place": "p1_1"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "6",
+          "place": "p1_2"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "6",
+          "place": "p1_3"
+        }
+      ]
+    },
+    {
+      "instance": "PhaseVariation-PT-D02CS010",
+      "maximum_initial": "3",
+      "model_sha256": "3e79ed6a72539e881748c8ef74d8c50ab28145cf0086400a36c2888233cff437",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "pool__1_1_"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "pool__1_2_"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "pool__2_1_"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "pool__2_2_"
+        }
+      ]
+    },
+    {
+      "instance": "PhaseVariation-PT-D02CS100",
+      "maximum_initial": "26",
+      "model_sha256": "2e2eda028b24048106b3f0c4a20a3825e93986fa2df49f96a191a932d480b2ab",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "25",
+          "place": "pool__1_1_"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "26",
+          "place": "pool__1_2_"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "26",
+          "place": "pool__2_1_"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "26",
+          "place": "pool__2_2_"
+        }
+      ]
+    },
+    {
+      "instance": "PolyORBLF-PT-S04J04T06",
+      "maximum_initial": "10",
+      "model_sha256": "e1f62bd166a20fde05e95045ca042abf46a44b8ce74239d93a058dbc9160ceaa",
+      "offending_places": []
+    },
+    {
+      "instance": "PolyORBNT-PT-S05J60",
+      "maximum_initial": "10",
+      "model_sha256": "8f111d73200cbe4383503a6b754b41eb31abe44b7f4c551f33c68c2860c76d87",
+      "offending_places": []
+    },
+    {
+      "instance": "RobotManipulation-PT-00002",
+      "maximum_initial": "5",
+      "model_sha256": "31e85520962feba2c10d2cdf25e179c319d382a640e861f879e048541464326d",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "r_stopped"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "access"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "p_i1"
+        }
+      ]
+    },
+    {
+      "instance": "RobotManipulation-PT-00050",
+      "maximum_initial": "101",
+      "model_sha256": "a49d6fe53b5c5102f64b2afc9e79a68dc9481eed483da868b49113fcc6a61202",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "100",
+          "place": "r_stopped"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "100",
+          "place": "access"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "101",
+          "place": "p_i1"
+        }
+      ]
+    },
+    {
+      "instance": "SatelliteMemory-PT-X00100Y0003",
+      "maximum_initial": "100",
+      "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "p10"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "100",
+          "place": "p4"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "97",
+          "place": "p9"
+        }
+      ]
+    },
+    {
+      "instance": "SatelliteMemory-PT-X01000Y0032",
+      "maximum_initial": "1000",
+      "model_sha256": "4623312290707a808de565b364cdd319904320bcc2a3273cd0b8bd3ee87b537c",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "32",
+          "place": "p10"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "1000",
+          "place": "p4"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "968",
+          "place": "p9"
+        }
+      ]
+    },
+    {
+      "instance": "SmallOperatingSystem-PT-MT0256DC0064",
+      "maximum_initial": "256",
+      "model_sha256": "6b2fdb3e5de16a59e710b4cdf22361efa7688ffb113a5f11220f580e0c2b27af",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "256",
+          "place": "TaskOnDisk"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "256",
+          "place": "FreeMemSegment"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "64",
+          "place": "DiskControllerUnit"
+        }
+      ]
+    },
+    {
+      "instance": "SmallOperatingSystem-PT-MT4096DC1024",
+      "maximum_initial": "4096",
+      "model_sha256": "eecab509b78825188daf729411f5581c4455d6422bd6bb6b9a04cda31d83400e",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4096",
+          "place": "TaskOnDisk"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4096",
+          "place": "FreeMemSegment"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "1024",
+          "place": "DiskControllerUnit"
+        }
+      ]
+    },
+    {
+      "instance": "SwimmingPool-PT-01",
+      "maximum_initial": "20",
+      "model_sha256": "62feeb02b1b770e8a6211e9dce5d9a663072eb494573165527f8279bc53a774a",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "20",
+          "place": "Out"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "Cabins"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "15",
+          "place": "Bags"
+        }
+      ]
+    },
+    {
+      "instance": "SwimmingPool-PT-07",
+      "maximum_initial": "140",
+      "model_sha256": "1c29a3eda2b64063d3f9e2b97555da5f081e39a4b9165260507940a0b72da9b3",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "140",
+          "place": "Out"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "70",
+          "place": "Cabins"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "105",
+          "place": "Bags"
+        }
+      ]
+    },
+    {
+      "instance": "Szymanski-PT-a02",
+      "maximum_initial": "2",
+      "model_sha256": "d60e8ddcd242812bad461e086e1de372c1c15946abc86c0feb292fbcba473510",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "l0"
+        }
+      ]
+    },
+    {
+      "instance": "Szymanski-PT-a04",
+      "maximum_initial": "4",
+      "model_sha256": "f7ee095570e1ec6b83eb56468c253f1cf18feb33e6c96e030c877b789f298c61",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "l0"
+        }
+      ]
+    },
+    {
+      "instance": "TCPcondis-PT-05",
+      "maximum_initial": "5",
+      "model_sha256": "19777f29a6c54d78be26adfb234c91f149320cc9921f7451c9ddd8b95eaa6d6b",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "CLOSED"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "5",
+          "place": "xCLOSED"
+        }
+      ]
+    },
+    {
+      "instance": "TCPcondis-PT-10",
+      "maximum_initial": "10",
+      "model_sha256": "c5335aaf556be37f19383f07652d7769a0a66232bd2ee69f7c1d8bff5d0e75e5",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "CLOSED"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "10",
+          "place": "xCLOSED"
+        }
+      ]
+    },
+    {
+      "instance": "TwoPhaseLocking-PT-nC00004vD",
+      "maximum_initial": "4",
+      "model_sha256": "c2c1966971576a48887f303b1c40fc6a31570e2f435cc976d1cd958dd33c1957",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "resB"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "resA"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "Clients"
+        }
+      ]
+    },
+    {
+      "instance": "TwoPhaseLocking-PT-nC00004vN",
+      "maximum_initial": "4",
+      "model_sha256": "9ec862381fd8c2418b6c49337bb612defb455408c87e5f53400ccc4396f71846",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "resB"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "2",
+          "place": "resA"
+        },
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "Clients"
+        }
+      ]
+    },
+    {
+      "instance": "UtilityControlRoom-PT-Z2T3N04",
+      "maximum_initial": "3",
+      "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "3",
+          "place": "Idles"
+        }
+      ]
+    },
+    {
+      "instance": "UtilityControlRoom-PT-Z2T4N02",
+      "maximum_initial": "4",
+      "model_sha256": "d7d5dd4c351c1245e00e745813a2e841dfca7849c014cecd9847a50c0bbe3679",
+      "offending_places": [
+        {
+          "bound": "1",
+          "certificate": false,
+          "initial": "4",
+          "place": "Idles"
+        }
+      ]
+    }
+  ],
+  "isolation": "cgroup-v2 16GiB, 4 workers, one process at a time. Commands are recorded worker argv, not a standalone cgroup runner.",
+  "new_campaign_required_for_solver_changes": true,
+  "objective": "Confirm marginal coverage gains in fresh cgroup-v2 processes before selecting a default portfolio.",
+  "repeated_comparisons": [
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CircadianClock-PT-000100/CircadianClock-PT-000100/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CircadianClock-PT-000100",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-4e39546d13b7efd8d7d241aa/result.json",
+      "profile": "block_support",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CircadianClock-PT-000100/CircadianClock-PT-000100/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "CircadianClock-PT-000100",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-0bc138b849df66e94acf05b1/result.json",
+      "profile": "block_support",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CircadianClock-PT-000100/CircadianClock-PT-000100/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "CircadianClock-PT-000100",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-0bc138b849df66e94acf05b1/result.json",
+      "profile": "block_support",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CircadianClock-PT-000100/CircadianClock-PT-000100/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CircadianClock-PT-000100",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-4e39546d13b7efd8d7d241aa/result.json",
+      "profile": "block_support",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CircadianClock-PT-000100/CircadianClock-PT-000100/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CircadianClock-PT-000100",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-4e39546d13b7efd8d7d241aa/result.json",
+      "profile": "block_support",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CircadianClock-PT-000100/CircadianClock-PT-000100/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "CircadianClock-PT-000100",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-0bc138b849df66e94acf05b1/result.json",
+      "profile": "block_support",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/HexagonalGrid-PT-126/HexagonalGrid-PT-126/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "chaining",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "HexagonalGrid-PT-126",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "chaining",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-da3a5285cf385b0a595badf0/result.json",
+      "profile": "chaining",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/HexagonalGrid-PT-126/HexagonalGrid-PT-126/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "HexagonalGrid-PT-126",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-3c8f5aaf13e809748542625d/result.json",
+      "profile": "chaining",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/HexagonalGrid-PT-126/HexagonalGrid-PT-126/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "HexagonalGrid-PT-126",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-3c8f5aaf13e809748542625d/result.json",
+      "profile": "chaining",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/HexagonalGrid-PT-126/HexagonalGrid-PT-126/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "chaining",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "HexagonalGrid-PT-126",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "chaining",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-da3a5285cf385b0a595badf0/result.json",
+      "profile": "chaining",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/HexagonalGrid-PT-126/HexagonalGrid-PT-126/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "chaining",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "HexagonalGrid-PT-126",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "chaining",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-da3a5285cf385b0a595badf0/result.json",
+      "profile": "chaining",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/HexagonalGrid-PT-126/HexagonalGrid-PT-126/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "HexagonalGrid-PT-126",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-3c8f5aaf13e809748542625d/result.json",
+      "profile": "chaining",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CSRepetitions-PT-03/CSRepetitions-PT-03/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CSRepetitions-PT-03",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-e0afe69989e8918706ee3f52/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CSRepetitions-PT-03/CSRepetitions-PT-03/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CSRepetitions-PT-03",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-785aae8d5e5ae917e3c8c7ac/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CSRepetitions-PT-03/CSRepetitions-PT-03/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CSRepetitions-PT-03",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-785aae8d5e5ae917e3c8c7ac/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CSRepetitions-PT-03/CSRepetitions-PT-03/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CSRepetitions-PT-03",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-e0afe69989e8918706ee3f52/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CSRepetitions-PT-03/CSRepetitions-PT-03/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CSRepetitions-PT-03",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-e0afe69989e8918706ee3f52/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/CSRepetitions-PT-03/CSRepetitions-PT-03/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "CSRepetitions-PT-03",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-785aae8d5e5ae917e3c8c7ac/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/FireWire-PT-01/FireWire-PT-01/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "FireWire-PT-01",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-a82157b84b4dd7497b98c896/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/FireWire-PT-01/FireWire-PT-01/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "FireWire-PT-01",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-ff3718a2f5708fe3dce82bd1/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/FireWire-PT-01/FireWire-PT-01/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "FireWire-PT-01",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-ff3718a2f5708fe3dce82bd1/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/FireWire-PT-01/FireWire-PT-01/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "FireWire-PT-01",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-a82157b84b4dd7497b98c896/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/FireWire-PT-01/FireWire-PT-01/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "FireWire-PT-01",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-a82157b84b4dd7497b98c896/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/FireWire-PT-01/FireWire-PT-01/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "FireWire-PT-01",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-ff3718a2f5708fe3dce82bd1/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Diffusion2D-PT-D05N010/Diffusion2D-PT-D05N010/model.pnml",
+        "--exam",
+        "ReachabilityDeadlock",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "ReachabilityDeadlock",
+      "instance": "Diffusion2D-PT-D05N010",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-efe3627f76a65d2383ab4e0c/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Diffusion2D-PT-D05N010/Diffusion2D-PT-D05N010/model.pnml",
+        "--exam",
+        "ReachabilityDeadlock",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "ReachabilityDeadlock",
+      "instance": "Diffusion2D-PT-D05N010",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-2d391b24760b2d6fcba43e41/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Diffusion2D-PT-D05N010/Diffusion2D-PT-D05N010/model.pnml",
+        "--exam",
+        "ReachabilityDeadlock",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "ReachabilityDeadlock",
+      "instance": "Diffusion2D-PT-D05N010",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-2d391b24760b2d6fcba43e41/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Diffusion2D-PT-D05N010/Diffusion2D-PT-D05N010/model.pnml",
+        "--exam",
+        "ReachabilityDeadlock",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "ReachabilityDeadlock",
+      "instance": "Diffusion2D-PT-D05N010",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-efe3627f76a65d2383ab4e0c/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Diffusion2D-PT-D05N010/Diffusion2D-PT-D05N010/model.pnml",
+        "--exam",
+        "ReachabilityDeadlock",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "ReachabilityDeadlock",
+      "instance": "Diffusion2D-PT-D05N010",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-efe3627f76a65d2383ab4e0c/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Diffusion2D-PT-D05N010/Diffusion2D-PT-D05N010/model.pnml",
+        "--exam",
+        "ReachabilityDeadlock",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "ReachabilityDeadlock",
+      "instance": "Diffusion2D-PT-D05N010",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-2d391b24760b2d6fcba43e41/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Parking-PT-208/Parking-PT-208/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "Parking-PT-208",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-b2bf55e75396577425053e32/result.json",
+      "profile": "block_support",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Parking-PT-208/Parking-PT-208/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Parking-PT-208",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-d9e310db52574cbe4c39d61e/result.json",
+      "profile": "block_support",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Parking-PT-208/Parking-PT-208/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Parking-PT-208",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-d9e310db52574cbe4c39d61e/result.json",
+      "profile": "block_support",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Parking-PT-208/Parking-PT-208/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "Parking-PT-208",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-b2bf55e75396577425053e32/result.json",
+      "profile": "block_support",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Parking-PT-208/Parking-PT-208/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "Parking-PT-208",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-b2bf55e75396577425053e32/result.json",
+      "profile": "block_support",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Parking-PT-208/Parking-PT-208/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Parking-PT-208",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-d9e310db52574cbe4c39d61e/result.json",
+      "profile": "block_support",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Kanban-PT-00005/Kanban-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Kanban-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-a20c9bdb2ec90db03356b19d/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Kanban-PT-00005/Kanban-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Kanban-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-0ba542751e2d419aa7755cdc/result.json",
+      "profile": "frontier_global",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Kanban-PT-00005/Kanban-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Kanban-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-0ba542751e2d419aa7755cdc/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Kanban-PT-00005/Kanban-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Kanban-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-a20c9bdb2ec90db03356b19d/result.json",
+      "profile": "frontier_global",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Kanban-PT-00005/Kanban-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Kanban-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-a20c9bdb2ec90db03356b19d/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/Kanban-PT-00005/Kanban-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "global",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "relation",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "Kanban-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "global",
+        "strategy": "bfs-frontier",
+        "transition-repr": "relation",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-0ba542751e2d419aa7755cdc/result.json",
+      "profile": "frontier_global",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/SupplyChain-PT-00005/SupplyChain-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "SupplyChain-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-21b9191df53f67a531bab3b2/result.json",
+      "profile": "block_support",
+      "repeat": 1,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/SupplyChain-PT-00005/SupplyChain-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "SupplyChain-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-cea407b84ac9fcb08ae4c2ef/result.json",
+      "profile": "block_support",
+      "repeat": 1,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/SupplyChain-PT-00005/SupplyChain-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "SupplyChain-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-cea407b84ac9fcb08ae4c2ef/result.json",
+      "profile": "block_support",
+      "repeat": 2,
+      "role": "baseline",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/SupplyChain-PT-00005/SupplyChain-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "SupplyChain-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-21b9191df53f67a531bab3b2/result.json",
+      "profile": "block_support",
+      "repeat": 2,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/SupplyChain-PT-00005/SupplyChain-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "block-closure",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "support"
+      ],
+      "exam": "StateSpace",
+      "instance": "SupplyChain-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "support",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "block-closure",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-21b9191df53f67a531bab3b2/result.json",
+      "profile": "block_support",
+      "repeat": 3,
+      "role": "alternative",
+      "timeout_seconds": 30
+    },
+    {
+      "command": [
+        "/home/maxime/Documents/Projects/fourinarow/_build/default/bin/mcc.exe",
+        "--child",
+        "data_mcc/corpus/2026/SupplyChain-PT-00005/SupplyChain-PT-00005/model.pnml",
+        "--exam",
+        "StateSpace",
+        "--workers",
+        "4",
+        "--timeout",
+        "30",
+        "--memory",
+        "16GiB",
+        "--strategy",
+        "bfs-frontier",
+        "--relation",
+        "local",
+        "--encoding",
+        "binary",
+        "--order",
+        "pnml",
+        "--group",
+        "8",
+        "--transition-repr",
+        "auto",
+        "--event-order",
+        "pnml",
+        "--event-groups",
+        "size"
+      ],
+      "exam": "StateSpace",
+      "instance": "SupplyChain-PT-00005",
+      "options": {
+        "batch-limit": "64",
+        "bound": "auto",
+        "diagnostics": "false",
+        "encoding": "binary",
+        "event-groups": "size",
+        "event-order": "pnml",
+        "group": "8",
+        "memory": "16GiB",
+        "order": "pnml",
+        "reduction": "structural",
+        "relation": "local",
+        "strategy": "bfs-frontier",
+        "transition-repr": "auto",
+        "workers": "4"
+      },
+      "prior_run": "data_mcc/runs/pilot-2026-v4/trial-cea407b84ac9fcb08ae4c2ef/result.json",
+      "profile": "block_support",
+      "repeat": 3,
+      "role": "baseline",
+      "timeout_seconds": 30
+    }
+  ],
+  "runtime_bound_candidates": [
+    {
+      "instance": "CANConstruction-PT-005",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "CryptoMiner-PT-D03N000",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "CryptoMiner-PT-D05N000",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "DoubleExponent-PT-001",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "DoubleExponent-PT-002",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "GlobalResAllocation-PT-03",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "HirschbergSinclair-PT-05",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "Planning-PT-none",
+      "maximum_initial": "1"
+    },
+    {
+      "instance": "SemanticWebServices-PT-S064P06",
+      "maximum_initial": "1"
+    }
+  ],
+  "selection_bias": "Fastest observed rescue profile per pair is selected for confirmation only. Run order alternates; do not call this profile optimal.",
+  "source_campaign": "pilot-2026-v4",
+  "status": "proposal_only_not_executed",
+  "untried_examinations": [
+    "OneSafe",
+    "StableMarking",
+    "QuasiLiveness",
+    "Liveness",
+    "UpperBounds",
+    "ReachabilityCardinality",
+    "ReachabilityFireability",
+    "CTLCardinality",
+    "CTLFireability",
+    "LTLCardinality",
+    "LTLFireability"
+  ]
+}

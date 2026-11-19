@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "executable_sha256": "d28a9857a5745a4c1ebd8b58da6e2a3dd23f26b29d96c6d3730193ef50f4b82b",
+  "benchmark": "counting-optimization.json",
+  "matched_solved_trials": 12,
+  "checks": [
+    "dune build @all",
+    "dune runtest test_mcc",
+    "dune exec test/test_c_count.exe",
+    "dune exec test/test_count_nodes.exe",
+    "dune exec test/test_c68mt.exe",
+    "dune exec test/test_c68mt_internal.exe",
+    "23 analysis_mcc unit tests",
+    "3 real converter tests",
+    "git diff --check",
+    "local Markdown links",
+    "measured executable matches current build",
+    "v5 and v6 campaign digests unchanged"
+  ],
+  "cgroup_confirmation_run": false
+}

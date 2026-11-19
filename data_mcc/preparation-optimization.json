@@ -1,0 +1,429 @@
+{
+  "status": "passed",
+  "measurement_scope": "Local serial A/B, fresh processes, 4 workers, RLIMIT_AS 16GiB. Not cgroup selection evidence.",
+  "repetitions": 3,
+  "baseline_sha256": "2e4244272c61e141c6f1d6a4aea35b73835c686520415932c0dbaac763d0590a",
+  "optimized_sha256": "2ea7d0f921732bb4ca0311adc6734c50d45fd9cebf7b09a8176cc4bce0116a2e",
+  "source_archive_sha256": "4bbc34f25ff93ea11f8db5235d2bcb707fb9f5564eeaeca461279f7660206a00",
+  "summary": [
+    {
+      "instance": "Kanban-PT-00005",
+      "baseline_prepare": {
+        "n": 3,
+        "median": 28.38013505935669,
+        "minimum": 28.061288118362427,
+        "maximum": 29.99934482574463,
+        "median_absolute_deviation": 0.3188469409942627
+      },
+      "optimized_prepare": {
+        "n": 3,
+        "median": 1.6923890113830566,
+        "minimum": 1.5544359683990479,
+        "maximum": 1.699294090270996,
+        "median_absolute_deviation": 0.006905078887939453
+      },
+      "preparation_speedup": 16.769274007613554,
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      }
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "baseline_prepare": {
+        "n": 3,
+        "median": 24.97706699371338,
+        "minimum": 23.49644708633423,
+        "maximum": 26.03667402267456,
+        "median_absolute_deviation": 1.0596070289611816
+      },
+      "optimized_prepare": {
+        "n": 3,
+        "median": 2.5923521518707275,
+        "minimum": 2.5386910438537598,
+        "maximum": 2.638788938522339,
+        "median_absolute_deviation": 0.04643678665161133
+      },
+      "preparation_speedup": 9.634905109511875,
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      }
+    }
+  ],
+  "trials": [
+    {
+      "instance": "Kanban-PT-00005",
+      "role": "baseline",
+      "repeat": 1,
+      "run": "data_mcc/runs/preparation-opt/bench/Kanban-PT-00005/1-baseline",
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      },
+      "timings": {
+        "parse": 0.0013289451599121094,
+        "prepare": 28.38013505935669,
+        "solve": 0.6511480808258057,
+        "properties": 0.07242298126220703,
+        "diagnostics": 0.07207489013671875,
+        "count_exact": 0.008950948715209961,
+        "count_nodes": 0.0004019737243652344
+      },
+      "preparation": null,
+      "wall_seconds": 29.60742425895296,
+      "cpu_seconds": 81.58498,
+      "peak_rss_kib": 4675984
+    },
+    {
+      "instance": "Kanban-PT-00005",
+      "role": "optimized",
+      "repeat": 1,
+      "run": "data_mcc/runs/preparation-opt/bench/Kanban-PT-00005/1-optimized",
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      },
+      "timings": {
+        "parse": 0.001444101333618164,
+        "prepare": 1.5544359683990479,
+        "solve": 0.7235949039459229,
+        "properties": 0.0037190914154052734,
+        "diagnostics": 0.004088163375854492,
+        "count_exact": 0.007166862487792969,
+        "count_nodes": 0.0004968643188476562
+      },
+      "preparation": {
+        "reduction": 9.799003601074219e-05,
+        "ordering": 1.9073486328125e-06,
+        "layout": 1.0967254638671875e-05,
+        "fields": 1.4039661884307861,
+        "domain": 0.0037529468536376953,
+        "initial": 0.011504888534545898,
+        "events": 0.12087011337280273,
+        "grouping": 3.600120544433594e-05
+      },
+      "wall_seconds": 2.3418485310394317,
+      "cpu_seconds": 6.261282,
+      "peak_rss_kib": 289624
+    },
+    {
+      "instance": "Kanban-PT-00005",
+      "role": "optimized",
+      "repeat": 2,
+      "run": "data_mcc/runs/preparation-opt/bench/Kanban-PT-00005/2-optimized",
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      },
+      "timings": {
+        "parse": 0.0014159679412841797,
+        "prepare": 1.6923890113830566,
+        "solve": 0.700998067855835,
+        "properties": 0.0037488937377929688,
+        "diagnostics": 0.004149913787841797,
+        "count_exact": 0.0073239803314208984,
+        "count_nodes": 0.0004379749298095703
+      },
+      "preparation": {
+        "reduction": 0.00011610984802246094,
+        "ordering": 2.86102294921875e-06,
+        "layout": 1.0967254638671875e-05,
+        "fields": 1.4499061107635498,
+        "domain": 0.0038650035858154297,
+        "initial": 0.012573957443237305,
+        "events": 0.2143259048461914,
+        "grouping": 4.1961669921875e-05
+      },
+      "wall_seconds": 2.4633709869813174,
+      "cpu_seconds": 6.555725000000001,
+      "peak_rss_kib": 281348
+    },
+    {
+      "instance": "Kanban-PT-00005",
+      "role": "baseline",
+      "repeat": 2,
+      "run": "data_mcc/runs/preparation-opt/bench/Kanban-PT-00005/2-baseline",
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      },
+      "timings": {
+        "parse": 0.001435995101928711,
+        "prepare": 28.061288118362427,
+        "solve": 0.539294958114624,
+        "properties": 0.06306600570678711,
+        "diagnostics": 0.06384706497192383,
+        "count_exact": 0.007235050201416016,
+        "count_nodes": 0.00043487548828125
+      },
+      "preparation": null,
+      "wall_seconds": 29.08652539900504,
+      "cpu_seconds": 82.909744,
+      "peak_rss_kib": 4680060
+    },
+    {
+      "instance": "Kanban-PT-00005",
+      "role": "baseline",
+      "repeat": 3,
+      "run": "data_mcc/runs/preparation-opt/bench/Kanban-PT-00005/3-baseline",
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      },
+      "timings": {
+        "parse": 0.0015420913696289062,
+        "prepare": 29.99934482574463,
+        "solve": 0.6796350479125977,
+        "properties": 0.07163214683532715,
+        "diagnostics": 0.0735321044921875,
+        "count_exact": 0.008462905883789062,
+        "count_nodes": 0.0006170272827148438
+      },
+      "preparation": null,
+      "wall_seconds": 31.254513792926446,
+      "cpu_seconds": 88.439431,
+      "peak_rss_kib": 4818972
+    },
+    {
+      "instance": "Kanban-PT-00005",
+      "role": "optimized",
+      "repeat": 3,
+      "run": "data_mcc/runs/preparation-opt/bench/Kanban-PT-00005/3-optimized",
+      "result": {
+        "states": "2546432",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 150,
+        "state_variables": 75
+      },
+      "timings": {
+        "parse": 0.0015189647674560547,
+        "prepare": 1.699294090270996,
+        "solve": 0.851207971572876,
+        "properties": 0.003993034362792969,
+        "diagnostics": 0.003923177719116211,
+        "count_exact": 0.00771784782409668,
+        "count_nodes": 0.0003390312194824219
+      },
+      "preparation": {
+        "reduction": 9.799003601074219e-05,
+        "ordering": 1.9073486328125e-06,
+        "layout": 1.0967254638671875e-05,
+        "fields": 1.421194076538086,
+        "domain": 0.004236936569213867,
+        "initial": 0.015384197235107422,
+        "events": 0.2444448471069336,
+        "grouping": 5.4836273193359375e-05
+      },
+      "wall_seconds": 2.621418979950249,
+      "cpu_seconds": 7.015545,
+      "peak_rss_kib": 282904
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "role": "baseline",
+      "repeat": 1,
+      "run": "data_mcc/runs/preparation-opt/bench/Diffusion2D-PT-D05N010/1-baseline",
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      },
+      "timings": {
+        "parse": 0.007303953170776367,
+        "prepare": 23.49644708633423,
+        "solve": 0.6616220474243164,
+        "properties": 0.10038304328918457,
+        "diagnostics": 0.05532693862915039,
+        "count_exact": 0.03194403648376465,
+        "count_nodes": 0.0005221366882324219
+      },
+      "preparation": null,
+      "wall_seconds": 24.571634748019278,
+      "cpu_seconds": 65.093719,
+      "peak_rss_kib": 2140728
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "role": "optimized",
+      "repeat": 1,
+      "run": "data_mcc/runs/preparation-opt/bench/Diffusion2D-PT-D05N010/1-optimized",
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      },
+      "timings": {
+        "parse": 0.007294893264770508,
+        "prepare": 2.638788938522339,
+        "solve": 0.526324987411499,
+        "properties": 0.003637075424194336,
+        "diagnostics": 0.004170894622802734,
+        "count_exact": 0.027712106704711914,
+        "count_nodes": 0.0005121231079101562
+      },
+      "preparation": {
+        "reduction": 0.0023849010467529297,
+        "ordering": 2.1457672119140625e-06,
+        "layout": 0.00010585784912109375,
+        "fields": 0.9556469917297363,
+        "domain": 0.025155067443847656,
+        "initial": 0.029248952865600586,
+        "events": 1.62139892578125,
+        "grouping": 0.0003650188446044922
+      },
+      "wall_seconds": 3.2578796909656376,
+      "cpu_seconds": 7.418042,
+      "peak_rss_kib": 283428
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "role": "optimized",
+      "repeat": 2,
+      "run": "data_mcc/runs/preparation-opt/bench/Diffusion2D-PT-D05N010/2-optimized",
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      },
+      "timings": {
+        "parse": 0.007017850875854492,
+        "prepare": 2.5923521518707275,
+        "solve": 0.5411360263824463,
+        "properties": 0.003902912139892578,
+        "diagnostics": 0.004064798355102539,
+        "count_exact": 0.028376102447509766,
+        "count_nodes": 0.0004031658172607422
+      },
+      "preparation": {
+        "reduction": 0.0024268627166748047,
+        "ordering": 3.0994415283203125e-06,
+        "layout": 0.0001049041748046875,
+        "fields": 1.0488030910491943,
+        "domain": 0.026302099227905273,
+        "initial": 0.02894878387451172,
+        "events": 1.4810070991516113,
+        "grouping": 0.00032019615173339844
+      },
+      "wall_seconds": 3.226375632919371,
+      "cpu_seconds": 7.5934930000000005,
+      "peak_rss_kib": 261460
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "role": "baseline",
+      "repeat": 2,
+      "run": "data_mcc/runs/preparation-opt/bench/Diffusion2D-PT-D05N010/2-baseline",
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      },
+      "timings": {
+        "parse": 0.0073168277740478516,
+        "prepare": 24.97706699371338,
+        "solve": 0.6200361251831055,
+        "properties": 0.05221199989318848,
+        "diagnostics": 0.053060054779052734,
+        "count_exact": 0.02932000160217285,
+        "count_nodes": 0.00047707557678222656
+      },
+      "preparation": null,
+      "wall_seconds": 25.930426969891414,
+      "cpu_seconds": 71.720528,
+      "peak_rss_kib": 2140752
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "role": "baseline",
+      "repeat": 3,
+      "run": "data_mcc/runs/preparation-opt/bench/Diffusion2D-PT-D05N010/3-baseline",
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      },
+      "timings": {
+        "parse": 0.007462978363037109,
+        "prepare": 26.03667402267456,
+        "solve": 0.6255950927734375,
+        "properties": 0.056062936782836914,
+        "diagnostics": 0.054327964782714844,
+        "count_exact": 0.030339956283569336,
+        "count_nodes": 0.0005288124084472656
+      },
+      "preparation": null,
+      "wall_seconds": 27.03543036384508,
+      "cpu_seconds": 73.728022,
+      "peak_rss_kib": 2149976
+    },
+    {
+      "instance": "Diffusion2D-PT-D05N010",
+      "role": "optimized",
+      "repeat": 3,
+      "run": "data_mcc/runs/preparation-opt/bench/Diffusion2D-PT-D05N010/3-optimized",
+      "result": {
+        "states": "131128140",
+        "deadlocks": "0",
+        "verdicts": {},
+        "variables": 192,
+        "state_variables": 96
+      },
+      "timings": {
+        "parse": 0.006407976150512695,
+        "prepare": 2.5386910438537598,
+        "solve": 0.5544729232788086,
+        "properties": 0.0039081573486328125,
+        "diagnostics": 0.004250049591064453,
+        "count_exact": 0.028039932250976562,
+        "count_nodes": 0.0004429817199707031
+      },
+      "preparation": {
+        "reduction": 0.0023751258850097656,
+        "ordering": 2.86102294921875e-06,
+        "layout": 0.00010609626770019531,
+        "fields": 0.9931778907775879,
+        "domain": 0.025710105895996094,
+        "initial": 0.029358863830566406,
+        "events": 1.4832282066345215,
+        "grouping": 0.0003230571746826172
+      },
+      "wall_seconds": 3.186757659073919,
+      "cpu_seconds": 7.404099,
+      "peak_rss_kib": 268756
+    }
+  ],
+  "measurement_driver_sha256": "0ba3d16de7bbdf24f2136207f42f2f9860f2e16e2505d1b075c79aafa66ca99e"
+}

@@ -72,6 +72,18 @@ class Pipeline(unittest.TestCase):
   large['preparation']['layouts']['binary']={'status':'TIMEOUT'}
   self.assertTrue(list(itertools.islice(sweep.trials([large]),1)))
   single=[self.entry('only','f')];self.assertEqual(len(list(sweep.trials(single))),6*len(grid))
+ def test_sweep_exam_filter(self):
+  entry=self.entry('only','f')
+  entry['properties']=[{'path':'corpus/only/only/CTLCardinality.xml'}]
+  selected=('OneSafe','CTLCardinality')
+  planned=list(sweep.trials([entry],selected))
+  self.assertTrue(planned)
+  self.assertEqual({exam for _,exam,_ in planned},set(selected))
+  self.assertEqual(len(planned),len(selected)*len(sweep.options_for(entry,list(sweep.grid()))))
+  coverage=list(sweep.trials([entry],selected,exam_first=True))
+  self.assertEqual([exam for _,exam,_ in coverage[:len(selected)]],list(selected))
+  self.assertEqual({json.dumps(options,sort_keys=True) for _,_,options in coverage[:len(selected)]},
+                   {json.dumps(coverage[0][2],sort_keys=True)})
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
@@ -90,7 +102,7 @@ class Pipeline(unittest.TestCase):
    model=root/'model.pnml';model.write_text('<pnml/>');model_sha=hashlib.sha256(model.read_bytes()).hexdigest()
    entry=dict(id='tiny',sha256=model_sha,properties=[])
    opts=dict(sweep.BASELINE)
-   key=sweep.trial_key(entry,'StateSpace',opts);old_key='tiny:StateSpace:'+json.dumps(opts,sort_keys=True)
+   key=sweep.reuse_key(entry,'StateSpace',opts);old_key='tiny:StateSpace:'+json.dumps(opts,sort_keys=True)
    folder=sweep.trial_path(campaign,old_key);folder.mkdir()
    (campaign/'campaign.json').write_text(json.dumps({'completed':[old_key]}))
    result=dict(status='SOLVED',isolation='cgroup-v2',model_sha256=model_sha,properties_sha256=None,
