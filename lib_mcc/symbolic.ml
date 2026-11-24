@@ -12,11 +12,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let eq a b=not' ((a &&& not' b) ||| (not' a &&& b))
   type field={current:int array; next:int array; slot:int option}
   type simple_update={condition:B.t;overwritten:int list;assigned:B.t}
-  type local_update=Simple of simple_update | Cases of simple_update array | Local_relation
+  type local_update=Simple of simple_update | Local_relation
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.}
   type event={update:local_update;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t;initial:B.t;events:event array;global:B.t Lazy.t}
+  type model={preparation_timings:(string * float) list;event_groups:event array array;explore_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t;initial:B.t;events:event array;global:B.t Lazy.t}
   let le bits constant =
     if Z.sign constant<0 then f
     else if Z.numbits constant>Array.length bits then t
@@ -144,7 +144,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let full_relation e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
-    {preparation_timings=[];event_groups=[||];metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain;initial;events;global}
+    {preparation_timings=[];event_groups=[||];explore_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain;initial;events;global}
   (* Logical token bits keep the original places visible after elimination. *)
   let token_bits model i = match model.tokens with
     | Some tokens->tokens.(i)
@@ -167,6 +167,16 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       and y=if i<Array.length b then b.(i) else f in
       let result=eq (eq x y) !carry in
       carry:=(x &&& y) ||| (!carry &&& (x ||| y));result)
+  let multiply_bits width bits coefficient =
+    if Z.sign coefficient<0 then invalid_arg "multiply_bits: negative coefficient";
+    let result=ref(Array.make width f) in
+    for shift=0 to Z.numbits coefficient-1 do
+      if Z.testbit coefficient shift then begin
+        let shifted=Array.init width(fun bit->if bit>=shift && bit-shift<Array.length bits then bits.(bit-shift) else f) in
+        result:=add_bits width !result shifted f
+      end
+    done;
+    !result
   let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds net config =
     let preparation_timings=ref [] and last=ref(Unix.gettimeofday()) in
     let mark name=let now=Unix.gettimeofday() in preparation_timings:=(name,now-. !last)::!preparation_timings;last:=now in
@@ -187,6 +197,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let group_width g=match g.Reduction.kind with
         | Reduction.Exclusive->Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))
         | Reduction.Counter->Z.to_int(Reduction.width config.encoding reduction.bounds.(g.places.(0)))
+        | Reduction.Alias->Z.to_int(Reduction.width config.encoding reduction.bounds.(g.places.(0)))
         | Reduction.Conserved->Array.fold_left(fun n i->if i=g.places.(0) then n else n+Z.to_int(Reduction.width config.encoding reduction.bounds.(i)))0 g.places in
       let remaining=ref(Array.to_list groups) and ordered=ref [] in
       while !remaining<>[] do
@@ -234,6 +245,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     Array.iteri(fun gi g->check();group_index:=gi;let old_domains= !next_domains in
       (match g.Reduction.kind with
       | Reduction.Counter->counter g.places.(0)
+      | Reduction.Alias->
+        let representative=g.places.(0) in
+        counter representative;
+        Array.iter(fun i->if i<>representative then begin
+          fields.(i)<-fields.(representative);now.(i)<-now.(representative);later.(i)<-later.(representative)
+        end)g.places
       | Reduction.Exclusive->
         let fld=allocate(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))) in
         let binary={config with encoding="binary"} in
@@ -244,9 +261,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let pivot=g.places.(0) in
         Array.iter(fun i->if i<>pivot then counter i)g.places;
         let others=Array.to_list g.places |> List.filter((<>)pivot) in
-        let width=max 1(Z.numbits(Z.add g.total (List.fold_left(fun n i->Z.add n reduction.bounds.(i))Z.zero others))) in
+        let width=max 1(Z.numbits(Z.add g.total (List.fold_left(fun n i->
+          let coefficient=g.coefficients.(Array.find_index((=)i)g.places |> Option.get) in
+          Z.add n (Z.mul coefficient reduction.bounds.(i)))Z.zero others))) in
         let reconstruct tokens constraints=
-          let sum=List.fold_left(fun bits i->add_bits width bits tokens.(i) f)(Array.make width f)others in
+          let sum=List.fold_left(fun bits i->
+            let coefficient=g.coefficients.(Array.find_index((=)i)g.places |> Option.get) in
+            add_bits width bits (multiply_bits width tokens.(i) coefficient) f)(Array.make width f)others in
           constraints:=bits_le sum g.total::!constraints;
           add_bits width (constant_bits width g.total)(Array.map not' sum)t in
         now.(pivot)<-reconstruct now domains;
@@ -275,7 +296,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     Array.iter(fun g->match g.Reduction.kind with
       | Reduction.Conserved->derived.(g.places.(0))<-true
       | Reduction.Exclusive->Array.iter(fun i->exclusive.(i)<-true)g.places
-      | Reduction.Counter->())groups;
+      | Reduction.Counter | Reduction.Alias->())groups;
     let events=Array.mapi(fun ti (tr:Petri.transition)->check();
       let guard=all(Array.to_list(Array.mapi(fun i pre->not'(bits_le now.(i)(Z.pred pre)))tr.pre)) in
       let affected=ref [] in
@@ -309,7 +330,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     assert(!native_offset=Z.to_int layout.required);
     let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
-    {preparation_timings=List.rev !preparation_timings;event_groups=[||];metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
+    {preparation_timings=List.rev !preparation_timings;event_groups=[||];explore_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
   let compile_raw ?check ?progress ?floor_bounds net config =
     if config.Config.reduction="structural" && config.encoding<>"nupn" then compile_reduced ?check ?progress ?floor_bounds net config
     else compile_legacy ?floor_bounds net config
@@ -327,7 +348,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.images<-model.metrics.images+1;
     match event.update with
     | Simple update->post_simple states update
-    | Cases cases->any(Array.to_list(Array.map(post_simple states)cases))
     | Local_relation->
     if model.config.relation="partitioned" then full_image model (full_relation model event) states else
     let cur=List.concat_map(fun i->Array.to_list model.fields.(i).current) event.affected in
@@ -338,7 +358,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.preimages<-model.metrics.preimages+1;
     match event.update with
     | Simple update->pre_simple states update
-    | Cases cases->any(Array.to_list(Array.map(pre_simple states)cases))
     | Local_relation->
     if model.config.relation="partitioned" then full_preimage model (full_relation model event) states else
     let pairs=List.concat_map(fun i->List.combine (Array.to_list model.fields.(i).current) (Array.to_list model.fields.(i).next)) event.affected in
@@ -367,13 +386,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let states=states &&& model.domain in
     model.domain &&& (if model.config.relation="global" then begin
       model.metrics.preimages<-model.metrics.preimages+1;full_preimage model (Lazy.force model.global) states
-    end else grouped model.config.group (fun e->preimage model e states) (Array.to_list model.events))
+    end else grouped model.config.group (fun e->preimage model e states) (Array.to_list model.explore_events))
   let deadlocks ?(check=(fun()->())) model reached=
     (* Intersect with the reached set before combining guards. Constructing the
        union over the whole encoded domain can dwarf the reachable graph. *)
     let remaining=ref reached and i=ref 0 in
-    while !i<Array.length model.events && not(equals !remaining f) do
-      check(); remaining:= !remaining &&& not' model.events.(!i).guard; incr i
+    while !i<Array.length model.explore_events && not(equals !remaining f) do
+      check(); remaining:= !remaining &&& not' model.explore_events.(!i).guard; incr i
     done;
     !remaining
   let decode model assignment=Array.mapi(fun i _->
@@ -396,7 +415,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         match on_bound_exceeded with
         | Some callback->callback Bound.{transition=event.id;variables=Some model.required_variables;violations}
         | None->Status.fail Bound_exceeded "enabled firing leaves the encoded domain"
-      end)model.events
+      end)model.explore_events
   let chunks size events =
     let rec loop offset acc=if offset>=Array.length events then Array.of_list(List.rev acc) else
       let count=min size(Array.length events-offset) in loop(offset+count)(Array.sub events offset count::acc) in loop 0 []
@@ -416,11 +435,19 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       | "top"->Array.stable_sort(fun a b->Int.compare a.level b.level)events
       | "support"->Array.stable_sort compare_support events
       | _->());
-    let event_groups=if model.config.event_groups="size" then chunks model.config.group events else begin
+    let explore_events=match model.reduction with
+      | None->events
+      | Some reduction->
+        let index=Hashtbl.create(Array.length model.net.transitions) in
+        Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add index tr.id i)model.net.transitions;
+        Array.of_list(Array.to_list events |> List.filter(fun e->
+          let i=Hashtbl.find index e.id in
+          reduction.transition_representative.(i)=i && not reduction.disabled_transitions.(i))) in
+    let event_groups=if model.config.event_groups="size" then chunks model.config.group explore_events else begin
       let parent=Array.init 256 Fun.id in
       let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
       let join bits=match bits with []->() | first::rest->List.iter(fun v->parent.(find v)<-find first)rest in
-      if model.config.event_groups="component" then Array.iter(fun e->join(support e))events;
+      if model.config.event_groups="component" then Array.iter(fun e->join(support e))explore_events;
       let units=if model.config.event_groups="nupn" then Some(Nupn.groups model.net) else None in
       let buckets=Hashtbl.create 16 and keys=ref [] in
       Array.iter(fun e->
@@ -430,10 +457,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           | None when model.config.event_groups="component"->(match bits with []->"identity"|v::_->string_of_int(find v))
           | None->string_of_int(e.level / model.config.group) in
         if not(Hashtbl.mem buckets key) then keys:=key::!keys;
-        Hashtbl.replace buckets key (e::Option.value ~default:[](Hashtbl.find_opt buckets key)))events;
+        Hashtbl.replace buckets key (e::Option.value ~default:[](Hashtbl.find_opt buckets key)))explore_events;
       List.rev !keys |> List.concat_map(fun key->chunks model.config.group(Array.of_list(List.rev(Hashtbl.find buckets key))) |> Array.to_list) |> Array.of_list
     end in
-    {model with events;event_groups}
+    {model with events;explore_events;event_groups}
   let compile ?check ?(progress=(fun _->())) ?floor_bounds net config =
     progress "legacy";
     let model=compile_raw ?check ~progress ?floor_bounds net config in
@@ -443,12 +470,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     {configured with preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
   let metrics_json model =
     let m=model.metrics in
-    let simple=Array.fold_left(fun n e->match e.update with Simple _->n+1 | _->n)0 model.events in
+    let simple=Array.fold_left(fun n e->match e.update with Simple _->n+1 | _->n)0 model.explore_events in
     `Assoc["symbolic_images",`Int m.images;"symbolic_preimages",`Int m.preimages;"rounds",`Int m.rounds;
       "pending_peak_batches",`Int m.queue_peak;"batch_merges",`Int m.merges;
       "intermediate_peak_decision_nodes",(if model.config.diagnostics then `Int m.peak_nodes else `Null);
       "intermediate_node_seconds",`Float m.node_seconds;
-      "simple_events",`Int simple;"relational_events",`Int(Array.length model.events-simple);
+      "simple_events",`Int simple;"relational_events",`Int(Array.length model.explore_events-simple);
       "event_groups",`Int(Array.length model.event_groups)]
   let explore ?(check=(fun()->())) ?on_bound_exceeded model =
     let tick states=check();check_overflow ?on_bound_exceeded model states;observe model states in
@@ -460,8 +487,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         if equals old next then old else loop next in loop states in
     match model.config.strategy with
     | "hierarchical-closure"->
-      let levels=Array.to_list model.events |> List.map(fun e->e.level) |> List.sort_uniq Int.compare |> Array.of_list in
-      let buckets=Array.map(fun level->Array.to_list model.events |> List.filter(fun e->e.level=level))levels in
+      let levels=Array.to_list model.explore_events |> List.map(fun e->e.level) |> List.sort_uniq Int.compare |> Array.of_list in
+      let buckets=Array.map(fun level->Array.to_list model.explore_events |> List.filter(fun e->e.level=level))levels in
       let rec close k states=round();tick states;
         if k<0 then states else
         let lower=close(k-1)states in
@@ -474,7 +501,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         if equals old next then old else loop next in loop model.initial
     | "chaining"->
       let rec loop old=round();tick old;
-        let next=Array.fold_left(fun reached event->tick reached;reached ||| apply event reached)old model.events in
+        let next=Array.fold_left(fun reached event->tick reached;reached ||| apply event reached)old model.explore_events in
         if equals old next then old else loop next in loop model.initial
     | "delta-worklist"->
       let reached=ref model.initial and pending=Queue.create() in
@@ -491,7 +518,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       while not(Queue.is_empty pending) do
         round();let delta=Queue.pop pending in tick delta;
         Array.iter(fun event->check();let fresh=apply event delta &&& not' !reached in
-          if not(equals fresh f) then begin reached:= !reached ||| fresh;enqueue fresh end)model.events
+          if not(equals fresh f) then begin reached:= !reached ||| fresh;enqueue fresh end)model.explore_events
       done; !reached
     | _->
       let reached=ref model.initial and frontier=ref model.initial in

@@ -13,7 +13,7 @@ let compare ?(encodings=["binary";"one-hot"]) net bound =
   let config={Config.defaults with bounds="uniform";bound;encoding;strategy;relation;representation;workers=1} in
   let model=S.compile net config in
   let reached=S.explore model in
-  if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s: got %s expected %d" encoding strategy (B.count_exact model.vars reached) (Array.length graph.states));
+  if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s %s %s: got %s expected %d" encoding representation relation strategy (B.count_exact model.vars reached) (Array.length graph.states));
   let oracle=S.any(Array.to_list(Array.map(S.marking model) graph.states)) in
   assert(B.equals reached oracle);
   if strategy="bfs-frontier" && relation="local" then begin
@@ -322,17 +322,15 @@ let () =
    let history=member "bound_history" result |> to_list in
    let graph=Explicit.explore ~bound:(Z.of_int 2)(Pnml.parse pnml_path) in
    assert(states=string_of_int(Array.length graph.states));
-   assert(states="2");assert(List.length history=1);
-   let changes=List.hd history |> member "expanded" |> to_list in
-   assert(List.length changes=1);
-   assert(member "place" (List.hd changes)|>to_string="p");
-   assert(member "previous" (List.hd changes)|>to_string="1");
-   assert(member "witness" (List.hd changes)|>to_string="2");
-   assert(member "raised_to" (List.hd changes)|>to_string="2");
+   assert(states="2");assert(history=[]);
+   let bounds=member "reduction" result |> member "bounds" |> to_list in
+   let p_bound=List.find(fun b->member "place" b |> to_string="p")bounds in
+   assert(member "bound" p_bound |> to_string="2");
+   assert(member "certificate" p_bound |> to_bool);
    let explicit=Solver.run_pt pnml_path {config with strategy="explicit"} in
    assert(member "states" explicit |> to_string="2");
    expect_status Bound_exceeded(fun()->Solver.run_pt pnml_path {config with bounds="uniform";bound=Z.one}));
- print_endline "Auto bounds expand only the overflowing place and preserve exact symbolic/explicit state counts"
+ print_endline "Verified weighted P-invariants establish exact bounds without retry and preserve state counts"
 
 let () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in

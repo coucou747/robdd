@@ -1,0 +1,105 @@
+open Lib_mcc
+module B=Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V)
+module S=Symbolic.Make(B)
+module P=Property.Make(B)
+
+let place id initial : Petri.place = {id;initial=Z.of_int initial}
+let transition id pre post : Petri.transition =
+  {id;pre=Array.map Z.of_int pre;post=Array.map Z.of_int post}
+let net places transitions : Petri.t = {places;transitions;metadata=[]}
+
+let () =
+  let duplicates=net [|place "left" 1;place "right" 1|]
+    [|transition "forward" [|1;1|] [|0;0|];
+      transition "forward-copy" [|1;1|] [|0;0|]|] in
+  let analysis=Petri_reduction.Engine.reduce (Petri_reduction.Net.of_arrays
+    [|"left",Z.one;"right",Z.one|]
+    [|"forward",[|Z.one;Z.one|],[|Z.zero;Z.zero|];
+      "forward-copy",[|Z.one;Z.one|],[|Z.zero;Z.zero|]|]) in
+  assert(analysis.Petri_reduction.Engine.duplicates.places<>[]);
+  assert(analysis.duplicates.transitions<>[]);
+  assert(Array.length analysis.reduced_net.places=1);
+  assert(Array.length analysis.reduced_net.transitions=1);
+  let context=Petri_reduction.Properties.{exam="ReachabilityFireability";
+    properties=[Le(Tokens["left";"right"],Constant(Z.of_int 2));Fireable["forward-copy"]]} in
+  let rewritten=Petri_reduction.Properties.rewrite_context analysis.property_mapping context in
+  Petri_reduction.Properties.validate_context analysis.reduced_net rewritten;
+  assert(rewritten.properties=[
+    Petri_reduction.Properties.Le(
+      Petri_reduction.Properties.Sum[
+        Petri_reduction.Properties.Tokens["left"];
+        Petri_reduction.Properties.Tokens["left"]],
+      Petri_reduction.Properties.Constant(Z.of_int 2));
+    Petri_reduction.Properties.Fireable["forward"]]);
+  let model=S.compile duplicates {Config.defaults with workers=1} in
+  assert(model.required_variables=1);
+  assert(Array.length model.events=2);
+  assert(Array.length model.explore_events=1);
+  let reached=S.explore model in
+  assert(B.count_exact model.vars reached="2");
+  List.iter(fun id->
+    let formula=Property.Fireable[id] in
+    let actual=P.evaluate ~check:(fun()->()) model reached formula in
+    let expected=S.marking model [|Z.one;Z.one|] in
+    assert(B.equals actual expected)
+  )["forward";"forward-copy"];
+  assert(B.count_exact model.vars (S.deadlocks model reached)="1");
+  assert(B.equals (S.marking model [|Z.one;Z.one|])
+    (P.evaluate ~check:(fun()->()) model reached (Property.EX Property.Deadlock)));
+
+  let guarded=net [|place "control" 1;place "work" 1|]
+    [|transition "guarded" [|1;1|] [|1;0|];
+      transition "unguarded" [|0;1|] [|0;0|]|] in
+  let guarded_model=S.compile guarded {Config.defaults with workers=1} in
+  assert(Array.length guarded_model.events=2);
+  assert(Array.length guarded_model.explore_events=1);
+  assert(B.count_exact guarded_model.vars (S.explore guarded_model)="2");
+  assert(B.equals (S.marking guarded_model [|Z.one;Z.one|])
+    (P.evaluate ~check:(fun()->()) guarded_model (S.explore guarded_model)
+      (Property.Fireable["guarded";"unguarded"])));
+
+  let disabled=net [|place "fixed" 1;place "vacant" 0|]
+    [|transition "impossible" [|2;0|] [|2;0|]|] in
+  let disabled_model=S.compile disabled {Config.defaults with workers=1} in
+  assert(Array.length disabled_model.explore_events=0);
+  let disabled_reached=S.explore disabled_model in
+  assert(B.count_exact disabled_model.vars disabled_reached="1");
+  assert(B.equals disabled_reached (S.deadlocks disabled_model disabled_reached));
+  assert(B.equals B.f (P.evaluate ~check:(fun()->()) disabled_model disabled_reached
+    (Property.Fireable["impossible"])));
+
+  let weighted=Petri_reduction.Net.of_arrays
+    [|"p",Z.zero;"q",Z.one|]
+    [|"weighted",[|Z.zero;Z.of_int 2|],[|Z.one;Z.zero|]|] in
+  let incidence=Petri_reduction.Incidence.make weighted in
+  let invariants=Petri_reduction.Invariants.find incidence in
+  let invariant=Array.find_opt(fun v->Array.length v=2 && Z.equal v.(0)(Z.of_int 2) && Z.equal v.(1)Z.one)invariants.basis |> Option.get in
+  assert(Petri_reduction.Invariants.verify incidence invariant);
+  let reduced=Petri_reduction.Engine.reduce weighted in
+  let group=List.find(fun (g:Petri_reduction.Agglomeration.group)->g.coefficients=[|Z.of_int 2;Z.one|])reduced.groups in
+  let q_equation=Petri_reduction.Equations.reconstruct group 1 in
+  assert(Z.equal (Petri_reduction.Equations.evaluate_integer q_equation [|Z.zero;Z.one|]) Z.one);
+  let weighted_pet=net [|place "p" 0;place "q" 2|]
+    [|transition "split" [|0;2|] [|1;0|];transition "join" [|1;0|] [|0;2|]|] in
+  let weighted_model=S.compile weighted_pet {Config.defaults with workers=1} in
+  let weighted_reached=S.explore weighted_model in
+  assert(B.count_exact weighted_model.vars weighted_reached="2");
+  assert(weighted_model.required_variables<=1);
+  List.iter(fun marking->
+    assert(not(B.equals B.f(B.(&&&) weighted_reached(S.marking weighted_model marking))))
+  )[[|Z.zero;Z.of_int 2|];[|Z.one;Z.zero|]];
+  let q_le_two=P.evaluate ~check:(fun()->()) weighted_model weighted_reached
+    (Property.Le(Property.Tokens["q"],Property.Constant(Z.of_int 2))) in
+  assert(B.equals q_le_two weighted_reached);
+  let cascade=Petri_reduction.Net.of_arrays
+    [|"fixed",Z.one;"becomes-fixed",Z.zero|]
+    [|"disabled",[|Z.of_int 2;Z.zero|],[|Z.of_int 2;Z.zero|]|] in
+  let cascade=Petri_reduction.Engine.reduce cascade in
+  assert(Array.length cascade.reduced_net.places=0);
+  assert(Array.length cascade.reduced_net.transitions=0);
+  assert(List.assoc "fixed" cascade.property_mapping.constant_places=Z.one);
+  assert(List.assoc "becomes-fixed" cascade.property_mapping.constant_places=Z.zero);
+  assert(List.mem "disabled" cascade.property_mapping.disabled_transitions);
+  assert(Petri_reduction.Properties.rewrite_formula cascade.property_mapping
+    (Petri_reduction.Properties.Fireable["disabled"]) = Petri_reduction.Properties.Fireable[]);
+  print_endline "Petri reductions: exact incidence, duplicate fusion, transition aliases and weighted P-invariant reconstruction passed"

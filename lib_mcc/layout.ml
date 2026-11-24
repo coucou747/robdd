@@ -8,6 +8,7 @@ let group_width config reduction g =
  match g.Reduction.kind with
  | Reduction.Exclusive->Z.of_int(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0))))
  | Reduction.Counter->Reduction.width config.Config.encoding reduction.Reduction.bounds.(g.places.(0))
+ | Reduction.Alias->Reduction.width config.Config.encoding reduction.Reduction.bounds.(g.places.(0))
  | Reduction.Conserved->Array.fold_left(fun n i->if i=g.places.(0) then n else Z.add n(Reduction.width config.encoding reduction.bounds.(i)))Z.zero g.places
 let changed tr g=Array.exists(fun i->not(Z.equal tr.Petri.pre.(i)tr.post.(i)))g.Reduction.places
 let assignment reduction tr g =
@@ -17,14 +18,13 @@ let assignment reduction tr g =
    let target=Array.find_index(fun i->Z.gt tr.Petri.post.(i)tr.pre.(i))g.places in
    (match target with Some slot->Some(Code(Z.of_int(slot+(if g.exact then 0 else 1))))
     | None->Some(Code Z.zero))
- | Reduction.Counter | Reduction.Conserved->
+ | Reduction.Counter | Reduction.Conserved | Reduction.Alias->
    let result=ref [] and simple=ref true in
    Array.iteri(fun index i->if g.kind<>Reduction.Conserved || index<>0 then begin
      let delta=Z.sub tr.Petri.post.(i)tr.pre.(i) in
      if not(Z.equal delta Z.zero) then begin
-       let lower=tr.pre.(i) and upper=Z.min reduction.Reduction.bounds.(i)(Z.sub reduction.bounds.(i)delta) in
-       if Z.geq lower upper then result:=(i,Z.max Z.zero(Z.add lower delta))::!result
-       else simple:=false
+       let lower=tr.Petri.pre.(i) and upper=Z.min reduction.Reduction.bounds.(i)(Z.sub reduction.bounds.(i)delta) in
+       if Z.geq lower upper then result:=(i,Z.max Z.zero(Z.add lower delta))::!result else simple:=false
      end
    end)g.places;
    if !simple then Some(Values !result) else None
