@@ -14,8 +14,12 @@ let prove net ids =
    let delta=sum net ids (fun i->Z.sub tr.post.(i) tr.pre.(i)) in
    if not(Z.equal delta Z.zero) then exact:=false; Z.sign delta<=0)net.Petri.transitions in
  valid, !exact
-let analyze ?(check=(fun()->())) net config =
+let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let n=Array.length net.Petri.places in
+ let floor_bounds=match floor_bounds with
+  | None->Array.make n config.Config.bound
+  | Some bounds when Array.length bounds=n->bounds
+  | Some _->invalid_arg "Reduction.analyze: floor bounds length mismatch" in
  let constants=Array.init n(fun i->if Array.for_all(fun (tr:Petri.transition)->Z.equal tr.pre.(i) tr.post.(i))net.transitions
    then Some net.places.(i).initial else None) in
  let known=Array.map Option.is_some constants in
@@ -23,7 +27,7 @@ let analyze ?(check=(fun()->())) net config =
     This is a starting domain, not a boundedness certificate: overflow checks
     remain mandatory. Explicit uniform limits retain their original meaning. *)
  let bounds=Array.init n(fun i->match constants.(i) with
-   | None->if config.Config.bounds="uniform" then config.bound else Z.max config.bound net.places.(i).initial
+   | None->if config.Config.bounds="uniform" then config.bound else Z.max floor_bounds.(i) net.places.(i).initial
    | Some v->if config.bounds="uniform" then Z.min config.bound v else v) in
  let effects=Array.make n [] and negative=Array.make (Array.length net.transitions) [] in
  Array.iteri(fun t (tr:Petri.transition)->check();Array.iteri(fun i pre->let d=Z.sub tr.post.(i) pre in

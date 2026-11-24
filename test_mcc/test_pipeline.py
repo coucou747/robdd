@@ -6,6 +6,7 @@ import mcc_prepare as prepare
 import mcc_ltl as ltl
 import mcc_benchkit as bk
 import mcc_import as importer
+import mcc_run as worker
 import xml.etree.ElementTree as ET
 from unittest import mock
 import itertools,contextlib,types
@@ -84,6 +85,27 @@ class Pipeline(unittest.TestCase):
   self.assertEqual([exam for _,exam,_ in coverage[:len(selected)]],list(selected))
   self.assertEqual({json.dumps(options,sort_keys=True) for _,_,options in coverage[:len(selected)]},
                    {json.dumps(coverage[0][2],sort_keys=True)})
+ def test_sweep_instance_manifest(self):
+  entries=[self.entry('first','A'),self.entry('second','B'),self.entry('wrong-kind','C')]
+  entries[2]['kind']='colored'
+  with tempfile.TemporaryDirectory() as directory:
+   manifest=pathlib.Path(directory,'instances.txt')
+   manifest.write_text('# targeted follow-up\nsecond\n\nfirst # keep catalogue ordering\n')
+   selected,ids=sweep.filter_instances(entries,manifest)
+   self.assertEqual(ids,['second','first'])
+   self.assertEqual([entry['id'] for entry in selected],['first','second'])
+   for text in ['first\nfirst\n','missing\n','wrong-kind\n',' # empty\n']:
+    manifest.write_text(text)
+    with self.subTest(text=text),self.assertRaises(ValueError):sweep.filter_instances(entries,manifest)
+ def test_adaptive_timeout_keeps_bound_history(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);model=root/'unbounded.pnml'
+   model.write_text("<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'><place id='p'/><transition id='add'/><arc id='a' source='add' target='p'/></page></net></pnml>")
+   run_dir=root/'run'
+   result=worker.run(EXE,[str(model),'--exam','StateSpace','--workers','1','--timeout','0.4'],run_dir=run_dir)
+   self.assertEqual(result['status'],'TIMEOUT')
+   self.assertTrue(result.get('bound_history'))
+   self.assertEqual(json.loads((run_dir/'bound-history.json').read_text()),result['bound_history'])
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)

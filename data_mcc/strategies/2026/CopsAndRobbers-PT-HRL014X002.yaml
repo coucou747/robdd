@@ -16,29 +16,1933 @@
       "properties_sha256": null
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c86152e8056cc85672d0d823"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c86152e8056cc85672d0d823",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c86152e8056cc85672d0d823",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b0cb652fa7f10a8624d8a23e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0faa68ddb41c6512a195078e"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 1.0,
+        "TIMEOUT": 2.0
+      },
+      "result": {
+        "states": "17158",
+        "deadlocks": "406",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 210.0,
+        "state_variables": 114.0,
+        "counting": {
+          "states_and_nodes": 0.0009760856628417969,
+          "deadlock_set": 0.026109933853149414,
+          "deadlocks": 0.0004680156707763672
+        },
+        "preparation": {
+          "reduction": 0.0023331642150878906,
+          "ordering": 0.00015091896057128906,
+          "layout": 0.0008780956268310547,
+          "fields": 0.006089925765991211,
+          "domain": 0.0029768943786621094,
+          "initial": 0.0025429725646972656,
+          "events": 0.12850713729858398,
+          "grouping": 6.389617919921875e-05
+        },
+        "exploration": {
+          "symbolic_images": 2212.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 74.0,
+          "relational_events": 84.0,
+          "event_groups": 20.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2212.0,
+          "symbolic_preimages": 316.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 74.0,
+          "relational_events": 84.0,
+          "event_groups": 20.0
+        },
+        "reduction": {
+          "variables_before": "320",
+          "variables_after": "210",
+          "paired_variables_after": "228",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 30.0,
+          "initial_floor_places": 1.0,
+          "certificates": 15.0,
+          "discovery_seeds": 79.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "pl_init_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "pl_init_robber",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_wait_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_wait_robber",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_start_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_awaiting",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_finalizing",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_finished_moving",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_start_robber",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_moved_robber",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n12",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n12",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n13",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n13",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n14",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n14",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "pl_init_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_init_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_wait_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_wait_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_start_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_awaiting"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_finalizing"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_finished_moving"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_start_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_moved_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_cops_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n1",
+                "pl_robber_here_n1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n2",
+                "pl_robber_here_n2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n3",
+                "pl_robber_here_n3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n4",
+                "pl_robber_here_n4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n5",
+                "pl_robber_here_n5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n6",
+                "pl_robber_here_n6"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n7",
+                "pl_robber_here_n7"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n8",
+                "pl_robber_here_n8"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n9",
+                "pl_robber_here_n9"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n10",
+                "pl_robber_here_n10"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n11",
+                "pl_robber_here_n11"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n12",
+                "pl_robber_here_n12"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n13",
+                "pl_robber_here_n13"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n14",
+                "pl_robber_here_n14"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 2619.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 58648286.0,
+          "peak_bytes": 58943934.0,
+          "memory_limit": 12884901888.0,
+          "collections": 47.0,
+          "gc_ns": 187478827.0,
+          "operations": 508931.0,
+          "live_nodes": 188453.0,
+          "tasks": 778553.0,
+          "helped_tasks": 100647.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 5458511922.0,
+              "executed_tasks": 270724.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 4715299979.0,
+              "executed_tasks": 207064.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 4431754212.0,
+              "executed_tasks": 154424.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3547399811.0,
+              "executed_tasks": 146341.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 5810.0,
+          "nodes_created": 150963.0,
+          "live_nodes_start": 6280.0,
+          "live_nodes_end": 157243.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 144434.0,
+              "misses": 900311.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 173578.0,
+              "misses": 1359159.0,
+              "evictions": 996742.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 58943934.0,
+        "timings": {
+          "parse": 0.04051494598388672,
+          "prepare": 18.7062349319458,
+          "solve": 1.5148811340332031,
+          "properties": 0.14775896072387695,
+          "diagnostics": 0.0008969306945800781,
+          "count_exact": 0.027554035186767578,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "tr_distrib_cops_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18361401557922363,
+            "variables": 84.0,
+            "expanded": [
+              {
+                "place": "pl_wait_cops",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tr_distrib_cops_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.32216787338256836,
+            "variables": 86.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tr_distrib_cops_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4639770984649658,
+            "variables": 96.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "tr_distrib_cops_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6060910224914551,
+            "variables": 100.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tr_distrib_cops_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7542228698730469,
+            "variables": 104.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "tr_distrib_cops_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9042320251464844,
+            "variables": 108.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "tr_distrib_cops_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.057708978652954,
+            "variables": 112.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "tr_distrib_cops_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.2115299701690674,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "tr_distrib_cops_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3809700012207031,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "tr_distrib_cops_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.551650047302246,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "tr_distrib_cops_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.7195899486541748,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "tr_distrib_cops_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8934130668640137,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "tr_distrib_cops_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.0600650310516357,
+            "variables": 136.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "tr_distrib_cops_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.228257894515991,
+            "variables": 140.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "tr_distrib_cops_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.400347948074341,
+            "variables": 143.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "tr_start_chase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.6744349002838135,
+            "variables": 146.0,
+            "expanded": [
+              {
+                "place": "pl_start_cops",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "tr_caught_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.0541770458221436,
+            "variables": 148.0,
+            "expanded": [
+              {
+                "place": "pl_end_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "tr_caught_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.431407928466797,
+            "variables": 150.0,
+            "expanded": [
+              {
+                "place": "pl_end_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "tr_caught_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.820446014404297,
+            "variables": 152.0,
+            "expanded": [
+              {
+                "place": "pl_end_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "tr_caught_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.181154012680054,
+            "variables": 154.0,
+            "expanded": [
+              {
+                "place": "pl_end_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "tr_caught_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.6201488971710205,
+            "variables": 156.0,
+            "expanded": [
+              {
+                "place": "pl_end_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "tr_caught_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.0105390548706055,
+            "variables": 158.0,
+            "expanded": [
+              {
+                "place": "pl_end_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "tr_caught_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.429500102996826,
+            "variables": 160.0,
+            "expanded": [
+              {
+                "place": "pl_end_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "tr_caught_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.829324960708618,
+            "variables": 162.0,
+            "expanded": [
+              {
+                "place": "pl_end_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "tr_caught_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.239927053451538,
+            "variables": 164.0,
+            "expanded": [
+              {
+                "place": "pl_end_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "tr_caught_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.645565986633301,
+            "variables": 166.0,
+            "expanded": [
+              {
+                "place": "pl_end_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "tr_caught_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.062376022338867,
+            "variables": 168.0,
+            "expanded": [
+              {
+                "place": "pl_end_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 28.0,
+            "transition": "tr_caught_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.47987699508667,
+            "variables": 170.0,
+            "expanded": [
+              {
+                "place": "pl_end_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 29.0,
+            "transition": "tr_caught_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.905416011810303,
+            "variables": 172.0,
+            "expanded": [
+              {
+                "place": "pl_end_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 30.0,
+            "transition": "tr_caught_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 8.28917908668518,
+            "variables": 174.0,
+            "expanded": [
+              {
+                "place": "pl_end_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 31.0,
+            "transition": "tr_dispatch_cops_n1_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 8.816237926483154,
+            "variables": 176.0,
+            "expanded": [
+              {
+                "place": "pl_awaiting",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 32.0,
+            "transition": "tr_dispatch_cops_n1_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 9.338677883148193,
+            "variables": 178.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 33.0,
+            "transition": "tr_dispatch_cops_n2_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 9.862875938415527,
+            "variables": 180.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 34.0,
+            "transition": "tr_dispatch_cops_n2_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 10.391709089279175,
+            "variables": 182.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 35.0,
+            "transition": "tr_dispatch_cops_n3_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 10.975579023361206,
+            "variables": 184.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 36.0,
+            "transition": "tr_dispatch_cops_n4_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 11.543621063232422,
+            "variables": 186.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 37.0,
+            "transition": "tr_dispatch_cops_n5_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 12.108439922332764,
+            "variables": 188.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 38.0,
+            "transition": "tr_dispatch_cops_n6_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 12.687233924865723,
+            "variables": 190.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 39.0,
+            "transition": "tr_dispatch_cops_n7_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 13.258800983428955,
+            "variables": 192.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 40.0,
+            "transition": "tr_dispatch_cops_n8_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 13.829542875289917,
+            "variables": 194.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 41.0,
+            "transition": "tr_dispatch_cops_n9_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 14.411824941635132,
+            "variables": 196.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 42.0,
+            "transition": "tr_dispatch_cops_n10_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 15.009453058242798,
+            "variables": 198.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 43.0,
+            "transition": "tr_dispatch_cops_n11_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 15.622894048690796,
+            "variables": 200.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 44.0,
+            "transition": "tr_dispatch_cops_n12_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 16.213567972183228,
+            "variables": 202.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 45.0,
+            "transition": "tr_dispatch_cops_n13_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 16.830283880233765,
+            "variables": 204.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 46.0,
+            "transition": "tr_all_moved",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 17.575527906417847,
+            "variables": 206.0,
+            "expanded": [
+              {
+                "place": "pl_finalizing",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 47.0,
+            "transition": "tr_finalize_move_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 18.579336881637573,
+            "variables": 208.0,
+            "expanded": [
+              {
+                "place": "pl_finished_moving",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 20.530002309009433,
+        "peak_rss_kib": 68488.0,
+        "cpu_seconds": 34.557548
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c86152e8056cc85672d0d823",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
       "state": "no_successful_run",
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-5de7d09e42133f7b71f2afc0"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-5de7d09e42133f7b71f2afc0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-5de7d09e42133f7b71f2afc0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0a966e9702452c73fecb48f3",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-20ace107d66b951ff6d4f1ac"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "QuasiLiveness": {
@@ -46,51 +1950,3874 @@
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1f4cdb917c4e086e5c98423d"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1f4cdb917c4e086e5c98423d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1f4cdb917c4e086e5c98423d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-13e094a69632b7f864466074",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1e148a5a9ddbedcfb7e38505"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "Liveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e6a26d4d0b12e3afc6a632d8"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e6a26d4d0b12e3afc6a632d8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e6a26d4d0b12e3afc6a632d8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1c652ee2a2f64842fd94fa42",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cf1ee379ca4aa6d61246779c"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 1.0,
+        "TIMEOUT": 2.0
+      },
+      "result": {
+        "states": "17158",
+        "deadlocks": "406",
+        "verdicts": {
+          "Liveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 210.0,
+        "state_variables": 114.0,
+        "counting": {
+          "states_and_nodes": 0.0008728504180908203,
+          "deadlock_set": 0.007567167282104492,
+          "deadlocks": 0.00039386749267578125
+        },
+        "preparation": {
+          "reduction": 0.0021550655364990234,
+          "ordering": 0.0001430511474609375,
+          "layout": 0.0008440017700195312,
+          "fields": 0.0047647953033447266,
+          "domain": 0.0025701522827148438,
+          "initial": 0.002465963363647461,
+          "events": 0.13172388076782227,
+          "grouping": 6.818771362304688e-05
+        },
+        "exploration": {
+          "symbolic_images": 2212.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 74.0,
+          "relational_events": 84.0,
+          "event_groups": 20.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2212.0,
+          "symbolic_preimages": 1580.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 74.0,
+          "relational_events": 84.0,
+          "event_groups": 20.0
+        },
+        "reduction": {
+          "variables_before": "320",
+          "variables_after": "210",
+          "paired_variables_after": "228",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 30.0,
+          "initial_floor_places": 1.0,
+          "certificates": 15.0,
+          "discovery_seeds": 79.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "pl_init_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "pl_init_robber",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_wait_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_wait_robber",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_start_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_awaiting",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_finalizing",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_finished_moving",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_start_robber",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_moved_robber",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n12",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n12",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n13",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n13",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n14",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n14",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "pl_init_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_init_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_wait_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_wait_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_start_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_awaiting"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_finalizing"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_finished_moving"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_start_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_moved_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_cops_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n1",
+                "pl_robber_here_n1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n2",
+                "pl_robber_here_n2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n3",
+                "pl_robber_here_n3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n4",
+                "pl_robber_here_n4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n5",
+                "pl_robber_here_n5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n6",
+                "pl_robber_here_n6"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n7",
+                "pl_robber_here_n7"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n8",
+                "pl_robber_here_n8"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n9",
+                "pl_robber_here_n9"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n10",
+                "pl_robber_here_n10"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n11",
+                "pl_robber_here_n11"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n12",
+                "pl_robber_here_n12"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n13",
+                "pl_robber_here_n13"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n14",
+                "pl_robber_here_n14"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 2619.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 121172822.0,
+          "peak_bytes": 121468614.0,
+          "memory_limit": 12884901888.0,
+          "collections": 47.0,
+          "gc_ns": 195952970.0,
+          "operations": 510974.0,
+          "live_nodes": 630551.0,
+          "tasks": 892339.0,
+          "helped_tasks": 112751.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 6665278201.0,
+              "executed_tasks": 290138.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 5630418513.0,
+              "executed_tasks": 240802.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 5343018539.0,
+              "executed_tasks": 186456.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 4374810381.0,
+              "executed_tasks": 174943.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 5810.0,
+          "nodes_created": 150963.0,
+          "live_nodes_start": 6280.0,
+          "live_nodes_end": 157243.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 144538.0,
+              "misses": 902489.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 174186.0,
+              "misses": 1360942.0,
+              "evictions": 996742.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 121468614.0,
+        "timings": {
+          "parse": 0.017853975296020508,
+          "prepare": 16.94716715812683,
+          "solve": 1.393387794494629,
+          "properties": 2.3243181705474854,
+          "diagnostics": 0.0023260116577148438,
+          "count_exact": 0.008833885192871094,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "tr_distrib_cops_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1386880874633789,
+            "variables": 84.0,
+            "expanded": [
+              {
+                "place": "pl_wait_cops",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tr_distrib_cops_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.279526948928833,
+            "variables": 86.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tr_distrib_cops_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4053840637207031,
+            "variables": 96.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "tr_distrib_cops_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5307400226593018,
+            "variables": 100.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tr_distrib_cops_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6563270092010498,
+            "variables": 104.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "tr_distrib_cops_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7864570617675781,
+            "variables": 108.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "tr_distrib_cops_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9183781147003174,
+            "variables": 112.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "tr_distrib_cops_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0540390014648438,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "tr_distrib_cops_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.1963131427764893,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "tr_distrib_cops_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3673961162567139,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "tr_distrib_cops_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.511681079864502,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "tr_distrib_cops_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.664397954940796,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "tr_distrib_cops_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8141000270843506,
+            "variables": 136.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "tr_distrib_cops_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.9636790752410889,
+            "variables": 140.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "tr_distrib_cops_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.115602970123291,
+            "variables": 143.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "tr_start_chase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.3788580894470215,
+            "variables": 146.0,
+            "expanded": [
+              {
+                "place": "pl_start_cops",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "tr_caught_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.7053310871124268,
+            "variables": 148.0,
+            "expanded": [
+              {
+                "place": "pl_end_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "tr_caught_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.035660982131958,
+            "variables": 150.0,
+            "expanded": [
+              {
+                "place": "pl_end_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "tr_caught_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.3665289878845215,
+            "variables": 152.0,
+            "expanded": [
+              {
+                "place": "pl_end_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "tr_caught_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.718796968460083,
+            "variables": 154.0,
+            "expanded": [
+              {
+                "place": "pl_end_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "tr_caught_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.066162109375,
+            "variables": 156.0,
+            "expanded": [
+              {
+                "place": "pl_end_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "tr_caught_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.421679973602295,
+            "variables": 158.0,
+            "expanded": [
+              {
+                "place": "pl_end_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "tr_caught_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.771153926849365,
+            "variables": 160.0,
+            "expanded": [
+              {
+                "place": "pl_end_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "tr_caught_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.119468927383423,
+            "variables": 162.0,
+            "expanded": [
+              {
+                "place": "pl_end_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "tr_caught_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.478981971740723,
+            "variables": 164.0,
+            "expanded": [
+              {
+                "place": "pl_end_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "tr_caught_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.8370139598846436,
+            "variables": 166.0,
+            "expanded": [
+              {
+                "place": "pl_end_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "tr_caught_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.199134111404419,
+            "variables": 168.0,
+            "expanded": [
+              {
+                "place": "pl_end_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 28.0,
+            "transition": "tr_caught_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.574824094772339,
+            "variables": 170.0,
+            "expanded": [
+              {
+                "place": "pl_end_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 29.0,
+            "transition": "tr_caught_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.940057992935181,
+            "variables": 172.0,
+            "expanded": [
+              {
+                "place": "pl_end_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 30.0,
+            "transition": "tr_caught_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.312942981719971,
+            "variables": 174.0,
+            "expanded": [
+              {
+                "place": "pl_end_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 31.0,
+            "transition": "tr_dispatch_cops_n1_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.79618501663208,
+            "variables": 176.0,
+            "expanded": [
+              {
+                "place": "pl_awaiting",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 32.0,
+            "transition": "tr_dispatch_cops_n1_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 8.309499979019165,
+            "variables": 178.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 33.0,
+            "transition": "tr_dispatch_cops_n2_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 8.787348985671997,
+            "variables": 180.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 34.0,
+            "transition": "tr_dispatch_cops_n2_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 9.275875091552734,
+            "variables": 182.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 35.0,
+            "transition": "tr_dispatch_cops_n3_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 9.759320974349976,
+            "variables": 184.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 36.0,
+            "transition": "tr_dispatch_cops_n4_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 10.26991891860962,
+            "variables": 186.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 37.0,
+            "transition": "tr_dispatch_cops_n5_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 10.774658918380737,
+            "variables": 188.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 38.0,
+            "transition": "tr_dispatch_cops_n6_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 11.293582916259766,
+            "variables": 190.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 39.0,
+            "transition": "tr_dispatch_cops_n7_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 11.816654920578003,
+            "variables": 192.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 40.0,
+            "transition": "tr_dispatch_cops_n8_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 12.363263130187988,
+            "variables": 194.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 41.0,
+            "transition": "tr_dispatch_cops_n9_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 12.910879135131836,
+            "variables": 196.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 42.0,
+            "transition": "tr_dispatch_cops_n10_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 13.457977056503296,
+            "variables": 198.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 43.0,
+            "transition": "tr_dispatch_cops_n11_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 14.032288074493408,
+            "variables": 200.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 44.0,
+            "transition": "tr_dispatch_cops_n12_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 14.591660976409912,
+            "variables": 202.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 45.0,
+            "transition": "tr_dispatch_cops_n13_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 15.148422956466675,
+            "variables": 204.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 46.0,
+            "transition": "tr_all_moved",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 15.847585916519165,
+            "variables": 206.0,
+            "expanded": [
+              {
+                "place": "pl_finalizing",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 47.0,
+            "transition": "tr_finalize_move_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 16.806141138076782,
+            "variables": 208.0,
+            "expanded": [
+              {
+                "place": "pl_finished_moving",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 20.77376249525696,
+        "peak_rss_kib": 129104.0,
+        "cpu_seconds": 39.16566
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e6a26d4d0b12e3afc6a632d8",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "UpperBounds": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-01e07a9006b6f11c18502415"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-01e07a9006b6f11c18502415",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-01e07a9006b6f11c18502415",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3194fb1e8f88a5e23fb2f18d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-09dd5cf8bfd363dd413ecde7"
       ],
       "properties_sha256": "4fd2997934d3a28bf5393ed65255981c6575094b8a5486197822e0d4872b91cf",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 1.0,
+        "TIMEOUT": 2.0
+      },
+      "result": {
+        "states": "17158",
+        "deadlocks": "406",
+        "verdicts": {
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-00": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-01": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-02": "2",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-03": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-04": "2",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-05": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-06": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-07": "2",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-08": "2",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-09": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-10": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-11": "2",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-12": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-13": "2",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-14": "1",
+          "CopsAndRobbers-PT-HRL014X002-UpperBounds-15": "2"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 210.0,
+        "state_variables": 114.0,
+        "counting": {
+          "states_and_nodes": 0.0009708404541015625,
+          "deadlock_set": 0.06725406646728516,
+          "deadlocks": 0.0008349418640136719
+        },
+        "preparation": {
+          "reduction": 0.0021200180053710938,
+          "ordering": 0.00013494491577148438,
+          "layout": 0.0008809566497802734,
+          "fields": 0.004982948303222656,
+          "domain": 0.0025491714477539062,
+          "initial": 0.002730846405029297,
+          "events": 0.12474298477172852,
+          "grouping": 7.009506225585938e-05
+        },
+        "exploration": {
+          "symbolic_images": 2212.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 74.0,
+          "relational_events": 84.0,
+          "event_groups": 20.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2212.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 14.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 74.0,
+          "relational_events": 84.0,
+          "event_groups": 20.0
+        },
+        "reduction": {
+          "variables_before": "320",
+          "variables_after": "210",
+          "paired_variables_after": "228",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 30.0,
+          "initial_floor_places": 1.0,
+          "certificates": 15.0,
+          "discovery_seeds": 79.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "pl_init_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "pl_init_robber",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_wait_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_wait_robber",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_start_cops",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_awaiting",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_finalizing",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_finished_moving",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_start_robber",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_moved_robber",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n3",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n4",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n5",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n6",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n6",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n7",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n8",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n9",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n9",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n10",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n10",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n11",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n12",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n12",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n12",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n13",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n13",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n13",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_cops_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_absent_n14",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_robber_here_n14",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_incoming_cops_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "pl_end_n14",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "pl_init_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_init_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_wait_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_wait_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_start_cops"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_awaiting"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_finalizing"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_finished_moving"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_start_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_moved_robber"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_cops_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n1",
+                "pl_robber_here_n1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n2",
+                "pl_robber_here_n2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n3",
+                "pl_robber_here_n3"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n4",
+                "pl_robber_here_n4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n5",
+                "pl_robber_here_n5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n5"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n6",
+                "pl_robber_here_n6"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n6"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n7",
+                "pl_robber_here_n7"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n7"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n8",
+                "pl_robber_here_n8"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n8"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n9",
+                "pl_robber_here_n9"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n10",
+                "pl_robber_here_n10"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n11",
+                "pl_robber_here_n11"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n11"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n12",
+                "pl_robber_here_n12"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n12"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n13",
+                "pl_robber_here_n13"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n13"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_cops_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_robber_absent_n14",
+                "pl_robber_here_n14"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "pl_incoming_cops_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "pl_end_n14"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 2619.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 58459670.0,
+          "peak_bytes": 58752030.0,
+          "memory_limit": 12884901888.0,
+          "collections": 47.0,
+          "gc_ns": 193001958.0,
+          "operations": 508226.0,
+          "live_nodes": 178882.0,
+          "tasks": 776868.0,
+          "helped_tasks": 100966.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 5356209340.0,
+              "executed_tasks": 272441.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 4675215518.0,
+              "executed_tasks": 205011.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 4457775532.0,
+              "executed_tasks": 154229.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3543121932.0,
+              "executed_tasks": 145187.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 5810.0,
+          "nodes_created": 150963.0,
+          "live_nodes_start": 6280.0,
+          "live_nodes_end": 157243.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 143378.0,
+              "misses": 889337.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 173514.0,
+              "misses": 1354907.0,
+              "evictions": 996742.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 58752030.0,
+        "timings": {
+          "parse": 0.016963958740234375,
+          "prepare": 17.079585075378418,
+          "solve": 1.695572853088379,
+          "properties": 5.454507112503052,
+          "diagnostics": 0.001049041748046875,
+          "count_exact": 0.06905984878540039,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "tr_distrib_cops_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.14498090744018555,
+            "variables": 84.0,
+            "expanded": [
+              {
+                "place": "pl_wait_cops",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tr_distrib_cops_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.26215696334838867,
+            "variables": 86.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tr_distrib_cops_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3802340030670166,
+            "variables": 96.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "tr_distrib_cops_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5028040409088135,
+            "variables": 100.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tr_distrib_cops_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6310470104217529,
+            "variables": 104.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "tr_distrib_cops_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7587149143218994,
+            "variables": 108.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "tr_distrib_cops_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8880720138549805,
+            "variables": 112.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "tr_distrib_cops_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0190160274505615,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "tr_distrib_cops_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.179271936416626,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "tr_distrib_cops_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3155930042266846,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "tr_distrib_cops_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.4561598300933838,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "tr_distrib_cops_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.6031348705291748,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "tr_distrib_cops_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.750257968902588,
+            "variables": 136.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "tr_distrib_cops_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.9081239700317383,
+            "variables": 140.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "tr_distrib_cops_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.0797460079193115,
+            "variables": 143.0,
+            "expanded": [
+              {
+                "place": "pl_cops_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "tr_start_chase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.3447649478912354,
+            "variables": 146.0,
+            "expanded": [
+              {
+                "place": "pl_start_cops",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "tr_caught_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.687285900115967,
+            "variables": 148.0,
+            "expanded": [
+              {
+                "place": "pl_end_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "tr_caught_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.0228569507598877,
+            "variables": 150.0,
+            "expanded": [
+              {
+                "place": "pl_end_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "tr_caught_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.3672258853912354,
+            "variables": 152.0,
+            "expanded": [
+              {
+                "place": "pl_end_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "tr_caught_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.7171339988708496,
+            "variables": 154.0,
+            "expanded": [
+              {
+                "place": "pl_end_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "tr_caught_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.0754640102386475,
+            "variables": 156.0,
+            "expanded": [
+              {
+                "place": "pl_end_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "tr_caught_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.432934045791626,
+            "variables": 158.0,
+            "expanded": [
+              {
+                "place": "pl_end_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "tr_caught_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.7896740436553955,
+            "variables": 160.0,
+            "expanded": [
+              {
+                "place": "pl_end_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "tr_caught_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.163743019104004,
+            "variables": 162.0,
+            "expanded": [
+              {
+                "place": "pl_end_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "tr_caught_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.526870965957642,
+            "variables": 164.0,
+            "expanded": [
+              {
+                "place": "pl_end_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "tr_caught_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.887356996536255,
+            "variables": 166.0,
+            "expanded": [
+              {
+                "place": "pl_end_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "tr_caught_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.259184837341309,
+            "variables": 168.0,
+            "expanded": [
+              {
+                "place": "pl_end_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 28.0,
+            "transition": "tr_caught_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.6353700160980225,
+            "variables": 170.0,
+            "expanded": [
+              {
+                "place": "pl_end_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 29.0,
+            "transition": "tr_caught_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.0073628425598145,
+            "variables": 172.0,
+            "expanded": [
+              {
+                "place": "pl_end_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 30.0,
+            "transition": "tr_caught_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.450916051864624,
+            "variables": 174.0,
+            "expanded": [
+              {
+                "place": "pl_end_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 31.0,
+            "transition": "tr_dispatch_cops_n1_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 7.9415199756622314,
+            "variables": 176.0,
+            "expanded": [
+              {
+                "place": "pl_awaiting",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 32.0,
+            "transition": "tr_dispatch_cops_n1_n2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 8.417491912841797,
+            "variables": 178.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n2",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 33.0,
+            "transition": "tr_dispatch_cops_n2_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 8.905634880065918,
+            "variables": 180.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 34.0,
+            "transition": "tr_dispatch_cops_n2_n3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 9.391013860702515,
+            "variables": 182.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 35.0,
+            "transition": "tr_dispatch_cops_n3_n4",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 9.897650957107544,
+            "variables": 184.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n4",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 36.0,
+            "transition": "tr_dispatch_cops_n4_n5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 10.410956859588623,
+            "variables": 186.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n5",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 37.0,
+            "transition": "tr_dispatch_cops_n5_n6",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 10.921807050704956,
+            "variables": 188.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n6",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 38.0,
+            "transition": "tr_dispatch_cops_n6_n7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 11.438364028930664,
+            "variables": 190.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n7",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 39.0,
+            "transition": "tr_dispatch_cops_n7_n8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 11.972513914108276,
+            "variables": 192.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n8",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 40.0,
+            "transition": "tr_dispatch_cops_n8_n9",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 12.50304102897644,
+            "variables": 194.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n9",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 41.0,
+            "transition": "tr_dispatch_cops_n9_n10",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 13.03893494606018,
+            "variables": 196.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n10",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 42.0,
+            "transition": "tr_dispatch_cops_n10_n11",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 13.579524993896484,
+            "variables": 198.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n11",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 43.0,
+            "transition": "tr_dispatch_cops_n11_n12",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 14.148491859436035,
+            "variables": 200.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n12",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 44.0,
+            "transition": "tr_dispatch_cops_n12_n13",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 14.714365005493164,
+            "variables": 202.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n13",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 45.0,
+            "transition": "tr_dispatch_cops_n13_n14",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 15.289103031158447,
+            "variables": 204.0,
+            "expanded": [
+              {
+                "place": "pl_incoming_cops_n14",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 46.0,
+            "transition": "tr_all_moved",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 16.000507831573486,
+            "variables": 206.0,
+            "expanded": [
+              {
+                "place": "pl_finalizing",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 47.0,
+            "transition": "tr_finalize_move_n1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 16.943515062332153,
+            "variables": 208.0,
+            "expanded": [
+              {
+                "place": "pl_finished_moving",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 24.371991232037544,
+        "peak_rss_kib": 71672.0,
+        "cpu_seconds": 39.583062999999996
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-01e07a9006b6f11c18502415",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "ReachabilityCardinality": {
       "state": "no_successful_run",
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-654b8b7457e228874a1d4ed8"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-654b8b7457e228874a1d4ed8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-654b8b7457e228874a1d4ed8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7c94aa2d7f88341775c3e57f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-565b487f7f852e288dc86dce"
       ],
       "properties_sha256": "242e47455e44bf84731af2dd86ad8f7c58b0b8cbb19e8a3f34b669a0d6d2bdbd",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
@@ -98,12 +5825,15 @@
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-da119187adc66cae06bce720"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-da119187adc66cae06bce720",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-da119187adc66cae06bce720",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-9454c452b73582a6c9591a8f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-aafa1df71185b4fc74a08b5b"
       ],
       "properties_sha256": "ca1470130222f194584688ebc646b6f2714fbc32bd1d82a43843f5c9d1f079a2",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLCardinality": {
@@ -111,12 +5841,15 @@
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-7b8c0b902e9687aad58b0061"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-7b8c0b902e9687aad58b0061",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7b8c0b902e9687aad58b0061",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c8bcde6059f4e5e3daa8ac56",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-62945dd7548a88d96d7b8665"
       ],
       "properties_sha256": "33200983003e202b4d5908d7a34822e7291d50ce8f606e033e57ac16a0afe5a4",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
@@ -124,12 +5857,15 @@
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-55f85f2cbe66ee43a4e20121"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-55f85f2cbe66ee43a4e20121",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-55f85f2cbe66ee43a4e20121",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0e4b0abcd6e6f6ca1bb61fea",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4b0fd7650e74d138bda45a7c"
       ],
       "properties_sha256": "85c5d8cc912bb58238295fd13455f1466e4be968e492135554e13318b443fe98",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLCardinality": {
@@ -137,12 +5873,15 @@
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-5eb1c90cc6009e6189da1091"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-5eb1c90cc6009e6189da1091",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-5eb1c90cc6009e6189da1091",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-fece79cca1d537dcb661d015",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-979b557b5553e9f91ea0c21c"
       ],
       "properties_sha256": "8a3beaf91a9d8c50c3b6df71b2966ed0c952c65fd5845a79efc367ce87758f48",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLFireability": {
@@ -150,12 +5889,15 @@
       "model_sha256": "ac9493309ae979d08d3058613dd59644124515a4fa80a3077dd34b840c339951",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6790404272b8c6f7405ab8e0"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6790404272b8c6f7405ab8e0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6790404272b8c6f7405ab8e0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2dea9927181587e9c8a5dfbb",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-074bbaf4c42492e0e6c15ca6"
       ],
       "properties_sha256": "dd60c37a5768e5a3d653f687ffc904b3849389eb3121c53b75321b0afa84a907",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "TIMEOUT": 3
       }
     }
   }

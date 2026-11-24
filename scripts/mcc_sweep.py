@@ -116,6 +116,34 @@ def exams(entry, selected=None):
     return [exam for exam in available if selected is None or exam in selected]
 
 
+def filter_instances(entries, manifest):
+    """Restrict a sweep to the IDs in a newline-delimited manifest."""
+    if manifest is None:
+        return entries, None
+    requested = []
+    for line_number, line in enumerate(pathlib.Path(manifest).read_text().splitlines(), 1):
+        value = line.split('#', 1)[0].strip()
+        if value:
+            requested.append((line_number, value))
+    ids = [value for _, value in requested]
+    if not ids:
+        raise ValueError('instance manifest is empty: ' + str(manifest))
+    duplicates = sorted({value for value in ids if ids.count(value) > 1})
+    if duplicates:
+        raise ValueError('duplicate instance IDs in manifest: ' + ', '.join(duplicates))
+    by_id = {entry['id']: entry for entry in entries}
+    unknown = sorted(set(ids) - set(by_id))
+    if unknown:
+        raise ValueError('unknown or wrong-edition instance IDs: ' + ', '.join(unknown))
+    invalid = sorted(value for value in ids if by_id[value]['kind'] != 'pt' or by_id[value].get('error'))
+    if invalid:
+        raise ValueError('manifest contains unsupported catalogue entries: ' + ', '.join(invalid))
+    chosen = set(ids)
+    # Preserve catalogue order so a manifest's textual ordering cannot
+    # accidentally change the scheduler's family round-robin.
+    return [entry for entry in entries if entry['id'] in chosen], ids
+
+
 def trials(entries, selected_exams=None, exam_first=False):
     """Dovetail instance, exam and configuration ranks across all families.
 
@@ -364,6 +392,8 @@ def main():
     ap.add_argument('--campaign', default='pilot-2026')
     ap.add_argument('--executable', required=True)
     ap.add_argument('--exams', help='Comma-separated exam names to run (default: all available exams)')
+    ap.add_argument('--instances-file', type=pathlib.Path,
+                    help='Optional newline-delimited instance IDs (blank lines and # comments are ignored)')
     ap.add_argument('--exam-first', action='store_true', help='Prioritize coverage across selected exams before testing many solver variants')
     ap.add_argument('--plan', type=int, metavar='N', help='Show the first N planned trials, without running or modifying anything')
     ap.add_argument('--preparation', type=pathlib.Path, help='Digest-verified report from mcc prepare; filter only after reduction')
@@ -385,6 +415,7 @@ def main():
     if not math.isfinite(budget) or budget <= 0:
         raise ValueError('campaign budget must be finite and positive')
     entries = [e for e in json.loads((ROOT / 'catalogue.json').read_text())['instances'] if e['edition'] == args.edition]
+    entries, selected_instances = filter_instances(entries, args.instances_file)
     if args.preparation:
         report = json.loads(args.preparation.read_text())
         if (report['edition'], report['bound'], report['solver_sha256']) != (args.edition, 'auto', preparation_identity(args.executable)):
@@ -408,6 +439,7 @@ def main():
                              exam=exam, options=options, preparation=e.get('preparation', {}).get('layouts', {}).get(options['encoding']),
                              reusable_from=candidates[0][1] if candidates else None))
         print(json.dumps(dict(edition=args.edition, exams=list(selected_exams) if selected_exams else 'all-available',
+                              instances=selected_instances if selected_instances is not None else 'all-eligible',
                               scheduler='exam-first-diagonal-v1' if args.exam_first else 'coarse-algorithms-first-v4',
                               reusable_trials=sum(bool(x['reusable_from']) for x in plan), plan=plan), indent=2))
         return 0
@@ -420,12 +452,15 @@ def main():
         state_path = directory / 'campaign.json'
         state = json.loads(state_path.read_text()) if state_path.exists() else dict(
             edition=args.edition, elapsed_seconds=0, completed=[], status='running',
-            exams=list(selected_exams) if selected_exams else None)
+            exams=list(selected_exams) if selected_exams else None,
+            instances=selected_instances)
         if state['edition'] != args.edition:
             raise ValueError('campaign edition mismatch')
         requested_exams = list(selected_exams) if selected_exams else None
         if state.get('exams') != requested_exams:
             raise ValueError('campaign exam selection mismatch; use a new campaign name')
+        if state.get('instances') != selected_instances:
+            raise ValueError('campaign instance selection mismatch; use a new campaign name')
         identity = hashlib.sha256()
         if args.preparation:
             identity.update(args.preparation.read_bytes())

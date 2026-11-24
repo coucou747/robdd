@@ -89,38 +89,499 @@
       "options": null,
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-6f78bc032d9496a436bfb0e6",
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-838e844c1ea70860a060ba47"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-838e844c1ea70860a060ba47",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-838e844c1ea70860a060ba47",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c8d3cbae1dc9d68cd7bddc5e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-80eeb6df8bee3ca8f757bbcf"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "StableMarking": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StableMarking",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3686ebf8c0a4b351419abbdc"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3686ebf8c0a4b351419abbdc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3686ebf8c0a4b351419abbdc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a08088f61f1093c348a3df7b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-781bf1e0b808fed591a970dc"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 1.0,
+        "TIMEOUT": 2.0
+      },
+      "result": {
+        "states": "76358",
+        "deadlocks": "0",
+        "verdicts": {
+          "StableMarking": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 79.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.11652493476867676,
+          "deadlock_set": 0.000431060791015625,
+          "deadlocks": 0.023345947265625
+        },
+        "preparation": {
+          "reduction": 0.00020003318786621094,
+          "ordering": 0.00012183189392089844,
+          "layout": 0.0001361370086669922,
+          "fields": 0.0030128955841064453,
+          "domain": 0.0006911754608154297,
+          "initial": 0.0008947849273681641,
+          "events": 0.02863001823425293,
+          "grouping": 1.7881393432617188e-05
+        },
+        "exploration": {
+          "symbolic_images": 5920.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 592.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 2.0,
+          "relational_events": 8.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 5920.0,
+          "symbolic_preimages": 10.0,
+          "rounds": 592.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 2.0,
+          "relational_events": 8.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "208",
+          "variables_after": "79",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 1.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 9.0,
+          "initial_floor_places": 3.0,
+          "certificates": 4.0,
+          "discovery_seeds": 8.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "p0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p10",
+              "bound": "100",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "p11",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p12",
+              "bound": "94",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p3",
+              "bound": "128",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "p4",
+              "bound": "100",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "p5",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p6",
+              "bound": "94",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p7",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p8",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "p9",
+              "bound": "194",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "p1",
+                "p2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p10"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "100"
+            },
+            {
+              "places": [
+                "p11",
+                "p5"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p12",
+                "p6"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "94"
+            },
+            {
+              "places": [
+                "p3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "128"
+            },
+            {
+              "places": [
+                "p4"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "100"
+            },
+            {
+              "places": [
+                "p7",
+                "p8"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "p9"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "194"
+            }
+          ]
+        },
+        "nodes": 237792.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 941496790.0,
+          "peak_bytes": 979245014.0,
+          "memory_limit": 12884901888.0,
+          "collections": 9.0,
+          "gc_ns": 83091075.0,
+          "operations": 46427.0,
+          "live_nodes": 6057896.0,
+          "tasks": 1968374.0,
+          "helped_tasks": 1585783.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 11996044123.0,
+              "executed_tasks": 501535.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 11583076828.0,
+              "executed_tasks": 488784.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 11347215429.0,
+              "executed_tasks": 488392.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 11511207714.0,
+              "executed_tasks": 489663.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 17168.0,
+          "nodes_created": 6032983.0,
+          "live_nodes_start": 3580.0,
+          "live_nodes_end": 6036563.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 477872.0,
+              "misses": 9986925.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 158366.0,
+              "misses": 17879092.0,
+              "evictions": 17109798.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 979245014.0,
+        "timings": {
+          "parse": 0.0008699893951416016,
+          "prepare": 3.298909902572632,
+          "solve": 17.229846000671387,
+          "properties": 0.19278502464294434,
+          "diagnostics": 0.019936084747314453,
+          "count_exact": 0.14030194282531738,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03610801696777344,
+            "variables": 53.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "t7",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06707882881164551,
+            "variables": 55.0,
+            "expanded": [
+              {
+                "place": "p9",
+                "previous": "97",
+                "witness": "98",
+                "raised_to": "194"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1030888557434082,
+            "variables": 57.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.15171480178833008,
+            "variables": 59.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "t8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2292799949645996,
+            "variables": 61.0,
+            "expanded": [
+              {
+                "place": "p10",
+                "previous": "3",
+                "witness": "100",
+                "raised_to": "100"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3369429111480713,
+            "variables": 71.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6141648292541504,
+            "variables": 73.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "16",
+                "witness": "17",
+                "raised_to": "32"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.230785846710205,
+            "variables": 75.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "32",
+                "witness": "33",
+                "raised_to": "64"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "t2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.196683883666992,
+            "variables": 77.0,
+            "expanded": [
+              {
+                "place": "p3",
+                "previous": "64",
+                "witness": "65",
+                "raised_to": "128"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 21.014824972022325,
+        "peak_rss_kib": 1080240.0,
+        "cpu_seconds": 53.044664
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3686ebf8c0a4b351419abbdc",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "QuasiLiveness": {
       "state": "no_successful_run",
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-21afbbff2fba0130269ddd8b"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-21afbbff2fba0130269ddd8b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-21afbbff2fba0130269ddd8b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f54ff1a56bb1ea8d9bef711a",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6e88014443f5b81e819f07c1"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "Liveness": {
@@ -128,12 +589,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-99af39d4658e0199462bfed5"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-99af39d4658e0199462bfed5",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-99af39d4658e0199462bfed5",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-46b120e1ebce27eda2234f5c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4cec1c567418591b7d04370c"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "UpperBounds": {
@@ -141,12 +605,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-81c1fb9c354218e032b50757"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-81c1fb9c354218e032b50757",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-81c1fb9c354218e032b50757",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-bca6e3da073a11f260fd5b3e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-83cb257bf6fec807d120c481"
       ],
       "properties_sha256": "32412a94b95a8ac79cfb180a666e8d7edec0cf9153466fad12cf5f3a37d3ddd2",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityCardinality": {
@@ -154,12 +621,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-36f6b69c92640fda289eb3e1"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-36f6b69c92640fda289eb3e1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-36f6b69c92640fda289eb3e1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-192226d1381990a4c2576ddc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-360ae142a4fc1302a6f42096"
       ],
       "properties_sha256": "1ddf0922da9040bee7b8d4b66299506b4a35533b7ec1216258163df31e564617",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
@@ -167,12 +637,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-4a3ed86a7a9342a708014594"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-4a3ed86a7a9342a708014594",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4a3ed86a7a9342a708014594",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-da3c8289a0dba12a8ae50ffc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7c73c293eae35f7d7c708777"
       ],
       "properties_sha256": "b197a9f1bddd1407a93dbac56ac7fdf02850a1eba712a908b21ee3d731ad1027",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLCardinality": {
@@ -180,12 +653,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ad90e57babbc380b691c1821"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ad90e57babbc380b691c1821",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-ad90e57babbc380b691c1821",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b362b7348dcf35b57d6ea61c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d8f49bc1600b779c81f9164d"
       ],
       "properties_sha256": "4415c6779d0c93c8f0936bde0c5e3849fdc23c4b2bf715ab70891db4c8e9b578",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
@@ -193,12 +669,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-9f2114ec15810f92378dde3b"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-9f2114ec15810f92378dde3b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-9f2114ec15810f92378dde3b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-fdf9b874b8feb7a89bdadafe",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f920f95536d0427f36cff3dc"
       ],
       "properties_sha256": "100f916efac690126bcb3a8ad5544b4d071ad02f6fbfc926a569e2bddc56ee30",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLCardinality": {
@@ -206,12 +685,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b37b11e718f836724eb0b01b"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b37b11e718f836724eb0b01b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b37b11e718f836724eb0b01b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e8c8e15bde01fc345e4b8674",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-41d542f3e9a30cf2c4c20db8"
       ],
       "properties_sha256": "1aea139b09eca806cc56a24d72621c586fa7327fc87fcd822752aac0c5e53c72",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLFireability": {
@@ -219,12 +701,15 @@
       "model_sha256": "4cb154e7d879f738bc9f5e6eef5859f42f946cf410cda60c986b62c134a88ad3",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a64e14e015aa8edaf874a1ab"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a64e14e015aa8edaf874a1ab",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a64e14e015aa8edaf874a1ab",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-60beaeb0a190ff10784c0e5b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d453e46fbf2baea5a6477a56"
       ],
       "properties_sha256": "7ed221c570be92c83cc86f51cfb52c99a554137d67e31fadab713344ad6856bb",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "TIMEOUT": 3
       }
     }
   }

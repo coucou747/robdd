@@ -96,7 +96,7 @@ modulaire des entiers OCaml. Les autres backends gardent `count.c`.
 C68MT, parcours avec cache des identifiants pour les autres moteurs. C68MT
 propose aussi `count_exact_with_nodes`, qui fusionne ce diagnostic et le
 comptage décimal exact. Voir les [détails C68MT](C68MT.md) et les
-[mesures MCC](../../../data_mcc/COUNTING_OPTIMIZATION.md).
+[mesures MCC](../../../data_mcc/README.md).
 
 `and_exists vars a b` fusionne AND et quantification existentielle dans C68
 et C68-noalloc. Les autres backends calculent successivement les deux

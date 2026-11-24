@@ -1,5 +1,6 @@
 open Status
 let sha=Hash.sha
+exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
  let i64 n=`Intlit(Int64.to_string n) in
  let segments get stats=Array.fold_left(fun n segment->Int64.add n(get segment))0L stats.Robdds.C68MT.segments in
@@ -25,32 +26,81 @@ let run_pt ?properties ?generic_formula path config =
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let bound_history=ref [] in
+ let history_json ()=`List(List.rev !bound_history) in
+ let persist_history ()=match Sys.getenv_opt "MCC_RUN_DIR" with
+  | None->()
+  | Some directory->
+    let path=Filename.concat directory "bound-history.json" in
+    let temporary=path^".tmp" in
+    Yojson.Safe.to_file temporary (history_json());Unix.rename temporary path in
+ let initial_floors ()=Array.mapi(fun _ (place:Petri.place)->Z.max config.bound place.initial)net.places in
+ let expand_bounds floors (witness:Bound.witness) =
+   if config.bounds<>"certified" then fail Bound_exceeded "enabled firing leaves the encoded domain";
+   if config.encoding="nupn" && config.strategy<>"explicit" then
+     fail Unsupported "NUPN encoding cannot adapt token bounds";
+   let next=Array.copy floors in
+   let expanded=List.map(fun (violation:Bound.violation)->
+     if violation.certified then fail Internal_error "certified place bound was exceeded";
+     let doubled=Z.mul violation.previous (Z.of_int 2) in
+     let target=Z.max violation.required (Z.max Z.one doubled) in
+     if Z.leq target violation.previous then fail Internal_error "adaptive bound did not increase";
+     next.(violation.place)<-Z.max next.(violation.place) target;
+     `Assoc["place",`String net.places.(violation.place).id;
+       "previous",`String(Z.to_string violation.previous);
+       "witness",`String(Z.to_string violation.required);
+       "raised_to",`String(Z.to_string target)])witness.violations in
+   let record=`Assoc["round",`Int(List.length !bound_history+1);
+     "transition",`String witness.transition;
+     "outcome",`String "overflow_retry";
+     "elapsed_seconds",`Float(max 0.(Unix.gettimeofday()-.start));
+     "variables",(match witness.variables with None->`Null|Some n->`Int n);
+     "expanded",`List expanded] in
+   bound_history:=record::!bound_history;persist_history();
+   next in
+ let with_history result=match result with
+  | `Assoc fields->`Assoc(fields@["bound_history",history_json()])
+  | _->result in
  if config.strategy="explicit" then begin
    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
-   let bounds=if config.bounds="certified" then Some((Reduction.analyze ~check net config).bounds) else None in
-   progress "solve" None;
-   let graph=Explicit.explore ~check ?bounds ~bound:config.bound net in
-   let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
-   let witness=if config.exam="ReachabilityDeadlock" then
-     let index=ref None in Array.iteri(fun i es->if es=[] && !index=None then index:=Some i)graph.edges;
-     match !index with None->`Null | Some i->`Assoc["transitions",`List(List.map(fun id->`String id)(Explicit.trace graph i))]
-     else `Null in
-   let finished=Unix.gettimeofday() in
-   `Assoc["trace",witness;"states",`String(string_of_int(Array.length graph.states));"deadlocks",`String(string_of_int deadlocks);
-     "verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(deadlocks>0)] else []);
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]]
+   let rec attempt floors =
+    check();
+    let reduction=if config.bounds="certified" then Some(Reduction.analyze ~check ?floor_bounds:floors net config) else None in
+    progress "solve" None;
+    try
+     let graph=Explicit.explore ~check ?bounds:(Option.map(fun r->r.Reduction.bounds)reduction)
+       ?certified_bounds:(Option.map(fun r->r.Reduction.certified)reduction)
+       ?on_bound_exceeded:(if config.bounds="certified" then Some(fun witness->raise(Bound.Overflow witness)) else None)
+       ~bound:config.bound net in
+     let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
+     let trace=if config.exam="ReachabilityDeadlock" then
+       let index=ref None in Array.iteri(fun i es->if es=[] && !index=None then index:=Some i)graph.edges;
+       match !index with None->`Null | Some i->`Assoc["transitions",`List(List.map(fun id->`String id)(Explicit.trace graph i))]
+       else `Null in
+     let finished=Unix.gettimeofday() in
+     `Assoc["trace",trace;"states",`String(string_of_int(Array.length graph.states));"deadlocks",`String(string_of_int deadlocks);
+       "verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(deadlocks>0)] else []);
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]]
+    with Bound.Overflow witness->
+     let next=expand_bounds (Option.value ~default:(initial_floors()) floors) witness in
+     Gc.full_major();attempt(Some next)
+   in
+   (try with_history(attempt None) with
+    | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
+    | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end else begin
    if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
    Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int (Config.memory_bytes config.memory / 4 * 3));
    let module B=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
+   let rec attempt floors = try
    progress "prepare" None;
-   let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) net config in check();
+   let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) ?floor_bounds:floors net config in check();
    let native_start=Robdds.C68MT.stats() in
    let prepared=Unix.gettimeofday() in
    progress "solve" None;
-   let reached=S.explore ~check model in
+   let reached=S.explore ~check ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model in
    let solved=Unix.gettimeofday() in
    let native_solve=native_phase native_start (Robdds.C68MT.stats()) in
    let exploration=S.metrics_json model in
@@ -128,7 +178,7 @@ let run_pt ?properties ?generic_formula path config =
      "workers",`List(Array.to_list(Array.map(fun (w:Robdds.C68MT.worker_stats)->`Assoc[
        "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])native.worker_stats))] in
    check();let finished=Unix.gettimeofday() in
-   `Assoc["states",`String states;"deadlocks",`String deadlocks;"verdicts",`Assoc verdicts;
+   with_history (`Assoc["states",`String states;"deadlocks",`String deadlocks;"verdicts",`Assoc verdicts;
      "trace",!trace;
      "ltl",!ltl_diagnostics;
      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
@@ -139,7 +189,15 @@ let run_pt ?properties ?generic_formula path config =
      "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",`Int nodes;"nodes_source",`String "count_exact";
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",i64 native.peak_bytes;
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]])
+   with Bound.Overflow witness->
+    let next=expand_bounds (Option.value ~default:(initial_floors()) floors) witness in
+    Gc.full_major();Gc.full_major();Robdds.C68MT.collect();
+    attempt(Some next)
+   in
+   (try attempt None with
+    | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
+    | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end
 
 let run ?properties path config =

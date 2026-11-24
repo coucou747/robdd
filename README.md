@@ -10,7 +10,7 @@ Les applications suivent trois directions :
 
 Un ROBDD représente un ensemble d’affectations booléennes. Un jeu ou un réseau de Petri devient un ensemble d’états ; une relation sur plusieurs copies des variables décrit ses transitions. Les opérations booléennes, la quantification et les points fixes permettent alors de calculer des ensembles de positions sans les stocker une par une.
 
-Le moteur MCC intègre les réductions de variables, les mises à jour locales sans copie, chaining et la worklist de deltas. Voir les [algorithmes, validations et commandes de campagne nocturne](data_mcc/ALGORITHMS_STATUS.md) et la [spécification des algorithmes](mcc_algorithms.md). Les [bornes initiales et 48 confirmations](data_mcc/CONFIRMATIONS.md) sont disponibles dans l’ajustement v5.
+Le moteur MCC intègre les réductions de variables, les mises à jour locales sans copie, chaining et la worklist de deltas. Son état, ses résultats mesurés, ses limites et les commandes à suivre sont réunis dans la [référence MCC](data_mcc/README.md) ; la [spécification des algorithmes](mcc_algorithms.md) décrit la conception technique.
 
 ## Sommaire
 
@@ -22,7 +22,7 @@ Le moteur MCC intègre les réductions de variables, les mises à jour locales s
 - [Piste MCC : réseaux de Petri](#piste-mcc--réseaux-de-petri)
 - [Organisation du dépôt et protocole de mesure](#organisation-du-dépôt-et-protocole-de-mesure)
 
-Tous les chemins et commandes ci-dessous partent de la **racine du dépôt**. Les rapports Markdown sont reliés dans la section concernée ; certains décrivent une version historique du moteur, dont les paramètres peuvent différer des valeurs actuelles.
+Tous les chemins et commandes ci-dessous partent de la **racine du dépôt**. La référence MCC distingue les mesures historiques de l’état actuel du moteur.
 
 ## Installation, compilation et tests communs
 
@@ -54,7 +54,7 @@ export OCAMLPATH="/tmp/mcc-deps/lib${OCAMLPATH:+:$OCAMLPATH}"
 
 Ce chemin temporaire n’est pas une dépendance portable du projet : sur une nouvelle machine, installer les paquets décrits dans le manifeste.
 
-Le [rapport de validation MCC](data_mcc/REPORT.md) documente aussi deux échecs préexistants de la suite générale, reproduits sur sa révision de référence : `test_material_oracle` et un cas de promotion de `test_chess_solve.py`. Consulter le détail daté plutôt que de déduire une réussite globale des seuls tests d’un sous-ensemble.
+Les validations fonctionnelles et les limites mesurées du moteur MCC sont résumées dans la [référence MCC](data_mcc/README.md).
 
 ## Implémentations ROBDD
 
@@ -96,7 +96,7 @@ L’interface fournit notamment :
 - renommage ordonné, échange de paires adjacentes et inversion de polarités de variables ;
 - `fetch`, `iter`, comptage des affectations et taille physique des graphes.
 
-`count` conserve son contrat historique d’entier machine. **`count_exact` renvoie un entier décimal exact**, y compris au-delà de la capacité d’un `int`. `count_nodes` compte les nœuds de décision physiques distincts, sans les terminaux ni les feuilles en table compacte. Le nombre d’affectations, le nombre de nœuds et le RSS mesurent donc des choses différentes. C68MT propose aussi `count_exact_with_nodes` pour obtenir les deux comptes dans un seul parcours natif ; voir les [optimisations du comptage et des diagnostics MCC](data_mcc/COUNTING_OPTIMIZATION.md).
+`count` conserve son contrat historique d’entier machine. **`count_exact` renvoie un entier décimal exact**, y compris au-delà de la capacité d’un `int`. `count_nodes` compte les nœuds de décision physiques distincts, sans les terminaux ni les feuilles en table compacte. Le nombre d’affectations, le nombre de nœuds et le RSS mesurent donc des choses différentes. C68MT propose aussi `count_exact_with_nodes` pour obtenir les deux comptes dans un seul parcours natif ; les résultats de mesure sont dans la [référence MCC](data_mcc/README.md).
 
 `Robdds.Monitored_robdd.Make(B)` mesure les appels publics et leur temps mural cumulé. Les interfaces C exigent des indices stables, uniques et compatibles avec l’ordre des variables. Le renommage doit préserver l’ordre relatif des variables présentes ; les contraintes exactes sont dans [intf.mli](lib/robdd/intf.mli).
 
@@ -540,7 +540,7 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
 dune exec bin/mcc.exe -- --help
 ```
 
-Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. Par défaut, `--bound auto` utilise les bornes certifiées par place et `max(1, marquage initial)` sans certificat ; `--bound N` impose un plafond uniforme. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
+Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. Par défaut, `--bound auto` utilise les bornes certifiées par place et `max(1, marquage initial)` sans certificat ; si un tir atteint sort du domaine, il agrandit géométriquement les seules places concernées et reprend l’exploration sous le même délai. `--bound N` reste un plafond uniforme strict. L’historique est enregistré dans le JSON et, sous supervision, `bound-history.json`. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
 
 Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Un tir sortant de la borne n’est pas supprimé silencieusement. La limite C68MT de 256 variables reste appliquée.
 
@@ -568,7 +568,7 @@ _build/default/bin/mcc.exe data_mcc/fixtures/colored-bindings.pnml \
   --exam Liveness --workers 1
 ```
 
-La [notice du paquet de mise à jour](data_mcc/updates/colored-generics/README.md) conserve son historique et ses validations : 20 contrôles officiels colorés et 39 contrôles P/T. Le [bilan du premier pilote](data_mcc/PILOT_2026.md) distingue ces validations des essais de sélection.
+La [référence MCC](data_mcc/README.md) résume les validations antérieures : 20 contrôles officiels colorés et 39 contrôles P/T, séparés des essais de sélection.
 
 ### Campagne mesurée et cgroups
 
@@ -633,14 +633,7 @@ Il produit les lignes officielles, dont les statuts de non-participation ou d’
 Documentation MCC :
 
 - [Plan de recherche et d’intégration C68/MCC](mcc_c68_plan.md) : objectifs et propositions, à distinguer du code livré.
-- [Guide de la bibliothèque, des données et des commandes MCC](data_mcc/README.md).
-- [Rapport daté de validation et limites de la livraison initiale](data_mcc/REPORT.md).
-- [Bilan du pilote de deux heures, corrections et relance](data_mcc/PILOT_2026.md).
-- [Analyse des huit heures : moteurs, bornes, ressources et prochaine campagne ciblée](data_mcc/analysis/pilot-2026-v4/README.md).
-- [Optimisation de la préparation : mesures avant/après et diagnostics v6](data_mcc/PREPARATION_OPTIMIZATION.md).
-- [Comptage exact natif, comptage fusionné des nœuds et blocages v7](data_mcc/COUNTING_OPTIMIZATION.md).
-- [Archive du paquet de réductions structurelles déjà intégré](data_mcc/updates/structural-reductions/README.md).
-- [Mise à jour séparée des examens génériques colorés](data_mcc/updates/colored-generics/README.md).
+- [État, résultats, prochaines étapes et commandes du moteur MCC](data_mcc/README.md).
 
 ## Organisation du dépôt et protocole de mesure
 

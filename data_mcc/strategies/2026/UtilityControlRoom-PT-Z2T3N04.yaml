@@ -47,29 +47,881 @@
       }
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3258fb412ad6aac6e71f0699"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3258fb412ad6aac6e71f0699",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3258fb412ad6aac6e71f0699",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e249dd4dec0e84a708449e88",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-72d49010d047858b0faa1dc5"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "208341",
+        "deadlocks": "0",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 62.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.0006010532379150391,
+          "deadlock_set": 0.0008280277252197266,
+          "deadlocks": 0.00011587142944335938
+        },
+        "preparation": {
+          "reduction": 0.0023241043090820312,
+          "ordering": 0.00014090538024902344,
+          "layout": 0.00036406517028808594,
+          "fields": 0.007380008697509766,
+          "domain": 0.0013399124145507812,
+          "initial": 0.0008721351623535156,
+          "events": 0.10281586647033691,
+          "grouping": 4.315376281738281e-05
+        },
+        "exploration": {
+          "symbolic_images": 648.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 6.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 52.0,
+          "relational_events": 56.0,
+          "event_groups": 14.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 648.0,
+          "symbolic_preimages": 2808.0,
+          "rounds": 6.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 52.0,
+          "relational_events": 56.0,
+          "event_groups": 14.0
+        },
+        "reduction": {
+          "variables_before": "432",
+          "variables_after": "62",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 68.0,
+          "initial_floor_places": 1.0,
+          "certificates": 8.0,
+          "discovery_seeds": 71.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "IdleTechs_0",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "IdleTechs_1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Idles",
+              "bound": "3",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NumClientsReq",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "IdleTechs_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "IdleTechs_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Clients_0",
+                "OpenRequests_0_0",
+                "OpenRequests_0_1",
+                "Assigned_0_0",
+                "Assigned_0_1",
+                "MovetoZ_0_0_0",
+                "MovetoZ_0_0_1",
+                "MovetoZ_0_1_0",
+                "MovetoZ_0_1_1",
+                "StartSecuring_0_0",
+                "StartSecuring_0_1",
+                "ControlRoomDispatch_0",
+                "Finished_0",
+                "DoSecuring_0_0",
+                "DoSecuring_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Clients_1",
+                "OpenRequests_1_0",
+                "OpenRequests_1_1",
+                "Assigned_1_0",
+                "Assigned_1_1",
+                "MovetoZ_1_0_0",
+                "MovetoZ_1_0_1",
+                "MovetoZ_1_1_0",
+                "MovetoZ_1_1_1",
+                "StartSecuring_1_0",
+                "StartSecuring_1_1",
+                "ControlRoomDispatch_1",
+                "Finished_1",
+                "DoSecuring_1_0",
+                "DoSecuring_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Clients_2",
+                "OpenRequests_2_0",
+                "OpenRequests_2_1",
+                "Assigned_2_0",
+                "Assigned_2_1",
+                "MovetoZ_2_0_0",
+                "MovetoZ_2_0_1",
+                "MovetoZ_2_1_0",
+                "MovetoZ_2_1_1",
+                "StartSecuring_2_0",
+                "StartSecuring_2_1",
+                "ControlRoomDispatch_2",
+                "Finished_2",
+                "DoSecuring_2_0",
+                "DoSecuring_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Clients_3",
+                "OpenRequests_3_0",
+                "OpenRequests_3_1",
+                "Assigned_3_0",
+                "Assigned_3_1",
+                "MovetoZ_3_0_0",
+                "MovetoZ_3_0_1",
+                "MovetoZ_3_1_0",
+                "MovetoZ_3_1_1",
+                "StartSecuring_3_0",
+                "StartSecuring_3_1",
+                "ControlRoomDispatch_3",
+                "Finished_3",
+                "DoSecuring_3_0",
+                "DoSecuring_3_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Idles"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "3"
+            },
+            {
+              "places": [
+                "NumClientsReq"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ClientsWaiting_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsWaiting_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsWaiting_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsWaiting_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1777.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 145177126.0,
+          "peak_bytes": 145474022.0,
+          "memory_limit": 12884901888.0,
+          "collections": 4.0,
+          "gc_ns": 9236067.0,
+          "operations": 200737.0,
+          "live_nodes": 1116309.0,
+          "tasks": 307289.0,
+          "helped_tasks": 143451.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 4031780443.0,
+              "executed_tasks": 77679.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 3811385460.0,
+              "executed_tasks": 83001.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 3800441883.0,
+              "executed_tasks": 76862.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3823514938.0,
+              "executed_tasks": 69747.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 72240.0,
+          "nodes_created": 145716.0,
+          "live_nodes_start": 6098.0,
+          "live_nodes_end": 151814.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 283403.0,
+              "misses": 651548.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 311934.0,
+              "misses": 970533.0,
+              "evictions": 728202.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 145474022.0,
+        "timings": {
+          "parse": 0.006764888763427734,
+          "prepare": 1.4008610248565674,
+          "solve": 1.357619047164917,
+          "properties": 4.360796928405762,
+          "diagnostics": 0.003618955612182617,
+          "count_exact": 0.001544952392578125,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "calls_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1344468593597412,
+            "variables": 49.0,
+            "expanded": [
+              {
+                "place": "NumClientsReq",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "calls_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.27040982246398926,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "NumClientsReq",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "securing_0_0",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7501280307769775,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "IdleTechs_0",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "securing_0_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.2700018882751465,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "IdleTechs_1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 7.187428507953882,
+        "peak_rss_kib": 148184.0,
+        "cpu_seconds": 18.814201
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e249dd4dec0e84a708449e88",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
       "state": "no_successful_run",
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-65e2216d68a68f22238aa13d"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-65e2216d68a68f22238aa13d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-65e2216d68a68f22238aa13d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-63c4ad5e35bfe5488405fdf2",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d007959aee6f4f42446f5961"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "QuasiLiveness": {
@@ -77,12 +929,15 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-bff6938fb17bfa9e7393731d"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-bff6938fb17bfa9e7393731d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-bff6938fb17bfa9e7393731d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1a944db1bdeacb20fa4bd559",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4a8feab4e9a3d65ed712f14b"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "Liveness": {
@@ -90,12 +945,15 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-8f59492a83c55f6d0087d6df"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-8f59492a83c55f6d0087d6df",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8f59492a83c55f6d0087d6df",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c618bc44912972b1db6d1165",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a2a41942e75e59dd48ea885d"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "UpperBounds": {
@@ -103,12 +961,15 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-cae5fd4b69d0563b520f59e1"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-cae5fd4b69d0563b520f59e1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cae5fd4b69d0563b520f59e1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4d90fc1bf94c3b34e39d109c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a1ecf0003d74bd43d6b7fd37"
       ],
       "properties_sha256": "d7fa44d01966690125638c38c41fb02511a63dbbd6d1f41cd03b2c6eb82f9d38",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityCardinality": {
@@ -116,38 +977,908 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e702f422eca3e21f85963adc"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e702f422eca3e21f85963adc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e702f422eca3e21f85963adc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-66bb65c20ec6a624caf54342",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-08e280246a17b969cb199199"
       ],
       "properties_sha256": "04a06179ec12f7ebb0675d7fa3e591e33ec8d96c0c76be27bddd15da455fdc8f",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1be2c76b896d3c10faeaa285"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1be2c76b896d3c10faeaa285",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1be2c76b896d3c10faeaa285",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0487d6b4305cc493ed4b2666",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6a8cee31834625f2437b5191"
       ],
       "properties_sha256": "a10eeaf9ae3026e1704d3d2ddae0517eeb14b40db11db1a11845908552b07418",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "208341",
+        "deadlocks": "0",
+        "verdicts": {
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-00": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-01": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-02": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-03": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-04": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-05": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-06": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-07": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-08": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-09": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-10": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-11": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-12": true,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-13": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-14": false,
+          "UtilityControlRoom-PT-Z2T3N04-ReachabilityFireability-2024-15": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 62.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.0005538463592529297,
+          "deadlock_set": 0.0009741783142089844,
+          "deadlocks": 0.00027179718017578125
+        },
+        "preparation": {
+          "reduction": 0.0022759437561035156,
+          "ordering": 0.00013709068298339844,
+          "layout": 0.00036406517028808594,
+          "fields": 0.007239818572998047,
+          "domain": 0.0014140605926513672,
+          "initial": 0.0009529590606689453,
+          "events": 0.10493016242980957,
+          "grouping": 4.315376281738281e-05
+        },
+        "exploration": {
+          "symbolic_images": 648.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 6.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 52.0,
+          "relational_events": 56.0,
+          "event_groups": 14.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 648.0,
+          "symbolic_preimages": 10368.0,
+          "rounds": 6.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 52.0,
+          "relational_events": 56.0,
+          "event_groups": 14.0
+        },
+        "reduction": {
+          "variables_before": "432",
+          "variables_after": "62",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 68.0,
+          "initial_floor_places": 1.0,
+          "certificates": 8.0,
+          "discovery_seeds": 71.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "IdleTechs_0",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "IdleTechs_1",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Clients_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OpenRequests_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Assigned_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_0_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_1_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_2_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MovetoZ_3_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "StartSecuring_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ControlRoomDispatch_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Idles",
+              "bound": "3",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NumClientsReq",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Finished_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsWaiting_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ClientsTimeout_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_0_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_0_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_1_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_1_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_2_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_2_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_3_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "DoSecuring_3_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "IdleTechs_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "IdleTechs_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Clients_0",
+                "OpenRequests_0_0",
+                "OpenRequests_0_1",
+                "Assigned_0_0",
+                "Assigned_0_1",
+                "MovetoZ_0_0_0",
+                "MovetoZ_0_0_1",
+                "MovetoZ_0_1_0",
+                "MovetoZ_0_1_1",
+                "StartSecuring_0_0",
+                "StartSecuring_0_1",
+                "ControlRoomDispatch_0",
+                "Finished_0",
+                "DoSecuring_0_0",
+                "DoSecuring_0_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Clients_1",
+                "OpenRequests_1_0",
+                "OpenRequests_1_1",
+                "Assigned_1_0",
+                "Assigned_1_1",
+                "MovetoZ_1_0_0",
+                "MovetoZ_1_0_1",
+                "MovetoZ_1_1_0",
+                "MovetoZ_1_1_1",
+                "StartSecuring_1_0",
+                "StartSecuring_1_1",
+                "ControlRoomDispatch_1",
+                "Finished_1",
+                "DoSecuring_1_0",
+                "DoSecuring_1_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Clients_2",
+                "OpenRequests_2_0",
+                "OpenRequests_2_1",
+                "Assigned_2_0",
+                "Assigned_2_1",
+                "MovetoZ_2_0_0",
+                "MovetoZ_2_0_1",
+                "MovetoZ_2_1_0",
+                "MovetoZ_2_1_1",
+                "StartSecuring_2_0",
+                "StartSecuring_2_1",
+                "ControlRoomDispatch_2",
+                "Finished_2",
+                "DoSecuring_2_0",
+                "DoSecuring_2_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Clients_3",
+                "OpenRequests_3_0",
+                "OpenRequests_3_1",
+                "Assigned_3_0",
+                "Assigned_3_1",
+                "MovetoZ_3_0_0",
+                "MovetoZ_3_0_1",
+                "MovetoZ_3_1_0",
+                "MovetoZ_3_1_1",
+                "StartSecuring_3_0",
+                "StartSecuring_3_1",
+                "ControlRoomDispatch_3",
+                "Finished_3",
+                "DoSecuring_3_0",
+                "DoSecuring_3_1"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Idles"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "3"
+            },
+            {
+              "places": [
+                "NumClientsReq"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ClientsWaiting_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsWaiting_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsWaiting_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsWaiting_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_0"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ClientsTimeout_3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1777.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 309420446.0,
+          "peak_bytes": 309762532.0,
+          "memory_limit": 12884901888.0,
+          "collections": 4.0,
+          "gc_ns": 9468583.0,
+          "operations": 215757.0,
+          "live_nodes": 3093704.0,
+          "tasks": 812151.0,
+          "helped_tasks": 415307.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 10675874625.0,
+              "executed_tasks": 194400.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 10111008623.0,
+              "executed_tasks": 222334.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 10208086377.0,
+              "executed_tasks": 206167.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 10160231808.0,
+              "executed_tasks": 189250.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 72240.0,
+          "nodes_created": 145716.0,
+          "live_nodes_start": 6098.0,
+          "live_nodes_end": 151814.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 284233.0,
+              "misses": 653735.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 311038.0,
+              "misses": 967633.0,
+              "evictions": 728202.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 309762532.0,
+        "timings": {
+          "parse": 0.006960868835449219,
+          "prepare": 1.3105390071868896,
+          "solve": 1.340512990951538,
+          "properties": 13.57060718536377,
+          "diagnostics": 0.00961613655090332,
+          "count_exact": 0.0017998218536376953,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "calls_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.11959290504455566,
+            "variables": 49.0,
+            "expanded": [
+              {
+                "place": "NumClientsReq",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "calls_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.24113798141479492,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "NumClientsReq",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "securing_0_0",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7080569267272949,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "IdleTechs_0",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "securing_0_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.1928229331970215,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "IdleTechs_1",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 16.31461693206802,
+        "peak_rss_kib": 312352.0,
+        "cpu_seconds": 47.251323
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0487d6b4305cc493ed4b2666",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "CTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1fd9e403a83194b572bf6cc3"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1fd9e403a83194b572bf6cc3",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1fd9e403a83194b572bf6cc3",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-ca3a659c9b230e2127c5b700",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7465a385a8d14f6d106070d5"
       ],
       "properties_sha256": "2a9f27c3ccd44b4f5fda2c591fe196f0e88592bbeadb616e8181f475e6690636",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
@@ -155,12 +1886,15 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f3b3ad0fd191218187d749f8"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f3b3ad0fd191218187d749f8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f3b3ad0fd191218187d749f8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a84266beaf3950d2a8b2255d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-488de0f76a056c4ecd19936c"
       ],
       "properties_sha256": "02370fc2871d431628afd7416e2b81a7d0cdf1f4e74ab62a02a4545f8398df86",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLCardinality": {
@@ -168,12 +1902,15 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-bdea69abb9976930685f45bb"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-bdea69abb9976930685f45bb",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-bdea69abb9976930685f45bb",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-93e7bfc0bdc17bf62e4f23c7",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-86327886dd58126f9915704a"
       ],
       "properties_sha256": "4ce1c2e7317743f1413450139ee250eeb911cabaa439ff0834cc6ad0a39508b4",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLFireability": {
@@ -181,12 +1918,15 @@
       "model_sha256": "76b623d2c39dfbf93932e050be815cd32ab7cdc532474149c1c2c7789cb07d8c",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f0215ae66f73542bd7d0cf78"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f0215ae66f73542bd7d0cf78",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f0215ae66f73542bd7d0cf78",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-65aa09d5ea26b24d9467a265",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-afb753c0ec18c3db7f923d63"
       ],
       "properties_sha256": "ef3e976fe66a254792d7746da29f8c2fd42b4f709486a13a214f3c38c61f8cab",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "TIMEOUT": 3
       }
     }
   }

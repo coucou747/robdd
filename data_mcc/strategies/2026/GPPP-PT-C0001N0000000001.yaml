@@ -84,30 +84,1051 @@
       }
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-68e10e7ec33a519f934754c9",
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c0cdeeb7f22fc464cc06745e"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c0cdeeb7f22fc464cc06745e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c0cdeeb7f22fc464cc06745e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e7e4793290ca94e4643cf782",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d08b18b5a8f951db1e91f4a2"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "10380",
+        "deadlocks": "0",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 136.0,
+        "state_variables": 68.0,
+        "counting": {
+          "states_and_nodes": 0.0053980350494384766,
+          "deadlock_set": 0.0004589557647705078,
+          "deadlocks": 0.00011491775512695312
+        },
+        "preparation": {
+          "reduction": 0.0004589557647705078,
+          "ordering": 0.00012683868408203125,
+          "layout": 0.00019311904907226562,
+          "fields": 0.0046460628509521484,
+          "domain": 0.0008819103240966797,
+          "initial": 0.0014879703521728516,
+          "events": 0.033102989196777344,
+          "grouping": 1.4066696166992188e-05
+        },
+        "exploration": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 462.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "reduction": {
+          "variables_before": "330",
+          "variables_after": "136",
+          "paired_variables_after": "136",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 10.0,
+          "initial_floor_places": 1.0,
+          "certificates": 5.0,
+          "discovery_seeds": 27.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Pi",
+              "bound": "7",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ATP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NADplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "GSSG",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GSH",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Ru5P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Xu5P",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "R5P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "S7P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "E4P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "F6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "G6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "FBP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "DHAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_1_3_BPG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ADP",
+              "bound": "14",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_3PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_2PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "PEP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Pyr",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "start",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Lac",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Gluc",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "b1",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "b2",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a1",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a2",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c1",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c2",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Pi"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "7"
+            },
+            {
+              "places": [
+                "ATP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "NADplus",
+                "NADH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "NADPplus",
+                "NADPH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "GSSG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GSH"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Ru5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Xu5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "R5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "S7P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "E4P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "F6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "G6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "FBP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "DHAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "_1_3_BPG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ADP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "14"
+            },
+            {
+              "places": [
+                "_3PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "_2PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "PEP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Pyr"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "start"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Lac"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "Gluc"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "b1",
+                "b2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "3"
+            },
+            {
+              "places": [
+                "a1",
+                "a2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "c1",
+                "c2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "7"
+            }
+          ]
+        },
+        "nodes": 12614.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 74722390.0,
+          "peak_bytes": 77079638.0,
+          "memory_limit": 12884901888.0,
+          "collections": 27.0,
+          "gc_ns": 99997966.0,
+          "operations": 194798.0,
+          "live_nodes": 464123.0,
+          "tasks": 843464.0,
+          "helped_tasks": 573361.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 5330230481.0,
+              "executed_tasks": 217656.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 5178585757.0,
+              "executed_tasks": 215933.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 5071832162.0,
+              "executed_tasks": 212510.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 4965241030.0,
+              "executed_tasks": 197365.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 10469.0,
+          "nodes_created": 229173.0,
+          "live_nodes_start": 3401.0,
+          "live_nodes_end": 232574.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 75186.0,
+              "misses": 638077.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 113974.0,
+              "misses": 2281952.0,
+              "evictions": 2139186.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 77079638.0,
+        "timings": {
+          "parse": 0.008471012115478516,
+          "prepare": 6.758244037628174,
+          "solve": 1.5908279418945312,
+          "properties": 2.865018129348755,
+          "diagnostics": 0.0015869140625,
+          "count_exact": 0.0059719085693359375,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "generate",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.037589073181152344,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "Pi",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "ADP",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "Gluc",
+                "previous": "1",
+                "witness": "4",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06793403625488281,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "ADP",
+                "previous": "7",
+                "witness": "8",
+                "raised_to": "14"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10390806198120117,
+            "variables": 81.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.15218710899353027,
+            "variables": 83.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "Glutathione_reductose",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2035081386566162,
+            "variables": 85.0,
+            "expanded": [
+              {
+                "place": "GSH",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.28348612785339355,
+            "variables": 87.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3732259273529053,
+            "variables": 93.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.47165513038635254,
+            "variables": 95.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5842070579528809,
+            "variables": 97.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "Transaldolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7056050300598145,
+            "variables": 99.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8330810070037842,
+            "variables": 101.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "GAP_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9870400428771973,
+            "variables": 103.0,
+            "expanded": [
+              {
+                "place": "_1_3_BPG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.164937973022461,
+            "variables": 105.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "Ru5P_epimerase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3489689826965332,
+            "variables": 107.0,
+            "expanded": [
+              {
+                "place": "Xu5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "Transketolase2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5337340831756592,
+            "variables": 109.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "Phosphoglycerate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.7480580806732178,
+            "variables": 111.0,
+            "expanded": [
+              {
+                "place": "_3PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "Phosphofructokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.0141890048980713,
+            "variables": 114.0,
+            "expanded": [
+              {
+                "place": "FBP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "Phosphoglycerate_mutase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.299070119857788,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "_2PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "Enolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.593019962310791,
+            "variables": 118.0,
+            "expanded": [
+              {
+                "place": "PEP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.8747100830078125,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "Pyr",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.165938138961792,
+            "variables": 122.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.584397077560425,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.016400098800659,
+            "variables": 126.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.507539987564087,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.0064849853515625,
+            "variables": 130.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.812726974487305,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.705840110778809,
+            "variables": 134.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 11.255653232801706,
+        "peak_rss_kib": 82224.0,
+        "cpu_seconds": 26.88242
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e7e4793290ca94e4643cf782",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
       "state": "no_successful_run",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ba03829db179df3f9a803dbd"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ba03829db179df3f9a803dbd",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-ba03829db179df3f9a803dbd",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-901e6247477af3a306c88bf1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-bafdf26ad09f82030e0b0662"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "QuasiLiveness": {
@@ -115,12 +1136,15 @@
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1a8cde1b973f334e077ca697"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1a8cde1b973f334e077ca697",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1a8cde1b973f334e077ca697",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c034d7a9959c552a3501c4a8",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-88c5bcd66ee445edc5c83bbb"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "Liveness": {
@@ -128,64 +1152,2139 @@
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-fda7cfa3d71d553a4e4d1898"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-fda7cfa3d71d553a4e4d1898",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-fda7cfa3d71d553a4e4d1898",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8923c97c64104951e43efb20",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cf35d17704747101ab81e80c"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "UpperBounds": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-56f6d3f579d7649d6093b36c"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-56f6d3f579d7649d6093b36c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-56f6d3f579d7649d6093b36c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8cd756e8c70b48a51dcbd253",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c7d2398602e32851793cd2d7"
       ],
       "properties_sha256": "3d8826702e96411338bfaf6436d8b0adc1521b74499397fdca7d2be892c881c8",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "10380",
+        "deadlocks": "0",
+        "verdicts": {
+          "GPPP-PT-C0001N0000000001-UpperBounds-00": "3",
+          "GPPP-PT-C0001N0000000001-UpperBounds-01": "1",
+          "GPPP-PT-C0001N0000000001-UpperBounds-02": "5",
+          "GPPP-PT-C0001N0000000001-UpperBounds-03": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-04": "11",
+          "GPPP-PT-C0001N0000000001-UpperBounds-05": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-06": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-07": "5",
+          "GPPP-PT-C0001N0000000001-UpperBounds-08": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-09": "1",
+          "GPPP-PT-C0001N0000000001-UpperBounds-10": "7",
+          "GPPP-PT-C0001N0000000001-UpperBounds-11": "7",
+          "GPPP-PT-C0001N0000000001-UpperBounds-12": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-13": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-14": "2",
+          "GPPP-PT-C0001N0000000001-UpperBounds-15": "3"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 136.0,
+        "state_variables": 68.0,
+        "counting": {
+          "states_and_nodes": 0.0066280364990234375,
+          "deadlock_set": 0.019587039947509766,
+          "deadlocks": 0.00043392181396484375
+        },
+        "preparation": {
+          "reduction": 0.00047588348388671875,
+          "ordering": 0.00012612342834472656,
+          "layout": 0.0001919269561767578,
+          "fields": 0.004247903823852539,
+          "domain": 0.000982046127319336,
+          "initial": 0.0012869834899902344,
+          "events": 0.03134799003601074,
+          "grouping": 1.5974044799804688e-05
+        },
+        "exploration": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "reduction": {
+          "variables_before": "330",
+          "variables_after": "136",
+          "paired_variables_after": "136",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 10.0,
+          "initial_floor_places": 1.0,
+          "certificates": 5.0,
+          "discovery_seeds": 27.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Pi",
+              "bound": "7",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ATP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NADplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "GSSG",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GSH",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Ru5P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Xu5P",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "R5P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "S7P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "E4P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "F6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "G6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "FBP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "DHAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_1_3_BPG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ADP",
+              "bound": "14",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_3PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_2PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "PEP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Pyr",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "start",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Lac",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Gluc",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "b1",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "b2",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a1",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a2",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c1",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c2",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Pi"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "7"
+            },
+            {
+              "places": [
+                "ATP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "NADplus",
+                "NADH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "NADPplus",
+                "NADPH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "GSSG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GSH"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Ru5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Xu5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "R5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "S7P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "E4P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "F6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "G6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "FBP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "DHAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "_1_3_BPG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ADP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "14"
+            },
+            {
+              "places": [
+                "_3PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "_2PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "PEP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Pyr"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "start"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Lac"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "Gluc"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "b1",
+                "b2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "3"
+            },
+            {
+              "places": [
+                "a1",
+                "a2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "c1",
+                "c2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "7"
+            }
+          ]
+        },
+        "nodes": 12614.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 63804950.0,
+          "peak_bytes": 66635550.0,
+          "memory_limit": 12884901888.0,
+          "collections": 27.0,
+          "gc_ns": 100106779.0,
+          "operations": 194024.0,
+          "live_nodes": 241118.0,
+          "tasks": 593489.0,
+          "helped_tasks": 382616.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 3175819176.0,
+              "executed_tasks": 156638.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 3108303705.0,
+              "executed_tasks": 157750.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 3045843473.0,
+              "executed_tasks": 146474.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 2811517743.0,
+              "executed_tasks": 132627.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 10469.0,
+          "nodes_created": 229173.0,
+          "live_nodes_start": 3401.0,
+          "live_nodes_end": 232574.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 75064.0,
+              "misses": 637082.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 113573.0,
+              "misses": 2279849.0,
+              "evictions": 2139186.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 66635550.0,
+        "timings": {
+          "parse": 0.0023598670959472656,
+          "prepare": 6.872568130493164,
+          "solve": 1.5906898975372314,
+          "properties": 1.829340934753418,
+          "diagnostics": 0.0010521411895751953,
+          "count_exact": 0.026648998260498047,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "generate",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03456377983093262,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "Pi",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "ADP",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "Gluc",
+                "previous": "1",
+                "witness": "4",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07320880889892578,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "ADP",
+                "previous": "7",
+                "witness": "8",
+                "raised_to": "14"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10891389846801758,
+            "variables": 81.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1553788185119629,
+            "variables": 83.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "Glutathione_reductose",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.20541977882385254,
+            "variables": 85.0,
+            "expanded": [
+              {
+                "place": "GSH",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2846639156341553,
+            "variables": 87.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.37795591354370117,
+            "variables": 93.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4756739139556885,
+            "variables": 95.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5944509506225586,
+            "variables": 97.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "Transaldolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7143077850341797,
+            "variables": 99.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8459389209747314,
+            "variables": 101.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "GAP_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.002173900604248,
+            "variables": 103.0,
+            "expanded": [
+              {
+                "place": "_1_3_BPG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.1889138221740723,
+            "variables": 105.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "Ru5P_epimerase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3749988079071045,
+            "variables": 107.0,
+            "expanded": [
+              {
+                "place": "Xu5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "Transketolase2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5663869380950928,
+            "variables": 109.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "Phosphoglycerate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.7846109867095947,
+            "variables": 111.0,
+            "expanded": [
+              {
+                "place": "_3PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "Phosphofructokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.0565037727355957,
+            "variables": 114.0,
+            "expanded": [
+              {
+                "place": "FBP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "Phosphoglycerate_mutase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.331206798553467,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "_2PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "Enolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.614084005355835,
+            "variables": 118.0,
+            "expanded": [
+              {
+                "place": "PEP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.901075839996338,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "Pyr",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.2104508876800537,
+            "variables": 122.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.6572728157043457,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.110636949539185,
+            "variables": 126.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.610619783401489,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.107984781265259,
+            "variables": 130.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.925400972366333,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.815590858459473,
+            "variables": 134.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 10.375351362396032,
+        "peak_rss_kib": 72152.0,
+        "cpu_seconds": 19.607577
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8cd756e8c70b48a51dcbd253",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "ReachabilityCardinality": {
       "state": "no_successful_run",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-030421328ddf20c36a938489"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-030421328ddf20c36a938489",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-030421328ddf20c36a938489",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-38788f7fd1fa2d7f5d2a9c29",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d49d7e3a18e16b6be98d93b5"
       ],
       "properties_sha256": "2c620cc7250e6c146f27e117af59ef6b5df79dbf148d45055ee651809452cf8b",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3cc86a7d557761e36b541d9f"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3cc86a7d557761e36b541d9f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3cc86a7d557761e36b541d9f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0d10b1aef324f20e9f989505",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-924a8b637f2c75ed7822702d"
       ],
       "properties_sha256": "d2e6685a9f353a4f130f9d4b4231d236600e98ecea789740a4db265298897fe1",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "TIMEOUT": 2.0,
+        "SOLVED": 1.0
+      },
+      "result": {
+        "states": "10380",
+        "deadlocks": "0",
+        "verdicts": {
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-00": true,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-01": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-02": true,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-03": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-04": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-05": true,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-06": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-07": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-08": true,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-09": true,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-10": true,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-11": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-12": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-13": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-14": false,
+          "GPPP-PT-C0001N0000000001-ReachabilityFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 136.0,
+        "state_variables": 68.0,
+        "counting": {
+          "states_and_nodes": 0.005465030670166016,
+          "deadlock_set": 0.007486104965209961,
+          "deadlocks": 0.00011992454528808594
+        },
+        "preparation": {
+          "reduction": 0.00045490264892578125,
+          "ordering": 0.0001289844512939453,
+          "layout": 0.00019502639770507812,
+          "fields": 0.004909992218017578,
+          "domain": 0.0011060237884521484,
+          "initial": 0.0012669563293457031,
+          "events": 0.03250002861022949,
+          "grouping": 1.5020370483398438e-05
+        },
+        "exploration": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 2376.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "reduction": {
+          "variables_before": "330",
+          "variables_after": "136",
+          "paired_variables_after": "136",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 10.0,
+          "initial_floor_places": 1.0,
+          "certificates": 5.0,
+          "discovery_seeds": 27.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Pi",
+              "bound": "7",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ATP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NADplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "GSSG",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GSH",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Ru5P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Xu5P",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "R5P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "S7P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "E4P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "F6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "G6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "FBP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "DHAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_1_3_BPG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ADP",
+              "bound": "14",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_3PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_2PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "PEP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Pyr",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "start",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Lac",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Gluc",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "b1",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "b2",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a1",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a2",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c1",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c2",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Pi"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "7"
+            },
+            {
+              "places": [
+                "ATP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "NADplus",
+                "NADH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "NADPplus",
+                "NADPH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "GSSG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GSH"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Ru5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Xu5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "R5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "S7P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "E4P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "F6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "G6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "FBP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "DHAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "_1_3_BPG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ADP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "14"
+            },
+            {
+              "places": [
+                "_3PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "_2PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "PEP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Pyr"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "start"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Lac"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "Gluc"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "b1",
+                "b2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "3"
+            },
+            {
+              "places": [
+                "a1",
+                "a2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "c1",
+                "c2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "7"
+            }
+          ]
+        },
+        "nodes": 12614.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 154882222.0,
+          "peak_bytes": 157239470.0,
+          "memory_limit": 12884901888.0,
+          "collections": 27.0,
+          "gc_ns": 98448021.0,
+          "operations": 198835.0,
+          "live_nodes": 1390757.0,
+          "tasks": 1422825.0,
+          "helped_tasks": 1016570.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 10812890143.0,
+              "executed_tasks": 359369.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 10587881662.0,
+              "executed_tasks": 373657.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 10475729203.0,
+              "executed_tasks": 359902.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 10485529364.0,
+              "executed_tasks": 329897.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 10469.0,
+          "nodes_created": 229173.0,
+          "live_nodes_start": 3401.0,
+          "live_nodes_end": 232574.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 74919.0,
+              "misses": 635462.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 113422.0,
+              "misses": 2277982.0,
+              "evictions": 2139186.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 157239470.0,
+        "timings": {
+          "parse": 0.002391815185546875,
+          "prepare": 6.785032033920288,
+          "solve": 1.5930390357971191,
+          "properties": 10.745759963989258,
+          "diagnostics": 0.00452113151550293,
+          "count_exact": 0.013071060180664062,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "generate",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03584098815917969,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "Pi",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "ADP",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "Gluc",
+                "previous": "1",
+                "witness": "4",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07358098030090332,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "ADP",
+                "previous": "7",
+                "witness": "8",
+                "raised_to": "14"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10928201675415039,
+            "variables": 81.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1562960147857666,
+            "variables": 83.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "Glutathione_reductose",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2065129280090332,
+            "variables": 85.0,
+            "expanded": [
+              {
+                "place": "GSH",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.28673481941223145,
+            "variables": 87.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.38188791275024414,
+            "variables": 93.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4794929027557373,
+            "variables": 95.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5894060134887695,
+            "variables": 97.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "Transaldolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7141900062561035,
+            "variables": 99.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8459839820861816,
+            "variables": 101.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "GAP_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.00565505027771,
+            "variables": 103.0,
+            "expanded": [
+              {
+                "place": "_1_3_BPG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.1865558624267578,
+            "variables": 105.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "Ru5P_epimerase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.377445936203003,
+            "variables": 107.0,
+            "expanded": [
+              {
+                "place": "Xu5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "Transketolase2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5692739486694336,
+            "variables": 109.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "Phosphoglycerate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.784580945968628,
+            "variables": 111.0,
+            "expanded": [
+              {
+                "place": "_3PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "Phosphofructokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.0447208881378174,
+            "variables": 114.0,
+            "expanded": [
+              {
+                "place": "FBP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "Phosphoglycerate_mutase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.31778883934021,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "_2PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "Enolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.5894129276275635,
+            "variables": 118.0,
+            "expanded": [
+              {
+                "place": "PEP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.874663829803467,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "Pyr",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.1624398231506348,
+            "variables": 122.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.5815389156341553,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.026512861251831,
+            "variables": 126.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.5252509117126465,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.039428949356079,
+            "variables": 130.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.8438029289245605,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.726191997528076,
+            "variables": 134.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 19.202439170796424,
+        "peak_rss_kib": 164260.0,
+        "cpu_seconds": 50.471284
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0d10b1aef324f20e9f989505",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "CTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c523b3c46a8c2a71576fb3fc"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c523b3c46a8c2a71576fb3fc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c523b3c46a8c2a71576fb3fc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b1b20d604af9558bbd79db10",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-10df61e3e5f81efb7898bfc1"
       ],
       "properties_sha256": "5cfc976ee892b9b558ef26614f2e336e15b12ad90e1ef6238dbc3c4b958f716a",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
@@ -193,39 +3292,2158 @@
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-04a4da0e0c3b194f8417587f"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-04a4da0e0c3b194f8417587f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-04a4da0e0c3b194f8417587f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-df4a3f8390efd56bd68fdd4f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-fb0c93b698cc646d5b60e8ab"
       ],
       "properties_sha256": "b8e17447dd58567d382c176ca4fe2a913d3423dc709e43474e97f5eed99d9798",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLCardinality": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLCardinality",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-84cedce04bc1a9e79635d685"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-84cedce04bc1a9e79635d685",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-84cedce04bc1a9e79635d685",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0633745546fa32632d040b2e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6c087a7ce91503e7c2e7524e"
       ],
       "properties_sha256": "9e3ad21e063b84f6c365e5544c4d648c2b1effe7895f68defaa7a8914a18f342",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "10380",
+        "deadlocks": "0",
+        "verdicts": {
+          "GPPP-PT-C0001N0000000001-LTLCardinality-00": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-01": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-02": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-03": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-04": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-05": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-06": true,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-07": true,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-08": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-09": true,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-10": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-11": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-12": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-13": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-14": false,
+          "GPPP-PT-C0001N0000000001-LTLCardinality-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "GPPP-PT-C0001N0000000001-LTLCardinality-00": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-01": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-02": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-03": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-04": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-05": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-06": true,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-07": true,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-08": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-09": true,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-10": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-11": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-12": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-13": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-14": false,
+            "GPPP-PT-C0001N0000000001-LTLCardinality-15": false
+          },
+          "required_variables": 144.0,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 136.0,
+        "state_variables": 68.0,
+        "counting": {
+          "states_and_nodes": 0.0051250457763671875,
+          "deadlock_set": 0.020238161087036133,
+          "deadlocks": 0.0003399848937988281
+        },
+        "preparation": {
+          "reduction": 0.00045490264892578125,
+          "ordering": 0.00012493133544921875,
+          "layout": 0.00019097328186035156,
+          "fields": 0.00430607795715332,
+          "domain": 0.0009210109710693359,
+          "initial": 0.001338958740234375,
+          "events": 0.03174710273742676,
+          "grouping": 1.5020370483398438e-05
+        },
+        "exploration": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 418.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 19.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1.0,
+          "relational_events": 21.0,
+          "event_groups": 3.0
+        },
+        "reduction": {
+          "variables_before": "330",
+          "variables_after": "136",
+          "paired_variables_after": "136",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 10.0,
+          "initial_floor_places": 1.0,
+          "certificates": 5.0,
+          "discovery_seeds": 27.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Pi",
+              "bound": "7",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ATP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NADplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "GSSG",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GSH",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Ru5P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Xu5P",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "R5P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "S7P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "E4P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "F6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "G6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "FBP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "DHAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_1_3_BPG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ADP",
+              "bound": "14",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_3PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_2PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "PEP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Pyr",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "start",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Lac",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Gluc",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "b1",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "b2",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a1",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a2",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c1",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c2",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Pi"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "7"
+            },
+            {
+              "places": [
+                "ATP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "NADplus",
+                "NADH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "NADPplus",
+                "NADPH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "GSSG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GSH"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Ru5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Xu5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "R5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "S7P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "E4P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "F6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "G6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "FBP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "DHAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "_1_3_BPG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ADP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "14"
+            },
+            {
+              "places": [
+                "_3PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "_2PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "PEP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Pyr"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "start"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Lac"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "Gluc"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "b1",
+                "b2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "3"
+            },
+            {
+              "places": [
+                "a1",
+                "a2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "c1",
+                "c2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "7"
+            }
+          ]
+        },
+        "nodes": 12614.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 63670118.0,
+          "peak_bytes": 65755710.0,
+          "memory_limit": 12884901888.0,
+          "collections": 27.0,
+          "gc_ns": 97839838.0,
+          "operations": 194024.0,
+          "live_nodes": 241118.0,
+          "tasks": 591112.0,
+          "helped_tasks": 380728.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 3090704867.0,
+              "executed_tasks": 155494.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 3029495806.0,
+              "executed_tasks": 155077.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 2965021780.0,
+              "executed_tasks": 146053.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 2767356477.0,
+              "executed_tasks": 134488.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 10469.0,
+          "nodes_created": 229173.0,
+          "live_nodes_start": 3401.0,
+          "live_nodes_end": 232574.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 75122.0,
+              "misses": 636887.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 113981.0,
+              "misses": 2281813.0,
+              "evictions": 2139186.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 65755710.0,
+        "timings": {
+          "parse": 0.002471923828125,
+          "prepare": 6.559597969055176,
+          "solve": 1.5821690559387207,
+          "properties": 6.122722864151001,
+          "diagnostics": 0.001188039779663086,
+          "count_exact": 0.02570319175720215,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "generate",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03626894950866699,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "Pi",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "ADP",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "Gluc",
+                "previous": "1",
+                "witness": "4",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06160593032836914,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "ADP",
+                "previous": "7",
+                "witness": "8",
+                "raised_to": "14"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09141397476196289,
+            "variables": 81.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.12940382957458496,
+            "variables": 83.0,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "Glutathione_reductose",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1701068878173828,
+            "variables": 85.0,
+            "expanded": [
+              {
+                "place": "GSH",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23398303985595703,
+            "variables": 87.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.30089497566223145,
+            "variables": 93.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.37721991539001465,
+            "variables": 95.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.48250603675842285,
+            "variables": 97.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "Transaldolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5757529735565186,
+            "variables": 99.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6884770393371582,
+            "variables": 101.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "GAP_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8259618282318115,
+            "variables": 103.0,
+            "expanded": [
+              {
+                "place": "_1_3_BPG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9765799045562744,
+            "variables": 105.0,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "Ru5P_epimerase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.1378698348999023,
+            "variables": 107.0,
+            "expanded": [
+              {
+                "place": "Xu5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "Transketolase2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.305487871170044,
+            "variables": 109.0,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "Phosphoglycerate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5131878852844238,
+            "variables": 111.0,
+            "expanded": [
+              {
+                "place": "_3PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17.0,
+            "transition": "Phosphofructokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.7876060009002686,
+            "variables": 114.0,
+            "expanded": [
+              {
+                "place": "FBP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18.0,
+            "transition": "Phosphoglycerate_mutase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.05802583694458,
+            "variables": 116.0,
+            "expanded": [
+              {
+                "place": "_2PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19.0,
+            "transition": "Enolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.3433969020843506,
+            "variables": 118.0,
+            "expanded": [
+              {
+                "place": "PEP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.635532855987549,
+            "variables": 120.0,
+            "expanded": [
+              {
+                "place": "Pyr",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.934906005859375,
+            "variables": 122.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.356839895248413,
+            "variables": 124.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 23.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.797452926635742,
+            "variables": 126.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 24.0,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.323176860809326,
+            "variables": 128.0,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 25.0,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.819809913635254,
+            "variables": 130.0,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 26.0,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.625346899032593,
+            "variables": 132.0,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 27.0,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.502800941467285,
+            "variables": 134.0,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 14.339700440876186,
+        "peak_rss_kib": 165128.0,
+        "cpu_seconds": 23.323487
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0633745546fa32632d040b2e",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "LTLFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "0df41b11e7d01d2343d189cb3c27fa0432998b4cb4f6af18df17591639051b5b",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1ade0fecfffd96621a9dab64"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1ade0fecfffd96621a9dab64",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1ade0fecfffd96621a9dab64",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8df0447b92f48d01096f0c50",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4bf7bee26d289cdd93778f6c"
       ],
       "properties_sha256": "9afe399ee0eeefbce9e70beba286bc953253c7b28a1b4ac3bc2340e60cba2bb6",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
-      }
+        "SOLVED": 2,
+        "TIMEOUT": 1
+      },
+      "result": {
+        "states": "10380",
+        "deadlocks": "0",
+        "verdicts": {
+          "GPPP-PT-C0001N0000000001-LTLFireability-00": true,
+          "GPPP-PT-C0001N0000000001-LTLFireability-01": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-02": true,
+          "GPPP-PT-C0001N0000000001-LTLFireability-03": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-04": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-05": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-06": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-07": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-08": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-09": true,
+          "GPPP-PT-C0001N0000000001-LTLFireability-10": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-11": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-12": true,
+          "GPPP-PT-C0001N0000000001-LTLFireability-13": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-14": false,
+          "GPPP-PT-C0001N0000000001-LTLFireability-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "GPPP-PT-C0001N0000000001-LTLFireability-00": true,
+            "GPPP-PT-C0001N0000000001-LTLFireability-01": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-02": true,
+            "GPPP-PT-C0001N0000000001-LTLFireability-03": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-04": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-05": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-06": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-07": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-08": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-09": true,
+            "GPPP-PT-C0001N0000000001-LTLFireability-10": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-11": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-12": true,
+            "GPPP-PT-C0001N0000000001-LTLFireability-13": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-14": false,
+            "GPPP-PT-C0001N0000000001-LTLFireability-15": false
+          },
+          "required_variables": 144,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 136,
+        "state_variables": 68,
+        "counting": {
+          "states_and_nodes": 0.006315946578979492,
+          "deadlock_set": 0.02231907844543457,
+          "deadlocks": 0.0003859996795654297
+        },
+        "preparation": {
+          "reduction": 0.0004570484161376953,
+          "ordering": 0.00012803077697753906,
+          "layout": 0.0001919269561767578,
+          "fields": 0.004942893981933594,
+          "domain": 0.0008649826049804688,
+          "initial": 0.0013680458068847656,
+          "events": 0.03265810012817383,
+          "grouping": 1.4066696166992188e-05
+        },
+        "exploration": {
+          "symbolic_images": 418,
+          "symbolic_preimages": 0,
+          "rounds": 19,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1,
+          "relational_events": 21,
+          "event_groups": 3
+        },
+        "symbolic_total": {
+          "symbolic_images": 418,
+          "symbolic_preimages": 0,
+          "rounds": 19,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 1,
+          "relational_events": 21,
+          "event_groups": 3
+        },
+        "reduction": {
+          "variables_before": "330",
+          "variables_after": "136",
+          "paired_variables_after": "136",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 10,
+          "initial_floor_places": 1,
+          "certificates": 5,
+          "discovery_seeds": 27,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Pi",
+              "bound": "7",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ATP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NADplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPplus",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NADPH",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "GSSG",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GSH",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Ru5P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Xu5P",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "R5P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "S7P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "GAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "E4P",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "F6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "G6P",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "FBP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "DHAP",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_1_3_BPG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ADP",
+              "bound": "14",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_3PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "_2PG",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "PEP",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Pyr",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "start",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Lac",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Gluc",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "b1",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "b2",
+              "bound": "3",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a1",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "a2",
+              "bound": "2",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c1",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "c2",
+              "bound": "7",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Pi"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "7"
+            },
+            {
+              "places": [
+                "ATP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "NADplus",
+                "NADH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "NADPplus",
+                "NADPH"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "GSSG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GSH"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Ru5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Xu5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "R5P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "S7P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "GAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "E4P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "F6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "G6P"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "FBP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "DHAP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "_1_3_BPG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ADP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "14"
+            },
+            {
+              "places": [
+                "_3PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "_2PG"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "PEP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Pyr"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "start"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Lac"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "Gluc"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "b1",
+                "b2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "3"
+            },
+            {
+              "places": [
+                "a1",
+                "a2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "2"
+            },
+            {
+              "places": [
+                "c1",
+                "c2"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "7"
+            }
+          ]
+        },
+        "nodes": 12614,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 63670118,
+          "peak_bytes": 65755710,
+          "memory_limit": 12884901888,
+          "collections": 27,
+          "gc_ns": 100316482,
+          "operations": 194024,
+          "live_nodes": 241118,
+          "tasks": 590010,
+          "helped_tasks": 378765,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 3110658429,
+              "executed_tasks": 157835
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 3044524357,
+              "executed_tasks": 155506
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 2965486357,
+              "executed_tasks": 143666
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 2774628491,
+              "executed_tasks": 133003
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 10469,
+          "nodes_created": 229173,
+          "live_nodes_start": 3401,
+          "live_nodes_end": 232574,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 75178,
+              "misses": 636944,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 113565,
+              "misses": 2279175,
+              "evictions": 2139186
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 65755710,
+        "timings": {
+          "parse": 0.0023660659790039062,
+          "prepare": 6.451754093170166,
+          "solve": 1.6293368339538574,
+          "properties": 5.877523183822632,
+          "diagnostics": 0.0012199878692626953,
+          "count_exact": 0.029021024703979492,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1,
+            "transition": "generate",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03643918037414551,
+            "variables": 66,
+            "expanded": [
+              {
+                "place": "Pi",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "ADP",
+                "previous": "1",
+                "witness": "7",
+                "raised_to": "7"
+              },
+              {
+                "place": "Gluc",
+                "previous": "1",
+                "witness": "4",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 2,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06170916557312012,
+            "variables": 78,
+            "expanded": [
+              {
+                "place": "ADP",
+                "previous": "7",
+                "witness": "8",
+                "raised_to": "14"
+              }
+            ]
+          },
+          {
+            "round": 3,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09195303916931152,
+            "variables": 81,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4,
+            "transition": "Hexokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1291952133178711,
+            "variables": 83,
+            "expanded": [
+              {
+                "place": "G6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5,
+            "transition": "Glutathione_reductose",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.16912007331848145,
+            "variables": 85,
+            "expanded": [
+              {
+                "place": "GSH",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23258709907531738,
+            "variables": 87,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.299835205078125,
+            "variables": 93,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3744661808013916,
+            "variables": 95,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4787280559539795,
+            "variables": 97,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10,
+            "transition": "Transaldolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5852601528167725,
+            "variables": 99,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 11,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7008311748504639,
+            "variables": 101,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 12,
+            "transition": "GAP_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8319501876831055,
+            "variables": 103,
+            "expanded": [
+              {
+                "place": "_1_3_BPG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 13,
+            "transition": "G6P_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9869182109832764,
+            "variables": 105,
+            "expanded": [
+              {
+                "place": "Ru5P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 14,
+            "transition": "Ru5P_epimerase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.148252010345459,
+            "variables": 107,
+            "expanded": [
+              {
+                "place": "Xu5P",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 15,
+            "transition": "Transketolase2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3120460510253906,
+            "variables": 109,
+            "expanded": [
+              {
+                "place": "F6P",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 16,
+            "transition": "Phosphoglycerate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.493462085723877,
+            "variables": 111,
+            "expanded": [
+              {
+                "place": "_3PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 17,
+            "transition": "Phosphofructokinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.7152011394500732,
+            "variables": 114,
+            "expanded": [
+              {
+                "place": "FBP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 18,
+            "transition": "Phosphoglycerate_mutase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.9916460514068604,
+            "variables": 116,
+            "expanded": [
+              {
+                "place": "_2PG",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 19,
+            "transition": "Enolase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.276886224746704,
+            "variables": 118,
+            "expanded": [
+              {
+                "place": "PEP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 20,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.568671226501465,
+            "variables": 120,
+            "expanded": [
+              {
+                "place": "Pyr",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 21,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.8692359924316406,
+            "variables": 122,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 22,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.294908046722412,
+            "variables": 124,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 23,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 3.7201051712036133,
+            "variables": 126,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 24,
+            "transition": "TIM_forward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.218487024307251,
+            "variables": 128,
+            "expanded": [
+              {
+                "place": "GAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 25,
+            "transition": "TIM_backward",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 4.715479135513306,
+            "variables": 130,
+            "expanded": [
+              {
+                "place": "DHAP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 26,
+            "transition": "Lactate_dehydrogenase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 5.51676607131958,
+            "variables": 132,
+            "expanded": [
+              {
+                "place": "Lac",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 27,
+            "transition": "Pyruvate_kinase",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 6.392995119094849,
+            "variables": 134,
+            "expanded": [
+              {
+                "place": "ATP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 14.06252757506445,
+        "peak_rss_kib": 164928,
+        "cpu_seconds": 23.079487
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8df0447b92f48d01096f0c50",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     }
   }
 }

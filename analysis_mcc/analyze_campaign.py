@@ -465,76 +465,13 @@ def write_csv(path, rows):
             writer.writerow(record)
 
 
-def number(value):
-    return '—' if value is None else f'{value:.2f}'
-
-
-def write_markdown(path, report, plan):
-    seconds = report['worker_seconds_by_status']
-    total = report['elapsed_seconds']
-    bounds = report['bounds']
-    initial = [b for b in bounds if 'initial marking exceeds bound' in b['causes']]
-    runtime = [b for b in bounds if 'enabled firing leaves the encoded domain' in b['causes']]
-    lines = [f"# Analyse de {report['campaign']}", '',
-             f"{report['trials']} essais, {report['solved_pairs']} couples modèle/examen résolus sur {report['solved_instances']} modèles.",
-             f"Références vérifiées : {report['reference_checked']} essais ; désaccords officiels : {len(report['reference_disagreements'])} ; désaccords entre profils : {len(report['cross_profile_disagreements'])}.", '',
-             '## Couverture et budget', '',
-             f"Examens essayés : `{report['exams']}`. Examens résolus : `{report['solved_pairs_by_exam']}`.",
-             'La campagne ne permet aucune conclusion sur CTL, LTL ou les examens génériques non essayés.', '',
-             '| Statut | Essais | Temps processus (s) | Part du budget global |', '|---|---:|---:|---:|']
-    for status, count in report['statuses'].items():
-        lines.append(f'| {status} | {count} | {seconds[status]:.1f} | {100*seconds[status]/total:.1f} % |')
-    lines += ['', f"Le résidu hors durée des workers vaut {report['nonworker_elapsed_seconds']:.1f} s : orchestration, publication des YAML et autres frais. Il ne peut être attribué exclusivement à une de ces opérations.", '',
-              '## Apport des moteurs', '', 'Les essais ne sont pas répartis également. Cette table décrit la couverture constatée, sans classement brut de taux de succès.', '',
-              '| Moteur | Essais | Couples résolus | Suppléments aux profils BFS-frontier | Exclusifs parmi les moteurs essayés |', '|---|---:|---:|---:|---:|']
-    for strategy, row in report['strategy_coverage'].items():
-        lines.append(f"| {strategy} | {row['trials']} | {row['solved_pairs']} | {len(row['additional_to_any_frontier_profile'])} | {len(row['exclusive_pairs'])} |")
-    lines += ['', '## Comparaisons appariées aux profils initiaux', '',
-              'Même instance/examen, version, ressources et délai complet. `block_support` change aussi le groupement : son effet ne peut être attribué au seul algorithme.',
-              'Les ratios sont BFS-frontier / alternative, donc supérieurs à 1 quand l’alternative est plus rapide. La médiane porte sur les succès concordants, avec au moins un des deux temps ≥ 0,1 s ; elle exclut les timeouts. Un seul essai par configuration ne permet pas de conclure statistiquement.', '',
-              '| Profil | Paires | Deux succès | Alternative seule face au timeout BFS | BFS seul face au timeout alternatif | Médiane temps complet | N | Médiane résolution | N |',
-              '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
-    for name, row in report['coarse_profile_comparisons'].items():
-        lines.append(f"| {name} | {row['paired']} | {row['both_solved']} | {row['alternative_solves_baseline_timeout']} | {row['baseline_solves_alternative_timeout']} | {number(row['wall_speedup']['median'])} | {row['wall_speedup']['pairs']} | {number(row['solve_speedup']['median'])} | {row['solve_speedup']['pairs']} |")
-    lines += ['', f"Les répétitions de dépassements de borne consomment {100*seconds.get('BOUND_EXCEEDED',0)/total:.1f} % du budget ; améliorer ce point vise surtout la couverture. Les timeouts concentrent le principal enjeu de temps.", '', 'Les comparaisons strictes où seul `strategy` change sont conservées séparément dans le JSON. Les contrôles de représentation et de relation ne sont pas des algorithmes supplémentaires.', '',
-              '## Dépassements de borne', '',
-              f"Le marquage initial dépasse le domaine dans {sum(b['causes'].get('initial marking exceeds bound',0) for b in initial)} essais sur {len(initial)} modèles. Un tir dépasse ensuite le domaine dans {sum(b['causes'].get('enabled firing leaves the encoded domain',0) for b in runtime)} essais sur {len(runtime)} modèles.",
-              f"Des détails de préparation sont disponibles pour {sum(b['preparation_available'] for b in bounds)} des {len(bounds)} modèles concernés.",
-              f"Places initiales hors borne documentées : {sum(b['fallback_violations'] for b in bounds)} sans certificat, {sum(b['certified_violations'] for b in bounds)} avec certificat.", '',
-              'La borne par défaut 1 des places non certifiées peut être inférieure au nombre de jetons initial. Le programme le signale correctement, mais la campagne dépense plusieurs profils sur le même refus initial.',
-              'Prochaine correction à vérifier : partir de `max(1, initial)` pour ces places, conserver les plafonds explicitement demandés, recomposer les temporaires et contrôler à nouveau la limite de 256 variables. Cela ne constitue pas une preuve de bornitude ; un tir sortant du domaine doit toujours donner BOUND_EXCEEDED.', '',
-              'Un dépassement lors d’un tir ne démontre pas que le réseau est non borné. Il faut examiner le marquage et les places en cause avant de choisir une borne supérieure.', '',
-              '## Proposition ciblée', '',
-              f"Le manifeste `next_trials.json` propose {len(plan['repeated_comparisons'])} essais de confirmation, soit au plus {plan['comparison_timeout_budget_seconds']/60:.0f} minutes de délais workers, hors orchestration : trois répétitions de chaque profil sur les gains marginaux retenus.",
-              'Aucun de ces nouveaux essais n’a été lancé. Les commandes enregistrées sont celles des workers : elles doivent être supervisées avec cgroup, timeout et journaux avant toute sélection.', '',
-              f"Portefeuille exploratoire : BFS-frontier local, BFS-frontier global et block-closure/support couvrent {report['portfolio']['observed_coverage']} des {report['solved_pairs']} couples déjà résolus. Ajouter BFS-frontier avec leaf-6/groupe 1 porte cette couverture observée à {report['portfolio']['four_profile_observed_coverage']}. Ce portefeuille est choisi après observation : il doit être confirmé sur de nouvelles instances.", '',
-              'Priorités :', '',
-              '1. Corriger et tester les bornes initiales par place ; préfiltrer les refus structurels indépendants des moteurs après préparation.',
-              '2. Confirmer les gains marginaux sur les mêmes problèmes, puis retenir un petit portefeuille plutôt que répéter toute la grille.',
-              '3. Ajouter un marqueur de phase persistant pour les timeouts : les journaux actuels ne permettent pas de répartir leur temps entre parsing, préparation, exploration et comptage.',
-              '4. Réserver une partie du prochain budget aux examens encore absents. Ne pas prolonger aveuglément la grille actuelle.', '',
-              '## Phases et ressources', '',
-              f"Sur les seuls succès, les temps cumulés sont : préparation {report['phases']['solved_phase_seconds'].get('prepare',0):.1f} s, résolution {report['phases']['solved_phase_seconds'].get('solve',0):.1f} s et comptage exact {report['phases']['solved_phase_seconds'].get('count_exact',0):.1f} s. Ce constat ne décrit pas les {report['statuses'].get('TIMEOUT',0)} timeouts, dont la phase reste inconnue.",
-              f"Pic cgroup maximal enregistré : {(report['resources']['maximum_cgroup_bytes'] or 0)/1024**3:.2f} Gio sur les 16 Gio autorisés. Ce pic inclut les essais tués. Verdicts OUT_OF_MEMORY : {report['statuses'].get('OUT_OF_MEMORY',0)}.",
-              'Les ratios CPU, RSS et mémoire native sont conservés pour les paires concordantes dans le JSON. Le CSV conserve ces mesures par essai. Les timeouts ne sont pas imputés artificiellement à une phase.',
-              'Une différence de statut près du délai ne prouve donc pas un gain dû au seul moteur d’exploration. Les exemples ci-dessous proviennent des phases réellement enregistrées.', '',
-              '## Reproduction', '', '```sh',
-              f'python3 analysis_mcc/analyze_campaign.py --campaign data_mcc/runs/{report["campaign"]} \\',
-              f'  --output data_mcc/analysis/{report["campaign"]}',
-              'python3 -m unittest discover -s analysis_mcc -p "test_*.py"', '```', '',
-              'Fichiers : [report.json](report.json) (résultats détaillés et limites), [trials.csv](trials.csv) (mesures par essai), [next_trials.json](next_trials.json) (proposition). Les campagnes, YAML et scripts du solveur restent inchangés.', '']
-    lines += ['## Ordres et phases détaillés', '',
-              'Comparaisons à ordre PNML, tous les autres réglages identiques. Les nombres sont des profils appariés, avec parfois plusieurs profils d’un même modèle ; ils ne sont pas des répétitions indépendantes.', '',
-              '| Ordre | Profils appariés | Instances/examens distincts | Ordre seul face au timeout PNML | Médiane temps complet | N |',
-              '|---|---:|---:|---:|---:|---:|']
-    for name, row in report['order_comparisons'].items():
-        lines.append(f"| {name} | {row['paired']} | {row['distinct_instance_exam_pairs']} | {row['alternative_solves_baseline_timeout']} | {number(row['wall_speedup']['median'])} | {row['wall_speedup']['pairs']} |")
-    lines += ['', f"Encodages effectivement essayés : `{report['configuration_exposure']['encoding']}`. Aucune conclusion n’est tirée sur les encodages absents.", '']
-    for phase, examples in report['phases']['examples'].items():
-        for item in examples:
-            lines.append(f"- `{item['instance']}` / {item['exam']} : {phase} {item['phase_seconds']:.2f} s, résolution {item['solve']:.2f} s, processus complet {item['wall']:.2f} s. Voir `{item['run']}`.")
-    lines.append('')
-    path.write_text('\n'.join(lines))
+def write_outputs(directory, report, plan, rows):
+    directory = pathlib.Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, value in [('report.json', report), ('next_trials.json', plan)]:
+        (directory / name).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
+    write_csv(directory / 'trials.csv', rows)
+    return directory / 'report.json'
 
 
 def main():
@@ -552,12 +489,8 @@ def main():
     preparation = json.loads(args.preparation.read_text()) if args.preparation.exists() else {}
     report = build_report(state, rows, args.campaign, args.data_root, preparation)
     plan = next_plan(report, rows)
-    args.output.mkdir(parents=True, exist_ok=True)
-    for name, value in [('report.json', report), ('next_trials.json', plan)]:
-        (args.output / name).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
-    write_csv(args.output / 'trials.csv', rows)
-    write_markdown(args.output / 'README.md', report, plan)
-    print(json.dumps(dict(report=str(args.output / 'README.md'), trials=report['trials'],
+    report_path = write_outputs(args.output, report, plan, rows)
+    print(json.dumps(dict(report=str(report_path), trials=report['trials'],
                           solved_pairs=report['solved_pairs'], cross_profile_disagreements=report['cross_profile_disagreements'],
                           proposed_confirmation_trials=len(plan['repeated_comparisons'])), indent=2))
 

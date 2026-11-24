@@ -45,6 +45,7 @@ let () =
     | _->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_run.py"::"--executable"::Sys.executable_name::"--"::args))
   end
  with
+ | Solver.Adaptive_error(status,message,bound_history)->emit(`Assoc["status",`String(Status.to_string status);"message",`String message;"bound_history",bound_history]);exit 2
  | Status.Error(status,message)->emit(`Assoc["status",`String(Status.to_string status);"message",`String message]);exit 2
  | Out_of_memory->emit(`Assoc["status",`String "OUT_OF_MEMORY"]);exit 2
  | Sys_error message ->

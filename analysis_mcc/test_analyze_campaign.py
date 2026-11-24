@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from analyze_campaign import (DEFAULTS, coarse_comparisons, consistency, effective_options,
-                              marking, pair_summary, phases, strict_comparisons)
+                              marking, pair_summary, phases, strict_comparisons, write_outputs)
 
 
 def trial(strategy='bfs-frontier', status='SOLVED', wall=2., solve=1., **options):
@@ -17,6 +17,14 @@ def trial(strategy='bfs-frontier', status='SOLVED', wall=2., solve=1., **options
 
 
 class Analysis(unittest.TestCase):
+    def test_report_outputs_have_no_generated_markdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory)
+            report_path = write_outputs(output, {'trials': 1}, {'next': []}, [trial()])
+            self.assertEqual(report_path.name, 'report.json')
+            self.assertEqual({path.name for path in output.iterdir()},
+                             {'report.json', 'next_trials.json', 'trials.csv'})
+
     def test_censored_times_are_not_imputed(self):
         summary = pair_summary([(trial(status='TIMEOUT', wall=30.5), trial('chaining'))])
         self.assertEqual(summary['alternative_solves_baseline_timeout'], 1)

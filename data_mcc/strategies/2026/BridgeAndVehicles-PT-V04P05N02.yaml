@@ -84,108 +84,4014 @@
       }
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-70fa73a4a8969364d1070d2b",
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b7f7793ee535af278f269a29"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b7f7793ee535af278f269a29",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b7f7793ee535af278f269a29",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-866ae132d83daa17f55ff5f4",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-54cbd18bf1832822f159e127"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.000453948974609375,
+          "deadlock_set": 0.0006940364837646484,
+          "deadlocks": 0.0001609325408935547
+        },
+        "preparation": {
+          "reduction": 0.0007979869842529297,
+          "ordering": 0.000141143798828125,
+          "layout": 0.00020885467529296875,
+          "fields": 0.002936124801635742,
+          "domain": 0.0007069110870361328,
+          "initial": 0.0007300376892089844,
+          "events": 0.041023969650268555,
+          "grouping": 2.6941299438476562e-05
+        },
+        "exploration": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 104.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 36073230.0,
+          "peak_bytes": 36215758.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 14028268.0,
+          "operations": 67753.0,
+          "live_nodes": 131243.0,
+          "tasks": 224127.0,
+          "helped_tasks": 111538.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 995028239.0,
+              "executed_tasks": 65881.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 915250722.0,
+              "executed_tasks": 60897.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 913373925.0,
+              "executed_tasks": 51901.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 787140986.0,
+              "executed_tasks": 45448.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 6808.0,
+          "nodes_created": 103604.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 106853.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 42309.0,
+              "misses": 352731.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 18356.0,
+              "misses": 935018.0,
+              "evictions": 877927.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 36215758.0,
+        "timings": {
+          "parse": 0.0067310333251953125,
+          "prepare": 2.0410189628601074,
+          "solve": 1.0812079906463623,
+          "properties": 0.05121612548828125,
+          "diagnostics": 0.0006721019744873047,
+          "count_exact": 0.0013089179992675781,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.05850696563720703,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.11106491088867188,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.24360299110412598,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.33753204345703125,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4523611068725586,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.621488094329834,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.816918134689331,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0805420875549316,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.4873430728912354,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.9760091304779053,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 3.247252779081464,
+        "peak_rss_kib": 39964.0,
+        "cpu_seconds": 6.01868
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b7f7793ee535af278f269a29",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StableMarking",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-791e1be8387e034d14eb3589"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-791e1be8387e034d14eb3589",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-791e1be8387e034d14eb3589",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-bc578a626fb74ec8f85ab121",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-99a2abfe2fa9c3776291280d"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "StableMarking": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.00039696693420410156,
+          "deadlock_set": 0.01936197280883789,
+          "deadlocks": 0.000202178955078125
+        },
+        "preparation": {
+          "reduction": 0.0007522106170654297,
+          "ordering": 0.0001308917999267578,
+          "layout": 0.00021505355834960938,
+          "fields": 0.0023958683013916016,
+          "domain": 0.0006279945373535156,
+          "initial": 0.0006210803985595703,
+          "events": 0.03892707824707031,
+          "grouping": 2.5033950805664062e-05
+        },
+        "exploration": {
+          "symbolic_images": 780.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 15.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 780.0,
+          "symbolic_preimages": 16952.0,
+          "rounds": 15.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 138361862.0,
+          "peak_bytes": 138755660.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 12945488.0,
+          "operations": 187760.0,
+          "live_nodes": 897837.0,
+          "tasks": 1050859.0,
+          "helped_tasks": 524806.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 6617891480.0,
+              "executed_tasks": 251716.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 5825339749.0,
+              "executed_tasks": 299521.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 5877919696.0,
+              "executed_tasks": 266323.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 5778735059.0,
+              "executed_tasks": 233299.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 43380.0,
+          "nodes_created": 60474.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 63723.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 141786.0,
+              "misses": 434346.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 28780.0,
+              "misses": 575199.0,
+              "evictions": 534118.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 138755660.0,
+        "timings": {
+          "parse": 0.0058078765869140625,
+          "prepare": 2.186332941055298,
+          "solve": 1.2990491390228271,
+          "properties": 9.6992928981781,
+          "diagnostics": 0.003489971160888672,
+          "count_exact": 0.019961118698120117,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06908392906188965,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1135549545288086,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.16914081573486328,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.22858595848083496,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3641660213470459,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.543813943862915,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7783088684082031,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0439338684082031,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.517002820968628,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.1287128925323486,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 13.290574798826128,
+        "peak_rss_kib": 142560.0,
+        "cpu_seconds": 32.863419
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-bc578a626fb74ec8f85ab121",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "QuasiLiveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "QuasiLiveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-7da03251f9b569bcca2cdb9f"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-7da03251f9b569bcca2cdb9f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7da03251f9b569bcca2cdb9f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f11f95420eaa7664f135c809",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7c0a1ffec2d9c072934c144d"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "QuasiLiveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.00039696693420410156,
+          "deadlock_set": 0.025480031967163086,
+          "deadlocks": 0.00030994415283203125
+        },
+        "preparation": {
+          "reduction": 0.0007658004760742188,
+          "ordering": 0.00013113021850585938,
+          "layout": 0.00021505355834960938,
+          "fields": 0.002405881881713867,
+          "domain": 0.0006670951843261719,
+          "initial": 0.0006439685821533203,
+          "events": 0.040248870849609375,
+          "grouping": 3.314018249511719e-05
+        },
+        "exploration": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 3068.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 66862462.0,
+          "peak_bytes": 67137078.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 14389547.0,
+          "operations": 73399.0,
+          "live_nodes": 380527.0,
+          "tasks": 397398.0,
+          "helped_tasks": 200532.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 2302952231.0,
+              "executed_tasks": 101976.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1967524401.0,
+              "executed_tasks": 108546.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1943198820.0,
+              "executed_tasks": 96941.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1857502376.0,
+              "executed_tasks": 89935.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 6808.0,
+          "nodes_created": 103604.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 106853.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 42309.0,
+              "misses": 352458.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 18337.0,
+              "misses": 935342.0,
+              "evictions": 877927.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 67137078.0,
+        "timings": {
+          "parse": 0.005529880523681641,
+          "prepare": 1.8876760005950928,
+          "solve": 0.9965970516204834,
+          "properties": 2.077486038208008,
+          "diagnostics": 0.002151012420654297,
+          "count_exact": 0.02618694305419922,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.08327507972717285,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.13109397888183594,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18803906440734863,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.25269389152526855,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3542308807373047,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5153229236602783,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.699970006942749,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9592070579528809,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.358997106552124,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8409709930419922,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 5.053790383040905,
+        "peak_rss_kib": 69900.0,
+        "cpu_seconds": 11.469688000000001
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7da03251f9b569bcca2cdb9f",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "Liveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-82d7850f6d3bd8027bebcb62"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-82d7850f6d3bd8027bebcb62",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-82d7850f6d3bd8027bebcb62",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-0eaf675a21361520224c63a9",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e7cfb1222c317395cd00f7f8"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "Liveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.0004291534423828125,
+          "deadlock_set": 0.02542400360107422,
+          "deadlocks": 0.00018978118896484375
+        },
+        "preparation": {
+          "reduction": 0.013164043426513672,
+          "ordering": 0.00016689300537109375,
+          "layout": 0.0003750324249267578,
+          "fields": 0.003164052963256836,
+          "domain": 0.000762939453125,
+          "initial": 0.0012481212615966797,
+          "events": 0.04295682907104492,
+          "grouping": 2.6941299438476562e-05
+        },
+        "exploration": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 1768.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 65508382.0,
+          "peak_bytes": 65759102.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 15303552.0,
+          "operations": 70801.0,
+          "live_nodes": 328349.0,
+          "tasks": 330876.0,
+          "helped_tasks": 168013.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 1716643606.0,
+              "executed_tasks": 91486.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1551976130.0,
+              "executed_tasks": 90163.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1591583563.0,
+              "executed_tasks": 75335.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1434927188.0,
+              "executed_tasks": 73892.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 6808.0,
+          "nodes_created": 103604.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 106853.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 42306.0,
+              "misses": 352547.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 18348.0,
+              "misses": 935821.0,
+              "evictions": 877927.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 65759102.0,
+        "timings": {
+          "parse": 0.006358146667480469,
+          "prepare": 1.9534869194030762,
+          "solve": 0.9862160682678223,
+          "properties": 1.282944917678833,
+          "diagnostics": 0.0013391971588134766,
+          "count_exact": 0.026042938232421875,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09114408493041992,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.14098215103149414,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19991207122802734,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2598390579223633,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.36397504806518555,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5302331447601318,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7225291728973389,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.989962100982666,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3843231201171875,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8716771602630615,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 4.308631551917642,
+        "peak_rss_kib": 69964.0,
+        "cpu_seconds": 9.255531
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-82d7850f6d3bd8027bebcb62",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "UpperBounds": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1c238978455dd3d3f6e00b70"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1c238978455dd3d3f6e00b70",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1c238978455dd3d3f6e00b70",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-5abf3191391d0e53bee45b62",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a9d6b26d88c39f32422e1a75"
       ],
       "properties_sha256": "9e87447f206dd6481e16364b83962b5f25038cfeb7a8a1c2e3a7ec48f559bdf5",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-00": "1",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-01": "1",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-02": "4",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-03": "4",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-04": "1",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-05": "2",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-06": "4",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-07": "5",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-08": "4",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-09": "1",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-10": "2",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-11": "1",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-12": "4",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-13": "4",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-14": "1",
+          "BridgeAndVehicles-PT-V04P05N02-UpperBounds-15": "1"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.0003440380096435547,
+          "deadlock_set": 0.03371310234069824,
+          "deadlocks": 0.00037384033203125
+        },
+        "preparation": {
+          "reduction": 0.0008258819580078125,
+          "ordering": 0.000141143798828125,
+          "layout": 0.00024580955505371094,
+          "fields": 0.002613067626953125,
+          "domain": 0.0006339550018310547,
+          "initial": 0.0007200241088867188,
+          "events": 0.042008161544799805,
+          "grouping": 5.1021575927734375e-05
+        },
+        "exploration": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 35391846.0,
+          "peak_bytes": 35839254.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 15133866.0,
+          "operations": 67465.0,
+          "live_nodes": 112597.0,
+          "tasks": 221587.0,
+          "helped_tasks": 111436.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 947488776.0,
+              "executed_tasks": 65202.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 914613302.0,
+              "executed_tasks": 59325.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 851997953.0,
+              "executed_tasks": 49364.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 744593418.0,
+              "executed_tasks": 47696.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 6808.0,
+          "nodes_created": 103604.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 106853.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 42306.0,
+              "misses": 352274.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 18395.0,
+              "misses": 935966.0,
+              "evictions": 877927.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 35839254.0,
+        "timings": {
+          "parse": 0.004784107208251953,
+          "prepare": 1.9182538986206055,
+          "solve": 0.9801311492919922,
+          "properties": 0.3515307903289795,
+          "diagnostics": 0.0006999969482421875,
+          "count_exact": 0.03443098068237305,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07869195938110352,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.12513113021850586,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18102002143859863,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23949599266052246,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3893270492553711,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5314919948577881,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7161509990692139,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9614400863647461,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3848791122436523,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.849498987197876,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 3.314056623727083,
+        "peak_rss_kib": 39772.0,
+        "cpu_seconds": 6.085256
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1c238978455dd3d3f6e00b70",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "ReachabilityCardinality": {
       "state": "no_successful_run",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3c870fa3c927ac00a79c2552"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-3c870fa3c927ac00a79c2552",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3c870fa3c927ac00a79c2552",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2da0d8ba30e6ab3ef69512fb",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-39eb6176f135042f6c50212a"
       ],
       "properties_sha256": "765f87b11c3939cfe6a726cc10a75796041a4498a48b6e353bde22853472d1b9",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-2fec8dfc98c24372e35b8c7d"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-2fec8dfc98c24372e35b8c7d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2fec8dfc98c24372e35b8c7d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-103efe6226626e72380504a4",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e7d9cc393a0e0fc470ff1e48"
       ],
       "properties_sha256": "eefbd2bec927d0089112bd239e69c99fd744735be7640ce876989bc5685ea551",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-00": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-01": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-02": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-03": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-04": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-05": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-06": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-07": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-08": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-09": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-10": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-11": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-12": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-13": false,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-14": true,
+          "BridgeAndVehicles-PT-V04P05N02-ReachabilityFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.00043082237243652344,
+          "deadlock_set": 0.021354198455810547,
+          "deadlocks": 0.00018787384033203125
+        },
+        "preparation": {
+          "reduction": 0.0006170272827148438,
+          "ordering": 0.00010395050048828125,
+          "layout": 0.0002009868621826172,
+          "fields": 0.002004861831665039,
+          "domain": 0.0005590915679931641,
+          "initial": 0.0005578994750976562,
+          "events": 0.02985405921936035,
+          "grouping": 2.002716064453125e-05
+        },
+        "exploration": {
+          "symbolic_images": 780.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 15.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 780.0,
+          "symbolic_preimages": 4160.0,
+          "rounds": 15.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 73554214.0,
+          "peak_bytes": 76190606.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 10370536.0,
+          "operations": 163320.0,
+          "live_nodes": 417177.0,
+          "tasks": 428675.0,
+          "helped_tasks": 207874.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 2027314433.0,
+              "executed_tasks": 106492.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1999666571.0,
+              "executed_tasks": 134276.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1808056199.0,
+              "executed_tasks": 101673.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1757914027.0,
+              "executed_tasks": 86234.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 43380.0,
+          "nodes_created": 60474.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 63723.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 141752.0,
+              "misses": 433929.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 28824.0,
+              "misses": 575037.0,
+              "evictions": 534118.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 76190606.0,
+        "timings": {
+          "parse": 0.005258083343505859,
+          "prepare": 1.8599050045013428,
+          "solve": 1.045854091644287,
+          "properties": 2.486521005630493,
+          "diagnostics": 0.0016789436340332031,
+          "count_exact": 0.0219728946685791,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06897115707397461,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.11208820343017578,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.16723108291625977,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.22697210311889648,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3561251163482666,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5043411254882812,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6973609924316406,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.929293155670166,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.307265043258667,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8096840381622314,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 5.4536564368754625,
+        "peak_rss_kib": 78812.0,
+        "cpu_seconds": 11.758689
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-103efe6226626e72380504a4",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "CTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-efe9690ff6b187f4c12a248e"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-efe9690ff6b187f4c12a248e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-efe9690ff6b187f4c12a248e",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3ab2caf27b38825d1e198e44",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-fa2d0fa834f8b2dd574a74d0"
       ],
       "properties_sha256": "1d2d3742d978a42123bad4a376dee9f01712baa5f96669fa51f38b17bf1da815",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
@@ -193,39 +4099,1412 @@
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-86903bb7dcdb3b12f5a2aea3"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-86903bb7dcdb3b12f5a2aea3",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-86903bb7dcdb3b12f5a2aea3",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d3dd1e06a2b47a7d1ce58702",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-757faca5374899a0eb2e6fbd"
       ],
       "properties_sha256": "df360ea40052984cbe3c617c4fc821fb5dfed7940648288e824fd9fc83bfa558",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLCardinality": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLCardinality",
+        "strategy": "bfs-frontier",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1a34c2334312eefe04d11cdc"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1a34c2334312eefe04d11cdc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1a34c2334312eefe04d11cdc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7e6e46388a07e2a38660a332",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-4855f3869ab8cc7a83231c53"
       ],
       "properties_sha256": "2237a30a246c7e36caaffa042b7a7578cb912903675d82480dd8c9f414c02b2f",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-00": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-01": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-02": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-03": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-04": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-05": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-06": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-07": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-08": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-09": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-10": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-11": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-12": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-13": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-14": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-15": true
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-00": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-01": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-02": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-03": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-04": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-05": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-06": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-07": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-08": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-09": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-10": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-11": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-12": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-13": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-14": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLCardinality-15": true
+          },
+          "required_variables": 82.0,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74.0,
+        "state_variables": 39.0,
+        "counting": {
+          "states_and_nodes": 0.000431060791015625,
+          "deadlock_set": 0.028493881225585938,
+          "deadlocks": 0.00029921531677246094
+        },
+        "preparation": {
+          "reduction": 0.0011119842529296875,
+          "ordering": 0.00018095970153808594,
+          "layout": 0.0002739429473876953,
+          "fields": 0.002687215805053711,
+          "domain": 0.0007348060607910156,
+          "initial": 0.0006921291351318359,
+          "events": 0.040109872817993164,
+          "grouping": 2.7179718017578125e-05
+        },
+        "exploration": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 2392.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 46.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32.0,
+          "relational_events": 20.0,
+          "event_groups": 7.0
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 13.0,
+          "initial_floor_places": 3.0,
+          "certificates": 3.0,
+          "discovery_seeds": 25.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 35198598.0,
+          "peak_bytes": 35247782.0,
+          "memory_limit": 12884901888.0,
+          "collections": 10.0,
+          "gc_ns": 16184395.0,
+          "operations": 67465.0,
+          "live_nodes": 112597.0,
+          "tasks": 221388.0,
+          "helped_tasks": 110720.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 970141745.0,
+              "executed_tasks": 63996.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 851103810.0,
+              "executed_tasks": 58238.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 854438482.0,
+              "executed_tasks": 51760.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 760137972.0,
+              "executed_tasks": 47394.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 6808.0,
+          "nodes_created": 103604.0,
+          "live_nodes_start": 3249.0,
+          "live_nodes_end": 106853.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 42309.0,
+              "misses": 352499.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 18356.0,
+              "misses": 936260.0,
+              "evictions": 877927.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 35247782.0,
+        "timings": {
+          "parse": 0.005616903305053711,
+          "prepare": 1.9140031337738037,
+          "solve": 0.9758930206298828,
+          "properties": 2.922360897064209,
+          "diagnostics": 0.0006380081176757812,
+          "count_exact": 0.029224157333374023,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.08247900009155273,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1338350772857666,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19409799575805664,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2565319538116455,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.36266207695007324,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.526374101638794,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7186551094055176,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9537479877471924,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.3613479137420654,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8534269332885742,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 5.910535401199013,
+        "peak_rss_kib": 154392.0,
+        "cpu_seconds": 8.697536
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1a34c2334312eefe04d11cdc",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "LTLFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b6283d36adf970bbacbb715f70bcd84ec4aeb7a87c586a54dfe9fc99105759dd",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a5fd699e7cbb6f4336862ba7"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a5fd699e7cbb6f4336862ba7",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a5fd699e7cbb6f4336862ba7",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c2da03c36bf4d6150258157f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-147e0669c285d3d5cfe822bb"
       ],
       "properties_sha256": "d1f6eb2e22630a1a9c495ada929b3a9a3e7e9f35ff6df538c0d3f3201d4df1de",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
-      }
+        "SOLVED": 3
+      },
+      "result": {
+        "states": "2874",
+        "deadlocks": "4",
+        "verdicts": {
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-00": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-01": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-02": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-03": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-04": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-05": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-06": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-07": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-08": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-09": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-10": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-11": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-12": true,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-13": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-14": false,
+          "BridgeAndVehicles-PT-V04P05N02-LTLFireability-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-00": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-01": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-02": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-03": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-04": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-05": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-06": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-07": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-08": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-09": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-10": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-11": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-12": true,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-13": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-14": false,
+            "BridgeAndVehicles-PT-V04P05N02-LTLFireability-15": false
+          },
+          "required_variables": 84,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 74,
+        "state_variables": 39,
+        "counting": {
+          "states_and_nodes": 0.00034689903259277344,
+          "deadlock_set": 0.03136610984802246,
+          "deadlocks": 0.0002658367156982422
+        },
+        "preparation": {
+          "reduction": 0.0007760524749755859,
+          "ordering": 0.00013494491577148438,
+          "layout": 0.00021004676818847656,
+          "fields": 0.002460956573486328,
+          "domain": 0.0006968975067138672,
+          "initial": 0.0006639957427978516,
+          "events": 0.039315223693847656,
+          "grouping": 2.5987625122070312e-05
+        },
+        "exploration": {
+          "symbolic_images": 780,
+          "symbolic_preimages": 0,
+          "rounds": 15,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32,
+          "relational_events": 20,
+          "event_groups": 7
+        },
+        "symbolic_total": {
+          "symbolic_images": 780,
+          "symbolic_preimages": 0,
+          "rounds": 15,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 32,
+          "relational_events": 20,
+          "event_groups": 7
+        },
+        "reduction": {
+          "variables_before": "168",
+          "variables_after": "74",
+          "paired_variables_after": "78",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 13,
+          "initial_floor_places": 3,
+          "certificates": 3,
+          "discovery_seeds": 25,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ROUTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "NB_ATTENTE_A_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_A_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_A",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_A",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CAPACITE",
+              "bound": "5",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "CONTROLEUR_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CONTROLEUR_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "NB_ATTENTE_B_4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ATTENTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "CHOIX_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SUR_PONT_B",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_1",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "VIDANGE_2",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "SORTI_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ROUTE_B",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "COMPTEUR_0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "COMPTEUR_2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ROUTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_A_0",
+                "NB_ATTENTE_A_1",
+                "NB_ATTENTE_A_2",
+                "NB_ATTENTE_A_3",
+                "NB_ATTENTE_A_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "SUR_PONT_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "SORTI_A"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CAPACITE"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "5"
+            },
+            {
+              "places": [
+                "CONTROLEUR_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CONTROLEUR_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "NB_ATTENTE_B_0",
+                "NB_ATTENTE_B_1",
+                "NB_ATTENTE_B_2",
+                "NB_ATTENTE_B_3",
+                "NB_ATTENTE_B_4"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ATTENTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "CHOIX_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "CHOIX_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SUR_PONT_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "VIDANGE_1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "VIDANGE_2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SORTI_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ROUTE_B"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "COMPTEUR_0",
+                "COMPTEUR_1",
+                "COMPTEUR_2"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1369,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 33840502,
+          "peak_bytes": 34789454,
+          "memory_limit": 12884901888,
+          "collections": 10,
+          "gc_ns": 12563860,
+          "operations": 153325,
+          "live_nodes": 69522,
+          "tasks": 222300,
+          "helped_tasks": 95231,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 719857873,
+              "executed_tasks": 62596
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 765830048,
+              "executed_tasks": 65635
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 643203066,
+              "executed_tasks": 51920
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 541525874,
+              "executed_tasks": 42149
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 43380,
+          "nodes_created": 60474,
+          "live_nodes_start": 3249,
+          "live_nodes_end": 63723,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 141750,
+              "misses": 434056,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 28690,
+              "misses": 574563,
+              "evictions": 534118
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 34789454,
+        "timings": {
+          "parse": 0.005811929702758789,
+          "prepare": 2.259423017501831,
+          "solve": 1.3134801387786865,
+          "properties": 2.3319289684295654,
+          "diagnostics": 0.00048613548278808594,
+          "count_exact": 0.03197884559631348,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1,
+            "transition": "enregistrement_A_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.0727078914642334,
+            "variables": 54,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2,
+            "transition": "enregistrement_A_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.11797499656677246,
+            "variables": 56,
+            "expanded": [
+              {
+                "place": "ATTENTE_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3,
+            "transition": "enregistrement_B_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.17383790016174316,
+            "variables": 58,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4,
+            "transition": "enregistrement_B_2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23322391510009766,
+            "variables": 60,
+            "expanded": [
+              {
+                "place": "ATTENTE_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 5,
+            "transition": "autorisation_A_1_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.37004899978637695,
+            "variables": 62,
+            "expanded": [
+              {
+                "place": "SUR_PONT_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5549380779266357,
+            "variables": 64,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 7,
+            "transition": "autorisation_B_2_1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7989389896392822,
+            "variables": 66,
+            "expanded": [
+              {
+                "place": "SUR_PONT_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 8,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0869290828704834,
+            "variables": 68,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 9,
+            "transition": "liberation_A",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5623819828033447,
+            "variables": 70,
+            "expanded": [
+              {
+                "place": "SORTI_A",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10,
+            "transition": "liberation_B",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.196899890899658,
+            "variables": 72,
+            "expanded": [
+              {
+                "place": "SORTI_B",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 6.016957057174295,
+        "peak_rss_kib": 154148,
+        "cpu_seconds": 8.610645
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c2da03c36bf4d6150258157f",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     }
   }
 }

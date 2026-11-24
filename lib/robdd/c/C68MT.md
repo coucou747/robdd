@@ -590,4 +590,4 @@ protégées pendant les points de synchronisation avec le GC.
 Les univers de plus de 256 variables, ou contenant des indices supérieurs à
 255 absents du graphe, passent par le compteur générique exact. La capacité
 native du graphe reste inchangée. Voir les
-[mesures et tests MCC](../../../data_mcc/COUNTING_OPTIMIZATION.md).
+[mesures et tests MCC](../../../data_mcc/README.md).

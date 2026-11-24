@@ -308,3 +308,36 @@ let () =
   expect_status Bound_exceeded(fun()->S.explore model)
  ) ["local";"partitioned";"global"]) ["binary";"one-hot"];
  print_endline "Conserved pivot overflow is still rejected under a smaller explicit bound"
+
+let () =
+ let body="<place id='p'/><place id='c'><initialMarking><text>1</text></initialMarking></place>\
+ <transition id='grow'/><arc id='a1' source='c' target='grow'/>\
+ <arc id='a2' source='grow' target='p'><inscription><text>2</text></inscription></arc>" in
+ temp (wrap body)(fun path->
+   let pnml_path=path in
+   let config={Config.defaults with workers=1;timeout=10.} in
+   let result=Solver.run_pt pnml_path config in
+   let open Yojson.Safe.Util in
+   let states=member "states" result |> to_string in
+   let history=member "bound_history" result |> to_list in
+   let graph=Explicit.explore ~bound:(Z.of_int 2)(Pnml.parse pnml_path) in
+   assert(states=string_of_int(Array.length graph.states));
+   assert(states="2");assert(List.length history=1);
+   let changes=List.hd history |> member "expanded" |> to_list in
+   assert(List.length changes=1);
+   assert(member "place" (List.hd changes)|>to_string="p");
+   assert(member "previous" (List.hd changes)|>to_string="1");
+   assert(member "witness" (List.hd changes)|>to_string="2");
+   assert(member "raised_to" (List.hd changes)|>to_string="2");
+   let explicit=Solver.run_pt pnml_path {config with strategy="explicit"} in
+   assert(member "states" explicit |> to_string="2");
+   expect_status Bound_exceeded(fun()->Solver.run_pt pnml_path {config with bounds="uniform";bound=Z.one}));
+ print_endline "Auto bounds expand only the overflowing place and preserve exact symbolic/explicit state counts"
+
+let () =
+ let huge=Z.shift_left Z.one 128 |> Z.to_string in
+ let body="<place id='p'/><transition id='fill'/><arc id='a' source='fill' target='p'><inscription><text>"^huge^"</text></inscription></arc>" in
+ temp (wrap body)(fun path->
+   try ignore(Solver.run_pt path {Config.defaults with workers=1;timeout=5.});assert false
+   with Solver.Adaptive_error(Status.Unsupported,_,`List(_::_))->());
+ print_endline "Adaptive bounds retain the 256-variable limit and report the retry history"

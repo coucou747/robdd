@@ -84,134 +84,4066 @@
       }
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-f8ec9d920caedbf216bd290b",
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a1387e309bd5ee453eaf440b"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-a1387e309bd5ee453eaf440b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a1387e309bd5ee453eaf440b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e6d2a311f2dc75dfe61a44d4",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-03942a698f9887935ae5f1db"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.003390073776245117,
+          "deadlock_set": 0.015332937240600586,
+          "deadlocks": 0.0001621246337890625
+        },
+        "preparation": {
+          "reduction": 0.00019502639770507812,
+          "ordering": 0.0001251697540283203,
+          "layout": 0.00013780593872070312,
+          "fields": 0.003917217254638672,
+          "domain": 0.0004799365997314453,
+          "initial": 0.0010139942169189453,
+          "events": 0.019593000411987305,
+          "grouping": 1.1920928955078125e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 44.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 42980342.0,
+          "peak_bytes": 44159286.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 19701457.0,
+          "operations": 49743.0,
+          "live_nodes": 270166.0,
+          "tasks": 227768.0,
+          "helped_tasks": 140502.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 1445123695.0,
+              "executed_tasks": 59166.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1362898163.0,
+              "executed_tasks": 58520.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1391468935.0,
+              "executed_tasks": 55797.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1249874308.0,
+              "executed_tasks": 54285.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 131881.0,
+              "misses": 331718.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 239275.0,
+              "misses": 1292389.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 44159286.0,
+        "timings": {
+          "parse": 0.019860029220581055,
+          "prepare": 1.5547881126403809,
+          "solve": 1.0651700496673584,
+          "properties": 0.22340679168701172,
+          "diagnostics": 0.0010519027709960938,
+          "count_exact": 0.018885135650634766,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04599905014038086,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06949400901794434,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09527802467346191,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.12569808959960938,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.16041898727416992,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19802498817443848,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.24035000801086426,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2857851982116699,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3354511260986328,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4047579765319824,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.48203206062316895,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6034061908721924,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7708120346069336,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0116031169891357,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.2538390159606934,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5297551155090332,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 2.9239289010874927,
+        "peak_rss_kib": 47584.0,
+        "cpu_seconds": 7.0803460000000005
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e6d2a311f2dc75dfe61a44d4",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StableMarking",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-04e25e04e68caac4bc156bf0"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-04e25e04e68caac4bc156bf0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-04e25e04e68caac4bc156bf0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f2efac6161f28b60a2cd461c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3378e780d498451be895ecd2"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "StableMarking": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.0027501583099365234,
+          "deadlock_set": 0.00021195411682128906,
+          "deadlocks": 0.00010991096496582031
+        },
+        "preparation": {
+          "reduction": 0.00018906593322753906,
+          "ordering": 0.00012493133544921875,
+          "layout": 0.000141143798828125,
+          "fields": 0.003841876983642578,
+          "domain": 0.0005490779876708984,
+          "initial": 0.0011088848114013672,
+          "events": 0.018535137176513672,
+          "grouping": 1.3113021850585938e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 737.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 74524262.0,
+          "peak_bytes": 75703206.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 19043987.0,
+          "operations": 51761.0,
+          "live_nodes": 468292.0,
+          "tasks": 519938.0,
+          "helped_tasks": 345053.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 4083373785.0,
+              "executed_tasks": 126333.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 3895943534.0,
+              "executed_tasks": 133169.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 3906980331.0,
+              "executed_tasks": 127070.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3678739532.0,
+              "executed_tasks": 133366.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 131584.0,
+              "misses": 331909.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 238329.0,
+              "misses": 1290404.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 75703206.0,
+        "timings": {
+          "parse": 0.0009860992431640625,
+          "prepare": 1.601289987564087,
+          "solve": 1.0970399379730225,
+          "properties": 3.6079139709472656,
+          "diagnostics": 0.001744985580444336,
+          "count_exact": 0.003072023391723633,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.023875951766967773,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04740500450134277,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.08246397972106934,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1155550479888916,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1523129940032959,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19151711463928223,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23894000053405762,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.28707408905029297,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3384280204772949,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.41510796546936035,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5047850608825684,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6424839496612549,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.8113939762115479,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0410840511322021,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.2815730571746826,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5580520629882812,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 6.365962252020836,
+        "peak_rss_kib": 79920.0,
+        "cpu_seconds": 18.083354
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f2efac6161f28b60a2cd461c",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "QuasiLiveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "QuasiLiveness",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f162204e864fee7ba64b8726"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f162204e864fee7ba64b8726",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f162204e864fee7ba64b8726",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e7d85402bfef43391d3b15ae",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-dad8984196d2c4b62216ce64"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "QuasiLiveness": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.0028040409088134766,
+          "deadlock_set": 0.01679205894470215,
+          "deadlocks": 0.00012803077697753906
+        },
+        "preparation": {
+          "reduction": 0.00019598007202148438,
+          "ordering": 0.0001239776611328125,
+          "layout": 0.00013899803161621094,
+          "fields": 0.0036640167236328125,
+          "domain": 0.0005209445953369141,
+          "initial": 0.0009579658508300781,
+          "events": 0.018839120864868164,
+          "grouping": 1.9073486328125e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 737.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 74669342.0,
+          "peak_bytes": 75848286.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 17119712.0,
+          "operations": 50918.0,
+          "live_nodes": 472574.0,
+          "tasks": 580006.0,
+          "helped_tasks": 384288.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 4372133027.0,
+              "executed_tasks": 137753.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 4155360833.0,
+              "executed_tasks": 149772.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 4189735618.0,
+              "executed_tasks": 140235.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3925695598.0,
+              "executed_tasks": 152246.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 132133.0,
+              "misses": 332810.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 240003.0,
+              "misses": 1294758.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 75848286.0,
+        "timings": {
+          "parse": 0.0009448528289794922,
+          "prepare": 1.3010101318359375,
+          "solve": 1.0456929206848145,
+          "properties": 4.076581001281738,
+          "diagnostics": 0.0019118785858154297,
+          "count_exact": 0.019724130630493164,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.036206960678100586,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.05701303482055664,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07880306243896484,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10474896430969238,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1336839199066162,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1656649112701416,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.20087599754333496,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23818683624267578,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.278364896774292,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.33429789543151855,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3954780101776123,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4666450023651123,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.598822832107544,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7799310684204102,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.998431921005249,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.2574248313903809,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 6.493403592146933,
+        "peak_rss_kib": 79972.0,
+        "cpu_seconds": 19.05555
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e7d85402bfef43391d3b15ae",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "Liveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-87491c9a69c0f56625763bee"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-87491c9a69c0f56625763bee",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-87491c9a69c0f56625763bee",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-9c0e456c528819ba6a5a3c47",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-475db536b5b97412f1edfc7b"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "Liveness": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.002563953399658203,
+          "deadlock_set": 0.017596960067749023,
+          "deadlocks": 0.00013399124145507812
+        },
+        "preparation": {
+          "reduction": 0.00016117095947265625,
+          "ordering": 0.00010085105895996094,
+          "layout": 0.00011515617370605469,
+          "fields": 0.002939939498901367,
+          "domain": 0.00045299530029296875,
+          "initial": 0.0009109973907470703,
+          "events": 0.015553951263427734,
+          "grouping": 2.002716064453125e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 858.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 74003246.0,
+          "peak_bytes": 75760188.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 15662509.0,
+          "operations": 51149.0,
+          "live_nodes": 472574.0,
+          "tasks": 579996.0,
+          "helped_tasks": 383618.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 3946362075.0,
+              "executed_tasks": 139231.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 3736441304.0,
+              "executed_tasks": 148176.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 3811452237.0,
+              "executed_tasks": 140803.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 3563999068.0,
+              "executed_tasks": 151786.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 132077.0,
+              "misses": 332634.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 239650.0,
+              "misses": 1293975.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 75760188.0,
+        "timings": {
+          "parse": 0.0009579658508300781,
+          "prepare": 1.2474241256713867,
+          "solve": 0.8660800457000732,
+          "properties": 3.7746469974517822,
+          "diagnostics": 0.0016951560974121094,
+          "count_exact": 0.020294904708862305,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03740215301513672,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.05684399604797363,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07819008827209473,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10240912437438965,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1308450698852539,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.16111516952514648,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19557619094848633,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23359918594360352,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.27445197105407715,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.33098411560058594,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.39223718643188477,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4643840789794922,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.6019420623779297,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7706899642944336,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9703531265258789,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.1994740962982178,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 5.969869676046073,
+        "peak_rss_kib": 81300.0,
+        "cpu_seconds": 17.291924
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-9c0e456c528819ba6a5a3c47",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "UpperBounds": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-824ccc73666b194265090003"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-824ccc73666b194265090003",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-824ccc73666b194265090003",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8bb4298172a59316048a8a57",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-166029c7ab7252fb405dc893"
       ],
       "properties_sha256": "cd0e3de845c8cec78cd2bfc0bdea98e937af2a8353264fe37a076ec69c1c22cc",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "TIMEOUT": 2.0,
+        "SOLVED": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "ERK-PT-000010-UpperBounds-00": "10",
+          "ERK-PT-000010-UpperBounds-01": "10",
+          "ERK-PT-000010-UpperBounds-02": "10",
+          "ERK-PT-000010-UpperBounds-03": "10",
+          "ERK-PT-000010-UpperBounds-04": "10",
+          "ERK-PT-000010-UpperBounds-05": "10",
+          "ERK-PT-000010-UpperBounds-06": "10",
+          "ERK-PT-000010-UpperBounds-07": "10",
+          "ERK-PT-000010-UpperBounds-08": "10",
+          "ERK-PT-000010-UpperBounds-09": "10",
+          "ERK-PT-000010-UpperBounds-10": "10",
+          "ERK-PT-000010-UpperBounds-11": "10",
+          "ERK-PT-000010-UpperBounds-12": "10",
+          "ERK-PT-000010-UpperBounds-13": "10",
+          "ERK-PT-000010-UpperBounds-14": "10",
+          "ERK-PT-000010-UpperBounds-15": "10"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.0033769607543945312,
+          "deadlock_set": 0.026558876037597656,
+          "deadlocks": 0.0002830028533935547
+        },
+        "preparation": {
+          "reduction": 0.0001938343048095703,
+          "ordering": 0.00010609626770019531,
+          "layout": 0.00013399124145507812,
+          "fields": 0.0028989315032958984,
+          "domain": 0.0004811286926269531,
+          "initial": 0.00078582763671875,
+          "events": 0.015738964080810547,
+          "grouping": 1.2874603271484375e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 42389534.0,
+          "peak_bytes": 43469556.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 15649050.0,
+          "operations": 49602.0,
+          "live_nodes": 223756.0,
+          "tasks": 208683.0,
+          "helped_tasks": 124479.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 1021586605.0,
+              "executed_tasks": 54436.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 982958117.0,
+              "executed_tasks": 54863.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1000170060.0,
+              "executed_tasks": 49802.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 884276518.0,
+              "executed_tasks": 49582.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 131754.0,
+              "misses": 332523.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 238924.0,
+              "misses": 1292138.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 43469556.0,
+        "timings": {
+          "parse": 0.0010230541229248047,
+          "prepare": 1.215993881225586,
+          "solve": 0.8511340618133545,
+          "properties": 4.843762159347534,
+          "diagnostics": 0.0023641586303710938,
+          "count_exact": 0.030218839645385742,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03705310821533203,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.056581974029541016,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07841205596923828,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10287594795227051,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.13142895698547363,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1615281105041504,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19536304473876953,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23251008987426758,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.272550106048584,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3274271488189697,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3879871368408203,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4621419906616211,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5998120307922363,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7673521041870117,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9487509727478027,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.17582106590271,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 7.004100334830582,
+        "peak_rss_kib": 48828.0,
+        "cpu_seconds": 9.96263
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8bb4298172a59316048a8a57",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "ReachabilityCardinality": {
       "state": "no_successful_run",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e931ce19ff89f3fd9b321886"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e931ce19ff89f3fd9b321886",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e931ce19ff89f3fd9b321886",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7ae395997a3698baeb20ab39",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-84b4e4c40f0dfb1708a6a198"
       ],
       "properties_sha256": "e4f199a69e8c55605d4c11f110974e8024e66bc51acf1e0183fa50f64dc966f5",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-51052523910a49b9b1a9fec5"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-51052523910a49b9b1a9fec5",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-51052523910a49b9b1a9fec5",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-648bf6f5fd56bc014e67b30c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-ead6ec594dd1de099e9ef404"
       ],
       "properties_sha256": "94dc9786c903b77e09e86041c04f95d2b07606dcbcfb4f64accabab88746acd6",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "ERK-PT-000010-ReachabilityFireability-2024-00": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-01": true,
+          "ERK-PT-000010-ReachabilityFireability-2024-02": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-03": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-04": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-05": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-06": true,
+          "ERK-PT-000010-ReachabilityFireability-2024-07": true,
+          "ERK-PT-000010-ReachabilityFireability-2024-08": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-09": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-10": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-11": false,
+          "ERK-PT-000010-ReachabilityFireability-2024-12": true,
+          "ERK-PT-000010-ReachabilityFireability-2024-13": true,
+          "ERK-PT-000010-ReachabilityFireability-2024-14": true,
+          "ERK-PT-000010-ReachabilityFireability-2024-15": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.002604961395263672,
+          "deadlock_set": 0.019237041473388672,
+          "deadlocks": 0.00012493133544921875
+        },
+        "preparation": {
+          "reduction": 0.00022912025451660156,
+          "ordering": 0.00013303756713867188,
+          "layout": 0.00014400482177734375,
+          "fields": 0.0036640167236328125,
+          "domain": 0.0005199909210205078,
+          "initial": 0.0009768009185791016,
+          "events": 0.020099163055419922,
+          "grouping": 1.0967254638671875e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 825.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 145902470.0,
+          "peak_bytes": 147081414.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 18621781.0,
+          "operations": 52159.0,
+          "live_nodes": 1122552.0,
+          "tasks": 628250.0,
+          "helped_tasks": 420006.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 5009935779.0,
+              "executed_tasks": 151699.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 4740706339.0,
+              "executed_tasks": 161334.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 4838646801.0,
+              "executed_tasks": 152803.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 4498652190.0,
+              "executed_tasks": 162414.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 131444.0,
+              "misses": 330584.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 239338.0,
+              "misses": 1293146.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 147081414.0,
+        "timings": {
+          "parse": 0.0009129047393798828,
+          "prepare": 1.5441670417785645,
+          "solve": 1.0450489521026611,
+          "properties": 5.01118803024292,
+          "diagnostics": 0.004424095153808594,
+          "count_exact": 0.021966934204101562,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03916192054748535,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06228995323181152,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.0875248908996582,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.11763596534729004,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1517939567565918,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18973588943481445,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23146677017211914,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2769308090209961,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3263418674468994,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3933107852935791,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.4683828353881836,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5763318538665771,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7381899356842041,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.9633147716522217,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.220897912979126,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.4970979690551758,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 7.6885348139330745,
+        "peak_rss_kib": 154408.0,
+        "cpu_seconds": 21.852594
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-648bf6f5fd56bc014e67b30c",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "CTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-99c982e888181d3caa5b64e0"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-99c982e888181d3caa5b64e0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-99c982e888181d3caa5b64e0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e137e6231396fcd381f4cff7",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f8a04e7b88c777a6b446d22c"
       ],
       "properties_sha256": "4373d6d00f10974cef5f3952362101cb7c6954e7d1c1737277553b3a4da7b81e",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "CTLFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-72af7362f0b307baae1c0818"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-72af7362f0b307baae1c0818",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-72af7362f0b307baae1c0818",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-630e93d8bbcf86268da10f89",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-192343f5cd5e5f83d76d36d5"
       ],
       "properties_sha256": "8ef7dc7956af034c4e924e4456f545ffa28e30e2f6f498b54c3d818d7c39505f",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "TIMEOUT": 2.0,
+        "SOLVED": 1.0
+      },
+      "result": {
+        "states": "47047",
+        "deadlocks": "0",
+        "verdicts": {
+          "ERK-PT-000010-CTLFireability-2024-00": false,
+          "ERK-PT-000010-CTLFireability-2024-01": true,
+          "ERK-PT-000010-CTLFireability-2024-02": false,
+          "ERK-PT-000010-CTLFireability-2024-03": false,
+          "ERK-PT-000010-CTLFireability-2024-04": true,
+          "ERK-PT-000010-CTLFireability-2024-05": true,
+          "ERK-PT-000010-CTLFireability-2024-06": false,
+          "ERK-PT-000010-CTLFireability-2024-07": true,
+          "ERK-PT-000010-CTLFireability-2024-08": false,
+          "ERK-PT-000010-CTLFireability-2024-09": false,
+          "ERK-PT-000010-CTLFireability-2024-10": false,
+          "ERK-PT-000010-CTLFireability-2024-11": true,
+          "ERK-PT-000010-CTLFireability-2024-12": false,
+          "ERK-PT-000010-CTLFireability-2024-13": false,
+          "ERK-PT-000010-CTLFireability-2024-14": true,
+          "ERK-PT-000010-CTLFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 80.0,
+        "state_variables": 40.0,
+        "counting": {
+          "states_and_nodes": 0.002685070037841797,
+          "deadlock_set": 0.000225067138671875,
+          "deadlocks": 0.0001239776611328125
+        },
+        "preparation": {
+          "reduction": 0.00022602081298828125,
+          "ordering": 0.0001289844512939453,
+          "layout": 0.00014209747314453125,
+          "fields": 0.0036118030548095703,
+          "domain": 0.000576019287109375,
+          "initial": 0.00102996826171875,
+          "events": 0.019285202026367188,
+          "grouping": 1.1920928955078125e-05
+        },
+        "exploration": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 231.0,
+          "symbolic_preimages": 5225.0,
+          "rounds": 21.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 0.0,
+          "relational_events": 11.0,
+          "event_groups": 2.0
+        },
+        "reduction": {
+          "variables_before": "110",
+          "variables_after": "80",
+          "paired_variables_after": "80",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 4.0,
+          "initial_floor_places": 3.0,
+          "certificates": 2.0,
+          "discovery_seeds": 6.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "Raf1Star",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIP",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Raf1Star_RKIP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP_ERK",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Raf1Star_RKIP_ERKPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RKIPP_RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "MEKPP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ERK",
+              "bound": "10",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "RKIPP",
+              "bound": "16",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "RP",
+              "bound": "10",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "Raf1Star"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "MEKPP_ERK",
+                "MEKPP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "Raf1Star_RKIP_ERKPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            },
+            {
+              "places": [
+                "RKIPP_RP",
+                "RP"
+              ],
+              "kind": "conserved",
+              "exact": true,
+              "total": "10"
+            },
+            {
+              "places": [
+                "ERK"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "10"
+            },
+            {
+              "places": [
+                "RKIPP"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "16"
+            }
+          ]
+        },
+        "nodes": 7207.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 294328910.0,
+          "peak_bytes": 295639676.0,
+          "memory_limit": 12884901888.0,
+          "collections": 16.0,
+          "gc_ns": 18737959.0,
+          "operations": 59435.0,
+          "live_nodes": 2607623.0,
+          "tasks": 2650717.0,
+          "helped_tasks": 1839793.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 21904367168.0,
+              "executed_tasks": 617033.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 20860825066.0,
+              "executed_tasks": 664845.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 21070020414.0,
+              "executed_tasks": 652145.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 20024062242.0,
+              "executed_tasks": 716694.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 3234.0,
+          "nodes_created": 214669.0,
+          "live_nodes_start": 2526.0,
+          "live_nodes_end": 217195.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 132197.0,
+              "misses": 332810.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 239756.0,
+              "misses": 1294874.0,
+              "evictions": 1178391.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 295639676.0,
+        "timings": {
+          "parse": 0.0009748935699462891,
+          "prepare": 1.564582109451294,
+          "solve": 1.0575299263000488,
+          "properties": 26.681277990341187,
+          "diagnostics": 0.008028030395507812,
+          "count_exact": 0.0030341148376464844,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04171490669250488,
+            "variables": 48.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06579089164733887,
+            "variables": 50.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09176206588745117,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.12105798721313477,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.15582895278930664,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.19265294075012207,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 7.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23518800735473633,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 8.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2812049388885498,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 9.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3310260772705078,
+            "variables": 64.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 10.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.3990180492401123,
+            "variables": 66.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 11.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.474639892578125,
+            "variables": 68.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 12.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.5876450538635254,
+            "variables": 70.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          },
+          {
+            "round": 13.0,
+            "transition": "r1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7656519412994385,
+            "variables": 72.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 14.0,
+            "transition": "r8",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.0017049312591553,
+            "variables": 74.0,
+            "expanded": [
+              {
+                "place": "ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 15.0,
+            "transition": "r3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.2257030010223389,
+            "variables": 76.0,
+            "expanded": [
+              {
+                "place": "Raf1Star_RKIP_ERKPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          },
+          {
+            "round": 16.0,
+            "transition": "r5",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.5169389247894287,
+            "variables": 78.0,
+            "expanded": [
+              {
+                "place": "RKIPP",
+                "previous": "8",
+                "witness": "9",
+                "raised_to": "16"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 29.395113360136747,
+        "peak_rss_kib": 316992.0,
+        "cpu_seconds": 92.040485
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-630e93d8bbcf86268da10f89",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "LTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-9c2798bbf2ea02be2d5f7d9c"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-9c2798bbf2ea02be2d5f7d9c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-9c2798bbf2ea02be2d5f7d9c",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c6a401c854c2adf52a283a41",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2aa1c6c7d76e946a313e5e78"
       ],
       "properties_sha256": "48186030d406e143c78bcaf320ccddd6a0fc52ef2232fe50ff477e5451022ddf",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLFireability": {
@@ -219,12 +4151,15 @@
       "model_sha256": "b1e76741a7468a11275f494c40fd82f42653998a25867fed5b08749d82cf750d",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6564f8d194d56c8c5ffcfdb2"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6564f8d194d56c8c5ffcfdb2",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6564f8d194d56c8c5ffcfdb2",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-753d2f1aac20637892eeebbd",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c8482d8f953db13a8afd343b"
       ],
       "properties_sha256": "00f1f7d67da68561bace5f19321104913b73b6fd9bd90136fd2b95dc69bb1a41",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "TIMEOUT": 3
       }
     }
   }

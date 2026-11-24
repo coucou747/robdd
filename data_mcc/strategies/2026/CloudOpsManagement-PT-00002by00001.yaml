@@ -22,147 +22,5532 @@
       "properties_sha256": null
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ba8d6f9b7b014f12cd75ed59"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-ba8d6f9b7b014f12cd75ed59",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-ba8d6f9b7b014f12cd75ed59",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3ad2acef644ee4cea789d1f8"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.00014710426330566406,
+          "deadlock_set": 0.011014938354492188,
+          "deadlocks": 0.00011205673217773438
+        },
+        "preparation": {
+          "reduction": 0.0002639293670654297,
+          "ordering": 0.000102996826171875,
+          "layout": 0.0001430511474609375,
+          "fields": 0.0011320114135742188,
+          "domain": 0.0004329681396484375,
+          "initial": 0.0005669593811035156,
+          "events": 0.015986919403076172,
+          "grouping": 9.059906005859375e-06
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 261.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 22222630.0,
+          "peak_bytes": 22300788.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 909202.0,
+          "operations": 29383.0,
+          "live_nodes": 67309.0,
+          "tasks": 47311.0,
+          "helped_tasks": 23369.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 163047834.0,
+              "executed_tasks": 13197.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 152758133.0,
+              "executed_tasks": 13152.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 140301053.0,
+              "executed_tasks": 10891.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 136016580.0,
+              "executed_tasks": 10071.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 22019.0,
+              "misses": 98068.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10593.0,
+              "misses": 109744.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 22300788.0,
+        "timings": {
+          "parse": 0.001895904541015625,
+          "prepare": 0.2240750789642334,
+          "solve": 0.2198779582977295,
+          "properties": 0.10086894035339355,
+          "diagnostics": 0.0003848075866699219,
+          "count_exact": 0.011274099349975586,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03753495216369629,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.062091827392578125,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.08848094940185547,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.11847782135009766,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.15359997749328613,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.20533394813537598,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 0.6281043351627886,
+        "peak_rss_kib": 24680.0,
+        "cpu_seconds": 1.0660249999999998
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-3ad2acef644ee4cea789d1f8",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "StableMarking",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f8cd1ecc311fdb1e83681635"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f8cd1ecc311fdb1e83681635",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f8cd1ecc311fdb1e83681635",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-569ef3d02c3083a4c895a7f2"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "StableMarking": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.0001709461212158203,
+          "deadlock_set": 0.011507987976074219,
+          "deadlocks": 0.00015807151794433594
+        },
+        "preparation": {
+          "reduction": 0.000331878662109375,
+          "ordering": 0.0001270771026611328,
+          "layout": 0.0001819133758544922,
+          "fields": 0.0015702247619628906,
+          "domain": 0.0005509853363037109,
+          "initial": 0.0006008148193359375,
+          "events": 0.0195310115814209,
+          "grouping": 1.1920928955078125e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 7018.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 41718878.0,
+          "peak_bytes": 41811132.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1122752.0,
+          "operations": 42244.0,
+          "live_nodes": 249438.0,
+          "tasks": 352752.0,
+          "helped_tasks": 214038.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 2216609529.0,
+              "executed_tasks": 84619.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 2020182466.0,
+              "executed_tasks": 95350.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 2104495947.0,
+              "executed_tasks": 87030.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1969175198.0,
+              "executed_tasks": 85753.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 22005.0,
+              "misses": 98194.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10614.0,
+              "misses": 110076.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 41811132.0,
+        "timings": {
+          "parse": 0.0019230842590332031,
+          "prepare": 0.270068883895874,
+          "solve": 0.2697451114654541,
+          "properties": 3.686095952987671,
+          "diagnostics": 0.0010650157928466797,
+          "count_exact": 0.011837005615234375,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04378199577331543,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07379293441772461,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10657787322998047,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.14226698875427246,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18180108070373535,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.24666595458984375,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 4.319306073710322,
+        "peak_rss_kib": 44288.0,
+        "cpu_seconds": 10.735394
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-569ef3d02c3083a4c895a7f2",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "QuasiLiveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "QuasiLiveness",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c183f341dd4d675176e536d1"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-c183f341dd4d675176e536d1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c183f341dd4d675176e536d1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2c57406e0205655fdd86501a"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "QuasiLiveness": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.00017595291137695312,
+          "deadlock_set": 0.011714935302734375,
+          "deadlocks": 0.00013899803161621094
+        },
+        "preparation": {
+          "reduction": 0.0003349781036376953,
+          "ordering": 0.00012612342834472656,
+          "layout": 0.00017905235290527344,
+          "fields": 0.0016129016876220703,
+          "domain": 0.0005660057067871094,
+          "initial": 0.0006239414215087891,
+          "events": 0.01974201202392578,
+          "grouping": 1.0967254638671875e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 7453.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 44285582.0,
+          "peak_bytes": 44377452.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1106918.0,
+          "operations": 41689.0,
+          "live_nodes": 329440.0,
+          "tasks": 424197.0,
+          "helped_tasks": 260566.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 2682823178.0,
+              "executed_tasks": 99417.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 2458555662.0,
+              "executed_tasks": 114789.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 2530009108.0,
+              "executed_tasks": 105722.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 2381844756.0,
+              "executed_tasks": 104269.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 22005.0,
+              "misses": 98303.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10541.0,
+              "misses": 109515.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 44377452.0,
+        "timings": {
+          "parse": 0.0019109249114990234,
+          "prepare": 0.2569139003753662,
+          "solve": 0.26929306983947754,
+          "properties": 4.483366012573242,
+          "diagnostics": 0.0023300647735595703,
+          "count_exact": 0.012029886245727539,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.03136587142944336,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.061380863189697266,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09392189979553223,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1295299530029297,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.16922593116760254,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23330092430114746,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 5.066448012832552,
+        "peak_rss_kib": 45872.0,
+        "cpu_seconds": 12.809066999999999
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2c57406e0205655fdd86501a",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "Liveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-085d6f8497bbd2974176a689"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-085d6f8497bbd2974176a689",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-085d6f8497bbd2974176a689",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-30338c196d9897d884d59797"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "Liveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.00019097328186035156,
+          "deadlock_set": 0.00020599365234375,
+          "deadlocks": 0.00015497207641601562
+        },
+        "preparation": {
+          "reduction": 0.00033593177795410156,
+          "ordering": 0.0001270771026611328,
+          "layout": 0.00017976760864257812,
+          "fields": 0.0015370845794677734,
+          "domain": 0.0005431175231933594,
+          "initial": 0.0006299018859863281,
+          "events": 0.020015954971313477,
+          "grouping": 1.1920928955078125e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 841.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 25946270.0,
+          "peak_bytes": 26042524.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1082582.0,
+          "operations": 30319.0,
+          "live_nodes": 150470.0,
+          "tasks": 87261.0,
+          "helped_tasks": 49730.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 455133971.0,
+              "executed_tasks": 22484.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 422130803.0,
+              "executed_tasks": 23376.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 421306863.0,
+              "executed_tasks": 21422.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 384006011.0,
+              "executed_tasks": 19979.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 21993.0,
+              "misses": 98140.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10629.0,
+              "misses": 109924.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 26042524.0,
+        "timings": {
+          "parse": 0.0018961429595947266,
+          "prepare": 0.268190860748291,
+          "solve": 0.2752370834350586,
+          "properties": 0.563723087310791,
+          "diagnostics": 0.0006740093231201172,
+          "count_exact": 0.0005519390106201172,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04291510581970215,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07318496704101562,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10558915138244629,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.140916109085083,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18079400062561035,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.24430108070373535,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 1.1529631852172315,
+        "peak_rss_kib": 27304.0,
+        "cpu_seconds": 2.464227
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-30338c196d9897d884d59797",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "UpperBounds": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "UpperBounds",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e342777980c1896798b903aa"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-e342777980c1896798b903aa",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e342777980c1896798b903aa",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cddfe8c7ab9d43731101696d"
       ],
       "properties_sha256": "9cf0ca7353608eb1039edd18503f8b3196cb0567c821a79b3977bdb24d118622",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-00": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-01": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-02": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-03": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-04": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-05": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-06": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-07": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-08": "4",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-09": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-10": "3",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-11": "2",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-12": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-13": "2",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-14": "1",
+          "CloudOpsManagement-PT-00002by00001-UpperBounds-15": "1"
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.00015306472778320312,
+          "deadlock_set": 0.013120889663696289,
+          "deadlocks": 0.0001690387725830078
+        },
+        "preparation": {
+          "reduction": 0.0003571510314941406,
+          "ordering": 0.00012803077697753906,
+          "layout": 0.00019288063049316406,
+          "fields": 0.0014829635620117188,
+          "domain": 0.0005331039428710938,
+          "initial": 0.0006699562072753906,
+          "events": 0.01971602439880371,
+          "grouping": 1.1920928955078125e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 15551910.0,
+          "peak_bytes": 16142742.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1089426.0,
+          "operations": 28835.0,
+          "live_nodes": 34755.0,
+          "tasks": 37305.0,
+          "helped_tasks": 17579.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 127591009.0,
+              "executed_tasks": 10460.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 132379408.0,
+              "executed_tasks": 10856.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 112788249.0,
+              "executed_tasks": 8219.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 104668891.0,
+              "executed_tasks": 7770.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 21944.0,
+              "misses": 97758.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10521.0,
+              "misses": 109248.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 16142742.0,
+        "timings": {
+          "parse": 0.0019750595092773438,
+          "prepare": 0.271636962890625,
+          "solve": 0.270143985748291,
+          "properties": 0.28513193130493164,
+          "diagnostics": 0.0003390312194824219,
+          "count_exact": 0.0134429931640625,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04463505744934082,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07468199729919434,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10702300071716309,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.14284300804138184,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.18289494514465332,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.24806785583496094,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 0.8996193911880255,
+        "peak_rss_kib": 17364.0,
+        "cpu_seconds": 1.2699939999999998
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cddfe8c7ab9d43731101696d",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "ReachabilityCardinality": {
       "state": "no_successful_run",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f063a9b74ac17c3f4f116dfb"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-f063a9b74ac17c3f4f116dfb",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f063a9b74ac17c3f4f116dfb",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a9fb16d1bce89834714e0683"
       ],
       "properties_sha256": "3a7aedd3a2530f2b1e9f98b4b558dea27e96cf5b1668036866a396a4f0d5d22a",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 2.0
       }
     },
     "ReachabilityFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-719e8d90273156c95e9d1ae0"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-719e8d90273156c95e9d1ae0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-719e8d90273156c95e9d1ae0",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2597a6494957f562f462624b"
       ],
       "properties_sha256": "58b58623ca379d425b9582ccab2cd5dc3167821b46c1fc2a27db2af62d797b91",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-00": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-01": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-02": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-03": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-04": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-05": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-06": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-07": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-08": true,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-09": true,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-10": true,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-11": true,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-12": false,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-13": true,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-14": true,
+          "CloudOpsManagement-PT-00002by00001-ReachabilityFireability-2024-15": true
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.00017881393432617188,
+          "deadlock_set": 0.013128042221069336,
+          "deadlocks": 0.00020813941955566406
+        },
+        "preparation": {
+          "reduction": 0.0003650188446044922,
+          "ordering": 0.00013780593872070312,
+          "layout": 0.00020313262939453125,
+          "fields": 0.001631021499633789,
+          "domain": 0.0005528926849365234,
+          "initial": 0.0006399154663085938,
+          "events": 0.019985198974609375,
+          "grouping": 1.0967254638671875e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 2378.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 41725766.0,
+          "peak_bytes": 41822148.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1116321.0,
+          "operations": 34063.0,
+          "live_nodes": 249396.0,
+          "tasks": 158916.0,
+          "helped_tasks": 92823.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 947844344.0,
+              "executed_tasks": 38981.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 868056029.0,
+              "executed_tasks": 42551.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 866241967.0,
+              "executed_tasks": 38781.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 818314234.0,
+              "executed_tasks": 38603.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 21985.0,
+              "misses": 98183.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10563.0,
+              "misses": 109460.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 41822148.0,
+        "timings": {
+          "parse": 0.001909017562866211,
+          "prepare": 0.2899508476257324,
+          "solve": 0.27292799949645996,
+          "properties": 1.5549921989440918,
+          "diagnostics": 0.0023288726806640625,
+          "count_exact": 0.013514995574951172,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.058882951736450195,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09005284309387207,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1235959529876709,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.15983104705810547,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.20035386085510254,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2659180164337158,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 2.195307574700564,
+        "peak_rss_kib": 43032.0,
+        "cpu_seconds": 4.7859929999999995
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-2597a6494957f562f462624b",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "CTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-de06eb793ae4b43a7b37b81f"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-de06eb793ae4b43a7b37b81f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-de06eb793ae4b43a7b37b81f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-9a7a38aa0769cef5e2815a8f"
       ],
       "properties_sha256": "8a27139639555575d41c5386579a6b5924704006f061153d9df4a8cb8a99f963",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 2.0
       }
     },
     "CTLFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "CTLFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6c6b9ae9f63ed96ba842baa1"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-6c6b9ae9f63ed96ba842baa1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6c6b9ae9f63ed96ba842baa1",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b1cf7c096f9791721fb528d6"
       ],
       "properties_sha256": "4cfe1e6cbf06043afcbedc502fc9a216782bc72755a3fc6f28a73595ab6dbde5",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-00": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-01": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-02": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-03": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-04": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-05": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-06": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-07": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-08": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-09": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-10": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-11": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-12": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-13": true,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-14": false,
+          "CloudOpsManagement-PT-00002by00001-CTLFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.00017380714416503906,
+          "deadlock_set": 0.002474069595336914,
+          "deadlocks": 0.0001499652862548828
+        },
+        "preparation": {
+          "reduction": 0.0003409385681152344,
+          "ordering": 0.0001251697540283203,
+          "layout": 0.00017881393432617188,
+          "fields": 0.0015981197357177734,
+          "domain": 0.0005838871002197266,
+          "initial": 0.0006411075592041016,
+          "events": 0.019416093826293945,
+          "grouping": 1.1205673217773438e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 6757.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 73044902.0,
+          "peak_bytes": 73156796.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1116666.0,
+          "operations": 41004.0,
+          "live_nodes": 442174.0,
+          "tasks": 373904.0,
+          "helped_tasks": 229400.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 2339283390.0,
+              "executed_tasks": 89466.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 2134102810.0,
+              "executed_tasks": 99740.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 2202037196.0,
+              "executed_tasks": 93540.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 2057429456.0,
+              "executed_tasks": 91158.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 21981.0,
+              "misses": 97931.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10548.0,
+              "misses": 109778.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 73156796.0,
+        "timings": {
+          "parse": 0.0018548965454101562,
+          "prepare": 0.2718029022216797,
+          "solve": 0.26898622512817383,
+          "properties": 3.9925169944763184,
+          "diagnostics": 0.0016911029815673828,
+          "count_exact": 0.002797842025756836,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.045854806900024414,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07566285133361816,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10839390754699707,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.14482879638671875,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.1845989227294922,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.2484149932861328,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 4.598862808197737,
+        "peak_rss_kib": 78440.0,
+        "cpu_seconds": 11.248133
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b1cf7c096f9791721fb528d6",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "LTLCardinality": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLCardinality",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-471d95b7d277c67077ae9432"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-471d95b7d277c67077ae9432",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-471d95b7d277c67077ae9432",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-298aafc96018782b3ddc1343"
       ],
       "properties_sha256": "55f196d580993c3be27f044af9f89bd1267632e087c630e62425655a1b373e02",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-00": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-01": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-02": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-03": true,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-04": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-05": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-06": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-07": true,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-08": true,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-09": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-10": true,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-11": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-12": true,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-13": true,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-14": false,
+          "CloudOpsManagement-PT-00002by00001-LTLCardinality-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-00": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-01": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-02": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-03": true,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-04": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-05": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-06": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-07": true,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-08": true,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-09": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-10": true,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-11": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-12": true,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-13": true,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-14": false,
+            "CloudOpsManagement-PT-00002by00001-LTLCardinality-15": false
+          },
+          "required_variables": 74.0,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64.0,
+        "state_variables": 33.0,
+        "counting": {
+          "states_and_nodes": 0.0001480579376220703,
+          "deadlock_set": 0.015484094619750977,
+          "deadlocks": 0.00017595291137695312
+        },
+        "preparation": {
+          "reduction": 0.00037598609924316406,
+          "ordering": 0.000141143798828125,
+          "layout": 0.00017189979553222656,
+          "fields": 0.0015969276428222656,
+          "domain": 0.0005331039428710938,
+          "initial": 0.0006029605865478516,
+          "events": 0.019598960876464844,
+          "grouping": 1.2159347534179688e-05
+        },
+        "exploration": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 261.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 9.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11.0,
+          "relational_events": 18.0,
+          "event_groups": 4.0
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 18.0,
+          "initial_floor_places": 5.0,
+          "certificates": 6.0,
+          "discovery_seeds": 22.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 15401214.0,
+          "peak_bytes": 15507076.0,
+          "memory_limit": 12884901888.0,
+          "collections": 6.0,
+          "gc_ns": 1105219.0,
+          "operations": 28835.0,
+          "live_nodes": 34755.0,
+          "tasks": 37606.0,
+          "helped_tasks": 17873.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 128818068.0,
+              "executed_tasks": 10835.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 130752778.0,
+              "executed_tasks": 10537.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 116580541.0,
+              "executed_tasks": 8601.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 101147521.0,
+              "executed_tasks": 7633.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451.0,
+          "nodes_created": 32618.0,
+          "live_nodes_start": 1651.0,
+          "live_nodes_end": 34269.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 21958.0,
+              "misses": 97907.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 10508.0,
+              "misses": 109206.0,
+              "evictions": 99829.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 15507076.0,
+        "timings": {
+          "parse": 0.0018639564514160156,
+          "prepare": 0.27369093894958496,
+          "solve": 0.2683541774749756,
+          "properties": 3.428687810897827,
+          "diagnostics": 0.00034308433532714844,
+          "count_exact": 0.01580810546875,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.04686093330383301,
+            "variables": 52.0,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.07674193382263184,
+            "variables": 54.0,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.10987091064453125,
+            "variables": 56.0,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.14536595344543457,
+            "variables": 58.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5.0,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.184906005859375,
+            "variables": 60.0,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6.0,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.25008511543273926,
+            "variables": 62.0,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 4.042986209969968,
+        "peak_rss_kib": 159032.0,
+        "cpu_seconds": 4.421908999999999
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-298aafc96018782b3ddc1343",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "LTLFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "23de3aba936294cc3ee91ada5d05be29081a1b537a1596ad5d05af094dece623",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "LTLFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8,
+        "bound": "auto",
+        "workers": 4,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-274d75c316407f8c74cabb22"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-274d75c316407f8c74cabb22",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-274d75c316407f8c74cabb22",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-674edea721c3831c6f2c4fe0"
       ],
       "properties_sha256": "08cfc785834cf6d30c7f5d4f166a673530f5fcebd7ee36cc4dfe73d9b2e57bd1",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
-      }
+        "SOLVED": 2
+      },
+      "result": {
+        "states": "3857",
+        "deadlocks": "0",
+        "verdicts": {
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-00": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-01": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-02": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-03": true,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-04": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-05": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-06": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-07": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-08": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-09": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-10": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-11": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-12": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-13": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-14": false,
+          "CloudOpsManagement-PT-00002by00001-LTLFireability-15": false
+        },
+        "trace": null,
+        "ltl": {
+          "status": "SOLVED",
+          "verdicts": {
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-00": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-01": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-02": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-03": true,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-04": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-05": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-06": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-07": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-08": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-09": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-10": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-11": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-12": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-13": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-14": false,
+            "CloudOpsManagement-PT-00002by00001-LTLFireability-15": false
+          },
+          "required_variables": 74,
+          "converter": {
+            "version": "/tmp/mcc-deps/spot/bin/ltl2tgba (spot) 2.14.4",
+            "binary_sha256": "138fca31ec4857c617f112c9a25be006c70973c1068d38726e77555bfe6a9935"
+          }
+        },
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 64,
+        "state_variables": 33,
+        "counting": {
+          "states_and_nodes": 0.00018906593322753906,
+          "deadlock_set": 0.016131877899169922,
+          "deadlocks": 0.00019621849060058594
+        },
+        "preparation": {
+          "reduction": 0.0003139972686767578,
+          "ordering": 0.00011301040649414062,
+          "layout": 0.00014591217041015625,
+          "fields": 0.0012240409851074219,
+          "domain": 0.0004210472106933594,
+          "initial": 0.0005109310150146484,
+          "events": 0.01577591896057129,
+          "grouping": 9.059906005859375e-06
+        },
+        "exploration": {
+          "symbolic_images": 261,
+          "symbolic_preimages": 0,
+          "rounds": 9,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11,
+          "relational_events": 18,
+          "event_groups": 4
+        },
+        "symbolic_total": {
+          "symbolic_images": 261,
+          "symbolic_preimages": 0,
+          "rounds": 9,
+          "pending_peak_batches": 0,
+          "batch_merges": 0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 11,
+          "relational_events": 18,
+          "event_groups": 4
+        },
+        "reduction": {
+          "variables_before": "162",
+          "variables_after": "64",
+          "paired_variables_after": "66",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0,
+          "tightened_bounds": 0,
+          "certified_place_bounds": 18,
+          "initial_floor_places": 5,
+          "certificates": 6,
+          "discovery_seeds": 22,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "ContainerDown",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ContainerUp",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Container",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "OsAvailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsRunning",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "OsNotInstalled",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "SwContainer",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ServerContainer",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "ScStopped",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScUnavailable",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "ScWorking",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WebAppRuntime",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WSRuntime2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr2NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "WSRuntime1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr1NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr1Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "WsRuntime3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3Deployed",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Wsr3NotDeployed",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Wsr3Started",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Bounder1",
+              "bound": "4",
+              "certificate": false,
+              "initial_floor": true
+            },
+            {
+              "place": "Bounder2",
+              "bound": "2",
+              "certificate": false,
+              "initial_floor": true
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "ContainerDown",
+                "ContainerUp"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Container"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "OsAvailable",
+                "OsRunning",
+                "OsNotInstalled"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "SwContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "ServerContainer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "ScStopped",
+                "ScUnavailable",
+                "WebAppRuntime",
+                "WSRuntime2",
+                "Wsr2Started",
+                "Wsr2Deployed"
+              ],
+              "kind": "exclusive",
+              "exact": true,
+              "total": "1"
+            },
+            {
+              "places": [
+                "ScWorking"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr2NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "WSRuntime1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr1NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr1Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "WsRuntime3"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3Deployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Wsr3NotDeployed"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            },
+            {
+              "places": [
+                "Wsr3Started"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Bounder1"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "4"
+            },
+            {
+              "places": [
+                "Bounder2"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "2"
+            }
+          ]
+        },
+        "nodes": 656,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 15392310,
+          "peak_bytes": 15502148,
+          "memory_limit": 12884901888,
+          "collections": 6,
+          "gc_ns": 1024872,
+          "operations": 28835,
+          "live_nodes": 34755,
+          "tasks": 37450,
+          "helped_tasks": 17709,
+          "refused_reservations": 0,
+          "workers": [
+            {
+              "cpu_id": 0,
+              "cpu_ns": 109390012,
+              "executed_tasks": 10545
+            },
+            {
+              "cpu_id": 1,
+              "cpu_ns": 111925640,
+              "executed_tasks": 10587
+            },
+            {
+              "cpu_id": 2,
+              "cpu_ns": 100470369,
+              "executed_tasks": 8619
+            },
+            {
+              "cpu_id": 3,
+              "cpu_ns": 86598969,
+              "executed_tasks": 7699
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 8451,
+          "nodes_created": 32618,
+          "live_nodes_start": 1651,
+          "live_nodes_end": 34269,
+          "collections": 0,
+          "gc_ns": 0,
+          "caches": {
+            "and": {
+              "hits": 22009,
+              "misses": 97958,
+              "evictions": 0
+            },
+            "and_exists": {
+              "hits": 10688,
+              "misses": 110240,
+              "evictions": 99829
+            },
+            "polarity_flip": {
+              "hits": 0,
+              "misses": 0,
+              "evictions": 0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 15502148,
+        "timings": {
+          "parse": 0.001847982406616211,
+          "prepare": 0.2570059299468994,
+          "solve": 0.21573185920715332,
+          "properties": 2.4642300605773926,
+          "diagnostics": 0.0004019737243652344,
+          "count_exact": 0.016517162322998047,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1,
+            "transition": "InstallOs",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.035655975341796875,
+            "variables": 52,
+            "expanded": [
+              {
+                "place": "OsContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2,
+            "transition": "tlink1",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.06538796424865723,
+            "variables": 54,
+            "expanded": [
+              {
+                "place": "Container",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 3,
+            "transition": "tlink2",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.09798693656921387,
+            "variables": 56,
+            "expanded": [
+              {
+                "place": "Bounder1",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 4,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.13394498825073242,
+            "variables": 58,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 5,
+            "transition": "tlink3",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.17410993576049805,
+            "variables": 60,
+            "expanded": [
+              {
+                "place": "SwContainer",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 6,
+            "transition": "SetupSc",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.23835277557373047,
+            "variables": 62,
+            "expanded": [
+              {
+                "place": "ServerContainer",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 3.00521643133834,
+        "peak_rss_kib": 159236,
+        "cpu_seconds": 3.3424180000000003
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-674edea721c3831c6f2c4fe0",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     }
   }
 }

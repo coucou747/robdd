@@ -81,30 +81,1273 @@
       }
     },
     "OneSafe": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "OneSafe",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
         "data_mcc/runs/pilot-2026-v2/trial-2a48e72612ae1c3a47587cf3",
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-cb06fe47d9ac9a5aecbe644a"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-cb06fe47d9ac9a5aecbe644a",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cb06fe47d9ac9a5aecbe644a",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8d14e8e69b669e8a9a473252",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-87d930e8592ea891979b76f0"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "97527",
+        "deadlocks": "1",
+        "verdicts": {
+          "OneSafe": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 86.0,
+        "state_variables": 58.0,
+        "counting": {
+          "states_and_nodes": 0.0007009506225585938,
+          "deadlock_set": 0.002493143081665039,
+          "deadlocks": 0.00016689300537109375
+        },
+        "preparation": {
+          "reduction": 0.0024580955505371094,
+          "ordering": 0.0001418590545654297,
+          "layout": 0.0005180835723876953,
+          "fields": 0.010113954544067383,
+          "domain": 0.002043008804321289,
+          "initial": 0.0017399787902832031,
+          "events": 0.08997297286987305,
+          "grouping": 4.8160552978515625e-05
+        },
+        "exploration": {
+          "symbolic_images": 700.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 130.0,
+          "relational_events": 10.0,
+          "event_groups": 18.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 700.0,
+          "symbolic_preimages": 2100.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 130.0,
+          "relational_events": 10.0,
+          "event_groups": 18.0
+        },
+        "reduction": {
+          "variables_before": "896",
+          "variables_after": "86",
+          "paired_variables_after": "116",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 102.0,
+          "initial_floor_places": 0.0,
+          "certificates": 26.0,
+          "discovery_seeds": 112.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "InsertedCount",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "EmptyCAN",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4OKshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "InsertedCount"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "EmptyCAN",
+                "Node0DHTinfo",
+                "Node0ID"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0ReadyToInsert",
+                "Node0DHTinfo2",
+                "Node0ID2",
+                "Node0Bootstrap",
+                "Node0JoinMsg",
+                "Node0Request",
+                "Node0NOshare",
+                "Node0IsNonInsertedNode",
+                "Node0requestsent1",
+                "Node0requestsent2",
+                "Node0requestsent3",
+                "Node0requestsent4",
+                "Node1GiveAnswer0",
+                "Node2GiveAnswer0",
+                "Node3GiveAnswer0",
+                "Node4GiveAnswer0"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ReadyToInsert",
+                "Node1DHTinfo2",
+                "Node1ID2",
+                "Node1Bootstrap",
+                "Node1JoinMsg",
+                "Node1Request",
+                "Node1NOshare",
+                "Node1IsNonInsertedNode",
+                "Node0GiveAnswer1",
+                "Node1requestsent0",
+                "Node1requestsent2",
+                "Node1requestsent3",
+                "Node1requestsent4",
+                "Node2GiveAnswer1",
+                "Node3GiveAnswer1",
+                "Node4GiveAnswer1"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ReadyToInsert",
+                "Node2DHTinfo2",
+                "Node2ID2",
+                "Node2Bootstrap",
+                "Node2JoinMsg",
+                "Node2Request",
+                "Node2NOshare",
+                "Node2IsNonInsertedNode",
+                "Node0GiveAnswer2",
+                "Node1GiveAnswer2",
+                "Node2requestsent0",
+                "Node2requestsent1",
+                "Node2requestsent3",
+                "Node2requestsent4",
+                "Node3GiveAnswer2",
+                "Node4GiveAnswer2"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ReadyToInsert",
+                "Node3DHTinfo2",
+                "Node3ID2",
+                "Node3Bootstrap",
+                "Node3JoinMsg",
+                "Node3Request",
+                "Node3NOshare",
+                "Node3IsNonInsertedNode",
+                "Node0GiveAnswer3",
+                "Node1GiveAnswer3",
+                "Node2GiveAnswer3",
+                "Node3requestsent0",
+                "Node3requestsent1",
+                "Node3requestsent2",
+                "Node3requestsent4",
+                "Node4GiveAnswer3"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ReadyToInsert",
+                "Node4DHTinfo2",
+                "Node4ID2",
+                "Node4Bootstrap",
+                "Node4JoinMsg",
+                "Node4Request",
+                "Node4OKshare",
+                "Node4NOshare",
+                "Node4IsNonInsertedNode",
+                "Node0GiveAnswer4",
+                "Node1GiveAnswer4",
+                "Node2GiveAnswer4",
+                "Node3GiveAnswer4",
+                "Node4requestsent0",
+                "Node4requestsent1",
+                "Node4requestsent2",
+                "Node4requestsent3"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1546.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 107583110.0,
+          "peak_bytes": 107882598.0,
+          "memory_limit": 12884901888.0,
+          "collections": 3.0,
+          "gc_ns": 18762247.0,
+          "operations": 238485.0,
+          "live_nodes": 340353.0,
+          "tasks": 236906.0,
+          "helped_tasks": 102352.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 1391024084.0,
+              "executed_tasks": 65992.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 1385591693.0,
+              "executed_tasks": 61403.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 1416347741.0,
+              "executed_tasks": 59295.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 1208418717.0,
+              "executed_tasks": 50216.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 100750.0,
+          "nodes_created": 80460.0,
+          "live_nodes_start": 2057.0,
+          "live_nodes_end": 82517.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 217613.0,
+              "misses": 815240.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63904.0,
+              "misses": 372742.0,
+              "evictions": 321796.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 107882598.0,
+        "timings": {
+          "parse": 0.02025294303894043,
+          "prepare": 3.0350170135498047,
+          "solve": 2.1560730934143066,
+          "properties": 1.32554292678833,
+          "diagnostics": 0.0013699531555175781,
+          "count_exact": 0.0033609867095947266,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "Node1InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7035079002380371,
+            "variables": 55.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Node1InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.7860898971557617,
+            "variables": 82.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Node3InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.9368669986724854,
+            "variables": 84.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 6.607155274134129,
+        "peak_rss_kib": 126876.0,
+        "cpu_seconds": 11.154225
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-8d14e8e69b669e8a9a473252",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "StableMarking": {
       "state": "no_successful_run",
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1f6b472a329f8251e34895af"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-1f6b472a329f8251e34895af",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1f6b472a329f8251e34895af",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b59d7ff70aaa8c4c2940ad60",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-7ec65dd1324bce4b4abfa7cf"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "QuasiLiveness": {
@@ -112,38 +1355,1284 @@
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-d19281f976ccc6f871472b51"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-d19281f976ccc6f871472b51",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-d19281f976ccc6f871472b51",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-eb4e88af0499cfabf5dfb186",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-e6d0ac720567581f645dd695"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "Liveness": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "Liveness",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-49546400b99c968b2532912b"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-49546400b99c968b2532912b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-49546400b99c968b2532912b",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-da0c9304c0c236fa1ddf086d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-187574ebc0ea46dc0eb8a8e7"
       ],
       "properties_sha256": null,
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 3.0
+      },
+      "result": {
+        "states": "97527",
+        "deadlocks": "1",
+        "verdicts": {
+          "Liveness": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 86.0,
+        "state_variables": 58.0,
+        "counting": {
+          "states_and_nodes": 0.0006880760192871094,
+          "deadlock_set": 0.0095977783203125,
+          "deadlocks": 0.0001690387725830078
+        },
+        "preparation": {
+          "reduction": 0.0024709701538085938,
+          "ordering": 0.00014495849609375,
+          "layout": 0.0005619525909423828,
+          "fields": 0.009956121444702148,
+          "domain": 0.002010822296142578,
+          "initial": 0.0017380714416503906,
+          "events": 0.08930397033691406,
+          "grouping": 4.9114227294921875e-05
+        },
+        "exploration": {
+          "symbolic_images": 700.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 130.0,
+          "relational_events": 10.0,
+          "event_groups": 18.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 700.0,
+          "symbolic_preimages": 560.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 130.0,
+          "relational_events": 10.0,
+          "event_groups": 18.0
+        },
+        "reduction": {
+          "variables_before": "896",
+          "variables_after": "86",
+          "paired_variables_after": "116",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 102.0,
+          "initial_floor_places": 0.0,
+          "certificates": 26.0,
+          "discovery_seeds": 112.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "InsertedCount",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "EmptyCAN",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4OKshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "InsertedCount"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "EmptyCAN",
+                "Node0DHTinfo",
+                "Node0ID"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0ReadyToInsert",
+                "Node0DHTinfo2",
+                "Node0ID2",
+                "Node0Bootstrap",
+                "Node0JoinMsg",
+                "Node0Request",
+                "Node0NOshare",
+                "Node0IsNonInsertedNode",
+                "Node0requestsent1",
+                "Node0requestsent2",
+                "Node0requestsent3",
+                "Node0requestsent4",
+                "Node1GiveAnswer0",
+                "Node2GiveAnswer0",
+                "Node3GiveAnswer0",
+                "Node4GiveAnswer0"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ReadyToInsert",
+                "Node1DHTinfo2",
+                "Node1ID2",
+                "Node1Bootstrap",
+                "Node1JoinMsg",
+                "Node1Request",
+                "Node1NOshare",
+                "Node1IsNonInsertedNode",
+                "Node0GiveAnswer1",
+                "Node1requestsent0",
+                "Node1requestsent2",
+                "Node1requestsent3",
+                "Node1requestsent4",
+                "Node2GiveAnswer1",
+                "Node3GiveAnswer1",
+                "Node4GiveAnswer1"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ReadyToInsert",
+                "Node2DHTinfo2",
+                "Node2ID2",
+                "Node2Bootstrap",
+                "Node2JoinMsg",
+                "Node2Request",
+                "Node2NOshare",
+                "Node2IsNonInsertedNode",
+                "Node0GiveAnswer2",
+                "Node1GiveAnswer2",
+                "Node2requestsent0",
+                "Node2requestsent1",
+                "Node2requestsent3",
+                "Node2requestsent4",
+                "Node3GiveAnswer2",
+                "Node4GiveAnswer2"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ReadyToInsert",
+                "Node3DHTinfo2",
+                "Node3ID2",
+                "Node3Bootstrap",
+                "Node3JoinMsg",
+                "Node3Request",
+                "Node3NOshare",
+                "Node3IsNonInsertedNode",
+                "Node0GiveAnswer3",
+                "Node1GiveAnswer3",
+                "Node2GiveAnswer3",
+                "Node3requestsent0",
+                "Node3requestsent1",
+                "Node3requestsent2",
+                "Node3requestsent4",
+                "Node4GiveAnswer3"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ReadyToInsert",
+                "Node4DHTinfo2",
+                "Node4ID2",
+                "Node4Bootstrap",
+                "Node4JoinMsg",
+                "Node4Request",
+                "Node4OKshare",
+                "Node4NOshare",
+                "Node4IsNonInsertedNode",
+                "Node0GiveAnswer4",
+                "Node1GiveAnswer4",
+                "Node2GiveAnswer4",
+                "Node3GiveAnswer4",
+                "Node4requestsent0",
+                "Node4requestsent1",
+                "Node4requestsent2",
+                "Node4requestsent3"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1546.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 57882398.0,
+          "peak_bytes": 58182078.0,
+          "memory_limit": 12884901888.0,
+          "collections": 3.0,
+          "gc_ns": 18034518.0,
+          "operations": 235179.0,
+          "live_nodes": 164386.0,
+          "tasks": 186661.0,
+          "helped_tasks": 74577.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 769662975.0,
+              "executed_tasks": 52965.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 829155767.0,
+              "executed_tasks": 49548.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 775001720.0,
+              "executed_tasks": 45456.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 645623799.0,
+              "executed_tasks": 38692.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 100750.0,
+          "nodes_created": 80460.0,
+          "live_nodes_start": 2057.0,
+          "live_nodes_end": 82517.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 217684.0,
+              "misses": 815543.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63069.0,
+              "misses": 369559.0,
+              "evictions": 321796.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 58182078.0,
+        "timings": {
+          "parse": 0.020895957946777344,
+          "prepare": 3.085906982421875,
+          "solve": 2.1662070751190186,
+          "properties": 0.20566797256469727,
+          "diagnostics": 0.0007750988006591797,
+          "count_exact": 0.010454893112182617,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "Node1InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7091319561004639,
+            "variables": 55.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Node1InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8348259925842285,
+            "variables": 82.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Node3InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.989326000213623,
+            "variables": 84.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 5.537968159187585,
+        "peak_rss_kib": 65664.0,
+        "cpu_seconds": 8.30525
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-da0c9304c0c236fa1ddf086d",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "UpperBounds": {
       "state": "no_successful_run",
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-956067c04ef678743e50ce84"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-956067c04ef678743e50ce84",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-956067c04ef678743e50ce84",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-fdeb0309355367b021899916",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-1a35959d6e07bcffd35d00a9"
       ],
       "properties_sha256": "3ebd33eb7abda662e06f35a079f8efa742a2ddba1ac1687f5ef82e8bf3648657",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityCardinality": {
@@ -151,38 +2640,1300 @@
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-72aee510ff9b6e377e925f6d"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-72aee510ff9b6e377e925f6d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-72aee510ff9b6e377e925f6d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-ecc53c53ccbc7849b37b8c3d",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-224799f23e62fc83e84355e0"
       ],
       "properties_sha256": "d760cbaff10ab73ca2e45372de7c05065646cc3fa8e1008dba2419442ae0fe1f",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "ReachabilityFireability": {
-      "state": "no_successful_run",
+      "state": "selected",
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
-      "options": null,
+      "options": {
+        "transition-repr": "auto",
+        "event-order": "pnml",
+        "event-groups": "size",
+        "batch-limit": 64.0,
+        "diagnostics": "false",
+        "reduction": "structural",
+        "exam": "ReachabilityFireability",
+        "strategy": "chaining",
+        "relation": "local",
+        "encoding": "binary",
+        "order": "pnml",
+        "group": 8.0,
+        "bound": "auto",
+        "workers": 4.0,
+        "timeout": 30.0,
+        "memory": "16GiB"
+      },
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-eff6522a46a21f3130370f6a"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-eff6522a46a21f3130370f6a",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-eff6522a46a21f3130370f6a",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-5bf38d158c14c5caa12c89e5",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-847e6b24bd8077c93d68426f"
       ],
       "properties_sha256": "ccb33ea414d925d9e1f1ef2b7becd44674a896aeff28322af89d2d87ea711986",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
-      }
+        "SOLVED": 2.0,
+        "TIMEOUT": 1.0
+      },
+      "result": {
+        "states": "97527",
+        "deadlocks": "1",
+        "verdicts": {
+          "CANConstruction-PT-005-ReachabilityFireability-2024-00": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-01": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-02": true,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-03": true,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-04": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-05": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-06": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-07": true,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-08": true,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-09": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-10": true,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-11": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-12": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-13": false,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-14": true,
+          "CANConstruction-PT-005-ReachabilityFireability-2024-15": false
+        },
+        "trace": null,
+        "ltl": null,
+        "converter_lock_sha256": "703a868247c3e88d2834b99a657a99667b60406956fe94694da183a963f30ec9",
+        "variables": 86.0,
+        "state_variables": 58.0,
+        "counting": {
+          "states_and_nodes": 0.0006899833679199219,
+          "deadlock_set": 0.01179194450378418,
+          "deadlocks": 0.00019121170043945312
+        },
+        "preparation": {
+          "reduction": 0.002444028854370117,
+          "ordering": 0.0001461505889892578,
+          "layout": 0.0005099773406982422,
+          "fields": 0.010298967361450195,
+          "domain": 0.0021429061889648438,
+          "initial": 0.0017430782318115234,
+          "events": 0.09006404876708984,
+          "grouping": 6.794929504394531e-05
+        },
+        "exploration": {
+          "symbolic_images": 700.0,
+          "symbolic_preimages": 0.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 130.0,
+          "relational_events": 10.0,
+          "event_groups": 18.0
+        },
+        "symbolic_total": {
+          "symbolic_images": 700.0,
+          "symbolic_preimages": 22820.0,
+          "rounds": 5.0,
+          "pending_peak_batches": 0.0,
+          "batch_merges": 0.0,
+          "intermediate_peak_decision_nodes": null,
+          "intermediate_node_seconds": 0.0,
+          "simple_events": 130.0,
+          "relational_events": 10.0,
+          "event_groups": 18.0
+        },
+        "reduction": {
+          "variables_before": "896",
+          "variables_after": "86",
+          "paired_variables_after": "116",
+          "admissible": true,
+          "initial_within_bounds": true,
+          "constant_places": 0.0,
+          "tightened_bounds": 0.0,
+          "certified_place_bounds": 102.0,
+          "initial_floor_places": 0.0,
+          "certificates": 26.0,
+          "discovery_seeds": 112.0,
+          "discovery_truncated": false,
+          "bounds": [
+            {
+              "place": "InsertedCount",
+              "bound": "8",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "EmptyCAN",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3OKshare",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ReadyToInsert",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4DHTinfo",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ID",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ResZone",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4IsInserted",
+              "bound": "1",
+              "certificate": false,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4DHTinfo2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4ID2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4Bootstrap",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4JoinMsg",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4Request",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4WaitAnswer",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4OKshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4NOshare",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4IsNonInsertedNode",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node0GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node1GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node2GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3requestsent4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node3GiveAnswer4",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer0",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer1",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer2",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4requestsent3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            },
+            {
+              "place": "Node4GiveAnswer3",
+              "bound": "1",
+              "certificate": true,
+              "initial_floor": false
+            }
+          ],
+          "groups": [
+            {
+              "places": [
+                "InsertedCount"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "8"
+            },
+            {
+              "places": [
+                "EmptyCAN",
+                "Node0DHTinfo",
+                "Node0ID"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0ReadyToInsert",
+                "Node0DHTinfo2",
+                "Node0ID2",
+                "Node0Bootstrap",
+                "Node0JoinMsg",
+                "Node0Request",
+                "Node0NOshare",
+                "Node0IsNonInsertedNode",
+                "Node0requestsent1",
+                "Node0requestsent2",
+                "Node0requestsent3",
+                "Node0requestsent4",
+                "Node1GiveAnswer0",
+                "Node2GiveAnswer0",
+                "Node3GiveAnswer0",
+                "Node4GiveAnswer0"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node0OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ReadyToInsert",
+                "Node1DHTinfo2",
+                "Node1ID2",
+                "Node1Bootstrap",
+                "Node1JoinMsg",
+                "Node1Request",
+                "Node1NOshare",
+                "Node1IsNonInsertedNode",
+                "Node0GiveAnswer1",
+                "Node1requestsent0",
+                "Node1requestsent2",
+                "Node1requestsent3",
+                "Node1requestsent4",
+                "Node2GiveAnswer1",
+                "Node3GiveAnswer1",
+                "Node4GiveAnswer1"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node1OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ReadyToInsert",
+                "Node2DHTinfo2",
+                "Node2ID2",
+                "Node2Bootstrap",
+                "Node2JoinMsg",
+                "Node2Request",
+                "Node2NOshare",
+                "Node2IsNonInsertedNode",
+                "Node0GiveAnswer2",
+                "Node1GiveAnswer2",
+                "Node2requestsent0",
+                "Node2requestsent1",
+                "Node2requestsent3",
+                "Node2requestsent4",
+                "Node3GiveAnswer2",
+                "Node4GiveAnswer2"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node2OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ReadyToInsert",
+                "Node3DHTinfo2",
+                "Node3ID2",
+                "Node3Bootstrap",
+                "Node3JoinMsg",
+                "Node3Request",
+                "Node3NOshare",
+                "Node3IsNonInsertedNode",
+                "Node0GiveAnswer3",
+                "Node1GiveAnswer3",
+                "Node2GiveAnswer3",
+                "Node3requestsent0",
+                "Node3requestsent1",
+                "Node3requestsent2",
+                "Node3requestsent4",
+                "Node4GiveAnswer3"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node3OKshare"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ReadyToInsert",
+                "Node4DHTinfo2",
+                "Node4ID2",
+                "Node4Bootstrap",
+                "Node4JoinMsg",
+                "Node4Request",
+                "Node4OKshare",
+                "Node4NOshare",
+                "Node4IsNonInsertedNode",
+                "Node0GiveAnswer4",
+                "Node1GiveAnswer4",
+                "Node2GiveAnswer4",
+                "Node3GiveAnswer4",
+                "Node4requestsent0",
+                "Node4requestsent1",
+                "Node4requestsent2",
+                "Node4requestsent3"
+              ],
+              "kind": "exclusive",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4DHTinfo"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ID"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4ResZone"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4IsInserted"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            },
+            {
+              "places": [
+                "Node4WaitAnswer"
+              ],
+              "kind": "counter",
+              "exact": false,
+              "total": "1"
+            }
+          ]
+        },
+        "nodes": 1546.0,
+        "nodes_source": "count_exact",
+        "native_stats": {
+          "memory_bytes": 273036662.0,
+          "peak_bytes": 273336438.0,
+          "memory_limit": 12884901888.0,
+          "collections": 3.0,
+          "gc_ns": 19113450.0,
+          "operations": 285172.0,
+          "live_nodes": 1963928.0,
+          "tasks": 1069039.0,
+          "helped_tasks": 604393.0,
+          "refused_reservations": 0.0,
+          "workers": [
+            {
+              "cpu_id": 0.0,
+              "cpu_ns": 7917881160.0,
+              "executed_tasks": 276878.0
+            },
+            {
+              "cpu_id": 1.0,
+              "cpu_ns": 7616869372.0,
+              "executed_tasks": 274408.0
+            },
+            {
+              "cpu_id": 2.0,
+              "cpu_ns": 7672579121.0,
+              "executed_tasks": 264052.0
+            },
+            {
+              "cpu_id": 3.0,
+              "cpu_ns": 7222777247.0,
+              "executed_tasks": 253701.0
+            }
+          ]
+        },
+        "native_solve": {
+          "operations": 100750.0,
+          "nodes_created": 80460.0,
+          "live_nodes_start": 2057.0,
+          "live_nodes_end": 82517.0,
+          "collections": 0.0,
+          "gc_ns": 0.0,
+          "caches": {
+            "and": {
+              "hits": 217543.0,
+              "misses": 814452.0,
+              "evictions": 0.0
+            },
+            "and_exists": {
+              "hits": 63170.0,
+              "misses": 369898.0,
+              "evictions": 321796.0
+            },
+            "polarity_flip": {
+              "hits": 0.0,
+              "misses": 0.0,
+              "evictions": 0.0
+            }
+          },
+          "detailed_metrics_enabled": false,
+          "internal_and_calls": null,
+          "internal_and_exists_calls": null
+        },
+        "native_peak_bytes": 273336438.0,
+        "timings": {
+          "parse": 0.021229028701782227,
+          "prepare": 3.0946109294891357,
+          "solve": 2.1517550945281982,
+          "properties": 13.840101957321167,
+          "diagnostics": 0.006811857223510742,
+          "count_exact": 0.012673139572143555,
+          "count_nodes": 0.0
+        },
+        "bound_history": [
+          {
+            "round": 1.0,
+            "transition": "Node1InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 0.7304480075836182,
+            "variables": 55.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "1",
+                "witness": "2",
+                "raised_to": "2"
+              }
+            ]
+          },
+          {
+            "round": 2.0,
+            "transition": "Node1InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 1.8262829780578613,
+            "variables": 82.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "2",
+                "witness": "3",
+                "raised_to": "4"
+              }
+            ]
+          },
+          {
+            "round": 3.0,
+            "transition": "Node3InsertNode",
+            "outcome": "overflow_retry",
+            "elapsed_seconds": 2.9969379901885986,
+            "variables": 84.0,
+            "expanded": [
+              {
+                "place": "InsertedCount",
+                "previous": "4",
+                "witness": "5",
+                "raised_to": "8"
+              }
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "elapsed_seconds": 19.23815199593082,
+        "peak_rss_kib": 275456.0,
+        "cpu_seconds": 42.246643
+      },
+      "selected_run": "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-5bf38d158c14c5caa12c89e5",
+      "code_revision": "35648a534f59d1f4228b8e12102c92cbc46bd90d",
+      "source_sha256": "a42ae08d161ee975eff71b2367247cfeb3b41b7c43b572640917da93f280840a"
     },
     "CTLCardinality": {
       "state": "no_successful_run",
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-eeeb39ff1a0026ef8d058186"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-eeeb39ff1a0026ef8d058186",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-eeeb39ff1a0026ef8d058186",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-c915dfab3105d10c8cb0e6fc",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-cb5ccafb1be2ece1593a1d6f"
       ],
       "properties_sha256": "ca52922227e03ebb9af24901516e01c192eed6e74c806f514179d02b42efc03b",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "CTLFireability": {
@@ -190,12 +3941,15 @@
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b581fe055f414a7da3c05ca6"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b581fe055f414a7da3c05ca6",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b581fe055f414a7da3c05ca6",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-6f30f9001475b533f3e5e667",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-a1afadf088c62b3b8313c870"
       ],
       "properties_sha256": "60fd66492fe5b27c70cd351a37e4b4d046dc822cca2485151845a7e80df10e58",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLCardinality": {
@@ -203,12 +3957,15 @@
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-86f622f9f617343e7b4a099f"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-86f622f9f617343e7b4a099f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-86f622f9f617343e7b4a099f",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-402e8dfd6c6f786ca3e11293",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-726a3f40032999d7bd64f626"
       ],
       "properties_sha256": "988faa4fa2194176d5e2f53d3b8291a906fccc0f8dc4392e6b73e8f25f02e6f1",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1.0
+        "TIMEOUT": 3.0
       }
     },
     "LTLFireability": {
@@ -216,12 +3973,15 @@
       "model_sha256": "8ce1ef2d3f82178cf9002bf238d8d360b03d414fdd5f43618e30f8eb54710194",
       "options": null,
       "evidence": [
-        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b74ece8fa4dfe25db64b0566"
+        "data_mcc/runs/pilot-2026-other-exams-v1/trial-b74ece8fa4dfe25db64b0566",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-b74ece8fa4dfe25db64b0566",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-f4a67659458c902461753aae",
+        "data_mcc/runs/pilot-2026-bound-adaptive-v1/trial-00359f7cfa4b8bd87f026211"
       ],
       "properties_sha256": "500d551d995aa01b91e117f4ace96265b2a0219dfb66d93ee623ed7fbb17fc63",
-      "campaign": "pilot-2026-other-exams-v1",
+      "campaign": "pilot-2026-bound-adaptive-v1",
       "trial_statuses": {
-        "BOUND_EXCEEDED": 1
+        "TIMEOUT": 3
       }
     }
   }

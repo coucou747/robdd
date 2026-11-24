@@ -40,13 +40,17 @@ def run(executable,args,run_dir=None,cgroup=None):
     try: result=json.loads((run_dir/'stdout.log').read_text())
     except Exception: result=dict(status='INTERNAL_ERROR',message='worker exited without a complete JSON result')
     if p.returncode!=0 and result.get('status')=='SOLVED':result=dict(status='INTERNAL_ERROR',message='worker exited unsuccessfully after emitting a result')
-    if timed_out: result=dict(status='TIMEOUT')
+    if timed_out: result.update(status='TIMEOUT')
     oom=False
     if cgroup:
         events=dict(line.split() for line in pathlib.Path(cgroup,'memory.events').read_text().splitlines())
         oom=int(events.get('oom_kill',0))>0
     stderr=(run_dir/'stderr.log').read_text(errors='replace')
-    if oom or not timed_out and ('Not enough heap memory' in stderr or 'Fatal error: out of memory' in stderr): result=dict(status='OUT_OF_MEMORY')
+    if oom or not timed_out and ('Not enough heap memory' in stderr or 'Fatal error: out of memory' in stderr): result.update(status='OUT_OF_MEMORY')
+    history=run_dir/'bound-history.json'
+    if history.exists():
+        try: result['bound_history']=json.loads(history.read_text())
+        except (ValueError,OSError): result.setdefault('bound_history_error','could not read bound-history.json')
     progress=run_dir/'progress.json'
     if progress.exists():
         try: result['last_progress']=json.loads(progress.read_text())
