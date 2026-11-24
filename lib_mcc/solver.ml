@@ -1,6 +1,10 @@
 open Status
 let sha=Hash.sha
 exception Adaptive_error of Status.t * string * Yojson.Safe.t
+module type Bdd = sig
+ include Robdds.Intf.S with type var=int
+ val count_exact_with_nodes : int list -> t -> string * int
+end
 let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
  let i64 n=`Intlit(Int64.to_string n) in
  let segments get stats=Array.fold_left(fun n segment->Int64.add n(get segment))0L stats.Robdds.C68MT.segments in
@@ -89,15 +93,25 @@ let run_pt ?properties ?generic_formula path config =
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
     | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end else begin
-   if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
-   Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int (Config.memory_bytes config.memory / 4 * 3));
-   let module B=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
+   let native=Config.uses_native config in
+   let (module B : Bdd)=if native then begin
+     if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
+     Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int (Config.memory_bytes config.memory / 4 * 3));
+     let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
+     (module Native)
+   end else begin
+     let module Table=Robdds.Table.Make(Symbolic.V) in
+     (module struct
+       include Table
+       let count_exact_with_nodes vars diagram=count_exact vars diagram,count_nodes diagram
+     end)
+   end in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
    let rec attempt floors = try
    progress "prepare" None;
    let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) ?floor_bounds:floors net config in check();
-   let native_start=Robdds.C68MT.stats() in
+   let native_start=if native then Some(Robdds.C68MT.stats()) else None in
    let prepared=Unix.gettimeofday() in
    let reachability_properties=lazy(match properties with
      | None->fail Invalid_input "--properties is required"
@@ -135,7 +149,9 @@ let run_pt ?properties ?generic_formula path config =
      Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model),[]
    with Witnessed verdicts->None,verdicts in
    let solved=Unix.gettimeofday() in
-   let native_solve=native_phase native_start (Robdds.C68MT.stats()) in
+   let native_solve=match native_start with
+     | Some before->native_phase before (Robdds.C68MT.stats())
+     | None->`Null in
    let exploration=S.metrics_json model in
    let deadlock_states=lazy(S.deadlocks ~check model (Option.get reached)) in
    let ltl_diagnostics=ref `Null and trace=ref `Null and diagnostics_seconds=ref 0. in
@@ -204,16 +220,18 @@ let run_pt ?properties ?generic_formula path config =
        `Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)],
        counted in
    progress "diagnostics" None;
-   let native=Robdds.C68MT.stats() in
-   (* The exact traversal already counted physical nodes; no second walk. *)
    let node_seconds=0. in
    let i64 n=`Intlit(Int64.to_string n) in
-   let native_stats=`Assoc["memory_bytes",i64 native.memory_bytes;"peak_bytes",i64 native.peak_bytes;
-     "memory_limit",i64 native.memory_limit;"collections",i64 native.collections;"gc_ns",i64 native.gc_ns;
-     "operations",i64 native.operations;"live_nodes",i64 native.live_nodes;"tasks",i64 native.tasks;
-     "helped_tasks",i64 native.helped_tasks;"refused_reservations",i64 native.refused_reservations;
-     "workers",`List(Array.to_list(Array.map(fun (w:Robdds.C68MT.worker_stats)->`Assoc[
-       "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])native.worker_stats))] in
+   let native_stats,native_peak=
+     if not native then `Null,`Null else
+     let stats=Robdds.C68MT.stats() in
+     `Assoc["memory_bytes",i64 stats.memory_bytes;"peak_bytes",i64 stats.peak_bytes;
+       "memory_limit",i64 stats.memory_limit;"collections",i64 stats.collections;"gc_ns",i64 stats.gc_ns;
+       "operations",i64 stats.operations;"live_nodes",i64 stats.live_nodes;"tasks",i64 stats.tasks;
+       "helped_tasks",i64 stats.helped_tasks;"refused_reservations",i64 stats.refused_reservations;
+       "workers",`List(Array.to_list(Array.map(fun (w:Robdds.C68MT.worker_stats)->`Assoc[
+         "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])stats.worker_stats))],
+     i64 stats.peak_bytes in
    check();let finished=Unix.gettimeofday() in
    with_history (`Assoc["states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
      "reachability_complete",`Bool(Option.is_some reached);
@@ -224,14 +242,16 @@ let run_pt ?properties ?generic_formula path config =
      "counting",counting;
      "preparation",`Assoc(List.map(fun(name,seconds)->name,`Float seconds)model.preparation_timings);
      "exploration",exploration;"symbolic_total",S.metrics_json model;
-     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",nodes;
-     "nodes_source",(if Option.is_some reached then `String "count_exact" else `Null);
+     "reduction",(match model.reduction with None->`Null | Some r->
+       Reduction.to_json ~required:(Z.of_int model.required_variables) ~capacity:(Config.variable_capacity config) net r);
+     "nodes",nodes;
+     "nodes_source",(if Option.is_some reached then `String(if native then "count_exact" else "count_nodes") else `Null);
      "native_stats",native_stats;"native_solve",native_solve;
-     "native_peak_bytes",i64 native.peak_bytes;
+     "native_peak_bytes",native_peak;
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]])
    with Bound.Overflow witness->
     let next=expand_bounds (Option.value ~default:(initial_floors()) floors) witness in
-    Gc.full_major();Gc.full_major();Robdds.C68MT.collect();
+    Gc.full_major();Gc.full_major();if native then Robdds.C68MT.collect();
     attempt(Some next)
    in
    (try attempt None with

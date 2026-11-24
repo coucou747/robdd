@@ -227,7 +227,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
   after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched= !searched;truncated= !truncated}
-let to_json ?required net r =
+let to_json ?required ?(capacity=256) net r =
  let required=Option.value ~default:r.after required in
  let place i=`String net.Petri.places.(i).id in
  let expression (eq:Petri_reduction.Equations.affine)=
@@ -236,7 +236,7 @@ let to_json ?required net r =
  let ids g=`List(Array.to_list(Array.map(fun i->`String net.Petri.places.(i).id)g.places)) in
  `Assoc["variables_before",`String(Z.to_string r.before);"variables_after",`String(Z.to_string required);
  "paired_variables_after",`String(Z.to_string r.after);
- "admissible",`Bool(Z.leq required (Z.of_int 256));
+ "admissible",`Bool(Z.leq required (Z.of_int capacity));
  "initial_within_bounds",`Bool(Array.for_all Fun.id(Array.mapi(fun i (p:Petri.place)->Z.leq p.initial r.bounds.(i))net.Petri.places));
  "constant_places",`Int(Array.fold_left(fun n v->if v=None then n else n+1)0 r.constants);
  "tightened_bounds",`Int r.tightened;

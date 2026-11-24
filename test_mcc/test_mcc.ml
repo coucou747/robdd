@@ -390,6 +390,30 @@ let () =
  print_endline "Rational reconstructions enforce divisibility and preserve large exact coefficients"
 
 let () =
+ let z=Z.of_int in
+ let transition id pre post={Petri.id;pre=Array.map z pre;post=Array.map z post} in
+ let net={Petri.places=[|{id="p";initial=z 6};{id="q";initial=Z.zero};{id="r";initial=Z.zero}|];
+   transitions=[|transition "two" [|2;0;0|] [|0;1;0|];
+                 transition "three" [|3;0;0|] [|0;0;1|];
+                 transition "read" [|2;0;0|] [|2;0;0|]|];metadata=[]} in
+ compare net (z 6);
+ List.iter(fun encoding->
+   let model=S.compile net {Config.defaults with encoding;workers=1} in
+   assert(List.mem_assoc 0 (Option.get model.reduction).equations);
+   let reached=S.explore model in
+   let reconstructed=(Option.get model.tokens).(0) in
+   assert(not(Lazy.is_val reconstructed));
+   let formula=Property.Le(Property.Tokens["p"],Property.Constant (z 2)) in
+   let expected=Explicit.explore ~bound:(z 6) net in
+   let count=Array.fold_left(fun count marking->
+     if Property.atom net marking formula then count+1 else count)0 expected.states in
+   let actual=P.evaluate ~check:(fun()->()) model reached formula in
+   assert(B.count_exact model.vars actual=string_of_int count);
+   assert(Lazy.is_val reconstructed)
+ )["binary";"one-hot"];
+ print_endline "Affine guards match the explicit explorer and defer reconstruction until token queries"
+
+let () =
  (* A conserved total does not authorize exceeding a smaller explicit place
     limit. In particular the eliminated pivot may overflow on an enabled fire. *)
  let net={Petri.places=[|{id="pivot";initial=Z.one};{id="source";initial=Z.one};{id="other";initial=Z.zero}|];

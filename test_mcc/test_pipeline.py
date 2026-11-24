@@ -333,6 +333,45 @@ State: 1
    bounds={b['place']:b for b in prepared['bounds']}
    self.assertEqual(bounds['stock']['bound'],'3');self.assertEqual(bounds['empty']['bound'],'0')
    self.assertFalse(bounds['stock']['certificate']);self.assertTrue(bounds['stock']['initial_floor'])
+ def test_table_beyond_native_capacity(self):
+  with tempfile.TemporaryDirectory() as directory:
+   model=pathlib.Path(directory,'wide.pnml')
+   places=[]; transitions=[]
+   for i in range(130):
+    places.append(f"<place id='p{i}'><initialMarking><text>3</text></initialMarking></place>")
+    if i>=128:
+     transitions.append(f"<transition id='t{i}'/><arc id='a{i}' source='p{i}' target='t{i}'/>")
+    else:
+     transitions.append(f"<transition id='t{i}'/>"
+                        f"<arc id='a{i}' source='p{i}' target='t{i}'><inscription><text>4</text></inscription></arc>"
+                        f"<arc id='b{i}' source='t{i}' target='p{i}'><inscription><text>3</text></inscription></arc>")
+   model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"
+                    +''.join(places+transitions)+"</page></net></pnml>")
+   args=[EXE,'--child',str(model),'--workers','1','--event-groups','component']
+   rejected=subprocess.run(args,capture_output=True,text=True)
+   self.assertEqual(json.loads(rejected.stdout)['status'],'UNSUPPORTED')
+   table=json.loads(subprocess.check_output(args+['--implementation','table']))
+   self.assertEqual(table['status'],'SOLVED')
+   self.assertEqual(table['config']['implementation'],'table')
+   self.assertEqual(table['result']['variables'],264)
+   self.assertEqual(table['result']['states'],'16')
+   self.assertEqual(table['result']['deadlocks'],'1')
+   self.assertIsNone(table['result']['native_stats'])
+   shared=['--implementation','table','--temporaries','shared']
+   compact=json.loads(subprocess.check_output(args+shared))
+   self.assertEqual(compact['result']['variables'],262)
+   self.assertEqual(compact['result']['states'],table['result']['states'])
+   self.assertEqual(compact['result']['deadlocks'],table['result']['deadlocks'])
+   checked=json.loads(subprocess.check_output([EXE,'--analyze',str(model)]+shared))['layouts']['binary']
+   self.assertTrue(checked['admissible'])
+   self.assertTrue(checked['layout']['shared_temporaries'])
+   self.assertEqual(checked['layout']['required_variables'],'262')
+   properties=pathlib.Path(directory,'properties.xml')
+   properties.write_text("<property-set><property><id>successor-can-drain</id><formula>"
+                         "<exists-path><next><is-fireable><transition>t129</transition></is-fireable>"
+                         "</next></exists-path></formula></property></property-set>")
+   ctl=json.loads(subprocess.check_output(args+shared+['--exam','CTLFireability','--properties',str(properties)]))
+   self.assertEqual(ctl['result']['verdicts'],{'successor-can-drain': True})
  def test_supervision(self):
   root=pathlib.Path(EXE).parents[1]
   result=subprocess.run([EXE,FIXTURE,'--workers','1','--timeout','0.000001'],cwd=root,capture_output=True,text=True)

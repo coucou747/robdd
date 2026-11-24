@@ -30,7 +30,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.}
   type event={update:local_update;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;explore_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
+  type model={preparation_timings:(string * float) list;event_groups:event array array;explore_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
   let le bits constant =
     if Z.sign constant<0 then f
     else if Z.numbits constant>Array.length bits then t
@@ -50,6 +50,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let at_most config bits n =
     if config.Config.encoding="binary" then le bits n
     else Array.to_list(Array.mapi(fun i v->if Z.leq (Z.of_int i) n then asserttrue v else f) bits) |> any
+  let check_capacity config context required =
+    if not(Config.fits config required) then
+      let engine=if Config.uses_native config then "C68MT" else "Table" in
+      Status.fail Unsupported
+        (Printf.sprintf "%s capacity exceeded%s: requires %s variables, maximum %d"
+          engine context (Z.to_string required) (Config.variable_capacity config))
   let compile_legacy ?floor_bounds net config =
     let compressed=config.Config.encoding="nupn" in
     if compressed && not(Z.equal config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
@@ -65,7 +71,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let width_z group=if compressed then Z.of_int(max 1 (Z.numbits(Z.of_int(Array.length group)))) else
       if config.encoding="binary" then Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) else Z.succ bounds.(group.(0)) in
     let required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
-    if Z.gt required (Z.of_int 256) then Status.fail Unsupported ("C68MT capacity exceeded: requires "^Z.to_string required^" variables, maximum 256");
+    check_capacity config "" required;
     let width group=Z.to_int(width_z group) in
     let groups=Array.of_list groups in
     let degree group=Array.fold_left(fun n (tr:Petri.transition)->
@@ -163,7 +169,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   (* Logical token bits keep the original places visible after elimination. *)
   let domain model=Lazy.force model.domain
   let token_bits model i = match model.tokens with
-    | Some tokens->tokens.(i)
+    | Some tokens->Lazy.force tokens.(i)
     | None->let fld=model.fields.(i) in match fld.slot with
       | Some slot->[|value {model.config with encoding="binary"} fld.current (Z.of_int slot)|]
       | None when model.config.encoding="binary"->Array.map asserttrue fld.current
@@ -214,8 +220,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       done;
       quotient,bits_le !remainder Z.zero
     end
-  let affine_numerator bounds tokens equation =
-    let constant,terms,denominator=Petri_reduction.Equations.numerator equation in
+  let affine_numerator bounds tokens (constant,terms,_) =
     let lower,upper=List.fold_left(fun (low,high)(i,c)->
       let limit=Z.mul c bounds.(i) in
       if Z.sign c<0 then Z.add low limit,high else low,Z.add high limit
@@ -224,11 +229,50 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let width=if signed then 1+max (Z.numbits(Z.pred(Z.abs lower)))(Z.numbits(Z.max Z.zero upper))
       else max 1(Z.numbits upper) in
     let bits=List.fold_left(fun bits (i,c)->
-      let product=multiply_bits width tokens.(i)(Z.abs c) in
+      let product=multiply_bits width (Lazy.force tokens.(i))(Z.abs c) in
       if Z.sign c<0 then add_bits width bits (Array.map not' product)t
       else add_bits width bits product f
     )(constant_bits width constant)terms in
-    bits,denominator,(if signed then not' bits.(width-1) else t)
+    bits,(if signed then not' bits.(width-1) else t)
+
+  let signed_le bits nonnegative limit =
+    if Z.sign limit>=0 then not' nonnegative ||| bits_le bits limit
+    else not' nonnegative &&& bits_le bits (Z.add limit (Z.shift_left Z.one (Array.length bits)))
+
+  (* Compile a weighted inequality by branching on its predicates in variable
+     order. Its remaining weight bounds prune thresholds and the suffix gcd
+     merges thresholds that describe the same comparison. *)
+  let weighted_le ~check terms limit =
+    let n=Array.length terms in
+    let maximum=Array.make (n+1) Z.zero and divisor=Array.make (n+1) Z.zero in
+    for i=n-1 downto 0 do
+      let _,weight=terms.(i) in
+      maximum.(i)<-Z.add weight maximum.(i+1);
+      divisor.(i)<-Z.gcd weight divisor.(i+1)
+    done;
+    let memo=Array.init n(fun _->Hashtbl.create 8) in
+    let remaining=ref 100_000 in
+    let exception Too_many_thresholds in
+    let rec visit i limit =
+      if Z.sign limit<0 then f
+      else if Z.geq limit maximum.(i) then t
+      else begin
+        let limit=if Z.equal divisor.(i) Z.one then limit else Z.sub limit (Z.erem limit divisor.(i)) in
+        match Hashtbl.find_opt memo.(i) limit with
+        | Some result->result
+        | None->
+          check();
+          if !remaining=0 then raise Too_many_thresholds;
+          decr remaining;
+          let predicate,weight=terms.(i) in
+          let without=visit (i+1) limit in
+          let with_bit=visit (i+1) (Z.sub limit weight) in
+          (* All weights are positive, so with_bit implies without. *)
+          let result=without &&& (not' predicate ||| with_bit) in
+          Hashtbl.add memo.(i) limit result;
+          result
+      end in
+    try Some(visit 0 limit) with Too_many_thresholds->None
   let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds net config =
     let preparation_timings=ref [] and last=ref(Unix.gettimeofday()) in
     let mark name=let now=Unix.gettimeofday() in preparation_timings:=(name,now-. !last)::!preparation_timings;last:=now in
@@ -264,13 +308,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     mark "ordering";progress "layout";
     let reduction={reduction with groups} in
     let layout=Layout.make ~check net config reduction in mark "layout";
-    if Z.gt layout.required(Z.of_int 256) then Status.fail Unsupported
-      ("C68MT capacity exceeded after reductions and local update planning: requires "^Z.to_string layout.required^" variables, maximum 256");
+    check_capacity config " after reductions and local update planning" layout.required;
     progress "fields";
     let stable=Layout.frame layout ~changed:[] in
     let n=Array.length net.places in
     let fields=Array.make n {current=[||];next=[||];slot=None} in
-    let now=Array.make n [||] and stored=Array.make n [||] and domains=ref [] in
+    let now=Array.make n (lazy [||]) and stored=Array.make n [||] and domains=ref [] in
     let is_counter=Array.make n false in
     let binary={config with encoding="binary"} in
     let max_code g=Z.of_int(Array.length g.Reduction.places-(if g.exact then 1 else 0)) in
@@ -292,7 +335,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         if config.encoding="one-hot" && Array.length variables>0 then
           any(List.init(Array.length variables)(fun j->value config variables (Z.of_int j)))
         else bits_le bits.(0) bound in
-    Array.iteri(fun i constant->Option.iter(fun v->now.(i)<-constant_bits(max 1(Z.numbits v))v)constant)reduction.constants;
+    Array.iteri(fun i constant->Option.iter(fun v->
+      now.(i)<-lazy(constant_bits(max 1(Z.numbits v))v))constant)reduction.constants;
     let local=config.relation="local" in
     Array.iteri(fun gi g->
       check();
@@ -304,36 +348,88 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         stored.(i)<-bits.(j);
         is_counter.(i)<-g.Reduction.kind=Reduction.Counter;
         let counter=reduction.counters.(i) in
-        now.(i)<-(if is_counter.(i) && not(Z.equal counter.step Z.one) then
+        now.(i)<-lazy(if is_counter.(i) && not(Z.equal counter.step Z.one) then
           let width=max 1(Z.numbits reduction.bounds.(i)) in
           add_bits width (multiply_bits width bits.(j) counter.step) (constant_bits width counter.residue) f
         else bits.(j))
       )g.Reduction.places;
-      domains:=group_domain g current bits::!domains
+      domains:=lazy(group_domain g current bits)::!domains
     )groups;
-    (* Each expression depends only on encoded places. Its integer quotient is
-       valid precisely when the numerator is nonnegative and divisible. *)
+    (* Affine terms only refer to stored places. Expand binary and one-hot
+       counters in their physical variables and exclusive places in their
+       code predicates. Negative weights use complemented predicates. *)
+    let comparison equation =
+      let (constant,terms,denominator as numerator)=Petri_reduction.Equations.numerator equation in
+      let numeric=lazy(affine_numerator reduction.bounds now numerator) in
+      let weights=lazy(
+        let offset=ref constant and weighted=ref [] in
+        let add rank predicate weight =
+          if Z.sign weight<0 then begin
+            offset:=Z.add !offset weight;
+            weighted:=(rank,not' predicate,Z.neg weight)::!weighted
+          end else if Z.sign weight>0 then weighted:=(rank,predicate,weight)::!weighted in
+        List.iter(fun(i,coefficient)->
+          let variables=fields.(i).current in
+          if is_counter.(i) then begin
+            let counter=reduction.counters.(i) in
+            offset:=Z.add !offset (Z.mul coefficient counter.residue);
+            let scale=Z.mul coefficient counter.step in
+            Array.iteri(fun bit variable->
+              let weight=if config.encoding="one-hot" then Z.mul scale (Z.of_int bit)
+                else Z.shift_left scale bit in
+              add variable (asserttrue variable) weight
+            )variables
+          end else
+            let rank=Array.fold_left max 0 variables in
+            add rank stored.(i).(0) coefficient
+        )terms;
+        let ordered=Array.of_list !weighted in
+        Array.stable_sort(fun (a,_,_) (b,_,_)->V.compare a b)ordered;
+        !offset,Array.map(fun (_,predicate,weight)->predicate,weight)ordered
+      ) in
+      let comparisons=Hashtbl.create 8 in
+      let le limit=match Hashtbl.find_opt comparisons limit with
+        | Some result->result
+        | None->
+          let offset,weights=Lazy.force weights in
+          let result=match weighted_le ~check weights (Z.sub limit offset) with
+            | Some direct->direct
+            | None->let bits,nonnegative=Lazy.force numeric in signed_le bits nonnegative limit in
+          Hashtbl.add comparisons limit result;
+          result in
+      le,numeric,denominator in
+    let reconstructed=Array.make n None in
     let token_support=Array.map(fun field->Array.to_list field.current)fields in
     List.iter(fun(i,equation)->
       check();
-      let bits,denominator,nonnegative=affine_numerator reduction.bounds now equation in
-      let quotient,divisible=divide_bits bits denominator in
-      now.(i)<-quotient;
-      domains:=nonnegative::divisible::!domains;
+      let le,numeric,denominator=comparison equation in
+      let divided=lazy(let bits,_=Lazy.force numeric in divide_bits bits denominator) in
+      now.(i)<-lazy(fst (Lazy.force divided));
+      let place_le limit=le (Z.mul limit denominator) in
+      reconstructed.(i)<-Some place_le;
+      domains:=lazy(
+        let in_range=not' (le Z.minus_one) &&& place_le reduction.bounds.(i) in
+        if Z.equal denominator Z.one then in_range
+        else in_range &&& snd (Lazy.force divided)
+      )::!domains;
       token_support.(i)<-List.concat_map(fun (j,_)->token_support.(j))equation.Petri_reduction.Equations.terms
     )reduction.equations;
     List.iter(fun equation->
       check();
-      let bits,_,_=affine_numerator reduction.bounds now equation in
-      domains:=bits_le bits Z.zero::!domains
+      let le,_,_=comparison equation in
+      domains:=lazy(not' (le Z.minus_one) &&& le Z.zero)::!domains
     )reduction.residual;
-    Array.iteri(fun i bits->if not is_counter.(i) then
-      domains:=bits_le bits reduction.bounds.(i)::!domains)now;
+    Array.iteri(fun i bits->if not is_counter.(i) && Option.is_none reconstructed.(i) then
+      domains:=lazy(bits_le (Lazy.force bits) reduction.bounds.(i))::!domains)now;
     let place_le i limit=
-      if is_counter.(i) then bits_le stored.(i)(Reduction.counter_at_most reduction.counters.(i) limit)
-      else bits_le now.(i)limit in
+      if Z.sign limit<0 then f
+      else if Z.geq limit reduction.bounds.(i) then t
+      else match reconstructed.(i) with
+        | Some compare->compare limit
+        | None when is_counter.(i)->bits_le stored.(i)(Reduction.counter_at_most reduction.counters.(i) limit)
+        | None->bits_le (Lazy.force now.(i))limit in
     mark "fields";progress "domain";
-    let domain=lazy(all !domains) in
+    let domain=lazy(all (List.map Lazy.force !domains)) in
     mark "domain";progress "initial";
     let initial=all(Array.to_list(Array.map(fun g->
       let first=g.Reduction.places.(0) in
@@ -525,7 +621,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let i=Hashtbl.find index e.id in
           reduction.transition_representative.(i)=i && not reduction.disabled_transitions.(i))) in
     let event_groups=if model.config.event_groups="size" then chunks model.config.group explore_events else begin
-      let parent=Array.init 256 Fun.id in
+      let parent=Array.init model.required_variables Fun.id in
       let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
       let join bits=match bits with []->() | first::rest->List.iter(fun v->parent.(find v)<-find first)rest in
       if model.config.event_groups="component" then Array.iter(fun e->join(support e))explore_events;
