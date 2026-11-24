@@ -239,15 +239,22 @@ let () =
  print_endline "Direct updates, cases, event orders/groups, bounded delta queue and 200 state variables passed"
 
 let () =
- let n=80 in
- let places=Array.init n(fun i->{Petri.id="p"^string_of_int i;initial=Z.zero}) in
- let producer id changed =
-   {Petri.id;pre=Array.make n Z.zero;
-    post=Array.init n(fun i->if List.mem i changed then Z.one else Z.zero)} in
- let transitions=Array.init (n+1)(fun i->
-   if i=n then producer "both" [0;n-1] else producer ("grow"^string_of_int i) [i]) in
- let net={Petri.places;transitions;metadata=[]} in
+ let producers n=
+   let places=Array.init n(fun i->{Petri.id="p"^string_of_int i;initial=Z.zero}) in
+   let producer id changed =
+     {Petri.id;pre=Array.make n Z.zero;
+      post=Array.init n(fun i->if List.mem i changed then Z.one else Z.zero)} in
+   let transitions=Array.init (n+1)(fun i->
+     if i=n then producer "both" [0;n-1] else producer ("grow"^string_of_int i) [i]) in
+   {Petri.places;transitions;metadata=[]} in
  let config={Config.defaults with bounds="uniform";bound=Z.of_int 3;workers=1} in
+ let at_limit=producers 64 in
+ let layout=Layout.make at_limit config (Reduction.analyze at_limit config) in
+ assert(layout.required=Z.of_int 256 && not layout.shared_temporaries);
+ assert((S.compile at_limit config).required_variables=256);
+ let net=producers 80 in
+ let layout=Layout.make net config (Reduction.analyze net config) in
+ assert(layout.shared_temporaries);
  let model=S.compile net config in
  assert(List.length model.vars=160);
  assert(model.required_variables=164);
@@ -255,7 +262,7 @@ let () =
  expect_status Unsupported(fun()->S.compile net {config with relation="partitioned"});
  let initial=model.initial in
  Array.iteri(fun i event->
-   let target=Petri.fire transitions.(i) (Petri.initial net) in
+   let target=Petri.fire net.transitions.(i) (Petri.initial net) in
    let encoded=S.marking model target in
    assert(B.equals encoded (S.image model event initial));
    assert(B.equals initial (S.preimage model event encoded))
@@ -268,9 +275,9 @@ let () =
   transitions=[|{id="drain";pre=[|Z.one;Z.zero|];post=[|Z.zero;Z.zero|]};
                 {id="empty-drain";pre=[|Z.zero;Z.one|];post=[|Z.zero;Z.zero|]}|];metadata=[]} in
  let reduction=Reduction.analyze net Config.defaults in
- assert(reduction.bounds=[|Z.of_int 3;Z.one|]);
- assert(reduction.certified=[|false;false|]);
- assert(reduction.initial_floor=[|true;false|]);
+ assert(reduction.bounds=[|Z.of_int 3;Z.zero|]);
+ assert(reduction.certified=[|true;true|]);
+ assert(reduction.initial_floor=[|false;false|]);
  let graph=Explicit.explore ~bounds:reduction.bounds ~bound:Z.one net in
  assert(Array.length graph.states=4);
  List.iter(fun encoding->List.iter(fun representation->List.iter(fun strategy->
@@ -286,21 +293,47 @@ let () =
  ) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) ["auto";"relation"]) ["binary";"one-hot"];
  expect_status Bound_exceeded(fun()->S.compile net {Config.defaults with bounds="uniform";bound=Z.one});
  let explicit_limit=Reduction.analyze net {Config.defaults with bounds="uniform";bound=Z.one} in
- assert(explicit_limit.bounds=[|Z.one;Z.one|]);assert(explicit_limit.initial_floor=[|false;false|]);
+ assert(explicit_limit.bounds=[|Z.one;Z.zero|]);assert(explicit_limit.initial_floor=[|false;false|]);
  let huge=Z.shift_left Z.one 128 in
  let large={net with places=[|{id="stock";initial=huge}|];
    transitions=[|{id="drain";pre=[|Z.one|];post=[|Z.zero|]}|]} in
  let planned=Reduction.analyze large Config.defaults in
- assert(Z.equal planned.bounds.(0)huge);assert(not planned.certified.(0));
+ assert(Z.equal planned.bounds.(0)huge);assert(planned.certified.(0));
  expect_status Unsupported(fun()->S.compile large Config.defaults);
- print_endline "Initial domains include uncertified markings, preserve explicit caps and recheck native capacity"
+ print_endline "Monotone bounds preserve initial markings, explicit caps and native capacity"
+
+let () =
+ let z=Z.of_int in
+ let transition id pre post={Petri.id;pre=[|z pre|];post=[|z post|]} in
+ let net={Petri.places=[|{id="stock";initial=z 7}|];
+   transitions=[|transition "drain" 4 1;transition "read" 2 2|];metadata=[]} in
+ compare net (z 7);
+ let model=S.compile net {Config.defaults with workers=1} in
+ let reduction=Option.get model.reduction in
+ assert(reduction.bounds.(0)=z 7 && reduction.certified.(0));
+ assert(reduction.counters.(0).step=z 3 && reduction.counters.(0).residue=Z.one);
+ assert(List.length model.vars=2);
+ assert(B.count_exact model.vars (S.domain model)="3");
+ assert(B.equals (S.marking model [|z 2|]) B.f);
+ let grow={net with places=[|{id="stock";initial=Z.one}|];transitions=[|transition "grow" 0 6|]} in
+ let model=S.compile grow {Config.defaults with bound=z 8;bounds="uniform";workers=1} in
+ let successor=S.post model model.initial in
+ assert(B.equals successor (S.marking model [|z 7|]));
+ let exception Witness of Bound.witness in
+ (try S.check_overflow ~on_bound_exceeded:(fun witness->raise(Witness witness)) model successor;
+      assert false
+  with Witness witness->
+    match witness.violations with
+    | [{place=0;previous;required;certified=false}]->assert(previous=z 8 && required=z 13)
+    | _->assert false);
+ print_endline "Counter strides preserve original markings, guards, properties and overflow witnesses"
 
 let () =
  (* Check every encoded marking, including unreachable ones. The weighted
     event connects the third place structurally but cannot fire from total 2. *)
  let net={Petri.places=[|{id="p";initial=Z.of_int 2};{id="q";initial=Z.zero};{id="r";initial=Z.zero}|];
    transitions=[|{id="move";pre=[|Z.one;Z.zero;Z.zero|];post=[|Z.zero;Z.one;Z.zero|]};
-                 {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]}|];metadata=[]} in
+                 {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.of_int 2;Z.one|]}|];metadata=[]} in
  List.iter(fun encoding->List.iter(fun relation->
    let model=S.compile net {Config.defaults with encoding;relation;representation="relation";workers=1} in
    let markings=ref [] in
@@ -435,7 +468,8 @@ let () =
 
 let () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in
- let body="<place id='p'/><transition id='fill'/><arc id='a' source='fill' target='p'><inscription><text>"^huge^"</text></inscription></arc>" in
+ let body="<place id='p'/><transition id='fill'/><arc id='a' source='fill' target='p'><inscription><text>"^huge^"</text></inscription></arc>\
+ <transition id='small'/><arc id='b' source='small' target='p'/>" in
  temp (wrap body)(fun path->
    try ignore(Solver.run_pt path {Config.defaults with workers=1;timeout=5.});assert false
    with Solver.Adaptive_error(Status.Unsupported,_,`List(_::_))->());

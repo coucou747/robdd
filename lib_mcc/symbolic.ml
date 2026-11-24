@@ -270,12 +270,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let stable=Layout.frame layout ~changed:[] in
     let n=Array.length net.places in
     let fields=Array.make n {current=[||];next=[||];slot=None} in
-    let now=Array.make n [||] and domains=ref [] in
+    let now=Array.make n [||] and stored=Array.make n [||] and domains=ref [] in
+    let is_counter=Array.make n false in
     let binary={config with encoding="binary"} in
     let max_code g=Z.of_int(Array.length g.Reduction.places-(if g.exact then 1 else 0)) in
+    let counter_bound i=Reduction.counter_bound reduction.counters.(i) reduction.bounds.(i) in
     let group_bits g variables=match g.Reduction.kind with
       | Reduction.Counter->
-        let bound=reduction.bounds.(g.places.(0)) in
+        let bound=counter_bound g.places.(0) in
         let bits=if Z.equal bound Z.zero then [|f|]
           else if config.encoding="binary" then Array.map asserttrue variables
           else Array.init(Z.numbits bound)(fun bit->
@@ -283,11 +285,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         [|bits|]
       | Reduction.Exclusive->
         Array.mapi(fun slot _->[|value binary variables (Z.of_int(slot+(if g.exact then 0 else 1)))|])g.places in
-    let group_domain g variables=match g.Reduction.kind with
+    let group_domain g variables bits=match g.Reduction.kind with
       | Reduction.Exclusive->le variables (max_code g)
-      | Reduction.Counter when config.encoding="one-hot" && Array.length variables>0->
-        any(List.init(Array.length variables)(fun j->value config variables (Z.of_int j)))
-      | Reduction.Counter->t in
+      | Reduction.Counter->
+        let bound=counter_bound g.places.(0) in
+        if config.encoding="one-hot" && Array.length variables>0 then
+          any(List.init(Array.length variables)(fun j->value config variables (Z.of_int j)))
+        else bits_le bits.(0) bound in
     Array.iteri(fun i constant->Option.iter(fun v->now.(i)<-constant_bits(max 1(Z.numbits v))v)constant)reduction.constants;
     let local=config.relation="local" in
     Array.iteri(fun gi g->
@@ -295,8 +299,17 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let current=stable.source.(gi) in
       let field={current;next=stable.target.(gi);slot=None} in
       let bits=group_bits g current in
-      Array.iteri(fun j i->fields.(i)<-field;now.(i)<-bits.(j))g.Reduction.places;
-      domains:=group_domain g current::!domains
+      Array.iteri(fun j i->
+        fields.(i)<-field;
+        stored.(i)<-bits.(j);
+        is_counter.(i)<-g.Reduction.kind=Reduction.Counter;
+        let counter=reduction.counters.(i) in
+        now.(i)<-(if is_counter.(i) && not(Z.equal counter.step Z.one) then
+          let width=max 1(Z.numbits reduction.bounds.(i)) in
+          add_bits width (multiply_bits width bits.(j) counter.step) (constant_bits width counter.residue) f
+        else bits.(j))
+      )g.Reduction.places;
+      domains:=group_domain g current bits::!domains
     )groups;
     (* Each expression depends only on encoded places. Its integer quotient is
        valid precisely when the numerator is nonnegative and divisible. *)
@@ -314,7 +327,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let bits,_,_=affine_numerator reduction.bounds now equation in
       domains:=bits_le bits Z.zero::!domains
     )reduction.residual;
-    Array.iteri(fun i bits->domains:=bits_le bits reduction.bounds.(i)::!domains)now;
+    Array.iteri(fun i bits->if not is_counter.(i) then
+      domains:=bits_le bits reduction.bounds.(i)::!domains)now;
+    let place_le i limit=
+      if is_counter.(i) then bits_le stored.(i)(Reduction.counter_at_most reduction.counters.(i) limit)
+      else bits_le now.(i)limit in
     mark "fields";progress "domain";
     let domain=lazy(all !domains) in
     mark "domain";progress "initial";
@@ -322,8 +339,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let first=g.Reduction.places.(0) in
       match g.kind with
       | Reduction.Counter->
-        if Z.sign reduction.bounds.(first)=0 then t
-        else value config fields.(first).current net.places.(first).initial
+        if Array.length fields.(first).current=0 then t
+        else value config fields.(first).current
+          (Reduction.counter_value reduction.counters.(first) net.places.(first).initial)
       | Reduction.Exclusive->
         let slot=Array.find_index(fun i->Z.sign net.places.(i).initial>0)g.places in
         let code=match slot with None->0 | Some i->i+(if g.exact then 0 else 1) in
@@ -336,12 +354,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if reduction.disabled_transitions.(ti) then
         {update=Local_relation(paired_transfer []);read_support=[];write_set=[];relation=f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
       else
-      let guard=all(Array.to_list(Array.mapi(fun i pre->not'(bits_le now.(i)(Z.pred pre)))tr.pre)) in
+      let guard=all(Array.to_list(Array.mapi(fun i pre->not'(place_le i (Z.pred pre)))tr.pre)) in
       let simple=layout.compact && Array.for_all Option.is_some layout.assignments.(ti) in
       let changed=if layout.compact && not simple then layout.affected.(ti) else Layout.affected_groups groups tr in
       let affected=List.concat_map(fun gi->Array.to_list groups.(gi).places)changed in
       let overflow=guard &&& any(Array.to_list(Array.mapi(fun i pre->let delta=Z.sub tr.post.(i)pre in
-        if Z.sign delta>0 && not reduction.invariant_bounds.(i) then not'(bits_le now.(i)(Z.sub reduction.bounds.(i)delta)) else f)tr.pre)) in
+        if Z.sign delta>0 && not reduction.invariant_bounds.(i) then not'(place_le i (Z.sub reduction.bounds.(i)delta)) else f)tr.pre)) in
       let read_support=Array.to_list(Array.mapi(fun i pre->if Z.sign pre>0 || not(Z.equal pre tr.post.(i)) then token_support.(i) else [])tr.pre) |> List.concat |> unique in
       let update,write_set,relation=
         if simple then begin
@@ -353,9 +371,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let assigned=all(List.map snd assignments) in
           Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},write_set,f
         end else begin
-          let frame=if layout.compact then Layout.frame layout ~changed else stable in
+          let frame=if layout.shared_temporaries then Layout.frame layout ~changed else stable in
           let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))changed in
-          let movement=if layout.compact then begin
+          let movement=if layout.shared_temporaries then begin
             let from_stable bits=Array.to_list(Array.map2 pair_bits stable.source bits) |> List.concat in
             transfer ~source_map:(from_stable frame.source) ~target_map:(from_stable frame.target) pairs
           end else paired_transfer pairs in
@@ -366,15 +384,17 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             let g=groups.(gi) in
             let variables=frame.target.(gi) in
             let bits=group_bits g variables in
-            let source=if layout.compact then group_bits g frame.source.(gi)
-              else Array.map(fun i->now.(i))g.places in
+            let source=if layout.shared_temporaries then group_bits g frame.source.(gi)
+              else Array.map(fun i->stored.(i))g.places in
             let updates=Array.to_list(Array.mapi(fun j i->
               let next=bits.(j) in
               let delta=Z.sub tr.post.(i) tr.pre.(i) in
+              let delta=if is_counter.(i) then Reduction.counter_delta reduction.counters.(i) delta else delta in
               let expected=add_bits (Array.length next) source.(j)(constant_bits (Array.length next) delta)f in
-              all(bits_le next reduction.bounds.(i)::Array.to_list(Array.map2 eq expected next))
+              let matches=all(Array.to_list(Array.map2 eq expected next)) in
+              if is_counter.(i) then matches else matches &&& bits_le next reduction.bounds.(i)
             )g.places) in
-            all(group_domain g variables::updates)
+            all(group_domain g variables bits::updates)
           )changed in
           let relation=all constraints in
           let relation=if local then relation else guard &&& not' overflow &&& relation in
@@ -400,6 +420,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     and_exists (VarsSet.from_list(List.map snd pairs)) relation (rename_variables (VarsMap.from_list pairs) states)
   let post_simple states update=update.assigned &&& and_exists(VarsSet.from_list update.overwritten)states update.condition
   let pre_simple states update=update.condition &&& and_exists(VarsSet.from_list update.overwritten)states update.assigned
+  let remap map states=if VarsMap.is_empty map then states else rename_variables map states
   let image model event states =
     model.metrics.images<-model.metrics.images+1;
     match event.update with
@@ -409,17 +430,17 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let states=match model.reduction with
       | None->states
       | Some _->states &&& event.guard &&& not' event.overflow in
-    let states=rename_variables movement.enter_source states in
+    let states=remap movement.enter_source states in
     let out=and_exists movement.source states event.relation in
-    rename_variables movement.leave_target out
+    remap movement.leave_target out
   let preimage model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
     match event.update with
     | Simple update->pre_simple states update
     | Local_relation movement->
     if model.config.relation="partitioned" then full_preimage model (full_relation model event) states else
-    let in_frame=and_exists movement.target event.relation (rename_variables movement.enter_target states) in
-    let predecessors=rename_variables movement.leave_source in_frame in
+    let in_frame=and_exists movement.target event.relation (remap movement.enter_target states) in
+    let predecessors=remap movement.leave_source in_frame in
     match model.reduction with
     | None->predecessors
     | Some _->predecessors &&& event.guard &&& not' event.overflow

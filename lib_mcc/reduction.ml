@@ -1,15 +1,21 @@
 (* Structural reductions with exact certificates and bounded discovery. *)
 type kind = Counter | Exclusive
 type group = { places:int array; coefficients:Z.t array; kind:kind; exact:bool; total:Z.t }
+type counter = { step:Z.t; residue:Z.t }
 type t = { groups:group array;
            equations:(int * Petri_reduction.Equations.affine) list;
-           residual:Petri_reduction.Equations.affine list; constants:Z.t option array; bounds:Z.t array; certified:bool array; invariant_bounds:bool array; initial_floor:bool array;
+           residual:Petri_reduction.Equations.affine list; constants:Z.t option array; bounds:Z.t array; counters:counter array;
+           certified:bool array; invariant_bounds:bool array; initial_floor:bool array;
            transition_representative:int array; disabled_transitions:bool array;
            invariant_rank:int; positive_invariant_search_complete:bool;
            before:Z.t; after:Z.t; tightened:int; certificates:int; searched:int; truncated:bool }
 let width encoding bound =
  if Z.equal bound Z.zero then Z.zero else
  if encoding="one-hot" then Z.succ bound else Z.of_int(Z.numbits bound)
+let counter_at_most counter limit=Z.fdiv (Z.sub limit counter.residue) counter.step
+let counter_bound counter bound=Z.max Z.zero (counter_at_most counter bound)
+let counter_value counter tokens=Z.divexact (Z.sub tokens counter.residue) counter.step
+let counter_delta counter delta=Z.divexact delta counter.step
 let sum _net ids get=Array.fold_left(fun n i->Z.add n (get i)) Z.zero ids
 let prove net ids =
  let exact=ref true in
@@ -47,6 +53,15 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    if invariant then invariant_limits.(i)<-Some(match invariant_limits.(i) with None->limit | Some b->Z.min b limit);
    bounds.(i)<-(if known.(i) || config.bounds="uniform" then Z.min bounds.(i) limit else limit);
    known.(i)<-true in
+ let counters=Array.mapi(fun i changes->
+   let initial=net.places.(i).initial in
+   (* Every firing preserves the initial remainder. A place with only
+      nonpositive changes also stays below its initial token count. *)
+   if changes<>[] && List.for_all(fun (_,delta)->Z.sign delta<0)changes then
+     certify_bound ~invariant:true i initial;
+   let step=List.fold_left(fun step (_,delta)->Z.gcd step delta)Z.zero changes |> Z.max Z.one in
+   {step;residue=Z.erem initial step}
+ )effects in
  let seen=Hashtbl.create 32 in
  let add ids =
    let ids=Array.of_list(List.sort_uniq Int.compare ids) in
@@ -126,14 +141,12 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  List.iter(fun (member,rep)->
    Hashtbl.replace alias_groups rep (member::Option.value ~default:[rep](Hashtbl.find_opt alias_groups rep))
  ) aliases;
- Hashtbl.iter(fun rep ids->
-   let monotone=Array.for_all(fun (tr:Petri.transition)->Z.leq tr.post.(rep) tr.pre.(rep))net.transitions in
-   if monotone then List.iter(fun i->certify_bound i net.places.(rep).initial)ids;
+ Hashtbl.iter(fun _ ids->
    let limit=List.fold_left(fun limit i->if not known.(i) then limit else
      Some(match limit with None->bounds.(i) | Some b->Z.min b bounds.(i)))None ids in
    Option.iter(fun b->List.iter(fun i->certify_bound i b)ids)limit
  )alias_groups;
- let cost i=width config.encoding bounds.(i) in
+ let cost i=width config.encoding (counter_bound counters.(i) bounds.(i)) in
  let options=List.filter_map(fun (ids,total,exact)->
    let removed=Array.fold_left(fun n i->match constants.(i) with None->n | Some v->Z.add n v)Z.zero ids in
    let ids=Array.of_list(Array.to_list ids |> List.filter(fun i->constants.(i)=None)) in
@@ -209,7 +222,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    match constants.(i),invariant_limits.(i) with
    | Some v, _ | None, Some v -> Z.leq v bound
    | None, None -> false)bounds in
- {groups;equations;residual;constants;bounds;certified=known;invariant_bounds;initial_floor;transition_representative;disabled_transitions;
+ {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;transition_representative;disabled_transitions;
   invariant_rank=Array.length invariants.basis;
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
@@ -231,7 +244,10 @@ let to_json ?required net r =
  "initial_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.initial_floor);
  "certificates",`Int r.certificates;"discovery_seeds",`Int r.searched;"discovery_truncated",`Bool r.truncated;
  "p_invariant_rank",`Int r.invariant_rank;"positive_p_invariant_search_complete",`Bool r.positive_invariant_search_complete;
- "bounds",`List(Array.to_list(Array.mapi(fun i b->`Assoc["place",`String net.places.(i).id;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i);"initial_floor",`Bool r.initial_floor.(i)])r.bounds));
+ "bounds",`List(Array.to_list(Array.mapi(fun i b->
+   `Assoc["place",place i;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i);
+          "initial_floor",`Bool r.initial_floor.(i);"step",`String(Z.to_string r.counters.(i).step);
+          "residue",`String(Z.to_string r.counters.(i).residue)])r.bounds));
  "reconstructions",`List(List.map(fun(i,eq)->`Assoc(("place",place i)::expression eq))r.equations);
  "residual_equations",`List(List.map(fun eq->`Assoc(expression eq))r.residual);
  "groups",`List(Array.to_list(Array.map(fun g->`Assoc["places",ids g;

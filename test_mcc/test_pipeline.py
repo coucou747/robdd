@@ -316,7 +316,13 @@ State: 1
  def test_uncertified_initial_floor_cli(self):
   with tempfile.TemporaryDirectory() as directory:
    model=pathlib.Path(directory,'stock.pnml')
-   model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'><place id='stock'><initialMarking><text>3</text></initialMarking></place><place id='empty'/><transition id='drain'/><transition id='empty-drain'/><arc id='a' source='stock' target='drain'/><arc id='b' source='empty' target='empty-drain'/></page></net></pnml>")
+   model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"
+                    "<place id='stock'><initialMarking><text>3</text></initialMarking></place><place id='empty'/>"
+                    "<transition id='drain'/><transition id='empty-drain'/><transition id='grow'/>"
+                    "<arc id='a' source='stock' target='drain'/><arc id='b' source='empty' target='empty-drain'/>"
+                    "<arc id='c' source='stock' target='grow'><inscription><text>4</text></inscription></arc>"
+                    "<arc id='d' source='grow' target='stock'><inscription><text>5</text></inscription></arc>"
+                    "</page></net></pnml>")
    for strategy in ['bfs-frontier','explicit']:
     result=json.loads(subprocess.check_output([EXE,'--child',str(model),'--workers','1','--strategy',strategy],text=True))
     self.assertEqual(result['status'],'SOLVED');self.assertEqual(result['result']['states'],'4')
@@ -325,7 +331,7 @@ State: 1
     self.assertEqual(json.loads(rejected.stdout)['status'],'BOUND_EXCEEDED')
    prepared=json.loads(subprocess.check_output([EXE,'--analyze',str(model)],text=True))['layouts']['binary']
    bounds={b['place']:b for b in prepared['bounds']}
-   self.assertEqual(bounds['stock']['bound'],'3');self.assertEqual(bounds['empty']['bound'],'1')
+   self.assertEqual(bounds['stock']['bound'],'3');self.assertEqual(bounds['empty']['bound'],'0')
    self.assertFalse(bounds['stock']['certificate']);self.assertTrue(bounds['stock']['initial_floor'])
  def test_supervision(self):
   root=pathlib.Path(EXE).parents[1]

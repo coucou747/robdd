@@ -518,7 +518,9 @@ Le [protocole de canonisation](bench/canonical.md) détaille les relations, la q
 
 Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. LTL utilise un automate de Büchi produit par une version figée de Spot, puis un produit explicite. Les réseaux colorés nécessitent une variante P/T officielle vérifiée ou un convertisseur avec correspondance d’identifiants contrôlée.
 
-Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` partage les variables temporaires entre les transitions. Le nombre de bits temporaires correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
+Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` réserve des temporaires fixes tant que le codage tient dans 256 variables. Au-delà, il essaie de les partager entre les transitions. Le nombre de bits temporaires partagés correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
+
+Une place dont aucune transition n’augmente le marquage est bornée par son stock initial. Pour chaque compteur stocké, le PGCD des variations permet de coder uniquement les valeurs qui ont le même reste que le marquage initial. Les propriétés, les traces et les diagnostics de débordement utilisent les nombres de jetons reconstruits.
 
 Sur les modèles dont la réduction structurelle ramène le codage sous 256 variables avec des bornes garanties par les invariants, ReachabilityFireability et QuasiLiveness peuvent rendre leur verdict dès que tous les témoins sont trouvés. Le résultat indique alors `reachability_complete: false` et les compteurs d’états et de blocages valent `null`. Avec `--diagnostics true`, le solveur poursuit jusqu’au point fixe et calcule ces compteurs.
 
