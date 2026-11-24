@@ -12,7 +12,21 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let eq a b=not' ((a &&& not' b) ||| (not' a &&& b))
   type field={current:int array; next:int array; slot:int option}
   type simple_update={condition:B.t;overwritten:int list;assigned:B.t}
-  type local_update=Simple of simple_update | Local_relation
+  type transfer={source:VarsSet.t;target:VarsSet.t;
+                 enter_source:int VarsMap.t;leave_source:int VarsMap.t;
+                 enter_target:int VarsMap.t;leave_target:int VarsMap.t}
+  type local_update=Simple of simple_update | Local_relation of transfer
+  let renamings pairs =
+    let changed=List.filter(fun (before,after)->before<>after)pairs in
+    VarsMap.from_list changed,VarsMap.from_list(List.map(fun (before,after)->after,before)changed)
+  let transfer ?(source_map=[]) ~target_map pairs =
+    let enter_source,leave_source=renamings source_map in
+    let enter_target,leave_target=renamings target_map in
+    {source=VarsSet.from_list(List.map fst pairs);target=VarsSet.from_list(List.map snd pairs);
+     enter_source;leave_source;enter_target;leave_target}
+  let paired_transfer pairs=transfer ~target_map:pairs pairs
+  let pair_bits a b=List.combine (Array.to_list a) (Array.to_list b)
+  let field_pairs field=pair_bits field.current field.next
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.}
   type event={update:local_update;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
@@ -139,7 +153,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let overflow=guard &&& any !overflow in
       if compressed then Array.iter(fun group->if Array.exists(fun i->List.mem i !affected)group then
         updates:=le fields.(group.(0)).next (Z.of_int(Array.length group))::!updates)groups;
-      {update=Local_relation;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=guard &&& not' overflow &&& all !updates;affected= !affected;level= !level}
+      let update=Local_relation(paired_transfer(List.concat_map(fun i->field_pairs fields.(i)) !affected)) in
+      {update;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=guard &&& not' overflow &&& all !updates;affected= !affected;level= !level}
     ) net.transitions in
     let full_relation e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
@@ -252,40 +267,36 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     if Z.gt layout.required(Z.of_int 256) then Status.fail Unsupported
       ("C68MT capacity exceeded after reductions and local update planning: requires "^Z.to_string layout.required^" variables, maximum 256");
     progress "fields";
+    let stable=Layout.frame layout ~changed:[] in
     let n=Array.length net.places in
     let fields=Array.make n {current=[||];next=[||];slot=None} in
-    let now=Array.make n [||] and later=Array.make n [||] and domains=ref [] and next_domains=ref [] in
-    let native_offset=ref 0 and group_index=ref 0 in
-    let allocate width=
-      let pairs=Array.init width(fun _->let current= !native_offset in
-        let copied=not layout.compact || layout.copied.(!group_index) in
-        native_offset:= !native_offset+(if copied then 2 else 1);
-        current,(if copied then current+1 else current)) in
-      {current=Array.map fst pairs;next=Array.map snd pairs;slot=None} in
-    let counter i =
-      let bound=reduction.bounds.(i) in
-      let fld=allocate(Z.to_int(Reduction.width config.encoding bound)) in fields.(i)<-fld;
-      let bits vars=if Z.equal bound Z.zero then [|f|] else if config.encoding="binary" then Array.map asserttrue vars else
-        Array.init(max 1(Z.numbits bound))(fun bit->any(Array.to_list(Array.mapi(fun value v->if Z.testbit(Z.of_int value)bit then asserttrue v else f)vars))) in
-      now.(i)<-bits fld.current;later.(i)<-bits fld.next;
-      if config.encoding="one-hot" && Array.length fld.current>0 then begin
-        domains:=any(List.init(Array.length fld.current)(fun j->value config fld.current(Z.of_int j)))::!domains;
-        next_domains:=any(List.init(Array.length fld.next)(fun j->value config fld.next(Z.of_int j)))::!next_domains
-      end in
-    Array.iteri(fun i constant->match constant with None->() | Some v->let bits=constant_bits(max 1(Z.numbits v))v in now.(i)<-bits;later.(i)<-bits)reduction.constants;
-    let local=config.relation="local" in
-    let group_domains=Array.make(Array.length groups)[] in
-    Array.iteri(fun gi g->check();group_index:=gi;let old_domains= !next_domains in
-      (match g.Reduction.kind with
-      | Reduction.Counter->counter g.places.(0)
+    let now=Array.make n [||] and domains=ref [] in
+    let binary={config with encoding="binary"} in
+    let max_code g=Z.of_int(Array.length g.Reduction.places-(if g.exact then 1 else 0)) in
+    let group_bits g variables=match g.Reduction.kind with
+      | Reduction.Counter->
+        let bound=reduction.bounds.(g.places.(0)) in
+        let bits=if Z.equal bound Z.zero then [|f|]
+          else if config.encoding="binary" then Array.map asserttrue variables
+          else Array.init(Z.numbits bound)(fun bit->
+            any(Array.to_list(Array.mapi(fun n v->if Z.testbit(Z.of_int n)bit then asserttrue v else f)variables))) in
+        [|bits|]
       | Reduction.Exclusive->
-        let fld=allocate(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))) in
-        let binary={config with encoding="binary"} in
-        Array.iteri(fun slot i->fields.(i)<-fld;now.(i)<-[|value binary fld.current(Z.of_int(slot+(if g.exact then 0 else 1)))|];later.(i)<-[|value binary fld.next(Z.of_int(slot+(if g.exact then 0 else 1)))|])g.places;
-        domains:=le fld.current(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))::!domains;
-        next_domains:=le fld.next(Z.of_int(Array.length g.places-(if g.exact then 1 else 0)))::!next_domains);
-      let rec added xs=if xs==old_domains then [] else match xs with []->[] | x::rest->x::added rest in
-      group_domains.(gi)<-added !next_domains
+        Array.mapi(fun slot _->[|value binary variables (Z.of_int(slot+(if g.exact then 0 else 1)))|])g.places in
+    let group_domain g variables=match g.Reduction.kind with
+      | Reduction.Exclusive->le variables (max_code g)
+      | Reduction.Counter when config.encoding="one-hot" && Array.length variables>0->
+        any(List.init(Array.length variables)(fun j->value config variables (Z.of_int j)))
+      | Reduction.Counter->t in
+    Array.iteri(fun i constant->Option.iter(fun v->now.(i)<-constant_bits(max 1(Z.numbits v))v)constant)reduction.constants;
+    let local=config.relation="local" in
+    Array.iteri(fun gi g->
+      check();
+      let current=stable.source.(gi) in
+      let field={current;next=stable.target.(gi);slot=None} in
+      let bits=group_bits g current in
+      Array.iteri(fun j i->fields.(i)<-field;now.(i)<-bits.(j))g.Reduction.places;
+      domains:=group_domain g current::!domains
     )groups;
     (* Each expression depends only on encoded places. Its integer quotient is
        valid precisely when the numerator is nonnegative and divisible. *)
@@ -306,7 +317,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     Array.iteri(fun i bits->domains:=bits_le bits reduction.bounds.(i)::!domains)now;
     mark "fields";progress "domain";
     let domain=lazy(all !domains) in
-    Array.iteri(fun gi g->group_domains.(gi)<-group_domains.(gi) @ Array.to_list(Array.map(fun i->bits_le later.(i) reduction.bounds.(i))g.Reduction.places))groups;
     mark "domain";progress "initial";
     let initial=all(Array.to_list(Array.map(fun g->
       let first=g.Reduction.places.(0) in
@@ -322,47 +332,58 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     mark "initial";progress "events";
     let vars=Array.to_list fields |> List.concat_map(fun fld->Array.to_list fld.current) |> List.sort_uniq Int.compare in
     let unique xs=List.sort_uniq Int.compare xs in
-    let exclusive=Array.make n false in
-    Array.iter(fun g->if g.Reduction.kind=Reduction.Exclusive then
-      Array.iter(fun i->exclusive.(i)<-true)g.places)groups;
     let events=Array.mapi(fun ti (tr:Petri.transition)->check();
       if reduction.disabled_transitions.(ti) then
-        {update=Local_relation;read_support=[];write_set=[];relation=f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
+        {update=Local_relation(paired_transfer []);read_support=[];write_set=[];relation=f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
       else
       let guard=all(Array.to_list(Array.mapi(fun i pre->not'(bits_le now.(i)(Z.pred pre)))tr.pre)) in
-      let affected=ref [] in
-      Array.iter(fun g->if Array.exists(fun i->not(Z.equal tr.pre.(i)tr.post.(i)))g.Reduction.places then
-        affected:=Array.to_list g.places @ !affected)groups;
+      let simple=layout.compact && Array.for_all Option.is_some layout.assignments.(ti) in
+      let changed=if layout.compact && not simple then layout.affected.(ti) else Layout.affected_groups groups tr in
+      let affected=List.concat_map(fun gi->Array.to_list groups.(gi).places)changed in
       let overflow=guard &&& any(Array.to_list(Array.mapi(fun i pre->let delta=Z.sub tr.post.(i)pre in
         if Z.sign delta>0 && not reduction.invariant_bounds.(i) then not'(bits_le now.(i)(Z.sub reduction.bounds.(i)delta)) else f)tr.pre)) in
-      let simple=layout.compact && Array.for_all Option.is_some layout.assignments.(ti) in
-      let updates=if simple then [] else List.map(fun i->
-        let delta=Z.sub tr.post.(i)tr.pre.(i) in
-        if Z.equal delta Z.zero && not exclusive.(i) then all(List.map2 equal_var(Array.to_list fields.(i).current)(Array.to_list fields.(i).next))
-        else let width=max(Array.length now.(i))(Array.length later.(i)) in
-          let expected=add_bits width now.(i)(constant_bits width delta)f in
-          all(List.init width(fun bit->eq expected.(bit)(if bit<Array.length later.(i) then later.(i).(bit) else f)))) !affected in
-      let level=List.fold_left(fun level i->Array.fold_left max level fields.(i).current)0 !affected in
-      let write_set=unique(List.concat_map(fun i->Array.to_list fields.(i).current) !affected) in
       let read_support=Array.to_list(Array.mapi(fun i pre->if Z.sign pre>0 || not(Z.equal pre tr.post.(i)) then token_support.(i) else [])tr.pre) |> List.concat |> unique in
-      let assigned=ref [] in
-      if simple then Array.iteri(fun gi assignment->match Option.get assignment with
-        | Layout.Values values->List.iter(fun (i,n)->assigned:=value config fields.(i).current n::!assigned)values
-        | Layout.Code code->let i=groups.(gi).places.(0) in assigned:=value {config with encoding="binary"}fields.(i).current code::!assigned)layout.assignments.(ti);
-      let write_set=if not simple then write_set else unique(Array.to_list(Array.mapi(fun gi assignment->match Option.get assignment with
-        | Layout.Code _->Array.to_list fields.(groups.(gi).places.(0)).current
-        | Layout.Values values->List.concat_map(fun (i,_)->Array.to_list fields.(i).current)values)layout.assignments.(ti)) |> List.concat) in
-      let update=if simple then Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned=all !assigned} else Local_relation in
-      (* Certified affine equalities are preserved by firing. Given a valid
-         source, the guard and overflow checks put every reconstructed target
-         in bounds, so only the updated stored fields need next constraints. *)
-      let next_domain=all(Array.to_list(Array.mapi(fun gi g->if Array.exists(fun i->List.mem i !affected)g.Reduction.places then all group_domains.(gi) else t)groups)) in
-      {update;read_support;write_set;id=tr.id;guard;overflow;affected= !affected;level;relation=(if simple then f else
-        let update=next_domain &&& all updates in
-        if local then update else guard &&& not' overflow &&& update)}
+      let update,write_set,relation=
+        if simple then begin
+          let assignments=Array.to_list(Array.mapi(fun gi assignment->match Option.get assignment with
+            | Layout.Values values->List.map(fun (i,n)->fields.(i).current,value config fields.(i).current n)values
+            | Layout.Code code->let current=stable.source.(gi) in [current,value binary current code]
+          )layout.assignments.(ti)) |> List.concat in
+          let write_set=List.concat_map(fun (vars,_)->Array.to_list vars)assignments |> unique in
+          let assigned=all(List.map snd assignments) in
+          Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},write_set,f
+        end else begin
+          let frame=if layout.compact then Layout.frame layout ~changed else stable in
+          let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))changed in
+          let movement=if layout.compact then begin
+            let from_stable bits=Array.to_list(Array.map2 pair_bits stable.source bits) |> List.concat in
+            transfer ~source_map:(from_stable frame.source) ~target_map:(from_stable frame.target) pairs
+          end else paired_transfer pairs in
+          let write_set=List.concat_map(fun gi->Array.to_list stable.source.(gi))changed in
+          (* The guard and overflow checks preserve the reconstructed places.
+             Each stored field has its own domain and update on the scratch bits. *)
+          let constraints=List.map(fun gi->
+            let g=groups.(gi) in
+            let variables=frame.target.(gi) in
+            let bits=group_bits g variables in
+            let source=if layout.compact then group_bits g frame.source.(gi)
+              else Array.map(fun i->now.(i))g.places in
+            let updates=Array.to_list(Array.mapi(fun j i->
+              let next=bits.(j) in
+              let delta=Z.sub tr.post.(i) tr.pre.(i) in
+              let expected=add_bits (Array.length next) source.(j)(constant_bits (Array.length next) delta)f in
+              all(bits_le next reduction.bounds.(i)::Array.to_list(Array.map2 eq expected next))
+            )g.places) in
+            all(group_domain g variables::updates)
+          )changed in
+          let relation=all constraints in
+          let relation=if local then relation else guard &&& not' overflow &&& relation in
+          Local_relation movement,write_set,relation
+        end in
+      let level=List.fold_left max 0 write_set in
+      {update;read_support;write_set;id=tr.id;guard;overflow;affected;level;relation}
     )net.transitions in
     mark "events";
-    assert(!native_offset=Z.to_int layout.required);
     let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
     {preparation_timings=List.rev !preparation_timings;event_groups=[||];explore_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
@@ -383,24 +404,22 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.images<-model.metrics.images+1;
     match event.update with
     | Simple update->post_simple states update
-    | Local_relation->
+    | Local_relation movement->
     if model.config.relation="partitioned" then full_image model (full_relation model event) states else
-    let cur=List.concat_map(fun i->Array.to_list model.fields.(i).current) event.affected in
-    let pairs=List.concat_map(fun i->List.combine (Array.to_list model.fields.(i).next) (Array.to_list model.fields.(i).current)) event.affected in
     let states=match model.reduction with
       | None->states
       | Some _->states &&& event.guard &&& not' event.overflow in
-    let out=and_exists (VarsSet.from_list cur) states event.relation in
-    rename_variables (VarsMap.from_list pairs) out
+    let states=rename_variables movement.enter_source states in
+    let out=and_exists movement.source states event.relation in
+    rename_variables movement.leave_target out
   let preimage model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
     match event.update with
     | Simple update->pre_simple states update
-    | Local_relation->
+    | Local_relation movement->
     if model.config.relation="partitioned" then full_preimage model (full_relation model event) states else
-    let pairs=List.concat_map(fun i->List.combine (Array.to_list model.fields.(i).current) (Array.to_list model.fields.(i).next)) event.affected in
-    let next=List.concat_map(fun i->Array.to_list model.fields.(i).next) event.affected in
-    let predecessors=and_exists (VarsSet.from_list next) event.relation (rename_variables(VarsMap.from_list pairs) states) in
+    let in_frame=and_exists movement.target event.relation (rename_variables movement.enter_target states) in
+    let predecessors=rename_variables movement.leave_source in_frame in
     match model.reduction with
     | None->predecessors
     | Some _->predecessors &&& event.guard &&& not' event.overflow

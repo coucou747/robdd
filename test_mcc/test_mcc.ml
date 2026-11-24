@@ -239,6 +239,31 @@ let () =
  print_endline "Direct updates, cases, event orders/groups, bounded delta queue and 200 state variables passed"
 
 let () =
+ let n=80 in
+ let places=Array.init n(fun i->{Petri.id="p"^string_of_int i;initial=Z.zero}) in
+ let producer id changed =
+   {Petri.id;pre=Array.make n Z.zero;
+    post=Array.init n(fun i->if List.mem i changed then Z.one else Z.zero)} in
+ let transitions=Array.init (n+1)(fun i->
+   if i=n then producer "both" [0;n-1] else producer ("grow"^string_of_int i) [i]) in
+ let net={Petri.places;transitions;metadata=[]} in
+ let config={Config.defaults with bounds="uniform";bound=Z.of_int 3;workers=1} in
+ let model=S.compile net config in
+ assert(List.length model.vars=160);
+ assert(model.required_variables=164);
+ expect_status Unsupported(fun()->S.compile net {config with representation="relation"});
+ expect_status Unsupported(fun()->S.compile net {config with relation="partitioned"});
+ let initial=model.initial in
+ Array.iteri(fun i event->
+   let target=Petri.fire transitions.(i) (Petri.initial net) in
+   let encoded=S.marking model target in
+   assert(B.equals encoded (S.image model event initial));
+   assert(B.equals initial (S.preimage model event encoded))
+ )model.events;
+ assert(B.count_exact model.vars(S.post model initial)="81");
+ print_endline "Local relations reuse scratch bits and preserve images and preimages across events"
+
+let () =
  let net={Petri.places=[|{id="stock";initial=Z.of_int 3};{id="empty";initial=Z.zero}|];
   transitions=[|{id="drain";pre=[|Z.one;Z.zero|];post=[|Z.zero;Z.zero|]};
                 {id="empty-drain";pre=[|Z.zero;Z.one|];post=[|Z.zero;Z.zero|]}|];metadata=[]} in
