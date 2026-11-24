@@ -25,6 +25,21 @@ module Test (B : Robdds.Intf.S with type var = int) = struct
     assert (equals (and_exists set x x) t);
     assert (equals (and_exists set t x) t);
     assert (equals (and_exists set x (not' x)) f)
+  let wide () =
+    let vars=[0;2;5;31;120;255;300;420] in
+    let parity=List.fold_left(fun acc var->
+      let bit=asserttrue var in
+      (acc &&& not' bit) ||| (not' acc &&& bit)
+    )f vars in
+    let guard=(assertfalse 5 ||| asserttrue 420) &&& (asserttrue 120 ||| assertfalse 300) in
+    let sets=List.map VarsSet.from_list [vars;[420;255;5];[300];[121];[]] in
+    List.iter(fun set->
+      List.iter(fun (a,b)->
+        let expected=remove_variables set (a &&& b) in
+        assert(equals expected (and_exists set a b));
+        assert(equals expected (and_exists set b a))
+      )[parity,guard;not' parity,not' guard;parity,parity;parity,not' parity;t,not' parity]
+    )sets
   let stress backend =
     let a=(asserttrue 0 &&& asserttrue 2) ||| asserttrue 250 in
     let b=(asserttrue 1 &&& asserttrue 3) ||| assertfalse 255 in
@@ -69,6 +84,8 @@ module C68=Test(Robdds.C68.Make(V))
 module Noalloc=Test(Robdds.C68_noalloc.Make(V))
 let () =
   List.iter (fun f -> f ()) [Plain.run;Complemented.run;Table.run;C.run;C64.run;C65.run;C66.run;C67.run;C68.run;Noalloc.run];
+  Complemented.wide ();
+  Table.wide ();
   C68.cache Robdds.C_stats.C68; Noalloc.cache Robdds.C_stats.C68_noalloc;
   let d=Domain.spawn (fun () -> C68.stress Robdds.C_stats.C68;Noalloc.stress Robdds.C_stats.C68_noalloc) in
   C68.stress Robdds.C_stats.C68;Noalloc.stress Robdds.C_stats.C68_noalloc;

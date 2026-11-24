@@ -347,7 +347,50 @@ module Make (Var : Intf.Variable) = struct
           end
     in iter t.not [] vars t.t
 
-  let and_exists vars a b = remove_variables vars (a &&& b)
+  let and_exists vars a b =
+    if VarsSet.is_empty vars then a &&& b
+    else begin
+      let last = VarsSet.max_elt vars in
+      let projected = Hashtbl.create hashtbl_size in
+      let boolean = Hashtbl.create hashtbl_size in
+      let reduce_or a b = not' (op boolean (not a.not) (not b.not) a.t b.t) in
+      let rec visit na nb a b =
+        match a,b with
+        | True, _ when na -> f
+        | _, True when nb -> f
+        | True, True -> t
+        | _ when a == b && na <> nb -> f
+        | _ ->
+          let va =
+            match a,b with
+            | Tree(_,v,_,_,_), True | True, Tree(_,v,_,_,_) -> v
+            | Tree(_,v,_,_,_), Tree(_,w,_,_,_) -> if Var.compare v w <= 0 then v else w
+            | True, True -> assert false in
+          if Var.compare va last > 0 then op boolean na nb a b
+          else
+            let ia=F.id a and ib=F.id b in
+            let key=if ia<=ib then ia,ib,na,nb else ib,ia,nb,na in
+            match Hashtbl.find_opt projected key with
+            | Some result -> result
+            | None ->
+              let split n = function
+                | Tree(_,v,yes,flip,no) when Var.equal v va -> yes,no,n<>flip
+                | node -> node,node,n in
+              let ay,an,nan=split na a and by,bn,nbn=split nb b in
+              let yes=visit na nb ay by in
+              let quantified=VarsSet.mem va vars in
+              let result =
+                if quantified && equals yes t then t
+                else
+                  let no=visit nan nbn an bn in
+                  if quantified then reduce_or yes no else linkt va yes no in
+              Hashtbl.add projected key result;
+              result
+      in
+      (* The cache is local to one quantified set. Keep complement flags in
+         the key because existential quantification does not commute with NOT. *)
+      visit a.not b.not a.t b.t
+    end
 
 end
 

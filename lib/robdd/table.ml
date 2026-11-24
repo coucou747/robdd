@@ -130,6 +130,11 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
   let swap_adjacent map bdd = of_core (Core.swap_adjacent map (to_core bdd))
   let polarity_flip vars bdd = of_core (Core.polarity_flip vars (to_core bdd))
   let remove_variables set bdd = of_core (Core.remove_variables set (to_core bdd))
-  let and_exists vars a b = remove_variables vars (a &&& b)
+  let and_exists vars a b =
+    if VarsSet.is_empty vars then a &&& b
+    else match a,b with
+    | Int64 (_, ta), _ when ta = 0L -> f
+    | _, Int64 (_, tb) when tb = 0L -> f
+    | _ -> of_core (Core.and_exists vars (to_core a) (to_core b))
 
 end
