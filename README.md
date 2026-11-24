@@ -26,7 +26,7 @@ Tous les chemins et commandes ci-dessous partent de la **racine du dépôt**. La
 
 ## Installation, compilation et tests communs
 
-L’environnement de référence est Linux, avec OCaml 5, Dune, Python 3, un compilateur C compatible GNU C11, pthreads et les bibliothèques de développement GMP. Les versions OCaml et Dune validées sont **5.4.1** et **3.23.1**. Les dépendances OCaml directes et transitives sont figées dans [fourinarow.opam](fourinarow.opam) et [fourinarow.opam.locked](fourinarow.opam.locked), notamment Zarith, Xmlm, Yaml, Yojson et Digestif.
+L’environnement de référence est Linux, avec OCaml 5, Dune, Python 3, un compilateur C compatible GNU C11, pthreads et les bibliothèques de développement GMP et MPFR. Les versions OCaml et Dune validées sont **5.4.1** et **3.23.1**. Les dépendances OCaml directes et transitives sont figées dans [fourinarow.opam](fourinarow.opam) et [fourinarow.opam.locked](fourinarow.opam.locked), dont APRON **0.9.15** avec Polka rationnel pour les invariants MCC.
 
 ```sh
 opam install . --deps-only --locked
@@ -517,6 +517,8 @@ Le [protocole de canonisation](bench/canonical.md) détaille les relations, la q
 `Lib_mcc` et `bin/mcc.exe` appliquent le moteur aux réseaux de Petri PNML. L’interpréteur explicite sert d’oracle ; les explorations symboliques utilisent BFS sur l’ensemble atteint, BFS sur frontière, chaining, worklist de deltas et fermetures par groupes ou niveaux, avec relations locales, partitionnées ou globales selon leur compatibilité.
 
 Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. LTL utilise un automate de Büchi produit par une version figée de Spot, puis un produit explicite. Les réseaux colorés nécessitent une variante P/T officielle vérifiée ou un convertisseur avec correspondance d’identifiants contrôlée.
+
+Sur les modèles dont la réduction structurelle ramène le codage sous 256 variables avec des bornes garanties par les invariants, ReachabilityFireability et QuasiLiveness peuvent rendre leur verdict dès que tous les témoins sont trouvés. Le résultat indique alors `reachability_complete: false` et les compteurs d’états et de blocages valent `null`. Avec `--diagnostics true`, le solveur poursuit jusqu’au point fixe et calcule ces compteurs.
 
 ### Acquisition et exécution locale
 

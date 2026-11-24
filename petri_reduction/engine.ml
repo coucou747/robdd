@@ -96,7 +96,7 @@ let reduce ?(check=(fun () -> ())) net =
   let constants = Constants.find net incidence in
   let duplicates = Duplicates.find net incidence in
   check ();
-  let invariants = Invariants.find incidence in
+  let invariants = Invariants.find ~check incidence in
   let groups = Agglomeration.find net invariants in
   let reduced_net,property_mapping=normalize net in
   let equations = List.filter_map (fun group ->

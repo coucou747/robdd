@@ -9,6 +9,41 @@ let transition id pre post : Petri.transition =
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =
+  let find pre post =
+    let places=Array.mapi(fun i _->string_of_int i,Z.zero)pre in
+    Petri_reduction.Net.of_arrays places [|"step",Array.map Z.of_int pre,Array.map Z.of_int post|]
+    |> Petri_reduction.Incidence.make |> Petri_reduction.Invariants.find in
+  let result=find [|7;11;0;0|] [|0;0;13;17|] in
+  let expected=Array.map (Array.map Z.of_int)
+    [|[|13;0;7;0|];[|17;0;0;7|];[|0;13;11;0|];[|0;17;0;11|]|] in
+  assert(result.nonnegative_complete);
+  assert(Array.length result.basis=3);
+  assert(Array.length result.nonnegative=Array.length expected);
+  Array.iter(fun ray->assert(Array.exists((=)ray)result.nonnegative))expected;
+  let empty=find [|0;0|] [|1;1|] in
+  assert(empty.nonnegative_complete && Array.length empty.basis=1 && empty.nonnegative=[||])
+
+let () =
+  (* One block exceeds the enumeration limit. Its verified basis candidate
+     and the exact ray from the separate constant place both survive. *)
+  let n=300 in
+  let places=Array.init (n+1)(fun i->string_of_int i,Z.zero) in
+  let transitions=Array.init (3*n)(fun t->
+    let i=t mod n in
+    let pre=Array.make (n+1) Z.zero and post=Array.make (n+1) Z.zero in
+    pre.(i)<-Z.one;
+    post.((i+1) mod n)<-Z.one;
+    string_of_int t,pre,post) in
+  let incidence=Petri_reduction.Net.of_arrays places transitions |> Petri_reduction.Incidence.make in
+  let result=Petri_reduction.Invariants.find incidence in
+  assert(not result.nonnegative_complete);
+  let ring=Array.init (n+1)(fun i->if i=n then Z.zero else Z.one) in
+  let isolated=Array.init (n+1)(fun i->if i=n then Z.one else Z.zero) in
+  assert(Array.exists((=)ring)result.nonnegative);
+  assert(Array.exists((=)isolated)result.nonnegative);
+  Array.iter(fun vector->assert(Petri_reduction.Invariants.verify incidence vector))result.nonnegative
+
+let () =
   let duplicates=net [|place "left" 1;place "right" 1|]
     [|transition "forward" [|1;1|] [|0;0|];
       transition "forward-copy" [|1;1|] [|0;0|]|] in

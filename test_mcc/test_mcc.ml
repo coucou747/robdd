@@ -113,7 +113,9 @@ let ()=
  List.iter(fun formula->
   let truth=explicit_ctl net graph formula in
   let expected=Array.to_list(Array.mapi(fun i yes->if yes then S.marking model graph.states.(i) else B.f)truth) |> S.any in
-  assert(B.equals expected (P.evaluate ~check:(fun()->()) model reached formula)))formulas
+  assert(B.equals expected (P.evaluate ~check:(fun()->()) model reached formula));
+  assert(P.holds_initial ~check:(fun()->()) model reached formula=truth.(0))
+ )formulas
  ) [net;{net with transitions=Array.sub net.transitions 0 1};{net with transitions=[||]}];
  print_endline "CTL fixed points agree with the independent explicit evaluator"
 
@@ -167,7 +169,7 @@ let () =
   transition "go" [|1;0;1;0|] [|0;1;0;1|];transition "back" [|0;1;0;1|] [|1;0;1;0|]|] in
  compare coupled (Z.of_int 7);
  let r=Reduction.analyze coupled {Config.defaults with bound=Z.of_int 7} in
- assert(Z.equal r.after(Z.of_int 4));
+ assert(Z.equal r.after(Z.of_int 2));
  (* No conservation certificate for independent token producers. *)
  let sources=net(Array.init 257(fun i->place i 0))
    (Array.init 257(fun i->let post=Array.make 257 0 in post.(i)<-1;transition(string_of_int i)(Array.make 257 0)post)) in
@@ -277,7 +279,7 @@ let () =
  List.iter(fun encoding->List.iter(fun relation->
    let model=S.compile net {Config.defaults with encoding;relation;representation="relation";workers=1} in
    let markings=ref [] in
-   B.iter(fun bindings->markings:=S.decode model(fun v->List.assoc v bindings)::!markings)model.vars model.domain;
+   B.iter(fun bindings->markings:=S.decode model(fun v->List.assoc v bindings)::!markings)model.vars (S.domain model);
    assert(List.length !markings=6);
    List.iter(fun marking->
      let source=S.marking model marking in
@@ -294,17 +296,52 @@ let () =
  print_endline "Conserved pivots: exact images and preimages on all valid, including unreachable, markings"
 
 let () =
+ let z=Z.of_int in
+ let net={Petri.places=[|{id="p";initial=Z.zero};{id="q";initial=z 6}|];
+   transitions=[|{id="step";pre=[|Z.zero;z 6|];post=[|z 2;z 3|]}|];metadata=[]} in
+ compare net (z 6);
+ let expected=[|[|Z.zero;z 6|];[|z 2;z 3|];[|z 4;Z.zero|]|] in
+ List.iter(fun encoding->List.iter(fun relation->List.iter(fun representation->
+   let model=S.compile net {Config.defaults with encoding;relation;representation;workers=1} in
+   let valid=S.any(Array.to_list(Array.map(S.marking model)expected)) in
+   assert(B.equals (S.domain model) valid);
+   assert(B.count_exact model.vars valid="3");
+   assert(B.count_exact model.vars(S.explore model)="2");
+   assert(B.equals B.f(S.marking model [|Z.one;z 4|]));
+   Array.iter(fun marking->
+     let source=S.marking model marking in
+     let successors=Petri.successors net marking |> List.map(fun (_,next)->S.marking model next) |> S.any in
+     let predecessors=Array.to_list expected |> List.filter_map(fun previous->
+       if List.exists(fun (_,next)->next=marking)(Petri.successors net previous)
+       then Some(S.marking model previous) else None) |> S.any in
+     assert(B.equals successors (S.post model source));
+     assert(B.equals predecessors (S.pre model source));
+     assert(B.equals (if Petri.successors net marking=[] then source else B.f) (S.deadlocks model source));
+     let formula=Property.Le(Property.Tokens["p"],Property.Constant (z 2)) in
+     assert(B.equals (if Property.atom net marking formula then source else B.f)
+       (P.evaluate ~check:(fun()->()) model source formula))
+   )expected
+ )["auto";"relation"])["local";"partitioned";"global"])["binary";"one-hot"];
+ let large=Z.shift_left Z.one 80 in
+ let large_net={net with places=[|{id="p";initial=large};{id="q";initial=Z.zero}|];
+   transitions=[|{id="step";pre=[|large;Z.zero|];post=[|Z.zero;z 3|]}|]} in
+ compare large_net large;
+ let model=S.compile large_net {Config.defaults with workers=1} in
+ assert(B.count_exact model.vars (S.domain model)="2");
+ assert(model.required_variables<=4);
+ print_endline "Rational reconstructions enforce divisibility and preserve large exact coefficients"
+
+let () =
  (* A conserved total does not authorize exceeding a smaller explicit place
     limit. In particular the eliminated pivot may overflow on an enabled fire. *)
  let net={Petri.places=[|{id="pivot";initial=Z.one};{id="source";initial=Z.one};{id="other";initial=Z.zero}|];
   transitions=[|{id="into-pivot";pre=[|Z.zero;Z.one;Z.zero|];post=[|Z.one;Z.zero;Z.zero|]};
                 {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]};
-                {id="weighted-pivot";pre=[|Z.of_int 3;Z.zero;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]}|];metadata=[]} in
+                {id="weighted-pivot";pre=[|Z.of_int 3;Z.zero;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]};
+                {id="read-other";pre=[|Z.zero;Z.zero;Z.one|];post=[|Z.zero;Z.zero;Z.one|]}|];metadata=[]} in
  List.iter(fun encoding->List.iter(fun relation->
   let model=S.compile net {Config.defaults with bounds="uniform";bound=Z.one;encoding;relation;workers=1} in
-  let group=(Option.get model.reduction).groups.(0) in
-  assert(group.kind=Reduction.Conserved);
-  assert(group.places.(0)=0);
+  assert(List.mem_assoc 0 (Option.get model.reduction).equations);
   expect_status Bound_exceeded(fun()->S.explore model)
  ) ["local";"partitioned";"global"]) ["binary";"one-hot"];
  print_endline "Conserved pivot overflow is still rejected under a smaller explicit bound"
@@ -331,6 +368,45 @@ let () =
    assert(member "states" explicit |> to_string="2");
    expect_status Bound_exceeded(fun()->Solver.run_pt pnml_path {config with bounds="uniform";bound=Z.one}));
  print_endline "Verified weighted P-invariants establish exact bounds without retry and preserve state counts"
+
+let () =
+ let huge=Z.shift_left Z.one 80 |> Z.to_string in
+ let body="<place id='fixed'><initialMarking><text>"^huge^"</text></initialMarking></place>\
+ <place id='p'><initialMarking><text>1</text></initialMarking></place><place id='q'/>\
+ <transition id='go'/><transition id='back'/>\
+ <arc id='a' source='p' target='go'/><arc id='b' source='go' target='q'/>\
+ <arc id='c' source='q' target='back'/><arc id='d' source='back' target='p'/>" in
+ temp (wrap body)(fun pnml_path->
+   let open Yojson.Safe.Util in
+   let config={Config.defaults with exam="QuasiLiveness";workers=1;timeout=10.} in
+   let run ?properties config=Solver.run_pt ?properties pnml_path config in
+   let early=run config and complete=run {config with diagnostics=true} in
+   assert(member "verdicts" early=member "verdicts" complete);
+   assert(member "verdicts" early |> member "QuasiLiveness" |> to_bool);
+   assert(not(member "reachability_complete" early |> to_bool));
+   assert(member "states" early=`Null);
+   assert(member "reachability_complete" complete |> to_bool);
+   assert(member "states" complete=`String "2");
+   let property id formula="<property><id>"^id^"</id><formula>"^formula^"</formula></property>" in
+   let fireable id="<is-fireable><transition>"^id^"</transition></is-fireable>" in
+   let exists goal="<exists-path><finally>"^goal^"</finally></exists-path>" in
+   let always condition="<all-paths><globally>"^condition^"</globally></all-paths>" in
+   let witnessed=property "exists-back" (exists(fireable "back")) ^
+     property "always-back" (always(fireable "back")) in
+   let config={config with exam="ReachabilityFireability"} in
+   let verify xml full=
+     temp ("<property-set>"^xml^"</property-set>")(fun properties->
+       let checked=run ~properties config in
+       let verdicts=member "verdicts" checked in
+       assert(member "reachability_complete" checked=`Bool full);
+       assert(member "exists-back" verdicts=`Bool true);
+       assert(member "always-back" verdicts=`Bool false);
+       if full then begin
+         assert(member "states" checked=`String "2");
+         assert(member "unreachable" verdicts=`Bool false)
+       end) in
+   verify witnessed false;
+   verify (witnessed ^ property "unreachable" (exists "<false/>")) true)
 
 let () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in

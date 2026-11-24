@@ -60,17 +60,28 @@ let atom net marking = function
  | Fireable ids->List.exists(fun id->Petri.enabled (Petri.transition net id) marking) ids
  | Le(a,b)->Z.leq(eval_integer net marking a)(eval_integer net marking b)
  | _->invalid_arg "expected atomic formula"
+let rec fireability_predicate = function
+ | True | False | Fireable _ -> true
+ | Neg formula -> fireability_predicate formula
+ | And formulas | Or formulas -> List.for_all fireability_predicate formulas
+ | _ -> false
+
+let fireability_witness = function
+ | EF target when fireability_predicate target -> Some (target,true)
+ | AG condition when fireability_predicate condition -> Some (Neg condition,false)
+ | _ -> None
+
 module Make(B:Robdds.Intf.S with type var=int) = struct
  module S=Symbolic.Make(B)
  open B
  let evaluate ~check model reached formula =
-  let dead=S.deadlocks model reached in
+  let dead=lazy(S.deadlocks ~check model reached) in
   (* EX has no successor at a deadlock; AX is vacuously true.
      Strong eventuality/until still require progress before their target. *)
   let pre states=S.pre model states &&& reached in
   let neg states=reached &&& not' states in
   let ax states=neg(pre(neg states)) in
-  let strong_ax states=neg dead &&& ax states in
+  let strong_ax states=neg(Lazy.force dead) &&& ax states in
   let fix init step=let rec loop old=check();let next=step old in if equals old next then next else loop next in loop init in
   let sums=Hashtbl.create 16 in
   let sum_bits ids = match Hashtbl.find_opt sums ids with
@@ -101,7 +112,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       reached &&& (!less ||| !equal)
     end in
   let atom formula=match formula with
-   | True->reached | False->f | Deadlock->dead
+   | True->reached | False->f | Deadlock->Lazy.force dead
    | Fireable ids->
      let guards=List.map(fun id->
        ignore(Petri.transition model.net id);
@@ -123,11 +134,20 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   | EX f->pre(evaluate f) | AX f->ax(evaluate f)
   | EF f->let p=evaluate f in fix p (fun z->p ||| pre z)
   | AF f->let p=evaluate f in fix p (fun z->p ||| strong_ax z)
-  | EG f->let p=evaluate f in fix reached (fun z->p &&& (pre z ||| dead))
-  | AG f->let p=evaluate f in fix reached (fun z->p &&& (ax z ||| dead))
+  | EG f->let p=evaluate f in fix reached (fun z->p &&& (pre z ||| Lazy.force dead))
+  | AG f->let p=evaluate f in fix reached (fun z->p &&& (ax z ||| Lazy.force dead))
   | EU(a,b)->let a=evaluate a and b=evaluate b in fix b (fun z->b ||| (a &&& pre z))
   | AU(a,b)->let a=evaluate a and b=evaluate b in fix b (fun z->b ||| (a &&& strong_ax z)) in
   evaluate formula
+
+ (* The set passed here is the full reachable set from the initial marking.
+    One intersection decides top-level eventuality and invariance there. *)
+ let holds_initial ~check model reached formula =
+   let intersects a b=not(equals f (a &&& b)) in
+   match formula with
+   | EF target->not(equals f (evaluate ~check model reached target))
+   | AG condition->equals reached (evaluate ~check model reached condition)
+   | _->intersects model.S.initial (evaluate ~check model reached formula)
 end
 
 let rec validate_integer net = function

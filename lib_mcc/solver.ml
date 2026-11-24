@@ -99,15 +99,50 @@ let run_pt ?properties ?generic_formula path config =
    let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) ?floor_bounds:floors net config in check();
    let native_start=Robdds.C68MT.stats() in
    let prepared=Unix.gettimeofday() in
+   let reachability_properties=lazy(match properties with
+     | None->fail Invalid_input "--properties is required"
+     | Some path->let formulas=Property.load path in
+       List.iter(fun (p:Property.t)->Property.validate net p.formula)formulas;
+       formulas) in
+   (* On layouts admitted by compression, stop when all verdicts have
+      witnesses. Unresolved queries still use the ordinary fixed point. *)
+   let witness_search=match model.reduction with
+     | Some reduction when not config.diagnostics && Z.gt reduction.before (Z.of_int 256)
+       && Array.for_all Fun.id reduction.invariant_bounds ->
+       (match config.exam,generic_formula with
+       | "ReachabilityFireability",_ ->
+         let queries=List.map(fun (p:Property.t)->Option.map(fun (goal,answer)->
+           (p.id,`Bool answer),goal)(Property.fireability_witness p.formula))(Lazy.force reachability_properties) in
+         if List.exists Option.is_none queries then None else
+         let queries=List.map Option.get queries in
+         Some(List.map snd queries,List.map fst queries)
+       | "QuasiLiveness",None ->
+         Some(Array.to_list(Array.map(fun (tr:Petri.transition)->Property.Fireable[tr.id])net.transitions),
+              ["QuasiLiveness",`Bool true])
+       | _->None)
+     | _->None in
+   let exception Witnessed of (string * Yojson.Safe.t) list in
+   let on_states=match witness_search with
+     | Some (goals,verdicts) when goals<>[] ->
+       let remaining=ref goals in
+       fun states->
+         remaining:=List.filter(fun goal->check();B.equals B.f (P.evaluate ~check model states goal)) !remaining;
+         if !remaining=[] then raise(Witnessed verdicts)
+     | _->fun _->() in
    progress "solve" None;
-   let reached=S.explore ~check ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model in
+   let on_round round=if round mod 16=0 then progress "solve" (Some ("round "^string_of_int round)) in
+   let reached,witnessed=try
+     Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model),[]
+   with Witnessed verdicts->None,verdicts in
    let solved=Unix.gettimeofday() in
    let native_solve=native_phase native_start (Robdds.C68MT.stats()) in
    let exploration=S.metrics_json model in
-   let deadlock_states=lazy(S.deadlocks ~check model reached) in
+   let deadlock_states=lazy(S.deadlocks ~check model (Option.get reached)) in
    let ltl_diagnostics=ref `Null and trace=ref `Null and diagnostics_seconds=ref 0. in
    progress "properties" None;
-   let verdicts=match config.exam with
+   let verdicts=match reached with
+   | None->witnessed
+   | Some reached->match config.exam with
    | "StateSpace"->[]
    | "ReachabilityDeadlock"->
      let started=Unix.gettimeofday() in
@@ -122,12 +157,11 @@ let run_pt ?properties ?generic_formula path config =
      let verdict=match generic_formula with
      | Some formula->
        Property.validate net formula;
-       let states=P.evaluate ~check model reached formula in
-       not(B.equals B.f (B.(&&&) states model.initial))
+       P.holds_initial ~check model reached formula
      | None->match exam with
      | "OneSafe" -> Array.for_all(fun (p:Petri.place)->
        let f=Property.AG(Property.Le(Property.Tokens[p.id],Property.Constant Z.one)) in
-       let r=P.evaluate ~check model reached f in B.equals model.initial (B.(&&&) model.initial r)) net.places
+       P.holds_initial ~check model reached f) net.places
      | "StableMarking" ->Array.exists(fun (p:Petri.place)->
        let c=Property.Tokens[p.id] and k=Property.Constant p.initial in
        let r=P.evaluate ~check model reached (Property.AG(Property.And[Property.Le(c,k);Property.Le(k,c)])) in
@@ -135,7 +169,7 @@ let run_pt ?properties ?generic_formula path config =
      | _ ->Array.for_all(fun (tr:Petri.transition)->
        let f=Property.EF(Property.Fireable[tr.id]) in
        let f=if exam="Liveness" then Property.AG f else f in
-       let r=P.evaluate ~check model reached f in not(B.equals B.f (B.(&&&) model.initial r))) net.transitions in
+       P.holds_initial ~check model reached f) net.transitions in
      [exam,`Bool verdict]
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
@@ -150,22 +184,25 @@ let run_pt ?properties ?generic_formula path config =
        List.iter(fun (_,places,best)->let n=List.fold_left(fun acc id->Z.add acc marking.(Petri.place_index net id)) Z.zero places in best:=Z.max !best n) maxima) model.vars reached;
      List.map(fun (id,_,best)->id,`String(Z.to_string !best)) maxima
    | "CTLCardinality" | "CTLFireability" | "ReachabilityCardinality" | "ReachabilityFireability" ->
-     let properties=match properties with None->fail Invalid_input "--properties is required" | Some path->Property.load path in
      List.map(fun (p:Property.t)->
-       Property.validate net p.formula;
-       let states=P.evaluate ~check model reached p.formula in
-       p.id,`Bool(not(B.equals B.f (B.(&&&) states model.initial)))) properties
+       p.id,`Bool(P.holds_initial ~check model reached p.formula)) (Lazy.force reachability_properties)
    | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
-   progress "count_exact"(Some "states_and_nodes");
    let count_start=Unix.gettimeofday() in
-   let states,nodes=B.count_exact_with_nodes model.vars reached in
-   check();let states_counted=Unix.gettimeofday() in
-   progress "count_exact"(Some "deadlock_set");
-   let deadlock_set=Lazy.force deadlock_states in
-   check();let deadlock_prepared=Unix.gettimeofday() in
-   progress "count_exact"(Some "deadlocks");
-   let deadlocks=B.count_exact model.vars deadlock_set in
-   check();let counted=Unix.gettimeofday() in
+   let states,nodes,deadlocks,counting,counted=match reached with
+     | None->`Null,`Null,`Null,`Null,count_start
+     | Some reached->
+       progress "count_exact"(Some "states_and_nodes");
+       let states,nodes=B.count_exact_with_nodes model.vars reached in
+       check();let states_counted=Unix.gettimeofday() in
+       progress "count_exact"(Some "deadlock_set");
+       let deadlock_set=Lazy.force deadlock_states in
+       check();let deadlock_prepared=Unix.gettimeofday() in
+       progress "count_exact"(Some "deadlocks");
+       let deadlocks=B.count_exact model.vars deadlock_set in
+       check();let counted=Unix.gettimeofday() in
+       `String states,`Int nodes,`String deadlocks,
+       `Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)],
+       counted in
    progress "diagnostics" None;
    let native=Robdds.C68MT.stats() in
    (* The exact traversal already counted physical nodes; no second walk. *)
@@ -178,15 +215,17 @@ let run_pt ?properties ?generic_formula path config =
      "workers",`List(Array.to_list(Array.map(fun (w:Robdds.C68MT.worker_stats)->`Assoc[
        "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])native.worker_stats))] in
    check();let finished=Unix.gettimeofday() in
-   with_history (`Assoc["states",`String states;"deadlocks",`String deadlocks;"verdicts",`Assoc verdicts;
+   with_history (`Assoc["states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
+     "reachability_complete",`Bool(Option.is_some reached);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
      "variables",`Int model.required_variables;"state_variables",`Int(List.length model.vars);
-     "counting",`Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)];
+     "counting",counting;
      "preparation",`Assoc(List.map(fun(name,seconds)->name,`Float seconds)model.preparation_timings);
      "exploration",exploration;"symbolic_total",S.metrics_json model;
-     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",`Int nodes;"nodes_source",`String "count_exact";
+     "reduction",(match model.reduction with None->`Null | Some r->Reduction.to_json ~required:(Z.of_int model.required_variables) net r);"nodes",nodes;
+     "nodes_source",(if Option.is_some reached then `String "count_exact" else `Null);
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",i64 native.peak_bytes;
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]])

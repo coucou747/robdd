@@ -13,18 +13,21 @@ let primitive qvector =
   match first with Some n when Z.sign n < 0 -> Array.map Z.neg values | _ -> values
 
 let verify (inc : Incidence.t) v =
-  Array.length v = (if Array.length inc.delta = 0 then Array.length inc.place_transitions else Array.length inc.delta.(0))
+  Array.length v = Array.length inc.place_transitions
   && Array.for_all (fun row ->
-    Z.equal (Array.fold_left (fun total (i, d) -> Z.add total (Z.mul v.(i) d)) Z.zero
-      (Array.mapi (fun i d -> i, d) row)) Z.zero
+    let total = ref Z.zero in
+    Array.iteri (fun i d -> if Z.sign d <> 0 && Z.sign v.(i) <> 0 then
+      total := Z.add !total (Z.mul v.(i) d)) row;
+    Z.equal !total Z.zero
   ) inc.delta
 
-let basis (inc : Incidence.t) =
+let basis ?(check=fun () -> ()) (inc : Incidence.t) =
   let rows = Array.length inc.delta in
   let cols = Array.length inc.place_transitions in
   let a = Array.init rows (fun r -> Array.map Q.of_bigint inc.delta.(r)) in
   let pivot_cols = ref [] and rank = ref 0 in
   for col = 0 to cols - 1 do
+    check ();
     let pivot = ref None in
     for row = !rank to rows - 1 do
       if !pivot = None && not (Q.equal a.(row).(col) Q.zero) then pivot := Some row
@@ -90,8 +93,110 @@ let nonnegative_vectors ?(max_candidates=4096) vectors =
   done;
   Array.of_list (List.rev !result)
 
-let find inc =
-  let basis = basis inc in
-  let nonnegative = nonnegative_vectors basis in
-  Array.iter (fun v -> if not (verify inc v) then failwith "invalid nonnegative P-invariant") nonnegative;
-  { basis; nonnegative; nonnegative_complete=Array.length basis<=1 }
+(* A row with nonzero entries in two places puts both in the same block.
+   The nonnegative cone is a product across blocks, so each ray belongs
+   to exactly one block. *)
+let components (inc : Incidence.t) =
+  let n = Array.length inc.place_transitions in
+  let parent = Array.init n Fun.id in
+  let rec root i =
+    if parent.(i) = i then i else begin
+      let r = root parent.(i) in
+      parent.(i) <- r;
+      r
+    end in
+  let supports = Array.map (fun row ->
+    let support = ref [] in
+    Array.iteri (fun i d -> if Z.sign d <> 0 then support := i :: !support) row;
+    match !support with
+    | [] -> []
+    | i :: rest -> List.iter (fun j -> parent.(root j) <- root i) rest; !support
+  ) inc.delta in
+  let places = Array.make n [] and rows = Array.make n [] in
+  for i = n - 1 downto 0 do
+    let r = root i in
+    places.(r) <- i :: places.(r)
+  done;
+  Array.iteri (fun row -> function
+    | [] -> ()
+    | i :: _ -> let r = root i in rows.(r) <- row :: rows.(r)
+  ) supports;
+  Array.to_list (Array.mapi (fun i ps -> Array.of_list ps, rows.(i)) places)
+  |> List.filter (fun (ps, _) -> Array.length ps > 0)
+  |> List.sort (fun (a, _) (b, _) -> Int.compare a.(0) b.(0))
+
+let enumerate ~check (inc : Incidence.t) places rows accept =
+  let open Apron in
+  let dimension = Array.length places in
+  (* Bound the size of the intermediate double-description matrices.
+     Components already processed remain available if Polka hits the limit. *)
+  let max_entries = 250_000 in
+  if dimension > max_entries / (dimension + List.length rows + 1) then false
+  else begin
+    let coefficient z = Coeff.Scalar (Scalar.Mpqf (Mpqf.of_string (Z.to_string z))) in
+    let one = coefficient Z.one in
+    let constraint_ typ terms constant =
+      Lincons0.make (Linexpr0.of_list None terms constant) typ in
+    let equations = List.map (fun r ->
+      let terms = ref [] in
+      Array.iteri (fun i p ->
+        let d = inc.delta.(r).(p) in
+        if Z.sign d <> 0 then terms := (coefficient d, i) :: !terms) places;
+      constraint_ Lincons0.EQ !terms None
+    ) rows in
+    let normalized = constraint_ Lincons0.EQ (List.init dimension (fun i -> one, i))
+      (Some (coefficient Z.minus_one)) in
+    let nonnegative = List.init dimension (fun i -> constraint_ Lincons0.SUPEQ [one, i] None) in
+    let manager = Polka.manager_alloc_loose () in
+    let set_limit id =
+      let options = Manager.get_funopt manager id in
+      Manager.set_funopt manager id {options with max_object_size=max_entries} in
+    List.iter set_limit [Manager.Funid_meet_lincons_array; Manager.Funid_to_generator_array];
+    check ();
+    try
+      let poly = Abstract0.of_lincons_array manager 0 dimension
+        (Array.of_list (normalized :: equations @ nonnegative)) in
+      let constructed_exactly = Manager.get_flag_exact manager in
+      let generators = Abstract0.to_generator_array manager poly in
+      let complete = ref (constructed_exactly && Manager.get_flag_exact manager) in
+      Array.iter (fun g ->
+        check ();
+        let coordinates = Array.init dimension (fun i ->
+          match Linexpr0.get_coeff g.Generator0.linexpr0 i with
+          | Coeff.Scalar (Scalar.Mpqf q) -> Some (Q.of_string (Mpqf.to_string q))
+          | Coeff.Scalar s when Scalar.equal_int s 0 -> Some Q.zero
+          | _ -> None) in
+        if g.typ <> Generator0.VERTEX || Array.exists Option.is_none coordinates then
+          complete := false
+        else begin
+          let q = Array.map Option.get coordinates in
+          if Array.exists (fun x -> Q.sign x < 0) q
+             || not (Q.equal (Array.fold_left Q.add Q.zero q) Q.one) then complete := false
+          else begin
+            let vector = Array.make (Array.length inc.place_transitions) Z.zero in
+            Array.iteri (fun i v -> vector.(places.(i)) <- v) (primitive q);
+            if verify inc vector then accept vector else complete := false
+          end
+        end
+      ) generators;
+      !complete
+    with Manager.Error _ -> false
+  end
+
+let find ?(check=fun () -> ()) inc =
+  let basis = basis ~check inc in
+  let seen = Hashtbl.create 32 and vectors = ref [] in
+  let accept v =
+    if not (Hashtbl.mem seen v) then begin
+      Hashtbl.add seen v ();
+      vectors := v :: !vectors
+    end in
+  let complete = ref true in
+  List.iter (fun (places, rows) ->
+    if not (enumerate ~check inc places rows accept) then complete := false
+  ) (components inc);
+  if not !complete then Array.iter (fun v ->
+    check ();
+    if verify inc v then accept v
+  ) (nonnegative_vectors basis);
+  { basis; nonnegative=Array.of_list (List.rev !vectors); nonnegative_complete= !complete }
