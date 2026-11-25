@@ -223,8 +223,22 @@ let () =
    assert(B.count_exact model.vars reached="8");
    assert(model.metrics.queue_peak<=1);
    if strategy="delta-worklist" then assert(model.metrics.merges>0)
- ) ["size";"support";"component"]) ["pnml";"reverse";"top";"support"])
+ ) ["size";"support";"component";"overlap"]) ["pnml";"reverse";"top";"support"])
  ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ let interleaved={small with Petri.transitions=
+   Array.map(fun i->small.transitions.(i))[|0;2;4;1;3;5|]} in
+ let model=S.compile interleaved
+   {Config.defaults with strategy="block-closure";event_groups="overlap";group=2;workers=1} in
+ let ids groups=Array.to_list(Array.map(fun events->
+   Array.to_list(Array.map(fun (event:S.event)->event.id)events))groups) in
+ assert(ids model.event_groups=[["flip0";"flip1"];["flip2";"flip3"];["flip4";"flip5"]]);
+ assert(B.count_exact model.vars(S.explore model)="8");
+ let events=Array.mapi(fun i (event:S.event)->
+   let reads,writes=match i with
+     | 0->[],[0] | 1->[1],[2] | 2->[0],[1] | _->[],[3] in
+   {event with read_support=reads;write_set=writes})(Array.sub model.events 0 4) in
+ assert(ids(S.overlap_groups ~check:ignore ~variables:4 ~limit:3 events)=
+   [["flip0";"flip4";"flip2"];["flip1"]]);
  let large=independent pair_count in
  let model=S.compile large {Config.defaults with strategy="chaining";workers=1} in
  assert(model.required_variables=pair_count);

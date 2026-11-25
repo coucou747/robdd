@@ -52,7 +52,7 @@ let memory_bytes text =
 let validate c =
   ignore(memory_bytes c.memory);
   if not(List.mem c.implementation ["c68mt";"table"]) then Status.fail Invalid_input "unknown BDD implementation";
-  if not(List.mem c.representation ["auto";"relation"]) || not(List.mem c.event_order ["pnml";"reverse";"top";"support"]) || not(List.mem c.event_groups ["size";"support";"component";"nupn"]) || c.batch_limit<1 then Status.fail Invalid_input "invalid event options";
+  if not(List.mem c.representation ["auto";"relation"]) || not(List.mem c.event_order ["pnml";"reverse";"top";"support"]) || not(List.mem c.event_groups ["size";"support";"component";"nupn";"overlap"]) || c.batch_limit<1 then Status.fail Invalid_input "invalid event options";
   if c.strategy="saturation" then Status.fail Unsupported "saturation was a hierarchical root closure; use --strategy hierarchical-closure";
   if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
   if c.workers<1 || c.workers>256 || c.group<1 || c.timeout<=0. || not(Float.is_finite c.timeout) || Z.sign c.bound<0 then Status.fail Invalid_input "invalid solver limits";

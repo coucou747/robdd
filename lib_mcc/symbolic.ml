@@ -596,7 +596,47 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let chunks size events =
     let rec loop offset acc=if offset>=Array.length events then Array.of_list(List.rev acc) else
       let count=min size(Array.length events-offset) in loop(offset+count)(Array.sub events offset count::acc) in loop 0 []
-  let configure_events model =
+  let overlap_groups ~check ~variables ~limit events =
+    let count=Array.length events in
+    let readers=Array.make variables [] and writers=Array.make variables [] in
+    let read_only=Array.mapi(fun i event->
+      let reads=List.filter(fun v->not(List.mem v event.write_set))event.read_support in
+      List.iter(fun v->readers.(v)<-i::readers.(v))reads;
+      List.iter(fun v->writers.(v)<-i::writers.(v))event.write_set;
+      reads)events in
+    let used=Array.make count false and score=Array.make count 0 in
+    let group seed =
+      let candidates=ref [] in
+      let add_score weight i=
+        if not used.(i) then begin
+          if score.(i)=0 then candidates:=i::!candidates;
+          score.(i)<-score.(i)+weight
+        end in
+      let rec grow remaining members i=
+        check();
+        used.(i)<-true;
+        let event=events.(i) in
+        let members=event::members in
+        if remaining=1 then members else begin
+          (* Score each shared write/write bit twice and each write/read bit once.
+             The configured event order breaks ties. *)
+          List.iter(fun v->
+            List.iter(add_score 1)readers.(v);
+            List.iter(add_score 2)writers.(v))event.write_set;
+          List.iter(fun v->List.iter(add_score 1)writers.(v))read_only.(i);
+          let best=List.fold_left(fun best k->
+            if used.(k) then best
+            else if best<0 || score.(k)>score.(best) || (score.(k)=score.(best) && k<best) then k
+            else best)(-1)!candidates in
+          if best<0 then members else grow (remaining-1) members best
+        end in
+      let members=grow limit [] seed in
+      List.iter(fun i->score.(i)<-0)!candidates;
+      Array.of_list(List.rev members) in
+    let groups=ref [] in
+    Array.iteri(fun i _->if not used.(i) then groups:=group i::!groups)events;
+    Array.of_list(List.rev !groups)
+  let configure_events ?(check=(fun()->())) model =
     let unique=List.sort_uniq Int.compare in
     let events=Array.map(fun e->
       if e.read_support<>[] || e.write_set<>[] then e else begin
@@ -620,7 +660,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         Array.of_list(Array.to_list events |> List.filter(fun e->
           let i=Hashtbl.find index e.id in
           reduction.transition_representative.(i)=i && not reduction.disabled_transitions.(i))) in
-    let event_groups=if model.config.event_groups="size" then chunks model.config.group explore_events else begin
+    let event_groups=if model.config.event_groups="size" then chunks model.config.group explore_events
+      else if model.config.event_groups="overlap" then
+        overlap_groups ~check ~variables:model.required_variables ~limit:model.config.group explore_events
+      else begin
       let parent=Array.init model.required_variables Fun.id in
       let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
       let join bits=match bits with []->() | first::rest->List.iter(fun v->parent.(find v)<-find first)rest in
@@ -643,7 +686,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let model=compile_raw ?check ~progress ?floor_bounds net config in
     progress "grouping";
     let start=Unix.gettimeofday() in
-    let configured=configure_events model in
+    let configured=configure_events ?check model in
     {configured with preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
   let metrics_json model =
     let m=model.metrics in

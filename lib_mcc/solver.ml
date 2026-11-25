@@ -144,7 +144,8 @@ let run_pt ?properties ?generic_formula path config =
          if !remaining=[] then raise(Witnessed verdicts)
      | _->fun _->() in
    progress "solve" None;
-   let on_round round=if round mod 16=0 then progress "solve" (Some ("round "^string_of_int round)) in
+   let on_round round=if round<=4 || round mod 16=0 then
+     progress ~details:["symbolic_images",`Int model.metrics.images] "solve" (Some ("round "^string_of_int round)) in
    let reached,witnessed=try
      Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model),[]
    with Witnessed verdicts->None,verdicts in
