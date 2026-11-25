@@ -6,11 +6,12 @@ let expect_status status f=try ignore(f());failwith "expected failure" with Stat
 let temp text f=let p=Filename.temp_file "mcc-test" ".xml" in
  Fun.protect ~finally:(fun()->Sys.remove p) (fun()->let ch=open_out p in output_string ch text;close_out ch;f p)
 let wrap body="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"^body^"</page></net></pnml>"
-let compare ?(encodings=["binary";"one-hot"]) net bound =
+let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
+ ?(relations=["local";"partitioned";"global"]) net bound =
  let graph=Explicit.explore ~bound net in
  List.iter(fun representation->List.iter(fun encoding->List.iter(fun relation->List.iter(fun strategy->
-  if relation<>"global" || List.mem strategy ["bfs-frontier";"bfs-reached"] then begin
-  let config={Config.defaults with bounds="uniform";bound;encoding;strategy;relation;representation;workers=1} in
+  if List.mem relation ["local";"partitioned"] || List.mem strategy ["bfs-frontier";"bfs-reached"] then begin
+  let config={Config.defaults with bounds="uniform";bound;encoding;order;strategy;relation;representation;workers=1} in
   let model=S.compile net config in
   let reached=S.explore model in
   if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s %s %s: got %s expected %d" encoding representation relation strategy (B.count_exact model.vars reached) (Array.length graph.states));
@@ -43,12 +44,39 @@ let compare ?(encodings=["binary";"one-hot"]) net bound =
     assert(B.equals (S.post model state) expected);
     let pred=Array.to_list(Array.mapi(fun j es->if List.exists(fun (_,target)->target=i) es then S.marking model graph.states.(j) else B.f) graph.edges) |> S.any in
     assert(B.equals (B.(&&&) reached (S.pre model state)) pred)) graph.states
- end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) ["local";"partitioned";"global"]) encodings) ["auto";"relation"]
+ end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) relations) encodings) ["auto";"relation"]
 let () =
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;
  let body="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><place id='d'/><transition id='ab'/><transition id='bc'/><transition id='cd'/><transition id='da'/><transition id='sink'/><arc id='a1' source='a' target='ab'/><arc id='a2' source='ab' target='b'/><arc id='a3' source='b' target='bc'/><arc id='a4' source='bc' target='c'/><arc id='a5' source='c' target='cd'/><arc id='a6' source='cd' target='d'/><arc id='a7' source='d' target='da'/><arc id='a8' source='da' target='a'/><arc id='a9' source='a' target='sink'/><toolspecific tool='nupn' version='1.1'><structure units='1' root='u' safe='true'><unit id='u'><places>a b c d</places><subunits/></unit></structure></toolspecific>" in
  temp (wrap body)(fun path->let net=Pnml.parse path in compare ~encodings:["binary";"one-hot";"nupn"] net Z.one;
    List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact model.vars (S.explore model)="5"))["pnml";"interaction";"nupn";"leaf-6";"hybrid"]);
+ let fork="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><transition id='fork'/><arc id='a1' source='a' target='fork'/><arc id='a2' source='fork' target='b'/><arc id='a3' source='fork' target='c'/>" in
+ let units="<toolspecific tool='nupn'><structure units='3' root='u' safe='true'><unit id='u'><places>a</places><subunits>v w</subunits></unit><unit id='v'><places>b</places><subunits/></unit><unit id='w'><places>c</places><subunits/></unit></structure></toolspecific>" in
+ temp (wrap(fork^units))(fun path->compare ~encodings:["nupn"] (Pnml.parse path) Z.one);
+ temp (wrap(fork^"<arc id='a4' source='fork' target='a'/>"^units))(fun path->
+   expect_status Unsupported(fun()->Nupn.groups ~certificate:true (Pnml.parse path)));
+
+ let pair_places="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'><initialMarking><text>1</text></initialMarking></place><place id='c'/><place id='d'/>" in
+ let pair_moves="<transition id='ac'/><transition id='bd'/><transition id='ca'/><arc id='a1' source='a' target='ac'/><arc id='a2' source='ac' target='c'/><arc id='a3' source='b' target='bd'/><arc id='a4' source='bd' target='d'/><arc id='a5' source='c' target='ca'/><arc id='a6' source='ca' target='a'/>" in
+ let idle_places=String.concat "" (List.init 4(fun i->Printf.sprintf "<place id='p%d'/>" i)) in
+ let idle_units=String.concat "" (List.init 4(fun i->
+   Printf.sprintf "<unit id='i%d'><places>p%d</places><subunits/></unit>" i i)) in
+ let pair_units="<toolspecific tool='nupn'><structure units='8' root='u'><unit id='u'><places>a</places><subunits>v w x i0 i1 i2 i3</subunits></unit><unit id='v'><places>b</places><subunits/></unit><unit id='w'><places>c</places><subunits/></unit><unit id='x'><places>d</places><subunits/></unit>"^idle_units^"</structure></toolspecific>" in
+ temp (wrap(pair_places^idle_places^pair_moves^pair_units))(fun path->
+   let net=Pnml.parse path in
+   let config={Config.defaults with encoding="nupn";order="force";workers=1} in
+   Config.validate config;
+   let model=S.compile net config in
+   assert(Array.map(fun (f:S.field)->f.current.(0))model.fields=[|0;4;2;6;8;10;12;14|]);
+   List.iter(fun (relation,count)->
+     let config={config with relation} in
+     Config.validate config;
+     let model=S.compile net config in
+     assert(List.length(Option.get model.relation_partitions)=count))
+     ["groups-same-write",2;"groups",1];
+   compare ~encodings:["nupn"] ~order:"force"
+     ~relations:["local";"global";"groups-same-write";"groups"] net Z.one);
+ expect_status Unsupported(fun()->Config.validate {Config.defaults with order="force"});
 
  temp (wrap "<place id='p'><initialMarking><text>123456789012345678901234567890</text></initialMarking></place><transition id='t'/><arc id='a' source='p' target='t'><inscription><text>2</text></inscription></arc><arc id='b' source='p' target='t'/>") (fun p->
   let n=Pnml.parse p in assert(Z.equal n.transitions.(0).pre.(0) (Z.of_int 3));assert(Z.numbits n.places.(0).initial>64));

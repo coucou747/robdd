@@ -3,6 +3,7 @@ let defaults={implementation="c68mt";representation="auto";temporaries="auto";ev
 let uses_native c=c.implementation="c68mt"
 let variable_capacity c=if uses_native c then 256 else Sys.max_array_length
 let fits c variables=Z.leq variables (Z.of_int(variable_capacity c))
+let groups_relation c=List.mem c.relation ["groups-same-write";"groups"]
 let apply c k v =
   try match k with
   | "implementation"->{c with implementation=v}
@@ -56,7 +57,9 @@ let validate c =
   if c.strategy="saturation" then Status.fail Unsupported "saturation was a hierarchical root closure; use --strategy hierarchical-closure";
   if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
   if c.workers<1 || c.workers>256 || c.group<1 || c.timeout<=0. || not(Float.is_finite c.timeout) || Z.sign c.bound<0 then Status.fail Invalid_input "invalid solver limits";
-  if not(List.mem c.relation ["local";"partitioned";"global"]) || c.relation="global" && not(List.mem c.strategy ["bfs-frontier";"bfs-reached";"explicit"]) then Status.fail Unsupported "incompatible relation strategy";
+  if not(List.mem c.relation ["local";"partitioned";"global"] || groups_relation c) || c.relation="global" && not(List.mem c.strategy ["bfs-frontier";"bfs-reached";"explicit"]) then Status.fail Unsupported "incompatible relation strategy";
+  if groups_relation c && (c.encoding<>"nupn" || not(List.mem c.strategy ["bfs-frontier";"bfs-reached"])) then
+    Status.fail Unsupported "grouped transition relations require NUPN encoding and BFS";
   if not(List.mem c.strategy ["explicit";"bfs-reached";"bfs-frontier";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) then Status.fail Unsupported ("strategy "^c.strategy);
   if not(List.mem c.encoding ["binary";"one-hot";"nupn"]) then Status.fail Unsupported ("encoding "^c.encoding);
   if not(List.mem c.temporaries ["auto";"shared"]) then Status.fail Invalid_input "unknown temporary variable mode";
@@ -64,7 +67,8 @@ let validate c =
      (c.relation<>"local" || c.representation<>"auto" || c.reduction<>"structural" ||
       c.encoding="nupn" || c.strategy="explicit") then
     Status.fail Unsupported "shared temporaries require a structurally reduced local symbolic layout with transition-repr auto";
-  if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid"]) then Status.fail Unsupported ("order "^c.order)
+  if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid";"force"]) then Status.fail Unsupported ("order "^c.order);
+  if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
 let to_json c =
   let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
   let fields=if uses_native c then fields else ("implementation",`String c.implementation)::fields in

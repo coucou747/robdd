@@ -143,9 +143,11 @@ let run_pt ?properties ?generic_formula path config =
          remaining:=List.filter(fun goal->check();B.equals B.f (P.evaluate ~check model states goal)) !remaining;
          if !remaining=[] then raise(Witnessed verdicts)
      | _->fun _->() in
-   progress "solve" None;
+   let relation_groups=match model.relation_partitions with
+     | None->[] | Some groups->["relation_groups",`Int(List.length groups)] in
+   progress ~details:relation_groups "solve" None;
    let on_round round=if round<=4 || round mod 16=0 then
-     progress ~details:["symbolic_images",`Int model.metrics.images] "solve" (Some ("round "^string_of_int round)) in
+     progress ~details:(("symbolic_images",`Int model.metrics.images)::relation_groups) "solve" (Some ("round "^string_of_int round)) in
    let reached,witnessed=try
      Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model),[]
    with Witnessed verdicts->None,verdicts in

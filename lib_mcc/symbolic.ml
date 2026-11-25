@@ -30,7 +30,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.}
   type event={update:local_update;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;explore_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
+  type model={preparation_timings:(string * float) list;event_groups:event array array;relation_partitions:(transfer * B.t) list option;explore_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
   let le bits constant =
     if Z.sign constant<0 then f
     else if Z.numbits constant>Array.length bits then t
@@ -56,7 +56,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       Status.fail Unsupported
         (Printf.sprintf "%s capacity exceeded%s: requires %s variables, maximum %d"
           engine context (Z.to_string required) (Config.variable_capacity config))
-  let compile_legacy ?floor_bounds net config =
+  let compile_legacy ?check ?floor_bounds net config =
     let compressed=config.Config.encoding="nupn" in
     if compressed && not(Z.equal config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
     let floor_bounds=match floor_bounds with
@@ -66,7 +66,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let bounds=Array.mapi(fun i (place:Petri.place)->
       if compressed || config.bounds="uniform" then config.bound
       else Z.max floor_bounds.(i) place.initial)net.places in
-    let groups=if compressed then Nupn.groups ~certificate:true net else
+    let groups=if compressed then begin
+        let groups=Nupn.groups ?check ~certificate:true net in
+        if config.order="force" then Nupn.order_force ?check net groups else groups
+      end else
       Array.to_list(Array.init (Array.length net.Petri.places) (fun i->[|i|])) in
     let width_z group=if compressed then Z.of_int(max 1 (Z.numbits(Z.of_int(Array.length group)))) else
       if config.encoding="binary" then Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) else Z.succ bounds.(group.(0)) in
@@ -165,7 +168,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let full_relation e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
-    {preparation_timings=[];event_groups=[||];explore_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
+    {preparation_timings=[];event_groups=[||];relation_partitions=None;explore_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
   (* Logical token bits keep the original places visible after elimination. *)
   let domain model=Lazy.force model.domain
   let token_bits model i = match model.tokens with
@@ -502,10 +505,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     mark "events";
     let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
-    {preparation_timings=List.rev !preparation_timings;event_groups=[||];explore_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
+    {preparation_timings=List.rev !preparation_timings;event_groups=[||];relation_partitions=None;explore_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
   let compile_raw ?check ?progress ?floor_bounds net config =
     if config.Config.reduction="structural" && config.encoding<>"nupn" then compile_reduced ?check ?progress ?floor_bounds net config
-    else compile_legacy ?floor_bounds net config
+    else compile_legacy ?check ?floor_bounds net config
   let full_relation model e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
@@ -553,17 +556,28 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.peak_nodes<-max nodes model.metrics.peak_nodes
   end
   let post_valid model states=
-    let result=if model.config.relation="global" then begin
+    let result=match model.relation_partitions with
+    | Some partitions->grouped model.config.group (fun (movement,relation)->
+        model.metrics.images<-model.metrics.images+1;
+        let out=remap movement.leave_target (and_exists movement.source states relation) in
+        observe model out;out) partitions
+    | None when model.config.relation="global"->begin
       model.metrics.images<-model.metrics.images+1;full_image model (Lazy.force model.global) states
-    end else any(Array.to_list(Array.map(fun group->grouped model.config.group(fun e->
+    end
+    | None->any(Array.to_list(Array.map(fun group->grouped model.config.group(fun e->
       let out=image model e states in observe model out;out)(Array.to_list group))model.event_groups)) in
     observe model result;result
   let post model states=domain model &&& post_valid model (states &&& domain model)
   let pre model states=
     let states=states &&& domain model in
-    domain model &&& (if model.config.relation="global" then begin
+    domain model &&& (match model.relation_partitions with
+    | Some partitions->grouped model.config.group (fun (movement,relation)->
+        model.metrics.preimages<-model.metrics.preimages+1;
+        and_exists movement.target relation (remap movement.enter_target states)) partitions
+    | None when model.config.relation="global"->begin
       model.metrics.preimages<-model.metrics.preimages+1;full_preimage model (Lazy.force model.global) states
-    end else grouped model.config.group (fun e->preimage model e states) (Array.to_list model.explore_events))
+    end
+    | None->grouped model.config.group (fun e->preimage model e states) (Array.to_list model.explore_events))
   let deadlocks ?(check=(fun()->())) model reached=
     (* Intersect with the reached set before combining guards. Constructing the
        union over the whole encoded domain can dwarf the reachable graph. *)
@@ -636,6 +650,62 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let groups=ref [] in
     Array.iteri(fun i _->if not used.(i) then groups:=group i::!groups)events;
     Array.of_list(List.rev !groups)
+  type relation_block={support:VarsSet.t;written:VarsSet.t;branches:(VarsSet.t * B.t) list}
+  let build_relation_partitions ~check model events =
+    let by_write=Hashtbl.create 16 and keys=ref [] in
+    Array.iter(fun event->
+      let key=event.write_set in
+      if not(Hashtbl.mem by_write key) then keys:=key::!keys;
+      let peers=Option.value ~default:[](Hashtbl.find_opt by_write key) in
+      Hashtbl.replace by_write key (event::peers))events;
+    let make_block written peers=
+      let support=List.fold_left(fun support event->
+        List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
+      {support;written;branches=[written,any(List.map(fun event->event.relation)peers)]} in
+    let greedy=model.config.relation="groups" in
+    let size block=VarsSet.cardinal block.support in
+    let limit=List.length model.vars / 2 in
+    let blocks=List.concat_map(fun key->
+      check();
+      let peers=Hashtbl.find by_write key in
+      let written=VarsSet.from_list key in
+      let support=List.fold_left(fun support event->
+        List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
+      if greedy && VarsSet.cardinal support>limit then
+        List.map(fun event->make_block written [event])peers
+      else [make_block written peers])(List.rev !keys) in
+    let blocks=if not greedy then blocks else begin
+      let compare_size a b=Int.compare (size a) (size b) in
+      let rec merge output = function
+        | []->List.rev output
+        | [a]->List.rev (a::output)
+        | a::(first::others as rest)->
+          check();
+          let score b=VarsSet.cardinal(VarsSet.diff b.support a.support),
+            -VarsSet.cardinal(VarsSet.inter b.support a.support) in
+          let best, (added, _)=List.fold_left(fun (best, best_score) b->
+            let candidate=score b in
+            if candidate<best_score then b,candidate else best,best_score)
+            (first,score first) others in
+          if size a+added>limit then merge (a::output) rest
+          else
+            let joined={support=VarsSet.union a.support best.support;written=VarsSet.union a.written best.written;
+                        branches=List.rev_append a.branches best.branches} in
+            merge output (List.merge compare_size [joined] (List.filter(fun b->b!=best)rest))
+      in merge [] (List.stable_sort compare_size blocks)
+    end in
+    let target=Array.fold_left(fun map field->
+      List.fold_left(fun map (v,w)->VarsMap.add v w map)map(field_pairs field))
+      VarsMap.empty model.fields in
+    List.map(fun block->
+      check();
+      let pairs vars=List.map(fun v->v,VarsMap.find v target)(VarsSet.elements vars) in
+      let relation=any(List.map(fun (written,relation)->
+        (* Each alternative leaves unchanged the additional bits in the frame. *)
+        let keep=pairs (VarsSet.diff block.written written) in
+        relation &&& all(List.map(fun (v,w)->equal_var v w)keep))block.branches) in
+      paired_transfer(pairs block.written),relation)blocks
+
   let configure_events ?(check=(fun()->())) model =
     let unique=List.sort_uniq Int.compare in
     let events=Array.map(fun e->
@@ -680,7 +750,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         Hashtbl.replace buckets key (e::Option.value ~default:[](Hashtbl.find_opt buckets key)))explore_events;
       List.rev !keys |> List.concat_map(fun key->chunks model.config.group(Array.of_list(List.rev(Hashtbl.find buckets key))) |> Array.to_list) |> Array.of_list
     end in
-    {model with events;explore_events;event_groups}
+    let relation_partitions=if Config.groups_relation model.config then
+      Some(build_relation_partitions ~check model explore_events) else None in
+    {model with events;explore_events;event_groups;relation_partitions}
   let compile ?check ?(progress=(fun _->())) ?floor_bounds net config =
     progress "legacy";
     let model=compile_raw ?check ~progress ?floor_bounds net config in
@@ -696,7 +768,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "intermediate_peak_decision_nodes",(if model.config.diagnostics then `Int m.peak_nodes else `Null);
       "intermediate_node_seconds",`Float m.node_seconds;
       "simple_events",`Int simple;"relational_events",`Int(Array.length model.explore_events-simple);
-      "event_groups",`Int(Array.length model.event_groups)]
+      "event_groups",`Int(Array.length model.event_groups);
+      "relation_groups",(match model.relation_partitions with None->`Null | Some groups->`Int(List.length groups))]
   let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ()) ?on_bound_exceeded model =
     let tick states=check();check_overflow ?on_bound_exceeded model states;on_states states;observe model states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in

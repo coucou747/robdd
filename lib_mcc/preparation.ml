@@ -14,7 +14,7 @@ let layouts ?(check=(fun()->())) net config =
     if encoding="nupn" then begin
       if config.Config.temporaries="shared" then Status.fail Unsupported "shared temporaries require binary or one-hot encoding";
       if not(Z.equal config.Config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
-      let groups=Nupn.groups ~certificate:true net in
+      let groups=Nupn.groups ~check ~certificate:true net in
       let count=List.fold_left(fun n g->Z.add n (Z.of_int(2*max 1(Z.numbits(Z.of_int(Array.length g))))))Z.zero groups in
       let fits=Config.fits config count in
       `Assoc["status",`String(if fits then "PREPARED" else "UNSUPPORTED");"variables_after",`String(Z.to_string count);"admissible",`Bool fits]
