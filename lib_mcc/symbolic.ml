@@ -543,11 +543,34 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     match model.reduction with
     | None->predecessors
     | Some _->predecessors &&& event.guard &&& not' event.overflow
-  let grouped group fn events =
+  type bfs_timing={mutable calls:int;mutable seconds:float}
+  type bfs_profile={and_exists:bfs_timing;unions:bfs_timing;overflow_checks:bfs_timing;
+                    started:float;mutable next_sample:float;sample:(string * Yojson.Safe.t) list -> unit}
+  let create_bfs_profile sample =
+    let counter ()={calls=0;seconds=0.} in
+    let started=Unix.gettimeofday() in
+    {and_exists=counter();unions=counter();overflow_checks=counter();started;next_sample=started;sample}
+  let sample_bfs_profile profile now =
+    let json c=`Assoc["calls",`Int c.calls;"seconds",`Float c.seconds] in
+    profile.next_sample<-now+.5.;
+    profile.sample ["profiled_seconds",`Float(now-.profile.started);
+      "and_exists",json profile.and_exists;"unions",json profile.unions;"overflow",json profile.overflow_checks]
+  let measure_bfs profile select f =
+    match profile with None->f ()
+    | Some profile->
+      let start=Unix.gettimeofday() in
+      let result=f () in
+      let now=Unix.gettimeofday() in
+      let counter=select profile in
+      counter.calls<-counter.calls+1;
+      counter.seconds<-counter.seconds+.(now-.start);
+      if now>=profile.next_sample then sample_bfs_profile profile now;
+      result
+  let grouped ?(combine=any) group fn events =
     let rec loop acc batch n = function
-      | []->any(List.rev(if batch=[] then acc else any batch::acc))
+      | []->combine(List.rev(if batch=[] then acc else combine batch::acc))
       | x::xs->let batch=fn x::batch in
-        if n+1=group then loop(any batch::acc) [] 0 xs else loop acc batch (n+1) xs in
+        if n+1=group then loop(combine batch::acc) [] 0 xs else loop acc batch (n+1) xs in
     loop [] [] 0 events
   let observe model states=if model.config.diagnostics then begin
     let started=Unix.gettimeofday() in
@@ -555,11 +578,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.node_seconds<-model.metrics.node_seconds+.Unix.gettimeofday()-.started;
     model.metrics.peak_nodes<-max nodes model.metrics.peak_nodes
   end
-  let post_valid model states=
+  let post_valid ?profile model states=
     let result=match model.relation_partitions with
-    | Some partitions->grouped model.config.group (fun (movement,relation)->
+    | Some partitions->
+      let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
+      grouped ~combine model.config.group (fun (movement,relation)->
         model.metrics.images<-model.metrics.images+1;
-        let out=remap movement.leave_target (and_exists movement.source states relation) in
+        let image=measure_bfs profile (fun p->p.and_exists) (fun()->and_exists movement.source states relation) in
+        let out=remap movement.leave_target image in
         observe model out;out) partitions
     | None when model.config.relation="global"->begin
       model.metrics.images<-model.metrics.images+1;full_image model (Lazy.force model.global) states
@@ -567,7 +593,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     | None->any(Array.to_list(Array.map(fun group->grouped model.config.group(fun e->
       let out=image model e states in observe model out;out)(Array.to_list group))model.event_groups)) in
     observe model result;result
-  let post model states=domain model &&& post_valid model (states &&& domain model)
+  let post ?profile model states=domain model &&& post_valid ?profile model (states &&& domain model)
   let pre model states=
     let states=states &&& domain model in
     domain model &&& (match model.relation_partitions with
@@ -662,9 +688,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let support=List.fold_left(fun support event->
         List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
       {support;written;branches=[written,any(List.map(fun event->event.relation)peers)]} in
-    let greedy=model.config.relation="groups" in
+    let greedy=Config.greedy_groups model.config in
     let size block=VarsSet.cardinal block.support in
-    let limit=List.length model.vars / 2 in
+    let limit=List.length model.vars / model.config.relation_group_divisor in
     let blocks=List.concat_map(fun key->
       check();
       let peers=Hashtbl.find by_write key in
@@ -697,14 +723,22 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let target=Array.fold_left(fun map field->
       List.fold_left(fun map (v,w)->VarsMap.add v w map)map(field_pairs field))
       VarsMap.empty model.fields in
+    let pairs vars=List.map(fun v->v,VarsMap.find v target)(VarsSet.elements vars) in
+    let identity vars=all(List.map(fun (v,w)->equal_var v w)(pairs vars)) in
+    let common=if model.config.relation="groups-fixed-mask" then
+      let written=List.fold_left(fun bits block->VarsSet.union bits block.written)VarsSet.empty blocks in
+      Some(written,paired_transfer(pairs written))
+      else None in
     List.map(fun block->
       check();
-      let pairs vars=List.map(fun v->v,VarsMap.find v target)(VarsSet.elements vars) in
       let relation=any(List.map(fun (written,relation)->
         (* Each alternative leaves unchanged the additional bits in the frame. *)
-        let keep=pairs (VarsSet.diff block.written written) in
-        relation &&& all(List.map(fun (v,w)->equal_var v w)keep))block.branches) in
-      paired_transfer(pairs block.written),relation)blocks
+        relation &&& identity (VarsSet.diff block.written written))block.branches) in
+      match common with
+      | None->paired_transfer(pairs block.written),relation
+      | Some(written,movement)->
+        (* Complete each relation independently in the common quantification frame. *)
+        movement,relation &&& identity (VarsSet.diff written block.written))blocks
 
   let configure_events ?(check=(fun()->())) model =
     let unique=List.sort_uniq Int.compare in
@@ -770,8 +804,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "simple_events",`Int simple;"relational_events",`Int(Array.length model.explore_events-simple);
       "event_groups",`Int(Array.length model.event_groups);
       "relation_groups",(match model.relation_partitions with None->`Null | Some groups->`Int(List.length groups))]
-  let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ()) ?on_bound_exceeded model =
-    let tick states=check();check_overflow ?on_bound_exceeded model states;on_states states;observe model states in
+  let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ()) ?on_bound_exceeded ?profile model =
+    let tick states=check();
+      measure_bfs profile (fun p->p.overflow_checks) (fun()->check_overflow ?on_bound_exceeded model states);
+      on_states states;observe model states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in
     let apply event states=let result=image model event states in observe model result;result in
     let close_group states events =
@@ -819,10 +855,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         round();tick !frontier;
         let source=if model.config.strategy="bfs-reached" then !reached else !frontier in
         let successors=match model.reduction with
-          | None->post model source
-          | Some _->post_valid model source in
+          | None->post ?profile model source
+          | Some _->post_valid ?profile model source in
         let next=successors &&& not' !reached in
-        reached:= !reached ||| next;frontier:=next
+        reached:=measure_bfs profile (fun p->p.unions) (fun()-> !reached ||| next);
+        frontier:=next
       done; !reached
   let marking model marking=domain model &&& all(Array.to_list(Array.mapi(fun i n->
     let bits=token_bits model i in

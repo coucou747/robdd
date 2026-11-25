@@ -14,12 +14,18 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
    name,`Assoc["hits",difference(sum(fun(c:Robdds.C68MT.cache_stats)->Int64.add c.hits_new c.hits_old));
     "misses",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.misses));
     "evictions",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.evictions))]) [|"and";"and_exists";"polarity_flip"|]) in
+ let contexts=Array.to_list(Array.mapi(fun i name->
+   let context stats=stats.Robdds.C68MT.context_stats.(i) in
+   let measure get=difference(fun stats->get (context stats)) in
+   name,`Assoc["comparisons",measure(fun c->c.comparisons);
+    "changes",measure(fun c->c.changes);"cleared_entries",measure(fun c->c.cleared_entries);
+    "clear_ns",measure(fun c->c.clear_ns)]) [|"and_exists";"polarity_flip"|]) in
  let work get stats=Array.fold_left(fun n (w:Robdds.C68MT.worker_stats)->Int64.add n(get w.activity.work))(get stats.Robdds.C68MT.caller_activity.work)stats.worker_stats in
  `Assoc["operations",difference(fun s->s.Robdds.C68MT.operations);
   "nodes_created",difference(segments(fun(s:Robdds.C68MT.segment_stats)->s.insertions));
   "live_nodes_start",i64 before.live_nodes;"live_nodes_end",i64 after.live_nodes;
   "collections",difference(fun s->s.Robdds.C68MT.collections);"gc_ns",difference(fun s->s.Robdds.C68MT.gc_ns);
-  "caches",`Assoc caches;"detailed_metrics_enabled",`Bool after.metrics_enabled;
+  "caches",`Assoc caches;"cache_contexts",`Assoc contexts;"detailed_metrics_enabled",`Bool after.metrics_enabled;
   "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
   "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]
 let run_pt ?properties ?generic_formula path config =
@@ -146,12 +152,53 @@ let run_pt ?properties ?generic_formula path config =
    let relation_groups=match model.relation_partitions with
      | None->[] | Some groups->["relation_groups",`Int(List.length groups)] in
    progress ~details:relation_groups "solve" None;
-   let on_round round=if round<=4 || round mod 16=0 then
-     progress ~details:(("symbolic_images",`Int model.metrics.images)::relation_groups) "solve" (Some ("round "^string_of_int round)) in
+   let image_cache_profile=
+     if native && Sys.getenv_opt "MCC_PROFILE_IMAGE_CACHE"=Some "1" then begin
+       let checkpoint=Progress.create ~filename:"image-cache-profile.json" ~started:start () in
+       let relation=if config.relation="global" then begin
+         checkpoint "solve" (Some "build_global_relation");
+         let started=Unix.gettimeofday() in
+         let relation=Lazy.force model.global in
+         let built=Unix.gettimeofday() in
+         let details=["global_build_seconds",`Float(built-.started)] in
+         checkpoint ~details "solve" (Some "count_global_nodes");
+         let nodes=B.count_nodes relation in
+         ("global_nodes",`Int nodes)::("global_count_seconds",`Float(Unix.gettimeofday()-.built))::details
+       end else match model.relation_partitions with
+       | None->relation_groups
+       | Some groups->
+         let masks=List.map(fun ((movement:S.transfer),_)->B.VarsSet.elements movement.source)groups
+           |> List.sort_uniq compare in
+         ("quantification_masks",`Int(List.length masks))::relation_groups in
+       let before=Robdds.C68MT.stats() in
+       let started=Unix.gettimeofday() in
+       let next_sample=ref started in
+       Some(fun ~force round->
+         let now=Unix.gettimeofday() in
+         if force || now >= !next_sample then begin
+           next_sample:=now+.10.;
+           let details=["round",`Int round;"symbolic_images",`Int model.metrics.images;
+             "profiled_seconds",`Float(now-.started);
+             "native",native_phase before (Robdds.C68MT.stats())] @ relation in
+           checkpoint ~details "solve" None
+         end)
+     end else None in
+   let on_round round=
+     if round<=4 || round mod 16=0 then
+       progress ~details:(("symbolic_images",`Int model.metrics.images)::relation_groups) "solve" (Some ("round "^string_of_int round));
+     Option.iter(fun sample->sample ~force:false round)image_cache_profile in
+   let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" && Config.groups_relation config then
+     let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in
+     Some(S.create_bfs_profile(fun details->
+       let details=("round",`Int model.metrics.rounds)::details in
+       checkpoint ~details "solve" None))
+     else None in
    let reached,witnessed=try
-     Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model),[]
+     Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),[]
    with Witnessed verdicts->None,verdicts in
    let solved=Unix.gettimeofday() in
+   Option.iter(fun p->S.sample_bfs_profile p solved)profile;
+   Option.iter(fun sample->sample ~force:true model.metrics.rounds)image_cache_profile;
    let native_solve=match native_start with
      | Some before->native_phase before (Robdds.C68MT.stats())
      | None->`Null in

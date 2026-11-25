@@ -1,7 +1,7 @@
 (* Atomic checkpoints at phase changes and selected exploration rounds. A killed
    worker may leave diagnostics, but only its final result can establish SOLVED. *)
-let create ~started () =
- let destination=Option.map(fun directory->Filename.concat directory "progress.json")(Sys.getenv_opt "MCC_RUN_DIR") in
+let create ?(filename="progress.json") ~started () =
+ let destination=Option.map(fun directory->Filename.concat directory filename)(Sys.getenv_opt "MCC_RUN_DIR") in
  fun ?(details=[]) phase step->match destination with
  | None->()
  | Some path->

@@ -7,11 +7,11 @@ let temp text f=let p=Filename.temp_file "mcc-test" ".xml" in
  Fun.protect ~finally:(fun()->Sys.remove p) (fun()->let ch=open_out p in output_string ch text;close_out ch;f p)
 let wrap body="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"^body^"</page></net></pnml>"
 let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
- ?(relations=["local";"partitioned";"global"]) net bound =
+ ?(relations=["local";"partitioned";"global"]) ?(relation_group_divisor=2) net bound =
  let graph=Explicit.explore ~bound net in
  List.iter(fun representation->List.iter(fun encoding->List.iter(fun relation->List.iter(fun strategy->
   if List.mem relation ["local";"partitioned"] || List.mem strategy ["bfs-frontier";"bfs-reached"] then begin
-  let config={Config.defaults with bounds="uniform";bound;encoding;order;strategy;relation;representation;workers=1} in
+  let config={Config.defaults with bounds="uniform";bound;encoding;order;strategy;relation;relation_group_divisor;representation;workers=1} in
   let model=S.compile net config in
   let reached=S.explore model in
   if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s %s %s: got %s expected %d" encoding representation relation strategy (B.count_exact model.vars reached) (Array.length graph.states));
@@ -74,8 +74,23 @@ let () =
      let model=S.compile net config in
      assert(List.length(Option.get model.relation_partitions)=count))
      ["groups-same-write",2;"groups",1];
+   List.iter(fun relation_group_divisor->
+     let config={config with relation="groups";relation_group_divisor} in
+     Config.validate config;
+     let model=S.compile net config in
+     assert(List.length(Option.get model.relation_partitions)=2);
+     assert(B.count_exact model.vars (S.explore model)="4"))[3;4];
+   expect_status Invalid_input(fun()->Config.validate {config with relation_group_divisor=0});
    compare ~encodings:["nupn"] ~order:"force"
-     ~relations:["local";"global";"groups-same-write";"groups"] net Z.one);
+     ~relations:["local";"global";"groups-same-write";"groups"] net Z.one;
+   let fixed={config with relation="groups-fixed-mask";relation_group_divisor=4} in
+   Config.validate fixed;
+   let grouped=S.compile net fixed in
+   let masks=List.map(fun ((move:S.transfer),_)->B.VarsSet.elements move.source)
+     (Option.get grouped.relation_partitions) in
+   assert(masks=[[6;4;2;0];[6;4;2;0]]);
+   compare ~encodings:["nupn"] ~order:"force" ~relation_group_divisor:4
+     ~relations:["groups";"groups-fixed-mask"] net Z.one);
  expect_status Unsupported(fun()->Config.validate {Config.defaults with order="force"});
 
  temp (wrap "<place id='p'><initialMarking><text>123456789012345678901234567890</text></initialMarking></place><transition id='t'/><arc id='a' source='p' target='t'><inscription><text>2</text></inscription></arc><arc id='b' source='p' target='t'/>") (fun p->

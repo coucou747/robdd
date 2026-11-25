@@ -1,9 +1,10 @@
-type t = { implementation:string; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={implementation="c68mt";representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type t = { implementation:string; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={implementation="c68mt";representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 let uses_native c=c.implementation="c68mt"
 let variable_capacity c=if uses_native c then 256 else Sys.max_array_length
 let fits c variables=Z.leq variables (Z.of_int(variable_capacity c))
-let groups_relation c=List.mem c.relation ["groups-same-write";"groups"]
+let greedy_groups c=List.mem c.relation ["groups";"groups-fixed-mask"]
+let groups_relation c=c.relation="groups-same-write" || greedy_groups c
 let apply c k v =
   try match k with
   | "implementation"->{c with implementation=v}
@@ -15,6 +16,7 @@ let apply c k v =
   | "diagnostics"->{c with diagnostics=bool_of_string v}
   | "reduction"->{c with reduction=v}
   | "relation"->{c with relation=v}
+  | "relation-group-divisor"->{c with relation_group_divisor=int_of_string v}
   | "exam"->{c with exam=v} | "strategy"->{c with strategy=v} | "encoding"->{c with encoding=v}
   | "order"->{c with order=v} | "group"->{c with group=int_of_string v} | "bound"->if v="auto" then {c with bounds="certified";bound=Z.one} else {c with bounds="uniform";bound=Z.of_string v}
   | "workers"->{c with workers=int_of_string v} | "timeout"->{c with timeout=float_of_string v}
@@ -57,6 +59,7 @@ let validate c =
   if c.strategy="saturation" then Status.fail Unsupported "saturation was a hierarchical root closure; use --strategy hierarchical-closure";
   if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
   if c.workers<1 || c.workers>256 || c.group<1 || c.timeout<=0. || not(Float.is_finite c.timeout) || Z.sign c.bound<0 then Status.fail Invalid_input "invalid solver limits";
+  if c.relation_group_divisor<1 then Status.fail Invalid_input "relation-group-divisor must be positive";
   if not(List.mem c.relation ["local";"partitioned";"global"] || groups_relation c) || c.relation="global" && not(List.mem c.strategy ["bfs-frontier";"bfs-reached";"explicit"]) then Status.fail Unsupported "incompatible relation strategy";
   if groups_relation c && (c.encoding<>"nupn" || not(List.mem c.strategy ["bfs-frontier";"bfs-reached"])) then
     Status.fail Unsupported "grouped transition relations require NUPN encoding and BFS";
@@ -72,6 +75,7 @@ let validate c =
 let to_json c =
   let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
   let fields=if uses_native c then fields else ("implementation",`String c.implementation)::fields in
+  let fields=if greedy_groups c then ("relation-group-divisor",`Int c.relation_group_divisor)::fields else fields in
   `Assoc(if c.temporaries="auto" then fields else ("temporaries",`String c.temporaries)::fields)
 
 let yaml_json path =
