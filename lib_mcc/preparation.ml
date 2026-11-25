@@ -1,7 +1,7 @@
 (* No BDD allocation: certify the layout before applying the native capacity. *)
 let inspect ?(check=(fun()->())) net config =
  if config.Config.reduction<>"structural" then Status.fail Unsupported "preparation requires structural reduction";
- let r=Reduction.analyze ~check net config in
+ let r=Layout.reduce ~check net config in
  let plan=Layout.make ~check net config r in
  let relation_plan=Layout.make ~check net {config with representation="relation"}r in
  let details=match Reduction.to_json ~required:plan.required ~capacity:(Config.variable_capacity config) net r with `Assoc fields->fields | _->assert false in

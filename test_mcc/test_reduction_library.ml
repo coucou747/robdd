@@ -9,6 +9,39 @@ let transition id pre post : Petri.transition =
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =
+  let module E=Petri_reduction.Equations in
+  let q=Q.of_int in
+  let original=E.{constant=q 10;terms=[1,q (-2);2,q 1]} in
+  let dependent=E.{constant=q 1;terms=[1,q 3]} in
+  let residual=E.{constant=q (-5);terms=[1,q 1;4,q 1]} in
+  let equations,residuals=E.exchange ~keep:0 ~remove:1
+    [0,original;3,dependent] [residual] in
+  List.iter(fun values->
+    let values=Array.map Z.of_int values in
+    List.iter(fun (i,e)->assert(Z.equal (E.evaluate_integer e values) values.(i)))equations;
+    List.iter(fun e->assert(Z.equal (E.evaluate_integer e values) Z.zero))residuals
+  )[[|7;2;1;7;3|];[|5;4;3;13;1|]]
+
+let () =
+  let guarded=net [|place "p" 255;place "q" 0;place "r" 0|]
+    [|transition "large" [|128;0;0|] [|0;128;0|];
+      transition "return" [|0;255;0|] [|1;254;0|];
+      transition "forward" [|0;255;0|] [|0;254;1|];
+      transition "back" [|0;0;255|] [|0;1;254|];
+      transition "back-two" [|0;0;254|] [|0;2;252|]|] in
+  let config={Config.defaults with workers=1;representation="relation"} in
+  let original=Reduction.analyze guarded config in
+  let result=Layout.reduce guarded config in
+  assert(List.mem_assoc 0 original.equations);
+  assert(not(List.mem_assoc 0 result.equations));
+  assert(Z.equal (Layout.make guarded config original).required
+    (Layout.make guarded config result).required);
+  let model=S.compile guarded config in
+  let reached=S.explore model in
+  assert(B.count_exact model.vars reached="2");
+  assert(not(B.equals B.f (B.(&&&) reached (S.marking model [|Z.of_int 127;Z.of_int 128;Z.zero|]))))
+
+let () =
   let find pre post =
     let places=Array.mapi(fun i _->string_of_int i,Z.zero)pre in
     Petri_reduction.Net.of_arrays places [|"step",Array.map Z.of_int pre,Array.map Z.of_int post|]

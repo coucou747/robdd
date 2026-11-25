@@ -89,6 +89,11 @@ let () =
    let masks=List.map(fun ((move:S.transfer),_)->B.VarsSet.elements move.source)
      (Option.get grouped.relation_partitions) in
    assert(masks=[[6;4;2;0];[6;4;2;0]]);
+   let profile=S.create_bfs_profile ignore in
+   let reached=S.explore ~profile grouped in
+   assert(B.count_exact grouped.vars reached="4");
+   assert(profile.rename.calls=grouped.metrics.rounds);
+   assert(grouped.metrics.images=2*profile.rename.calls);
    compare ~encodings:["nupn"] ~order:"force" ~relation_group_divisor:4
      ~relations:["groups";"groups-fixed-mask"] net Z.one);
  expect_status Unsupported(fun()->Config.validate {Config.defaults with order="force"});
@@ -312,19 +317,22 @@ let () =
  let net=producers 80 in
  let layout=Layout.make net config (Reduction.analyze net config) in
  assert(layout.shared_temporaries);
- let model=S.compile net config in
- assert(List.length model.vars=160);
- assert(model.required_variables=164);
  expect_status Unsupported(fun()->S.compile net {config with representation="relation"});
  expect_status Unsupported(fun()->S.compile net {config with relation="partitioned"});
- let initial=model.initial in
- Array.iteri(fun i event->
-   let target=Petri.fire net.transitions.(i) (Petri.initial net) in
-   let encoded=S.marking model target in
-   assert(B.equals encoded (S.image model event initial));
-   assert(B.equals initial (S.preimage model event encoded))
- )model.events;
- assert(B.count_exact model.vars(S.post model initial)="81");
+ List.iter(fun order->
+   let model=S.compile net {config with order} in
+   assert(List.length model.vars=160);
+   assert(model.required_variables=164);
+   if order="bit-interleaved" then assert(model.fields.(0).current=[|0;80|]);
+   let initial=model.initial in
+   Array.iteri(fun i event->
+     let target=Petri.fire net.transitions.(i) (Petri.initial net) in
+     let encoded=S.marking model target in
+     assert(B.equals encoded (S.image model event initial));
+     assert(B.equals initial (S.preimage model event encoded))
+   )model.events;
+   assert(B.count_exact model.vars(S.post model initial)="81")
+ )["pnml";"bit-interleaved"];
  print_endline "Local relations reuse scratch bits and preserve images and preimages across events"
 
 let () =
@@ -391,8 +399,8 @@ let () =
  let net={Petri.places=[|{id="p";initial=Z.of_int 2};{id="q";initial=Z.zero};{id="r";initial=Z.zero}|];
    transitions=[|{id="move";pre=[|Z.one;Z.zero;Z.zero|];post=[|Z.zero;Z.one;Z.zero|]};
                  {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.of_int 2;Z.one|]}|];metadata=[]} in
- List.iter(fun encoding->List.iter(fun relation->
-   let model=S.compile net {Config.defaults with encoding;relation;representation="relation";workers=1} in
+ List.iter(fun (encoding,order)->List.iter(fun relation->
+   let model=S.compile net {Config.defaults with encoding;order;relation;representation="relation";workers=1} in
    let markings=ref [] in
    B.iter(fun bindings->markings:=S.decode model(fun v->List.assoc v bindings)::!markings)model.vars (S.domain model);
    assert(List.length !markings=6);
@@ -407,7 +415,7 @@ let () =
        )!markings
      )model.events
    )!markings
- ) ["local";"partitioned";"global"]) ["binary";"one-hot"];
+ ) ["local";"partitioned";"global"]) ["binary","pnml";"one-hot","pnml";"binary","bit-interleaved"];
  print_endline "Conserved pivots: exact images and preimages on all valid, including unreachable, markings"
 
 let () =

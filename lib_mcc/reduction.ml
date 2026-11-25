@@ -227,6 +227,119 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
   after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched= !searched;truncated= !truncated}
+(* Test thresholds requested by the transition compiler, with duplicates
+   removed because the compiler shares each comparison for a given place. *)
+let guard_thresholds net reduction =
+ let thresholds=Array.make(Array.length net.Petri.places)[] in
+ Array.iteri(fun ti (tr:Petri.transition)->if not reduction.disabled_transitions.(ti) then
+   Array.iteri(fun i pre->
+     let add limit=if Z.sign limit>=0 && Z.lt limit reduction.bounds.(i) then
+       thresholds.(i)<-limit::thresholds.(i) in
+     add(Z.pred pre);
+     let delta=Z.sub tr.post.(i)pre in
+     if Z.sign delta>0 && not reduction.invariant_bounds.(i) then
+       add(Z.sub reduction.bounds.(i)delta))tr.pre)net.transitions;
+ Array.map (List.sort_uniq Z.compare) thresholds
+
+(* Estimate the work of the weighted comparison without allocating ROBDDs.
+   Use the same suffix bound and gcd pruning as its compiler, with a small
+   fixed work limit so pivot selection cannot recreate the expensive guard. *)
+let guard_work weights limit =
+ let cap=512 in
+ let count=Array.length weights in
+ let sums=Array.make(count+1)Z.zero and gcds=Array.make(count+1)Z.zero in
+ for i=count-1 downto 0 do
+   sums.(i)<-Z.add weights.(i) sums.(i+1);
+   gcds.(i)<-Z.gcd weights.(i) gcds.(i+1)
+ done;
+ let seen=Hashtbl.create 64 in
+ let remaining=ref cap in
+ let rec visit i k =
+   if !remaining>0 && Z.sign k>=0 && Z.lt k sums.(i) then begin
+     let d=gcds.(i) in
+     let k=Z.sub k (Z.erem k d) in
+     if not(Hashtbl.mem seen (i,k)) then begin
+       Hashtbl.add seen (i,k) ();
+       decr remaining;
+       visit (i+1) k;
+       visit (i+1) (Z.sub k weights.(i))
+     end
+   end in
+ visit 0 limit;
+ cap- !remaining
+
+let optimize_guards ~check ~accept ~thresholds net config reduction =
+ let module E=Petri_reduction.Equations in
+ let cost i=width config.Config.encoding (counter_bound reduction.counters.(i) reduction.bounds.(i)) in
+ let exclusive=Array.make(Array.length net.Petri.places)false in
+ Array.iter(fun g->if g.kind=Exclusive then Array.iter(fun i->exclusive.(i)<-true)g.places)reduction.groups;
+ let estimates=Hashtbl.create 64 in
+ let estimate i (equation:E.affine) =
+   if thresholds.(i)=[] then 0,0 else
+   match Hashtbl.find_opt estimates (i,equation) with
+   | Some value->value
+   | None->
+     check();
+     let constant,terms,denominator=E.numerator equation in
+     let value=
+       if List.exists(fun (j,_)->Z.gt (cost j) (Z.of_int 256))terms then
+         512,512*List.length thresholds.(i)
+       else
+         let offset=ref constant and weights=ref [] in
+         let add weight=
+           if Z.sign weight<0 then offset:=Z.add !offset weight;
+           if not(Z.equal weight Z.zero) then weights:=Z.abs weight::!weights in
+         List.iter(fun (j,coefficient)->
+           if exclusive.(j) then add coefficient
+           else begin
+             let counter=reduction.counters.(j) in
+             offset:=Z.add !offset (Z.mul coefficient counter.residue);
+             let scale=Z.mul coefficient counter.step in
+             for bit=Z.to_int(cost j)-1 downto 0 do
+               add(if config.encoding="one-hot" then Z.mul scale (Z.of_int bit)
+                   else Z.shift_left scale bit)
+             done
+           end)(List.rev terms);
+         let weights=Array.of_list(List.rev !weights) in
+         List.fold_left(fun (worst,total) threshold->
+           let work=guard_work weights (Z.sub (Z.mul threshold denominator) !offset) in
+           max worst work,total+work)(0,0)thresholds.(i) in
+     Hashtbl.add estimates (i,equation) value;
+     value in
+ let score equations=List.fold_left(fun (worst,total) (i,e)->
+   let w,t=estimate i e in max worst w,total+t)(0,0)equations in
+ let baseline=score reduction.equations in
+ if fst baseline<64 then reduction else begin
+   let candidates=List.stable_sort(fun (i,a) (j,b)->compare (estimate j b) (estimate i a))reduction.equations in
+   let best=ref reduction and best_score=ref baseline and left=ref 24 in
+   List.iter(fun (keep,(equation:E.affine))->
+     if fst(estimate keep equation)>=64 then List.iter(fun (remove,_)->
+       if !left>0 && not exclusive.(remove) && Z.equal (cost keep) (cost remove) then begin
+         decr left;
+         let equations,residual=E.exchange ~keep ~remove reduction.equations reduction.residual in
+         let quality=score equations in
+         if quality < !best_score then begin
+           let groups=Array.map(fun g->
+             if g.kind=Counter && g.places.(0)=remove then {g with places=[|keep|];total=reduction.bounds.(keep)}
+             else g)reduction.groups in
+           Array.sort(fun a b->Int.compare a.places.(0) b.places.(0))groups;
+           let candidate={reduction with groups;equations;residual} in
+           if accept candidate then begin best:=candidate;best_score:=quality end
+         end
+       end)equation.terms)candidates;
+   if !best!=reduction then begin
+     let initial=Petri.initial net in
+     let deltas=Array.to_list(Array.mapi(fun i (tr:Petri.transition)->
+       if reduction.disabled_transitions.(i) then None
+       else Some(Array.map2 Z.sub tr.post tr.pre))net.transitions) |> List.filter_map Fun.id in
+     let verify pivot equation=if not(E.verify ~initial ~deltas pivot equation) then
+       Status.fail Internal_error "invalid guard-aware pivot exchange" in
+     List.iter(fun (i,e)->verify (Some i) e)(!best).equations;
+     List.iter(verify None)(!best).residual
+   end;
+   !best
+ end
+
 let to_json ?required ?(capacity=256) net r =
  let required=Option.value ~default:r.after required in
  let place i=`String net.Petri.places.(i).id in

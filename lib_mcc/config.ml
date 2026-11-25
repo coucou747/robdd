@@ -70,7 +70,9 @@ let validate c =
      (c.relation<>"local" || c.representation<>"auto" || c.reduction<>"structural" ||
       c.encoding="nupn" || c.strategy="explicit") then
     Status.fail Unsupported "shared temporaries require a structurally reduced local symbolic layout with transition-repr auto";
-  if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid";"force"]) then Status.fail Unsupported ("order "^c.order);
+  if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);
+  if c.order="bit-interleaved" && (c.encoding<>"binary" || c.reduction<>"structural" || c.strategy="explicit") then
+    Status.fail Unsupported "bit-interleaved order requires structurally reduced binary symbolic encoding";
   if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
 let to_json c =
   let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in

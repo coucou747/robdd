@@ -79,6 +79,31 @@ let verify ~initial ~deltas pivot equation =
   Q.equal (evaluate equation initial) (target initial)
   && List.for_all (fun delta -> Q.equal (linear delta) (target delta)) deltas
 
+(* Exchange a reconstructed place with one of its stored inputs, preserving
+   all equations in the new set of coordinates. *)
+let exchange ~keep ~remove equations residual =
+  let old=List.assoc keep equations in
+  let coeff=List.assoc remove old.terms in
+  let terms=List.filter_map(fun (i,c)->
+    if i=remove then None else Some(i,Q.neg(Q.div c coeff)))old.terms in
+  let replacement={constant=Q.neg(Q.div old.constant coeff);
+                   terms=List.sort compare ((keep,Q.inv coeff)::terms)} in
+  let substitute equation =
+    match List.assoc_opt remove equation.terms with
+    | None->equation
+    | Some factor->
+      let base=List.filter(fun (i,_)->i<>remove)equation.terms in
+      let terms=List.merge (fun (i,_) (j,_)->Int.compare i j)base
+        (List.map(fun (i,c)->i,Q.mul factor c)replacement.terms) in
+      let rec combine=function
+        | (i,c)::(j,d)::rest when i=j->combine((i,Q.add c d)::rest)
+        | (i,c)::rest when Q.sign c<>0->(i,c)::combine rest
+        | _::rest->combine rest
+        | []->[] in
+      {constant=Q.add equation.constant (Q.mul factor replacement.constant);terms=combine terms} in
+  List.map(fun (i,e)->if i=keep then remove,replacement else i,substitute e)equations,
+  List.map substitute residual
+
 let numerator equation =
   let denominator = List.fold_left (fun d (_, c) -> Z.lcm d (Q.den c))
     (Q.den equation.constant) equation.terms in

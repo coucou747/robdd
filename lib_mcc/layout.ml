@@ -58,23 +58,47 @@ let make ?(check=(fun()->())) net config reduction =
  let required=Z.add state temporary in
  {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries}
 
-(* Shared frames number state bits in the same relative order. Each touched
-   bit gets an adjacent scratch bit in this event's numbering. *)
-let frame plan ~changed =
+(* List fields by increasing bit significance. The ROBDD visits the
+   resulting variable indices in reverse, so high bits are tested first. *)
+let bit_order plan =
+ let widths=Array.map Z.to_int plan.widths in
+ let columns=Array.make (Array.fold_left max 0 widths) [] in
+ for group=Array.length widths-1 downto 0 do
+   for bit=0 to widths.(group)-1 do
+     columns.(bit)<-(group,bit)::columns.(bit)
+   done
+ done;
+ Array.to_list columns |> List.concat
+
+(* Shared frames preserve the chosen state order and insert a scratch
+   bit next to each touched state bit. *)
+let frame ?interleaved plan ~changed =
  let offset=ref 0 in
  let copied=if plan.shared_temporaries then begin
    let mask=Array.make(Array.length plan.widths)false in
    List.iter(fun group->mask.(group)<-true)changed;
    mask
  end else plan.copied in
- let pairs=Array.mapi(fun group width->
-   Array.init(Z.to_int width)(fun _->
-     let source= !offset in
-     let target=if copied.(group) then source+1 else source in
-     offset:=target+1;
-     source,target)
- )plan.widths in
- {source=Array.map(Array.map fst)pairs;target=Array.map(Array.map snd)pairs}
+ let source=Array.map(fun width->Array.make (Z.to_int width) 0)plan.widths in
+ let target=Array.map(fun bits->Array.make (Array.length bits) 0)source in
+ let assign group bit =
+   source.(group).(bit)<- !offset;
+   let next=if copied.(group) then !offset+1 else !offset in
+   target.(group).(bit)<-next;
+   offset:=next+1 in
+ (match interleaved with
+  | Some positions->List.iter(fun (group,bit)->assign group bit)positions
+  | None->Array.iteri(fun group bits->
+      for bit=0 to Array.length bits-1 do assign group bit done)source);
+ {source;target}
+
+let reduce ?(check=(fun()->())) ?floor_bounds net config =
+ let original=Reduction.analyze ~check ?floor_bounds net config in
+ let required=lazy((make ~check net config original).required) in
+ Reduction.optimize_guards ~check ~thresholds:(Reduction.guard_thresholds net original)
+   ~accept:(fun candidate->Z.leq (make ~check net config candidate).required (Lazy.force required))
+   net config original
+
 let to_json plan =`Assoc["state_variables",`String(Z.to_string plan.state);
  "temporary_variables",`String(Z.to_string plan.temporary);
  "required_variables",`String(Z.to_string plan.required);"compact",`Bool plan.compact;

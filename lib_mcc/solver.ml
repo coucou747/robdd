@@ -114,9 +114,13 @@ let run_pt ?properties ?generic_formula path config =
    end in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
+   let profile_events=if Sys.getenv_opt "MCC_PROFILE_EVENTS"=Some "1" then
+     let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
+     Some(fun step details->checkpoint ~details "prepare" (Some step))
+     else None in
    let rec attempt floors = try
    progress "prepare" None;
-   let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) ?floor_bounds:floors net config in check();
+   let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) ?profile_events ?floor_bounds:floors net config in check();
    let native_start=if native then Some(Robdds.C68MT.stats()) else None in
    let prepared=Unix.gettimeofday() in
    let reachability_properties=lazy(match properties with
@@ -190,7 +194,10 @@ let run_pt ?properties ?generic_formula path config =
    let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" && Config.groups_relation config then
      let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in
      Some(S.create_bfs_profile(fun details->
-       let details=("round",`Int model.metrics.rounds)::details in
+       let native_details=match native_start with
+         | None->[]
+         | Some before->["native",native_phase before (Robdds.C68MT.stats())] in
+       let details=("round",`Int model.metrics.rounds)::("symbolic_images",`Int model.metrics.images)::(details @ native_details) in
        checkpoint ~details "solve" None))
      else None in
    let reached,witnessed=try

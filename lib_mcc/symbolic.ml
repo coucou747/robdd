@@ -245,7 +245,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   (* Compile a weighted inequality by branching on its predicates in variable
      order. Its remaining weight bounds prune thresholds and the suffix gcd
      merges thresholds that describe the same comparison. *)
-  let weighted_le ~check terms limit =
+  let weighted_le ?report ~check terms limit =
     let n=Array.length terms in
     let maximum=Array.make (n+1) Z.zero and divisor=Array.make (n+1) Z.zero in
     for i=n-1 downto 0 do
@@ -267,6 +267,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           check();
           if !remaining=0 then raise Too_many_thresholds;
           decr remaining;
+          if !remaining land 1023=0 then Option.iter(fun f->f (100_000- !remaining))report;
           let predicate,weight=terms.(i) in
           let without=visit (i+1) limit in
           let with_bit=visit (i+1) (Z.sub limit weight) in
@@ -276,11 +277,30 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           result
       end in
     try Some(visit 0 limit) with Too_many_thresholds->None
-  let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds net config =
+  let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
     let preparation_timings=ref [] and last=ref(Unix.gettimeofday()) in
     let mark name=let now=Unix.gettimeofday() in preparation_timings:=(name,now-. !last)::!preparation_timings;last:=now in
+    let active_event=ref None and completed_events=ref 0 in
+    let event_timings=Hashtbl.create 8 in
+    let event_sample step details =
+      match profile_events,!active_event with
+      | Some emit,Some(index,id)->
+        let timings=Hashtbl.fold(fun name (calls,seconds) acc->
+          (name,`Assoc["calls",`Int calls;"seconds",`Float seconds])::acc)event_timings [] in
+        emit step (["event_index",`Int index;"transition",`String id;
+                    "completed_events",`Int !completed_events;"timings",`Assoc timings] @ details)
+      | _->() in
+    let time_event step f=match profile_events with
+      | None->f ()
+      | Some _->
+        let started=Unix.gettimeofday() in
+        event_sample step [];
+        let value=f () in
+        let calls,seconds=Option.value ~default:(0,0.)(Hashtbl.find_opt event_timings step) in
+        Hashtbl.replace event_timings step (calls+1,seconds+.(Unix.gettimeofday()-.started));
+        value in
     progress "reduction";
-    let reduction=Reduction.analyze ~check ?floor_bounds net config in mark "reduction";progress "ordering";
+    let reduction=Layout.reduce ~check ?floor_bounds net config in mark "reduction";progress "ordering";
     if Array.exists Fun.id (Array.mapi(fun i (p:Petri.place)->Z.gt p.initial reduction.bounds.(i))net.places) then
       Status.fail Bound_exceeded "initial marking exceeds bound";
     let groups=Array.copy reduction.groups in
@@ -313,7 +333,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let layout=Layout.make ~check net config reduction in mark "layout";
     check_capacity config " after reductions and local update planning" layout.required;
     progress "fields";
-    let stable=Layout.frame layout ~changed:[] in
+    let interleaved=if config.order="bit-interleaved" then Some(Layout.bit_order layout) else None in
+    let stable=Layout.frame ?interleaved layout ~changed:[] in
     let n=Array.length net.places in
     let fields=Array.make n {current=[||];next=[||];slot=None} in
     let now=Array.make n (lazy [||]) and stored=Array.make n [||] and domains=ref [] in
@@ -361,7 +382,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     (* Affine terms only refer to stored places. Expand binary and one-hot
        counters in their physical variables and exclusive places in their
        code predicates. Negative weights use complemented predicates. *)
-    let comparison equation =
+    let comparison ?place equation =
       let (constant,terms,denominator as numerator)=Petri_reduction.Equations.numerator equation in
       let numeric=lazy(affine_numerator reduction.bounds now numerator) in
       let weights=lazy(
@@ -394,10 +415,27 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let le limit=match Hashtbl.find_opt comparisons limit with
         | Some result->result
         | None->
+          let details=lazy["terms",`Int(List.length terms);"limit",`String(Z.to_string limit);
+                            "place",(match place with None->`Null | Some id->`String id)] in
+          let affine_sample step more=Option.iter(fun _->event_sample step (more @ Lazy.force details))profile_events in
+          affine_sample "affine_weights" [];
           let offset,weights=Lazy.force weights in
-          let result=match weighted_le ~check weights (Z.sub limit offset) with
+          let bits=["weighted_bits",`Int(Array.length weights)] in
+          affine_sample "affine_direct" bits;
+          let last_sample=ref 0. in
+          let report=Option.map(fun _ thresholds->
+            let now=Unix.gettimeofday() in
+            if now-. !last_sample>=5. then begin
+              last_sample:=now;
+              affine_sample "affine_direct" (("thresholds",`Int thresholds)::bits)
+            end)profile_events in
+          let result=match weighted_le ?report ~check weights (Z.sub limit offset) with
             | Some direct->direct
-            | None->let bits,nonnegative=Lazy.force numeric in signed_le bits nonnegative limit in
+            | None->
+              affine_sample "affine_numeric_fallback" bits;
+              let bits,nonnegative=Lazy.force numeric in
+              affine_sample "affine_numeric_compare" ["numeric_bits",`Int(Array.length bits)];
+              signed_le bits nonnegative limit in
           Hashtbl.add comparisons limit result;
           result in
       le,numeric,denominator in
@@ -405,7 +443,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let token_support=Array.map(fun field->Array.to_list field.current)fields in
     List.iter(fun(i,equation)->
       check();
-      let le,numeric,denominator=comparison equation in
+      let le,numeric,denominator=comparison ~place:net.places.(i).id equation in
       let divided=lazy(let bits,_=Lazy.force numeric in divide_bits bits denominator) in
       now.(i)<-lazy(fst (Lazy.force divided));
       let place_le limit=le (Z.mul limit denominator) in
@@ -452,15 +490,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let events=Array.mapi(fun ti (tr:Petri.transition)->check();
       if reduction.disabled_transitions.(ti) then
         {update=Local_relation(paired_transfer []);read_support=[];write_set=[];relation=f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
-      else
-      let guard=all(Array.to_list(Array.mapi(fun i pre->not'(place_le i (Z.pred pre)))tr.pre)) in
+      else begin
+      Option.iter(fun _->active_event:=Some(ti,tr.id))profile_events;
+      let predicates=time_event "guard_predicates" (fun()->
+        Array.to_list(Array.mapi(fun i pre->not'(place_le i (Z.pred pre)))tr.pre)) in
+      let guard=time_event "guard_conjunction" (fun()->all predicates) in
       let simple=layout.compact && Array.for_all Option.is_some layout.assignments.(ti) in
       let changed=if layout.compact && not simple then layout.affected.(ti) else Layout.affected_groups groups tr in
       let affected=List.concat_map(fun gi->Array.to_list groups.(gi).places)changed in
-      let overflow=guard &&& any(Array.to_list(Array.mapi(fun i pre->let delta=Z.sub tr.post.(i)pre in
-        if Z.sign delta>0 && not reduction.invariant_bounds.(i) then not'(place_le i (Z.sub reduction.bounds.(i)delta)) else f)tr.pre)) in
+      let overflow=time_event "overflow" (fun()->guard &&& any(Array.to_list(Array.mapi(fun i pre->let delta=Z.sub tr.post.(i)pre in
+        if Z.sign delta>0 && not reduction.invariant_bounds.(i) then not'(place_le i (Z.sub reduction.bounds.(i)delta)) else f)tr.pre))) in
       let read_support=Array.to_list(Array.mapi(fun i pre->if Z.sign pre>0 || not(Z.equal pre tr.post.(i)) then token_support.(i) else [])tr.pre) |> List.concat |> unique in
-      let update,write_set,relation=
+      let update,write_set,relation=time_event "update_relation" (fun()->
         if simple then begin
           let assignments=Array.to_list(Array.mapi(fun gi assignment->match Option.get assignment with
             | Layout.Values values->List.map(fun (i,n)->fields.(i).current,value config fields.(i).current n)values
@@ -470,7 +511,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let assigned=all(List.map snd assignments) in
           Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},write_set,f
         end else begin
-          let frame=if layout.shared_temporaries then Layout.frame layout ~changed else stable in
+          let frame=if layout.shared_temporaries then Layout.frame ?interleaved layout ~changed else stable in
           let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))changed in
           let movement=if layout.shared_temporaries then begin
             let from_stable bits=Array.to_list(Array.map2 pair_bits stable.source bits) |> List.concat in
@@ -498,16 +539,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let relation=all constraints in
           let relation=if local then relation else guard &&& not' overflow &&& relation in
           Local_relation movement,write_set,relation
-        end in
+        end) in
       let level=List.fold_left max 0 write_set in
+      Option.iter(fun _->incr completed_events;event_sample "event_complete" [];active_event:=None)profile_events;
       {update;read_support;write_set;id=tr.id;guard;overflow;affected;level;relation}
+      end
     )net.transitions in
     mark "events";
     let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
     {preparation_timings=List.rev !preparation_timings;event_groups=[||];relation_partitions=None;explore_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
-  let compile_raw ?check ?progress ?floor_bounds net config =
-    if config.Config.reduction="structural" && config.encoding<>"nupn" then compile_reduced ?check ?progress ?floor_bounds net config
+  let compile_raw ?check ?progress ?profile_events ?floor_bounds net config =
+    if config.Config.reduction="structural" && config.encoding<>"nupn" then compile_reduced ?check ?progress ?profile_events ?floor_bounds net config
     else compile_legacy ?check ?floor_bounds net config
   let full_relation model e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
@@ -543,25 +586,32 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     match model.reduction with
     | None->predecessors
     | Some _->predecessors &&& event.guard &&& not' event.overflow
-  type bfs_timing={mutable calls:int;mutable seconds:float}
+  type bfs_timing={name:string;mutable calls:int;mutable seconds:float}
   type bfs_profile={and_exists:bfs_timing;unions:bfs_timing;overflow_checks:bfs_timing;
+                    rename:bfs_timing;domain_filter:bfs_timing;frontier_filter:bfs_timing;
                     started:float;mutable next_sample:float;sample:(string * Yojson.Safe.t) list -> unit}
   let create_bfs_profile sample =
-    let counter ()={calls=0;seconds=0.} in
+    let counter name={name;calls=0;seconds=0.} in
     let started=Unix.gettimeofday() in
-    {and_exists=counter();unions=counter();overflow_checks=counter();started;next_sample=started;sample}
-  let sample_bfs_profile profile now =
-    let json c=`Assoc["calls",`Int c.calls;"seconds",`Float c.seconds] in
+    {and_exists=counter "and_exists";unions=counter "unions";overflow_checks=counter "overflow";
+     rename=counter "rename";domain_filter=counter "domain_filter";frontier_filter=counter "frontier_filter";
+     started;next_sample=started;sample}
+  let sample_bfs_profile ?active profile now =
+    let json c=c.name,`Assoc["calls",`Int c.calls;"seconds",`Float c.seconds] in
     profile.next_sample<-now+.5.;
-    profile.sample ["profiled_seconds",`Float(now-.profile.started);
-      "and_exists",json profile.and_exists;"unions",json profile.unions;"overflow",json profile.overflow_checks]
+    let active=match active with None->`Null | Some name->`String name in
+    profile.sample (("profiled_seconds",`Float(now-.profile.started))::("active_operation",active)::
+      List.map json [profile.and_exists;profile.unions;profile.overflow_checks;
+                     profile.rename;profile.domain_filter;profile.frontier_filter])
   let measure_bfs profile select f =
     match profile with None->f ()
     | Some profile->
+      let counter=select profile in
+      let now=Unix.gettimeofday() in
+      if now>=profile.next_sample then sample_bfs_profile ~active:counter.name profile now;
       let start=Unix.gettimeofday() in
       let result=f () in
       let now=Unix.gettimeofday() in
-      let counter=select profile in
       counter.calls<-counter.calls+1;
       counter.seconds<-counter.seconds+.(now-.start);
       if now>=profile.next_sample then sample_bfs_profile profile now;
@@ -582,18 +632,27 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let result=match model.relation_partitions with
     | Some partitions->
       let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
-      grouped ~combine model.config.group (fun (movement,relation)->
+      let shared_frame=model.config.relation="groups-fixed-mask" in
+      let rename movement states=
+        measure_bfs profile (fun p->p.rename) (fun()->remap movement.leave_target states) in
+      let successors=grouped ~combine model.config.group (fun (movement,relation)->
         model.metrics.images<-model.metrics.images+1;
         let image=measure_bfs profile (fun p->p.and_exists) (fun()->and_exists movement.source states relation) in
-        let out=remap movement.leave_target image in
-        observe model out;out) partitions
+        let out=if shared_frame then image else rename movement image in
+        observe model out;out) partitions in
+      (* A common target frame makes renaming distribute over the union. *)
+      (match partitions with
+       | (movement,_)::_ when shared_frame->rename movement successors
+       | _->successors)
     | None when model.config.relation="global"->begin
       model.metrics.images<-model.metrics.images+1;full_image model (Lazy.force model.global) states
     end
     | None->any(Array.to_list(Array.map(fun group->grouped model.config.group(fun e->
       let out=image model e states in observe model out;out)(Array.to_list group))model.event_groups)) in
     observe model result;result
-  let post ?profile model states=domain model &&& post_valid ?profile model (states &&& domain model)
+  let post ?profile model states=
+    let filter states=measure_bfs profile (fun p->p.domain_filter) (fun()->states &&& domain model) in
+    filter(post_valid ?profile model (filter states))
   let pre model states=
     let states=states &&& domain model in
     domain model &&& (match model.relation_partitions with
@@ -787,9 +846,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let relation_partitions=if Config.groups_relation model.config then
       Some(build_relation_partitions ~check model explore_events) else None in
     {model with events;explore_events;event_groups;relation_partitions}
-  let compile ?check ?(progress=(fun _->())) ?floor_bounds net config =
+  let compile ?check ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
     progress "legacy";
-    let model=compile_raw ?check ~progress ?floor_bounds net config in
+    let model=compile_raw ?check ~progress ?profile_events ?floor_bounds net config in
     progress "grouping";
     let start=Unix.gettimeofday() in
     let configured=configure_events ?check model in
@@ -857,7 +916,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let successors=match model.reduction with
           | None->post ?profile model source
           | Some _->post_valid ?profile model source in
-        let next=successors &&& not' !reached in
+        let next=measure_bfs profile (fun p->p.frontier_filter) (fun()->successors &&& not' !reached) in
         reached:=measure_bfs profile (fun p->p.unions) (fun()-> !reached ||| next);
         frontier:=next
       done; !reached
