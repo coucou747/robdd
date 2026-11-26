@@ -642,6 +642,39 @@ Les 46 contre-exemples des cinq réussites ont été rejoués. Les
 16 verdicts de FireWire concordent avec la référence disponible.
 [Reprise des neuf cas](runs/symbolic-ltl-property-retries-240s-v1/summary.json) · [Vérification des témoins](runs/symbolic-ltl-property-retries-240s-v1/verified-witnesses.json)
 
+Un état acceptant de Büchi dont les boucles couvrent tous les
+marquages atteignables accepte toute continuation. Le moteur essaie
+de l’atteindre par BFS dans le produit. Si tous les états acceptants
+ont cette structure, l’accessibilité suffit pour le verdict. Sinon,
+une tentative bornée précède le point fixe général. Un contre-exemple
+conserve sa séquence de tirs et son cycle.
+
+`MCC_PROFILE_LTL=1` enregistre les mesures par formule dans
+`ltl-profile.json`, dont les atomes, les gardes de l’automate, les
+images, les prédécesseurs et la reconstruction du témoin.
+`MCC_LTL_ACCEPTING_SINK=0` permet de mesurer le point fixe général
+sur la même entrée.
+
+- SwimmingPool tranche la formule 00 en **0,11 s**, puis expire sur
+  la formule 03 à 240 s. [Profil de SwimmingPool](runs/ltl-sink-shortcut-240s-v1/trial-00001/ltl-profile.json)
+- ResIsolation expire dans le BFS sur l’examen complet à 240 s. Sur
+  la formule 06 seule, la décision et le témoin prennent **4,59 s**
+  avec le raccourci et **23,25 s** avec le point fixe. Les deux
+  verdicts sont faux et les deux témoins ont été rejoués.
+  [Comparaison sur ResIsolation](runs/resisolation-ltl-06-ab-v1/summary.json)
+- GPUForwardProgress rend ses 16 verdicts en **491,63 s** sous
+  le budget de 900 s. La formule 03 prend **7,69 s** et la 00
+  **125,05 s**, dont **124,34 s** dans les prédécesseurs.
+  [Profil de GPUForwardProgress](runs/ltl-product-profile-900s-v1/trial-00001/ltl-profile.json)
+- UtilityControlRoom termine la formule 00 en **306,80 s**, dont
+  **297,30 s** dans les prédécesseurs et **1,16 s** pour les atomes
+  et les gardes de l’automate. Le raccourci a pris **5,92 s** dans
+  les images avant le retour au point fixe général. L’essai expire à
+  900 s sur la formule 01. À son dernier relevé, cette formule
+  cumule **321,37 s** dans les prédécesseurs sur **327,73 s**.
+  Le pic mémoire de l’essai est de **13,34 Gio**.
+  [Profil d’UtilityControlRoom](runs/ltl-product-profile-900s-v1/trial-00002/ltl-profile.json)
+
 ### Autres blocages observés dans les 13 reprises
 
 Sur TwoPhaseLocking, le profil BFS à 300 s cumule environ 291 s dans
@@ -664,13 +697,14 @@ de la campagne de 16 h.
    timeouts sous le budget de référence avant de les classer comme
    blocages persistants.
    [Campagne de 16 h](runs/autostrat-2026-16h-v1/summary.json) · [Reprise d’une heure](runs/autostrat-retries-1h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml)
-2. **Mesurer les quatre produits LTL qui expirent à 240 s.** Les
-   reprendre avec un budget plus long et conserver un relevé par
-   formule. Sur UtilityControlRoom et SwimmingPool, mesurer d’abord
-   le coût des prédécesseurs et des points fixes de la formule 00.
-   Sur GPUForwardProgress et ResIsolation, mesurer le coût cumulé des
-   formules déjà traitées avant d’isoler les formules 03 et 06.
-   [Rapport de la reprise LTL](runs/symbolic-ltl-property-retries-240s-v1/summary.json)
+2. **Réduire le coût des prédécesseurs du produit LTL.** Les premiers
+   profils à 900 s montrent que ce calcul domine les formules 00 et 01
+   d’UtilityControlRoom. Mesurer la taille des ensembles en entrée et
+   en sortie de chaque prédécesseur, puis tester l’intégration des
+   gardes de Büchi au calcul de ces ensembles. Garder la formule 03
+   de SwimmingPool comme second témoin. GPUForwardProgress passe
+   avec 900 s et peut servir à contrôler les verdicts.
+   [Reprises profilées à 900 s](runs/ltl-product-profile-900s-v1/summary.json)
 3. **Mesurer le travail restant après le renommage par tour.** Le profil
    à masque fixe réunit désormais les images dans leur cadre de sortie
    commun avant de les renommer. À quatre minutes, le temps mesuré du

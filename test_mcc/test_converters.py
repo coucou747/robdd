@@ -88,6 +88,34 @@ class Converters(unittest.TestCase):
    self.assertEqual(path['steps'][0]['transition'],'go')
    self.assertTrue(all(step['transition'] is None for step in path['steps'][1:]))
    self.assertGreater(path['loop_start'],0)
+
+ def test_ltl_accepting_sink_reachability(self):
+  with tempfile.TemporaryDirectory() as d:
+   properties=pathlib.Path(d,'properties.xml')
+   properties.write_text('''<property-set>
+<property><id>go-always</id><formula><all-paths><globally><is-fireable><transition>go</transition></is-fireable></globally></all-paths></formula></property>
+<property><id>some-always</id><formula><all-paths><globally><is-fireable><transition>go</transition><transition>back</transition></is-fireable></globally></all-paths></formula></property>
+</property-set>''')
+   args=[EXE,'--child','data_mcc/fixtures/cycle.pnml','--workers','1',
+         '--exam','LTLFireability','--properties',str(properties)]
+   env={**os.environ,'MCC_RUN_DIR':d,'MCC_PROFILE_LTL':'1','MCC_LTL_ACCEPTING_SINK':'1'}
+   result=json.loads(subprocess.check_output(args,env=env))['result']
+   self.assertEqual(result['verdicts'],{'go-always':False,'some-always':True})
+   profile=json.loads(pathlib.Path(d,'ltl-profile.json').read_text())
+   self.assertEqual(profile['completed'][0]['method'],'accepting_sink')
+   self.assertGreater(profile['completed'][0]['forward_rounds'],0)
+   self.assertEqual(profile['completed'][0]['fixpoint_iterations'],0)
+   path=result['ltl']['counterexamples']['go-always']
+   state='p'
+   visited=[]
+   for step in path['steps']:
+    self.assertEqual(step['transition'],'go' if state=='p' else 'back')
+    visited.append((state,step['automaton_source']))
+    state='q' if state=='p' else 'p'
+   self.assertEqual((state,path['steps'][-1]['automaton_target']),visited[path['loop_start']])
+   env['MCC_LTL_ACCEPTING_SINK']='0'
+   fallback=json.loads(subprocess.check_output(args,env=env))['result']
+   self.assertEqual(fallback['verdicts'],result['verdicts'])
 if __name__=='__main__':
  if not all(os.environ.get(k) for k in ['MCC_SPOT','MCC_UNFOLDER']):raise SystemExit('set MCC_SPOT and MCC_UNFOLDER to the pinned binaries')
  unittest.main()

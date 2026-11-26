@@ -326,7 +326,11 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
      let ltl_progress step=progress "properties" (Some step) in
-     let verdicts,diagnostics=Temporal.solve ~check ~progress:ltl_progress model reached path in
+     let profile=if Sys.getenv_opt "MCC_PROFILE_LTL"=Some "1" then
+       let checkpoint=Progress.create ~filename:"ltl-profile.json" ~started:start () in
+       Some(fun details->checkpoint ~details "properties" (Some "ltl"))
+       else None in
+     let verdicts,diagnostics=Temporal.solve ~check ~progress:ltl_progress ?profile model reached path in
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in

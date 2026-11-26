@@ -52,12 +52,14 @@ let terminating ~check (net:Petri.t) =
   not !changed || pass (remaining-1) in
  Array.length net.transitions<=4096 && pass 16
 
+type measurement = { name:string; mutable calls:int; mutable seconds:float }
+
 module Make(B:Robdds.Intf.S with type var=int) = struct
  module S=Symbolic.Make(B)
  module P=Property.Make(B)
  open B
 
- let solve ~check ~progress model reached properties =
+ let solve ~check ~progress ?profile model reached properties =
   let open Yojson.Safe.Util in
   progress "ltl_automata";
   let compiled=compile ~check properties in
@@ -100,10 +102,40 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    Seq.init 256 (fun _->play 64 (Petri.initial net) [])
    |> Seq.filter_map Fun.id |> Seq.memoize) in
 
+  let completed=ref [] in
   let verify query =
    let id=member "id" query |> to_string in
    progress ("ltl_product "^id);
-   let atoms=member "atoms" query |> to_list |> List.map(fun json->predicate(atom json)) |> Array.of_list in
+   let started=Unix.gettimeofday() and next_sample=ref 0. in
+   let metric name={name;calls=0;seconds=0.} in
+   let atoms_cost=metric "atoms" and labels_cost=metric "labels"
+   and pre_cost=metric "petri_pre" and post_cost=metric "petri_post"
+   and witness_cost=metric "witness" in
+   let forward_rounds=ref 0 and backward_rounds=ref 0 and fixpoints=ref 0 in
+   let method_used=ref "buchi_fixpoint" in
+   let stats now =
+    let counters=List.map(fun m->m.name,`Assoc["calls",`Int m.calls;"seconds",`Float m.seconds])
+      [atoms_cost;labels_cost;pre_cost;post_cost;witness_cost] in
+    ["id",`String id;"seconds",`Float(now-.started);"method",`String !method_used;
+     "forward_rounds",`Int !forward_rounds;"backward_rounds",`Int !backward_rounds;
+     "fixpoint_iterations",`Int !fixpoints] @ counters in
+   let sample now operation =
+    Option.iter(fun emit->
+      next_sample:=now+.3.;
+      emit ["current",`Assoc(("active_operation",`String operation)::stats now);
+            "completed",`List(List.rev !completed)])profile in
+   let measure counter f =
+    match profile with
+    | None->f()
+    | Some _->
+      let before=Unix.gettimeofday() in
+      if before>= !next_sample then sample before counter.name;
+      let result=f() in
+      counter.calls<-counter.calls+1;
+      counter.seconds<-counter.seconds+.Unix.gettimeofday()-.before;
+      result in
+   let atoms=measure atoms_cost (fun()->
+     member "atoms" query |> to_list |> List.map(fun json->predicate(atom json)) |> Array.of_list) in
    let rec label = function
     | `List[`String "constant";`Bool value] -> if value then reached else f
     | `List[`String "ap";`String name] ->
@@ -113,12 +145,12 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     | `List[`String "and";a;b] -> label a &&& label b
     | `List[`String "or";a;b] -> label a ||| label b
     | _ -> fail Internal_error "invalid Büchi label" in
-   let edges=member "edges" query |> to_list |> List.map(fun row->
+   let edges=measure labels_cost (fun()->member "edges" query |> to_list |> List.map(fun row->
      to_list row |> List.filter_map(function
       | `List[guard;`Int target] ->
         let source=label guard in
         if equals source f then None else Some(source,target)
-      | _ -> fail Internal_error "invalid Büchi edge")) |> Array.of_list in
+      | _ -> fail Internal_error "invalid Büchi edge")) |> Array.of_list) in
    let accepting=Array.make (Array.length edges) false in
    List.iter(fun q->accepting.(to_int q)<-true)(member "accepting" query |> to_list);
    let start=member "start" query |> to_int in
@@ -131,7 +163,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | Some(_,value) -> value
      | None ->
        check();
-       let value=step set in
+       let value=measure pre_cost (fun()->step set) in
        memo:=(set,value)::!memo;
        value in
     let incoming=Array.map(fun states->lazy(cached states))target in
@@ -143,6 +175,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     let seen=ref seed and frontier=ref seed in
     while not(empty !frontier) do
      check();
+     incr backward_rounds;
      extend !frontier;
      if stop !frontier then frontier:=Array.map(fun _->f)region
      else begin
@@ -158,6 +191,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let has_initial region=intersects model.initial region.(start) in
    let rec winning ~admissible ~step region =
     if not(admissible region) then None else
+    let ()=incr fixpoints in
     let pre=predecessor step region in
     let seed=Array.mapi(fun q states->if accepting.(q) then states &&& pre q else f)region in
     let next=backward ~extend:ignore ~step region seed in
@@ -218,8 +252,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     done;
     `Assoc["loop_start",`Int(Option.get !loop);"steps",`List(List.rev !steps)] in
    let from_initial region approach repeat =
-    counterexample ~initial_state:start ~initial_point:model.initial
-      ~initial_marking:(Petri.initial model.net) ~prefix:[] region approach repeat in
+    measure witness_cost (fun()->counterexample ~initial_state:start ~initial_point:model.initial
+      ~initial_marking:(Petri.initial model.net) ~prefix:[] region approach repeat) in
    let witness_on_path region (path,terminal,point) =
     (* Only keep automaton edges on this concrete path, working backwards
        from the Büchi states that accept at its terminal marking. *)
@@ -237,9 +271,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       let target=Option.get successors.(q) in
       target,step_json q (Some firing) target::prefix)(start,[])steps in
     Some(q,List.rev prefix,terminal,point) in
-   let witness =
-    if not(List.exists(fun (guard,_)->intersects model.initial guard)edges.(start)) then None
-    else if terminal_cycles then begin
+   let buchi_witness () =
+    if terminal_cycles then begin
+      method_used:="terminal_cycles";
       (* Every infinite path in the ranked net stutters at a deadlock. *)
       let terminal=Array.map(fun _->Lazy.force deadlocks)edges in
       let stay=Fun.id in
@@ -250,15 +284,61 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         let _,repeat=layers ~step:stay region target in
         (match Seq.find_map (witness_on_path region) (Lazy.force sampled_paths) with
          | Some(q,prefix,marking,point) ->
-           Some(counterexample ~initial_state:q ~initial_point:point ~initial_marking:marking
-             ~prefix region repeat repeat)
+           Some(measure witness_cost (fun()->
+             counterexample ~initial_state:q ~initial_point:point ~initial_marking:marking
+               ~prefix region repeat repeat))
          | None ->
            let reached,approach=layers ~stop:has_initial ~step:petri_pre universe target in
            if has_initial reached then Some(from_initial region approach repeat) else None)
     end else
+      let ()=method_used:="buchi_fixpoint" in
       Option.map(fun region->
         let _,ranks=layers ~step:petri_pre region (accept_in region) in
         from_initial region ranks ranks)(winning ~admissible:has_initial ~step:petri_pre universe) in
+   let sink_witness () =
+    let sinks=Array.mapi(fun q outgoing->
+      accepting.(q) && equals reached
+        (S.any (List.filter_map(fun (guard,dst)->if dst=q then Some guard else None)outgoing)))edges in
+    if terminal_cycles || not(Array.exists Fun.id sinks) || Sys.getenv_opt "MCC_LTL_ACCEPTING_SINK"=Some "0"
+    then buchi_witness () else begin
+      method_used:="accepting_sink";
+      let complete=Array.for_all2 (fun accepts sink->not accepts || sink)accepting sinks in
+      let region=Array.map(fun sink->if sink then reached else f)sinks in
+      let initial=Array.mapi(fun q _->if q=start then model.initial else f)edges in
+      let deadline=Unix.gettimeofday()+.5. in
+      let post source =
+        if equals source f then f else
+        measure post_cost (fun()->reached &&& (S.post model source ||| (source &&& Lazy.force deadlocks))) in
+      let rec search seen frontier history =
+        check();
+        let hit=Array.mapi(fun q set->if sinks.(q) then set else f)frontier in
+        if not(empty hit) then begin
+          let _,approach=List.fold_left(fun (target,layers) layer->
+            let pre=predecessor petri_pre target in
+            let sources=Array.mapi(fun q set->if equals set f then f else set &&& pre q)layer in
+            sources,sources::layers)(hit,[hit])history in
+          Some(from_initial region (Array.of_list(List.rev approach)) [|region|])
+        end else if empty frontier then
+          if complete then None else buchi_witness ()
+        else if not complete && Unix.gettimeofday()>=deadline then buchi_witness ()
+        else begin
+          incr forward_rounds;
+          let next=Array.map(fun _->f)edges in
+          Array.iteri(fun q sources->
+            if not(equals sources f) then
+              List.iter(fun (label,dst)->next.(dst)<-next.(dst) ||| post(sources &&& label))edges.(q))frontier;
+          Array.iteri(fun q set->next.(q)<-set &&& not' seen.(q))next;
+          search (Array.mapi(fun q set->set ||| next.(q))seen) next (frontier::history)
+        end in
+      search initial initial []
+    end in
+   let witness =
+    if not(List.exists(fun (guard,_)->intersects model.initial guard)edges.(start)) then begin
+      method_used:="no_initial_edge";None
+    end else sink_witness () in
+   Option.iter(fun emit->
+     completed:=`Assoc(("verdict",`Bool(Option.is_none witness))::stats (Unix.gettimeofday()))::!completed;
+     emit ["current",`Null;"completed",`List(List.rev !completed)])profile;
    match witness with
    | None -> id,`Bool true,None
    | Some path -> id,`Bool false,Some path in
