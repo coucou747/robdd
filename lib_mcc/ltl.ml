@@ -1,20 +1,273 @@
-let solve ~check ~progress ~variables ~bound net properties =
- progress "ltl_explicit_graph";
- let graph=Explicit.explore ~check ~bound net in
- progress "ltl_graph_export";
- let input=Filename.temp_file "mcc-ltl" ".json" and output=Filename.temp_file "mcc-ltl-result" ".json" in
- Fun.protect ~finally:(fun()->Sys.remove input;Sys.remove output) (fun()->
-  let data=`Assoc["variables",`Int variables;"places",`List(Array.to_list(Array.map(fun (p:Petri.place)->`String p.id) net.Petri.places));
-   "transitions",`List(Array.to_list(Array.map(fun (tr:Petri.transition)->`String tr.id)net.transitions));
-   "states",`List(Array.to_list(Array.map(fun m->`List(Array.to_list(Array.map(fun n->`String(Z.to_string n))m)))graph.states));
-   "edges",`List(Array.to_list(Array.map(fun es->`List(List.map(fun (tr,i)->`List[`String tr;`Int i])es))graph.edges))] in
-  Yojson.Safe.to_file input data;
-  progress "ltl_product";
+open Status
+
+let compile ~check properties =
+ let output=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "mcc-ltl" ".json" in
+ Fun.protect ~finally:(fun()->Sys.remove output) (fun()->
   let fd=Unix.openfile output [Unix.O_WRONLY;Unix.O_TRUNC] 0o600 in
-  let pid=Unix.create_process "python3" [|"python3";"scripts/mcc_ltl.py";input;properties|] Unix.stdin fd Unix.stderr in
-  Unix.close fd;let _,status=Unix.waitpid [] pid in check();
-  let result=Yojson.Safe.from_file output in
-  match status,Yojson.Safe.Util.member "status" result with
-  | Unix.WEXITED 0,`String "SOLVED" ->(match Yojson.Safe.Util.member "verdicts" result with `Assoc a->a,result | _->Status.fail Internal_error "invalid LTL verdicts")
-  | _,`String "UNSUPPORTED" ->Status.fail Unsupported (Yojson.Safe.Util.member "message" result |> Yojson.Safe.Util.to_string)
-  | _->Status.fail Invalid_input (Yojson.Safe.to_string result))
+  let pid=Fun.protect ~finally:(fun()->Unix.close fd) (fun()->
+    Unix.create_process "python3" [|"python3";"scripts/mcc_ltl.py";properties|] Unix.stdin fd Unix.stderr) in
+  let _,status=Unix.waitpid [] pid in
+  check();
+  match status with
+  | Unix.WEXITED _ ->
+    let json=Yojson.Safe.from_file output in
+    let open Yojson.Safe.Util in
+    (match status,member "status" json with
+     | Unix.WEXITED 0,`String "SOLVED" -> json
+     | _,`String "UNSUPPORTED" -> fail Unsupported (member "message" json |> to_string)
+     | _,`String "INVALID_INPUT" -> fail Invalid_input (member "message" json |> to_string)
+     | _ -> fail Internal_error "invalid LTL compiler result")
+  | _ -> fail Internal_error "LTL compiler interrupted")
+
+let rec integer = function
+ | `List[`String "constant";`String value] -> Property.Constant(Z.of_string value)
+ | `List[`String "tokens";`List ids] -> Property.Tokens(List.map Yojson.Safe.Util.to_string ids)
+ | `List[`String "sum";`List xs] -> Property.Sum(List.map integer xs)
+ | `List[`String "difference";left;right] -> Property.Difference(integer left,integer right)
+ | _ -> fail Internal_error "invalid LTL integer"
+
+let atom = function
+ | `List[`String "true"] -> Property.True
+ | `List[`String "false"] -> Property.False
+ | `List[`String "deadlock"] -> Property.Deadlock
+ | `List[`String "fireable";`List ids] -> Property.Fireable(List.map Yojson.Safe.Util.to_string ids)
+ | `List[`String "le";left;right] -> Property.Le(integer left,integer right)
+ | _ -> fail Internal_error "invalid LTL atom"
+
+(* Find a nonnegative integer ranking, with a bounded search. Every firing
+   must strictly decrease it before we use the result. *)
+let terminating ~check (net:Petri.t) =
+ let weights=Array.make (Array.length net.places) Z.zero in
+ let delta (tr:Petri.transition)=
+  List.fold_left(fun sum (i,d)->Z.add sum (Z.mul weights.(i) d))Z.zero tr.delta in
+ let rec pass remaining =
+  if remaining=0 then false else
+  let changed=ref false in
+  Array.iter(fun (tr:Petri.transition)->
+    check();
+    if Z.sign(delta tr)>=0 then begin
+      changed:=true;
+      List.iter(fun (i,d)->weights.(i)<-Z.max Z.zero (Z.sub weights.(i) d))tr.delta
+    end)net.transitions;
+  not !changed || pass (remaining-1) in
+ Array.length net.transitions<=4096 && pass 16
+
+module Make(B:Robdds.Intf.S with type var=int) = struct
+ module S=Symbolic.Make(B)
+ module P=Property.Make(B)
+ open B
+
+ let solve ~check ~progress model reached properties =
+  let open Yojson.Safe.Util in
+  progress "ltl_automata";
+  let compiled=compile ~check properties in
+  let terminal_cycles=terminating ~check model.S.net in
+  let deadlocks=lazy(S.deadlocks ~check model reached) in
+  let validate=Property.validator model.S.net in
+  let atom_cache=Hashtbl.create 32 in
+  let predicate formula =
+   match Hashtbl.find_opt atom_cache formula with
+   | Some set -> set
+   | None ->
+     validate formula;
+     let set=match formula with
+      | Property.Deadlock -> Lazy.force deadlocks
+      | _ -> P.evaluate ~check model reached formula in
+     Hashtbl.add atom_cache formula set;
+     set in
+  let petri_pre target =
+   if equals target f || equals target reached then target else
+   reached &&& (S.pre model target ||| (target &&& Lazy.force deadlocks)) in
+  let empty product=Array.for_all (equals f) product in
+  let intersects point set=not(equals f (point &&& set)) in
+  let step_json q firing target =
+   `Assoc["transition",(match firing with Some id->`String id | None->`Null);
+          "automaton_source",`Int q;"automaton_target",`Int target] in
+  let sampled_paths=lazy(
+   let net=model.S.net in
+   if Array.length net.transitions>256 || Array.length net.places>256 then Seq.empty else
+   let random=Random.State.make [|1270|] in
+   let events=Array.to_list net.transitions in
+   let rec play remaining marking path =
+    check();
+    let enabled=List.filter(fun tr->Petri.enabled tr marking)events in
+    match enabled with
+    | [] -> Some(path,marking,S.marking model marking)
+    | _ when remaining=0 -> None
+    | _ ->
+      let tr=List.nth enabled (Random.State.int random (List.length enabled)) in
+      play (remaining-1) (Petri.fire tr marking) ((tr.id,S.marking model marking)::path) in
+   Seq.init 256 (fun _->play 64 (Petri.initial net) [])
+   |> Seq.filter_map Fun.id |> Seq.memoize) in
+
+  let verify query =
+   let id=member "id" query |> to_string in
+   progress ("ltl_product "^id);
+   let atoms=member "atoms" query |> to_list |> List.map(fun json->predicate(atom json)) |> Array.of_list in
+   let rec label = function
+    | `List[`String "constant";`Bool value] -> if value then reached else f
+    | `List[`String "ap";`String name] ->
+      if String.length name<2 || name.[0]<>'p' then fail Internal_error "invalid Büchi atom name";
+      atoms.(int_of_string(String.sub name 1 (String.length name-1)))
+    | `List[`String "not";guard] -> reached &&& not'(label guard)
+    | `List[`String "and";a;b] -> label a &&& label b
+    | `List[`String "or";a;b] -> label a ||| label b
+    | _ -> fail Internal_error "invalid Büchi label" in
+   let edges=member "edges" query |> to_list |> List.map(fun row->
+     to_list row |> List.filter_map(function
+      | `List[guard;`Int target] ->
+        let source=label guard in
+        if equals source f then None else Some(source,target)
+      | _ -> fail Internal_error "invalid Büchi edge")) |> Array.of_list in
+   let accepting=Array.make (Array.length edges) false in
+   List.iter(fun q->accepting.(to_int q)<-true)(member "accepting" query |> to_list);
+   let start=member "start" query |> to_int in
+   (* An automaton edge consumes the label of the source marking. A slice
+      contains the markings for one automaton state, without extra BDD bits. *)
+   let predecessor step target =
+    let memo=ref [] in
+    let cached set =
+     match List.find_opt(fun (key,_)->equals key set) !memo with
+     | Some(_,value) -> value
+     | None ->
+       check();
+       let value=step set in
+       memo:=(set,value)::!memo;
+       value in
+    let incoming=Array.map(fun states->lazy(cached states))target in
+    fun q->List.fold_left(fun set (guard,dst)->set ||| (guard &&& Lazy.force incoming.(dst)))f edges.(q) in
+   let accept_in region=Array.mapi(fun q states->if accepting.(q) then states else f)region in
+   (* Least fixed point for reaching the seed along edges inside the current
+      approximation. Only the newly discovered layer needs a predecessor. *)
+   let backward ?(stop=fun _->false) ~extend ~step region seed =
+    let seen=ref seed and frontier=ref seed in
+    while not(empty !frontier) do
+     check();
+     extend !frontier;
+     if stop !frontier then frontier:=Array.map(fun _->f)region
+     else begin
+       let pre=predecessor step !frontier in
+       let next=Array.mapi(fun q states->states &&& not'(!seen).(q) &&& pre q)region in
+       seen:=Array.mapi(fun q states->states ||| next.(q))!seen;
+       frontier:=next
+     end
+    done;
+    !seen in
+   (* Greatest fixed point of states that can reach an accepting state
+      and then take another edge inside the approximation. *)
+   let has_initial region=intersects model.initial region.(start) in
+   let rec winning ~admissible ~step region =
+    if not(admissible region) then None else
+    let pre=predecessor step region in
+    let seed=Array.mapi(fun q states->if accepting.(q) then states &&& pre q else f)region in
+    let next=backward ~extend:ignore ~step region seed in
+    if Array.for_all2 equals region next then Some next else winning ~admissible ~step next in
+   let universe=Array.map(fun _->reached)edges in
+   let layers ?stop ~step region seed =
+    let frontiers=ref [] in
+    let seen=backward ?stop ~extend:(fun layer->frontiers:=layer::!frontiers) ~step region seed in
+    seen,Array.of_list(List.rev !frontiers) in
+
+   let counterexample ~initial_state ~initial_point ~initial_marking ~prefix region approach repeat =
+    progress ("ltl_counterexample "^id);
+    let layers=ref approach in
+    let rank q point =
+     let rec find i =
+      if i=Array.length !layers then fail Internal_error "Büchi witness has no accepting continuation";
+      if intersects point (!layers).(i).(q) then i else find (i+1) in
+     find 0 in
+    let successor q point marking goal =
+     let choices=List.filter(fun (guard,dst)->intersects point guard && not(equals f goal.(dst)))edges.(q) in
+     let choose next =
+      let encoded=S.marking model next in
+      if equals encoded f then fail Internal_error "Büchi witness left the encoded domain";
+      List.find_map(fun (_,dst)->if intersects encoded goal.(dst) then Some(dst,encoded,next) else None)choices in
+     let enabled=ref false in
+     let firing=Array.find_map(fun (tr:Petri.transition)->
+       check();
+       if Petri.enabled tr marking then begin
+        enabled:=true;
+        Option.map(fun step->Some tr.id,step)(choose(Petri.fire tr marking))
+       end else None)model.net.transitions in
+     match firing with
+     | Some step->step
+     | None when not !enabled ->
+       (match choose marking with
+        | Some step->None,step
+        | None->fail Internal_error "missing Büchi deadlock step")
+     | None->fail Internal_error "missing Büchi firing" in
+    let q=ref initial_state and point=ref initial_point and marking=ref initial_marking in
+    let depth=ref(rank !q !point) in
+    let visited=Hashtbl.create 16 and steps=ref(List.rev prefix)
+    and index=ref(List.length prefix) and loop=ref None in
+    while Option.is_none !loop do
+     check();
+     match if !depth=0 then Hashtbl.find_opt visited (!q,!marking) else None with
+     | Some from -> loop:=Some from
+     | None ->
+       if !depth=0 then Hashtbl.add visited (!q,!marking) !index;
+       let goal=if !depth=0 then region else (!layers).(!depth-1) in
+       let firing,(target,encoded,next)=successor !q !point !marking goal in
+       steps:=step_json !q firing target::!steps;
+       incr index;
+       if !depth=0 then begin
+         layers:=repeat;
+         depth:=rank target encoded
+       end else decr depth;
+       q:=target;point:=encoded;marking:=next
+    done;
+    `Assoc["loop_start",`Int(Option.get !loop);"steps",`List(List.rev !steps)] in
+   let from_initial region approach repeat =
+    counterexample ~initial_state:start ~initial_point:model.initial
+      ~initial_marking:(Petri.initial model.net) ~prefix:[] region approach repeat in
+   let witness_on_path region (path,terminal,point) =
+    (* Only keep automaton edges on this concrete path, working backwards
+       from the Büchi states that accept at its terminal marking. *)
+    let suffix=Array.map(fun set->intersects point set)region in
+    if not(Array.exists Fun.id suffix) then None else
+    let viable,steps=List.fold_left(fun (suffix,steps) (firing,source)->
+      check();
+      let successors=Array.map(fun outgoing->
+        List.find_map(fun (guard,target)->
+          if suffix.(target) && intersects source guard then Some target else None)outgoing)edges in
+      Array.map Option.is_some successors,(firing,successors)::steps)
+      (suffix,[])path in
+    if not viable.(start) then None else
+    let q,prefix=List.fold_left(fun (q,prefix) (firing,successors)->
+      let target=Option.get successors.(q) in
+      target,step_json q (Some firing) target::prefix)(start,[])steps in
+    Some(q,List.rev prefix,terminal,point) in
+   let witness =
+    if not(List.exists(fun (guard,_)->intersects model.initial guard)edges.(start)) then None
+    else if terminal_cycles then begin
+      (* Every infinite path in the ranked net stutters at a deadlock. *)
+      let terminal=Array.map(fun _->Lazy.force deadlocks)edges in
+      let stay=Fun.id in
+      match winning ~admissible:(fun region->not(empty region)) ~step:stay terminal with
+      | None -> None
+      | Some region ->
+        let target=accept_in region in
+        let _,repeat=layers ~step:stay region target in
+        (match Seq.find_map (witness_on_path region) (Lazy.force sampled_paths) with
+         | Some(q,prefix,marking,point) ->
+           Some(counterexample ~initial_state:q ~initial_point:point ~initial_marking:marking
+             ~prefix region repeat repeat)
+         | None ->
+           let reached,approach=layers ~stop:has_initial ~step:petri_pre universe target in
+           if has_initial reached then Some(from_initial region approach repeat) else None)
+    end else
+      Option.map(fun region->
+        let _,ranks=layers ~step:petri_pre region (accept_in region) in
+        from_initial region ranks ranks)(winning ~admissible:has_initial ~step:petri_pre universe) in
+   match witness with
+   | None -> id,`Bool true,None
+   | Some path -> id,`Bool false,Some path in
+
+  let results=member "automata" compiled |> to_list |> List.map verify in
+  let verdicts=List.map(fun (id,value,_)->id,value)results in
+  let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
+  verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
+    "required_variables",`Int model.required_variables;"converter",member "converter" compiled;
+    "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
+    "counterexamples",`Assoc witnesses]
+end

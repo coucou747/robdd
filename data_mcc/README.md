@@ -582,7 +582,30 @@ Sur Solitaire en `LTLFireability`, le rejeu termine les 22 tours
 symboliques en 168 s environ. Le profil cumule 84 s d’images locales et
 75 s d’unions. Le solveur passe ensuite à la construction d’un second
 graphe, explicite, avant le produit avec l’automate LTL.
-[Profil de Solitaire](runs/exploration-retries-900s-v1/trial-00001/bfs-profile.json)
+[Profil historique de Solitaire](runs/exploration-retries-900s-v1/trial-00001/bfs-profile.json)
+
+Le produit de Büchi réutilise maintenant le ROBDD des marquages
+atteignables. Chaque état de l’automate possède un ensemble de
+marquages. Les prédécesseurs symboliques permettent de trouver ceux
+depuis lesquels un cycle acceptant est accessible. Sur un réseau où
+une somme pondérée non négative de jetons diminue strictement à chaque
+tir, les cycles du produit sont cherchés aux blocages, puis le produit
+remonte jusqu’au marquage initial. La vérification contrôle la
+décroissance sur toutes les transitions avant d’utiliser ce raccourci.
+Sur les petits réseaux où cette décroissance est établie, quelques
+exécutions concrètes peuvent fournir un contre-exemple. En l’absence
+de témoin, le calcul symbolique tranche la formule.
+
+Pour chaque verdict LTL faux, `ltl.counterexamples` fournit la
+séquence des tirs, les états traversés de l’automate et `loop_start`.
+Un tir `null` répète un marquage bloqué. Le dernier pas revient au
+couple marquage–automate situé à `loop_start`.
+
+Solitaire en `LTLFireability` termine ses **16 formules en 147,7 s**
+avec `--auto-strat` et un pic cgroup de **8,76 Gio**. La vérification
+des formules prend **3,94 s**. Les 14 contre-exemples ont été rejoués
+et les deux verdicts vrais vérifiés séparément.
+[Résultat de Solitaire](runs/symbolic-ltl-solitaire-900s-v3/trial-00001/result.json) · [Vérification des verdicts](runs/symbolic-ltl-solitaire-900s-v3/verification.json)
 
 Sur TwoPhaseLocking, le profil BFS à 300 s cumule environ 291 s dans
 les images. À options identiques en passant à `chaining`, l’essai

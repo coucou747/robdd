@@ -39,6 +39,17 @@ class Converters(unittest.TestCase):
  def test_ltl(self):
   r=self.run_model('data_mcc/fixtures/cycle.pnml','--exam','LTLFireability','--properties','data_mcc/fixtures/cycle-ltl.xml')
   self.assertEqual(r['verdicts'],{'repeated':True,'deadlock':False,'next':True})
+  self.assertEqual(r['ltl']['product'],'symbolic')
+  self.assertFalse(r['ltl']['terminal_cycles_only'])
+  self.assertEqual(set(r['ltl']['counterexamples']),{'deadlock'})
+  witness=r['ltl']['counterexamples']['deadlock']
+  marking='p'
+  visited=[]
+  for step in witness['steps']:
+   visited.append((marking,step['automaton_source']))
+   self.assertEqual(step['transition'],'go' if marking=='p' else 'back')
+   marking='q' if marking=='p' else 'p'
+  self.assertEqual((marking,witness['steps'][-1]['automaton_target']),visited[witness['loop_start']])
   with tempfile.TemporaryDirectory() as d:
    model=pathlib.Path(d,'model.pnml');model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'><place id='p'/></page></net></pnml>")
    properties=pathlib.Path(d,'properties.xml');properties.write_text('''<property-set>
@@ -48,6 +59,35 @@ class Converters(unittest.TestCase):
 </property-set>''')
    r=self.run_model(model,'--exam','LTLCardinality','--properties',str(properties))
    self.assertEqual(r['verdicts'],{'next':True,'not-next':False,'globally':True})
+   self.assertTrue(r['ltl']['terminal_cycles_only'])
+   stutter=r['ltl']['counterexamples']['not-next']
+   self.assertTrue(stutter['steps'])
+   self.assertTrue(all(step['transition'] is None for step in stutter['steps']))
+   self.assertEqual(stutter['steps'][stutter['loop_start']]['automaton_source'],
+                    stutter['steps'][-1]['automaton_target'])
+
+ def test_ltl_ranked_prefix_and_wide_backend(self):
+  with tempfile.TemporaryDirectory() as d:
+   model=pathlib.Path(d,'model.pnml')
+   additional=''.join(f"<place id='unused{i}'/>" for i in range(130))
+   model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"
+                    "<place id='p'><initialMarking><text>1</text></initialMarking></place>"
+                    f"{additional}<transition id='go'/><arc id='a' source='p' target='go'/></page></net></pnml>")
+   properties=pathlib.Path(d,'properties.xml')
+   properties.write_text('''<property-set>
+<property><id>now</id><formula><all-paths><is-fireable><transition>go</transition></is-fireable></all-paths></formula></property>
+<property><id>next</id><formula><all-paths><next><is-fireable><transition>go</transition></is-fireable></next></all-paths></formula></property>
+<property><id>eventually</id><formula><all-paths><finally><deadlock/></finally></all-paths></formula></property>
+</property-set>''')
+   r=self.run_model(model,'--exam','LTLFireability','--properties',str(properties),'--reduction','none')
+   self.assertEqual(r['implementation'],'table')
+   self.assertGreater(r['ltl']['required_variables'],256)
+   self.assertEqual(r['verdicts'],{'now':True,'next':False,'eventually':True})
+   self.assertTrue(r['ltl']['terminal_cycles_only'])
+   path=r['ltl']['counterexamples']['next']
+   self.assertEqual(path['steps'][0]['transition'],'go')
+   self.assertTrue(all(step['transition'] is None for step in path['steps'][1:]))
+   self.assertGreater(path['loop_start'],0)
 if __name__=='__main__':
  if not all(os.environ.get(k) for k in ['MCC_SPOT','MCC_UNFOLDER']):raise SystemExit('set MCC_SPOT and MCC_UNFOLDER to the pinned binaries')
  unittest.main()

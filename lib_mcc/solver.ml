@@ -196,6 +196,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    end in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
+   let module Temporal=Ltl.Make(B) in
    let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events ~backend plan net config in check();
    let native_start=if native then Some(Robdds.C68MT.stats()) else None in
    let prepared=Unix.gettimeofday() in
@@ -325,7 +326,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
      let ltl_progress step=progress "properties" (Some step) in
-     let verdicts,diagnostics=Ltl.solve ~check ~progress:ltl_progress ~variables:model.required_variables ~bound:(match model.reduction with None->config.bound | Some r->Array.fold_left Z.max Z.zero r.bounds) net path in
+     let verdicts,diagnostics=Temporal.solve ~check ~progress:ltl_progress model reached path in
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in

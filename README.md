@@ -516,7 +516,7 @@ Le [protocole de canonisation](bench/canonical.md) détaille les relations, la q
 
 `Lib_mcc` et `bin/mcc.exe` appliquent le moteur aux réseaux de Petri PNML. L’interpréteur explicite sert d’oracle ; les explorations symboliques utilisent BFS sur l’ensemble atteint, BFS sur frontière, chaining, worklist de deltas et fermetures par groupes ou niveaux, avec relations locales, partitionnées ou globales selon leur compatibilité.
 
-Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. LTL utilise un automate de Büchi produit par une version figée de Spot, puis un produit explicite. Les réseaux colorés nécessitent une variante P/T officielle vérifiée ou un convertisseur avec correspondance d’identifiants contrôlée.
+Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. Pour LTL, une version figée de Spot produit l’automate de Büchi et le moteur calcule le produit symboliquement par prédécesseurs sur les marquages atteignables. Pour une formule réfutée, le rapport fournit un préfixe et un cycle. Les réseaux colorés nécessitent une variante P/T officielle vérifiée ou un convertisseur avec correspondance d’identifiants contrôlée.
 
 Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` réserve des temporaires fixes tant que le codage tient dans 256 variables. Au-delà, il essaie de les partager entre les transitions. Le nombre de bits temporaires partagés correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
 
@@ -554,7 +554,7 @@ Le chemin positionnel est celui du modèle ; `--properties` désigne les formule
 
 `--auto-strat` choisit le profil d’exploration d’après le modèle et l’examen. Combiner avec `--analyze` pour inspecter le choix avant de lancer la résolution. [Profils automatiques et critères de choix](data_mcc/README.md#quel-profil-lancer-)
 
-Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Le solveur calcule le nombre de variables après réduction et disposition des temporaires à chaque tentative, puis utilise C68MT jusqu’à 256 variables et Table au-delà. `--analyze` affiche le moteur prévu. Table s’exécute sur un seul thread. Le produit de Büchi des examens LTL conserve son plafond propre de 256 variables. [Choisir un profil MCC](data_mcc/README.md#quel-profil-lancer-)
+Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Le solveur calcule le nombre de variables après réduction et disposition des temporaires à chaque tentative, puis utilise C68MT jusqu’à 256 variables et Table au-delà. `--analyze` affiche le moteur prévu. Table s’exécute sur un seul thread. En LTL, chaque état de l’automate a son propre ensemble de marquages dans le moteur choisi. [Choisir un profil MCC](data_mcc/README.md#quel-profil-lancer-)
 
 ### Tests, références et convertisseurs
 
