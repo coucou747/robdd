@@ -424,6 +424,29 @@ Philosophers-10000 passe d’un timeout à 240 s à `OneSafe = true` en
 couvertes par les bornes certifiées. Le solveur n’a construit aucun ROBDD.
 [Reprise à 240 s et 16 Gio](runs/local-invariants-240s-v1/summary.json)
 
+### Fusion des affectations directes
+
+Pour le calcul des successeurs, le moteur regroupe les affectations
+directes qui écrivent les mêmes bits avec les mêmes valeurs. Il réunit
+les conditions de tir, contrôles de débordement inclus, par un `OU`.
+La projection existentielle sur les bits écrits se distribue sur ce
+`OU`. Chaque groupe peut donc calculer une seule image, puis fixer les
+valeurs écrites. Les propriétés qui nomment des transitions, les
+préimages et les témoins de débordement utilisent les événements
+individuels. Le JSON indique le nombre d’événements avant et après
+fusion dans `assignment_fusion`.
+
+Sur le témoin BART-002, les deux versions trouvent exactement les mêmes
+17 424 états, le même nombre de blocages et les mêmes 16 verdicts
+`ReachabilityFireability`. La fusion ramène les images par tour de
+404 à 264.
+
+Sur BART-060, l’essai `ReachabilityCardinality` à 240 s et 16 Gio
+passe de 12 120 à 7 920 images par tour. Le quatrième tour est annoncé
+à 73,2 s après fusion, contre 88,6 s avant. Les deux essais expirent
+en exploration, avec des pics mémoire de 6,02 et 6,16 Gio.
+[Comparaison sur BART-060](runs/assignment-fusion-240s-v1/summary.json)
+
 ## Quoi faire ensuite ?
 
 1. **Mesurer les échecs mémoire après le passage au creux.** La lecture

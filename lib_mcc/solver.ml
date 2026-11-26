@@ -212,7 +212,8 @@ let run_pt ?properties ?generic_formula path config =
      | _->fun _->() in
    let relation_groups=match model.relation_partitions with
      | None->[] | Some groups->["relation_groups",`Int(List.length groups)] in
-   progress ~details:relation_groups "solve" None;
+   let fusion=["assignment_fusion",S.assignment_fusion_json model] in
+   progress ~details:(fusion @ relation_groups) "solve" None;
    let image_cache_profile=
      if native && Sys.getenv_opt "MCC_PROFILE_IMAGE_CACHE"=Some "1" then begin
        let checkpoint=Progress.create ~filename:"image-cache-profile.json" ~started:start () in
@@ -246,7 +247,7 @@ let run_pt ?properties ?generic_formula path config =
      end else None in
    let on_round round=
      if round<=4 || round mod 16=0 then
-       progress ~details:(("symbolic_images",`Int model.metrics.images)::relation_groups) "solve" (Some ("round "^string_of_int round));
+       progress ~details:(("symbolic_images",`Int model.metrics.images)::(fusion @ relation_groups)) "solve" (Some ("round "^string_of_int round));
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
    let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" && Config.groups_relation config then
      let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in

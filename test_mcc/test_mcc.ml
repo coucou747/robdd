@@ -307,6 +307,33 @@ let () =
  print_endline "Direct updates, cases, event orders/groups, bounded delta queue and 200 state variables passed"
 
 let () =
+ let place id initial : Petri.place={id;initial=Z.of_int initial} in
+ let tr id pre post=Petri.transition_of_arrays id (Array.map Z.of_int pre) (Array.map Z.of_int post) in
+ let net={Petri.places=[|place "ready" 1;place "done" 0;place "p" 1;place "q" 1|];
+   transitions=[|tr "via-p" [|1;0;1;0|] [|0;1;1;0|];
+                  tr "via-q" [|1;0;0;1|] [|0;1;0;1|];
+                  tr "reset" [|0;1;0;0|] [|1;0;0;0|];
+                  tr "drop-p" [|0;0;1;0|] [|0;0;0;0|];
+                  tr "drop-q" [|0;0;0;1|] [|0;0;0;0|]|];metadata=[]} in
+ let graph=Explicit.explore ~bound:Z.one net in
+ List.iter(fun strategy->
+   let model=S.compile net {Config.defaults with strategy;workers=1} in
+   assert(Array.length model.events=5);
+   assert(Array.length model.explore_events=5);
+   assert(Array.length model.image_events=4);
+   assert(Array.exists(fun (e:S.event)->e.id="reset")model.image_events);
+   let exact=S.any(Array.to_list(Array.map(S.marking model)graph.states)) in
+   let reached=S.explore model in
+   assert(B.equals reached exact);
+   let after_drop_p=S.marking model (Petri.fire (Petri.transition net "drop-p") (Petri.initial net)) in
+   assert(B.equals B.f (P.evaluate ~check:ignore model after_drop_p (Property.Fireable["via-p"])));
+   assert(B.equals after_drop_p (P.evaluate ~check:ignore model after_drop_p (Property.Fireable["via-q"])));
+   let original=S.any(Array.to_list(Array.map(fun e->S.image model e after_drop_p)model.events)) in
+   assert(B.equals original (S.post model after_drop_p))
+ )["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ print_endline "Fused assignments preserve original fireability and exact forward images"
+
+let () =
  let producers n=
    let places=Array.init n(fun i->{Petri.id="p"^string_of_int i;initial=Z.zero}) in
    let producer id changed =
