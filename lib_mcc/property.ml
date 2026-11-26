@@ -141,7 +141,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     else S.multiply_bits (Z.numbits maximum) normalized coefficient) in
   minimum,{maximum;bits}
 
- let compile_linear model exclusive reduction reached (offset,terms) =
+ let compile_linear model exclusive reduction (offset,terms) =
   let total=ref offset and summands=ref [] in
   let push (minimum,term) =
     total:=Z.add !total minimum;
@@ -160,18 +160,49 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   Hashtbl.to_seq grouped |> List.of_seq |> List.sort compare |> List.iter(fun (gi,weights)->
     let group=(Option.get reduction).Reduction.groups.(gi) in
     push(group_summand model group (List.rev weights)));
-  let limit=Z.neg !total in
-  if Z.sign limit<0 then f
-  else
-    let maximum=List.fold_left(fun n term->Z.add n term.maximum)Z.zero !summands in
-    if Z.geq limit maximum then reached
-    else
+  let maximum=List.fold_left(fun n term->Z.add n term.maximum)Z.zero !summands in
+  let bits=lazy(match List.rev !summands with
+    | []->[||]
+    | head::tail->
       let width=Z.numbits maximum in
-      let bits=match List.rev !summands with
-        | []->assert false
-        | head::tail->List.fold_left(fun acc term->S.add_bits width acc (Lazy.force term.bits) f)
-            (Lazy.force head.bits)tail in
-      reached &&& S.bits_le bits limit
+      List.fold_left(fun acc term->S.add_bits width acc (Lazy.force term.bits) f)
+        (Lazy.force head.bits)tail) in
+  !total,{maximum;bits}
+
+ let sum_compiler model =
+  let reduction=model.S.reduction in
+  let exclusive=lazy(
+    let groups=Array.make (Array.length model.net.places) None in
+    Option.iter(fun r->Array.iteri(fun gi (g:Reduction.group)->
+      if g.kind=Reduction.Exclusive then
+        Array.iter(fun place->groups.(place)<-Some gi)g.places
+    )r.Reduction.groups)reduction;
+    groups) in
+  compile_linear model exclusive reduction
+
+ let upper_bounds ~check model reached queries =
+  let lookup=place_lookup model.S.net in
+  let compile=sum_compiler model in
+  let empty=equals f reached in
+  List.map(fun (id,places)->
+    let expression=Option.get (linear ~check lookup (Tokens places) (Constant Z.zero)) in
+    let maximum=if empty then Z.zero else begin
+      let offset,sum=compile expression in
+      let bits=Lazy.force sum.bits in
+      let candidates=ref reached and value=ref offset in
+      (* Keep the states matching the best prefix found so far. A bit
+         can be set only if the same states can realize that prefix. *)
+      for bit=Array.length bits-1 downto 0 do
+        check();
+        let with_bit= !candidates &&& bits.(bit) in
+        if not(equals f with_bit) then begin
+          candidates:=with_bit;
+          value:=Z.add !value (Z.shift_left Z.one bit)
+        end
+      done;
+      !value
+    end in
+    id,maximum)queries
 
  let evaluate ~check model reached formula =
   let dead=lazy(S.deadlocks ~check model reached) in
@@ -183,14 +214,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let strong_ax states=neg(Lazy.force dead) &&& ax states in
   let fix init step=let rec loop old=check();let next=step old in if equals old next then next else loop next in loop init in
   let lookup=place_lookup model.S.net in
-  let reduction=model.S.reduction in
-  let exclusive=lazy(
-    let groups=Array.make (Array.length model.net.places) None in
-    Option.iter(fun r->Array.iteri(fun gi (g:Reduction.group)->
-      if g.kind=Reduction.Exclusive then
-        Array.iter(fun place->groups.(place)<-Some gi)g.places
-    )r.Reduction.groups)reduction;
-    groups) in
+  let compile=sum_compiler model in
   let atom formula=match formula with
    | True->reached | False->f | Deadlock->Lazy.force dead
    | Fireable ids->
@@ -201,7 +225,12 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      reached &&& S.any guards
    | Le(left,right)->begin
      match linear ~check lookup left right with
-     | Some expression->compile_linear model exclusive reduction reached expression
+     | Some expression->
+       let offset,sum=compile expression in
+       let limit=Z.neg offset in
+       if Z.sign limit<0 then f
+       else if Z.geq limit sum.maximum then reached
+       else reached &&& S.bits_le (Lazy.force sum.bits) limit
      | None->
        let nodes=ref [] in
        iter(fun bindings->check();let marking=S.decode model (fun v->List.assoc v bindings) in

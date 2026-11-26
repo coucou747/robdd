@@ -477,6 +477,29 @@ prend **2,12 s** sur la nouvelle version. Le compte exact des états
 concorde avec le produit indépendant de 60 composants de 132 états.
 [Essai avec simplification](runs/bart-certified-sums-240s-v1/summary.json) · [Témoin à 240 s](runs/bart-component-closure-240s-v1/summary.json)
 
+### Maximum symbolique pour UpperBounds
+
+Le moteur compile chaque somme avec le même traitement des constantes
+et des groupes exclusifs que pour les comparaisons linéaires. Il utilise
+le ROBDD des états atteignables produit par la stratégie sélectionnée,
+y compris avec `--auto-strat`. Du bit de poids fort au bit de poids faible,
+il garde un `1` dès qu’un état compatible avec le préfixe retenu peut
+le réaliser. Une somme constante se lit directement. Ce parcours donne
+un maximum exact, avec les références répétées et les sommes sur
+plusieurs places.
+
+À commandes identiques et sous 240 s et 16 Gio, les deux anciens
+timeouts de `UpperBounds` terminent avec les 16 maxima attendus.
+ResAllocation-R003C010 prend **0,53 s**, dont **9 ms** dans les
+propriétés. CO4-04 prend **2,05 s**, dont **7 ms** dans les propriétés.
+[Comparaison avant et après](runs/upperbounds-symbolic-240s-v1/summary.json)
+
+Avec `--auto-strat`, BART-060 sélectionne la fermeture par composantes
+et Table. `UpperBounds` termine en **61,0 s**, dont **0,11 s** dans
+les propriétés. Les 16 maxima, y compris les sommes sur plusieurs
+composants, concordent avec une énumération indépendante par composante.
+[Validation sur BART-060](runs/bart-upperbounds-auto-240s-v1/summary.json)
+
 ### Choix automatique de la fermeture par composantes
 
 Le sélecteur relie les champs stockés que chaque transition utilise

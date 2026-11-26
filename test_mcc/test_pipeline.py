@@ -273,6 +273,21 @@ State: 1
   self.assertEqual(choice['options']['strategy'],'bfs-frontier')
   self.assertEqual(choice['options']['temporaries'],'shared')
   self.assertEqual(solved['result']['states'],'2')
+ def test_symbolic_upper_bounds_with_auto_strategy(self):
+  with tempfile.TemporaryDirectory() as directory:
+   path=pathlib.Path(directory,'UpperBounds.xml')
+   path.write_text("<property-set>"
+                   "<property><id>total</id><formula><place-bound><place>p</place><place>q</place>"
+                   "</place-bound></formula></property>"
+                   "<property><id>weighted</id><formula><place-bound><place>p</place><place>p</place>"
+                   "<place>q</place></place-bound></formula></property></property-set>")
+   args=[EXE,'--child',FIXTURE,'--exam','UpperBounds','--properties',str(path),'--workers','1']
+   manual=json.loads(subprocess.check_output(args+['--reduction','none']))['result']
+   automatic=json.loads(subprocess.check_output(args+['--auto-strat']))['result']
+   self.assertTrue(automatic['reachability_complete'])
+   self.assertEqual(automatic['auto_strategy']['options']['strategy'],'bfs-frontier')
+   self.assertEqual(automatic['verdicts'],manual['verdicts'])
+   self.assertEqual(automatic['verdicts'],{'total':'1','weighted':'2'})
  def test_preparation(self):
   result=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE],text=True))
   self.assertEqual(result['status'],'PREPARED')

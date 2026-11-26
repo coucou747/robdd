@@ -309,12 +309,8 @@ let run_pt ?properties ?generic_formula path config =
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
-     let queries=Property.bounds path in
-     List.iter(fun (_,ids)->List.iter(fun id->ignore(Petri.place_index net id))ids)queries;
-     let maxima=List.map(fun (id,places)->id,places,ref Z.zero) queries in
-     B.iter(fun bindings->check();let marking=S.decode model(fun v->List.assoc v bindings) in
-       List.iter(fun (_,places,best)->let n=List.fold_left(fun acc id->Z.add acc marking.(Petri.place_index net id)) Z.zero places in best:=Z.max !best n) maxima) model.vars reached;
-     List.map(fun (id,_,best)->id,`String(Z.to_string !best)) maxima
+     P.upper_bounds ~check model reached (Property.bounds path)
+     |> List.map(fun (id,bound)->id,`String(Z.to_string bound))
    | "CTLCardinality" | "CTLFireability" | "ReachabilityCardinality" | "ReachabilityFireability" ->
      List.map(fun (p:Property.t)->
        p.id,`Bool(P.holds_initial ~check model reached p.formula)) (Lazy.force reachability_properties)

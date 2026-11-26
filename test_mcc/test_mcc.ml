@@ -205,6 +205,9 @@ let () =
    Le(Difference(optional,Tokens["stock";"stock"]),constant (-2));
    Le(Sum[Tokens["fixed";"fixed"];Tokens["stock"]],Sum[Constant(Z.mul (Z.of_int 2) fixed);Tokens["u"]]);
    Le(Product[Tokens["stock"];Tokens["stock"]],constant 4)] in
+ let bounds=["empty",[];"exact-group",["a";"b";"c";"d"];
+   "exclusive-pair",["a";"b"];"optional-group",["u";"v";"w"];
+   "large-weighted-sum",["stock";"stock";"fixed";"fixed";"c"]] in
  let graph=Explicit.explore ~bound:fixed net in
  List.iter(fun encoding->
    let model=S.compile net {Config.defaults with encoding;workers=1} in
@@ -216,7 +219,12 @@ let () =
      let expected=Array.to_list graph.states |> List.filter_map(fun marking->
        if atom net marking formula then Some(S.marking model marking) else None) |> S.any in
      assert(B.equals expected (P.evaluate ~check:ignore model reached formula))
-   )formulas
+   )formulas;
+   let expected=List.map(fun (id,places)->
+     id,Array.fold_left(fun maximum marking->
+       Z.max maximum (eval_integer net marking (Tokens places)))Z.zero graph.states
+   )bounds in
+   assert(P.upper_bounds ~check:ignore model reached bounds=expected)
  )["binary";"one-hot"];
  print_endline "Token counts use certified exclusive groups and preserve signed comparisons"
 
@@ -377,13 +385,16 @@ let () =
    let a=2*(i/3) and id="t"^string_of_int i in
    match i mod 3 with 0->move id a (a+1) | 1->move id (a+1) a | _->move id a a) in
  let net={Petri.places;transitions;metadata=[]} in
- let config={Config.defaults with auto_strat=true;workers=1;exam="ReachabilityCardinality"} in
+ let config={Config.defaults with auto_strat=true;workers=1;exam="UpperBounds"} in
  let profile,plan,reason=Auto_strategy.prepare ~check:ignore net config in
  assert(reason="independent_components" && profile.strategy="block-closure");
  assert(profile.event_groups="component" && profile.group=3);
  let model=S.compile_prepared ~backend:Config.C68mt plan net profile in
  assert(Array.length model.event_groups=units);
- assert(B.count_exact model.vars (S.explore model)="256");
+ let reached=S.explore model in
+ assert(B.count_exact model.vars reached="256");
+ assert(P.upper_bounds ~check:ignore model reached ["same",["p0";"p1"];"different",["p0";"p2"]]
+   =["same",Z.one;"different",Z.of_int 2]);
  let reads=List.init units(fun i->2*i,Z.one) in
  let joint=Petri.Arcs.transition "joint-read" reads reads in
  let net={net with transitions=Array.append transitions [|joint|]} in
