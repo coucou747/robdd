@@ -91,6 +91,11 @@ compter. Certains verdicts de propriétés peuvent être établis plus tôt par 
 témoins. Le choix automatique entre C68MT et Table s’applique après le
 calcul du nombre de variables, temporaires comprises.
 
+Le produit de Büchi se calcule sur les ROBDD des marquages atteignables.
+Sur les dix examens LTL de la campagne de 16 h qui expiraient pendant
+les propriétés, six passent désormais. L’ancien graphe explicite a été
+remplacé par le [produit symbolique](#produit-de-büchi-symbolique).
+
 Le corpus 2026 contient 1 953 instances : 1 681 P/T et 272 colorées. Les
 campagnes locales couvrent une partie de ce corpus. Les sweeps historiques
 utilisaient des essais séquentiels de 30 secondes avec quatre workers et un
@@ -578,10 +583,12 @@ PGCD en **1,07 s** et Philosophers-100000 en **129,4 s**, dont **0,64 s**
 pour la recherche de témoins et **111,7 s** pour l’import et la lecture.
 [Reprises avec le moteur](runs/stable-marking-witnesses-240s-v1/summary.json)
 
-Sur Solitaire en `LTLFireability`, le rejeu termine les 22 tours
-symboliques en 168 s environ. Le profil cumule 84 s d’images locales et
-75 s d’unions. Le solveur passe ensuite à la construction d’un second
-graphe, explicite, avant le produit avec l’automate LTL.
+### Produit de Büchi symbolique
+
+Sur Solitaire en `LTLFireability`, l’ancien solveur terminait les 22 tours
+symboliques en 168 s environ. Le profil cumulait 84 s d’images locales et
+75 s d’unions. Le rejeu expirait à 900 s pendant la construction du
+graphe explicite, avant le produit avec l’automate LTL.
 [Profil historique de Solitaire](runs/exploration-retries-900s-v1/trial-00001/bfs-profile.json)
 
 Le produit de Büchi réutilise maintenant le ROBDD des marquages
@@ -607,6 +614,36 @@ des formules prend **3,94 s**. Les 14 contre-exemples ont été rejoués
 et les deux verdicts vrais vérifiés séparément.
 [Résultat de Solitaire](runs/symbolic-ltl-solitaire-900s-v3/trial-00001/result.json) · [Vérification des verdicts](runs/symbolic-ltl-solitaire-900s-v3/verification.json)
 
+Les neuf autres examens LTL qui expiraient pendant les propriétés dans
+la campagne de 16 h ont été rejoués avec `--auto-strat`, 240 s et
+16 Gio par essai. Cinq rendent leurs 16 verdicts, en plus de Solitaire
+mesuré avec un plafond de 900 s. Les six réussites prennent toutes
+moins de 240 s.
+
+| Modèle | Examen | Temps total |
+|---|---|---:|
+| DLCround-PT-03a | LTLCardinality | 6,65 s |
+| DiscoveryGPU-PT-06a | LTLCardinality | 19,75 s |
+| AirplaneLD-PT-0200 | LTLCardinality | 41,50 s |
+| FireWire-PT-01 | LTLFireability | 147,61 s |
+| Eratosthenes-PT-100 | LTLCardinality | 165,61 s |
+
+Les quatre expirations à 240 s surviennent dans le produit symbolique.
+Aucun des neuf essais n’a atteint la limite mémoire.
+
+| Modèle | Dernière formule atteinte | Temps écoulé au dernier relevé | Pic mémoire |
+|---|---:|---:|---:|
+| UtilityControlRoom-PT-Z2T3N10 | 00 | 184,50 s | 10,98 Gio |
+| SwimmingPool-PT-10 | 00 | 132,80 s | 4,65 Gio |
+| GPUForwardProgress-PT-40a | 03 | 239,42 s | 2,33 Gio |
+| ResIsolation-PT-N08P1 | 06 | 228,05 s | 1,45 Gio |
+
+Les 46 contre-exemples des cinq réussites ont été rejoués. Les
+16 verdicts de FireWire concordent avec la référence disponible.
+[Reprise des neuf cas](runs/symbolic-ltl-property-retries-240s-v1/summary.json) · [Vérification des témoins](runs/symbolic-ltl-property-retries-240s-v1/verified-witnesses.json)
+
+### Autres blocages observés dans les 13 reprises
+
 Sur TwoPhaseLocking, le profil BFS à 300 s cumule environ 291 s dans
 les images. À options identiques en passant à `chaining`, l’essai
 expire aussi à 240 s. Sur Murphy, les cinq reprises de bornes ont
@@ -627,7 +664,14 @@ de la campagne de 16 h.
    timeouts sous le budget de référence avant de les classer comme
    blocages persistants.
    [Campagne de 16 h](runs/autostrat-2026-16h-v1/summary.json) · [Reprise d’une heure](runs/autostrat-retries-1h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml)
-2. **Mesurer le travail restant après le renommage par tour.** Le profil
+2. **Mesurer les quatre produits LTL qui expirent à 240 s.** Les
+   reprendre avec un budget plus long et conserver un relevé par
+   formule. Sur UtilityControlRoom et SwimmingPool, mesurer d’abord
+   le coût des prédécesseurs et des points fixes de la formule 00.
+   Sur GPUForwardProgress et ResIsolation, mesurer le coût cumulé des
+   formules déjà traitées avant d’isoler les formules 03 et 06.
+   [Rapport de la reprise LTL](runs/symbolic-ltl-property-retries-240s-v1/summary.json)
+3. **Mesurer le travail restant après le renommage par tour.** Le profil
    à masque fixe réunit désormais les images dans leur cadre de sortie
    commun avant de les renommer. À quatre minutes, le temps mesuré du
    renommage passe de 58,9 à 14,9 s sur Erlangen et de 85,4 à 15,5 s sur
@@ -636,12 +680,12 @@ de la campagne de 16 h.
    contre 26. Les deux modèles expirent encore. Comparer les autres
    opérations à travail égal sur ces cas.
    [Profilages initiaux](runs/mcc-targeted-profiles-v1/summary.json) · [Renommage par tour](runs/nupn-rename-once-240s-v1/summary.json)
-3. **Tester un changement à la fois sur les cas profilés.** Comparer au
+4. **Tester un changement à la fois sur les cas profilés.** Comparer au
    profil actuel sous les mêmes limites de 15 min et 16 Gio. Garder
    HealthRecord-15 et -16 comme témoins avec des comptes exacts. Élargir
    ensuite le panel pour mesurer les nouveaux cas résolus, le temps total
    et le pic mémoire sur d’autres familles.
-4. **Profiler l’exploration après entrelacement.** L’ordre PNML bloque
+5. **Profiler l’exploration après entrelacement.** L’ordre PNML bloque
    dans les gardes de `Wsr3Started` sur CloudOps et de `F62` sur
    CircularTrains-192. Le choix de pivots selon les gardes a conservé les
    reconstructions sur ces deux modèles. L’entrelacement débloque leur
@@ -649,7 +693,7 @@ de la campagne de 16 h.
    encore 56,6 s. Mesurer le coût des images, des renommages de cadres et
    de la croissance de la frontière pour comprendre le nouveau blocage.
    [Profilages ciblés](runs/mcc-targeted-profiles-v1/summary.json) · [Essai entrelacé](runs/bit-interleaved-120s-v1/summary.json)
-5. **Mesurer le niveau au MCC.** Préparer une exécution avec le BenchKit
+6. **Mesurer le niveau au MCC.** Préparer une exécution avec le BenchKit
    officiel sur un panel représentatif de familles P/T et colorées.
 
 ### Diagnostic : dix timeouts avec une heure par essai
