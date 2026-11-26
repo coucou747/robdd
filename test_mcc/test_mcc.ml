@@ -369,6 +369,29 @@ let () =
  print_endline "Fused assignments preserve original fireability and exact forward images"
 
 let () =
+ let units=8 in
+ let places=Array.init (2*units)(fun i->
+   {Petri.id="p"^string_of_int i;initial=if i mod 2=0 then Z.one else Z.zero}) in
+ let move id source target=Petri.Arcs.transition id [source,Z.one] [target,Z.one] in
+ let transitions=Array.init (3*units)(fun i->
+   let a=2*(i/3) and id="t"^string_of_int i in
+   match i mod 3 with 0->move id a (a+1) | 1->move id (a+1) a | _->move id a a) in
+ let net={Petri.places;transitions;metadata=[]} in
+ let config={Config.defaults with auto_strat=true;workers=1;exam="ReachabilityCardinality"} in
+ let profile,plan,reason=Auto_strategy.prepare ~check:ignore net config in
+ assert(reason="independent_components" && profile.strategy="block-closure");
+ assert(profile.event_groups="component" && profile.group=3);
+ let model=S.compile_prepared ~backend:Config.C68mt plan net profile in
+ assert(Array.length model.event_groups=units);
+ assert(B.count_exact model.vars (S.explore model)="256");
+ let reads=List.init units(fun i->2*i,Z.one) in
+ let joint=Petri.Arcs.transition "joint-read" reads reads in
+ let net={net with transitions=Array.append transitions [|joint|]} in
+ let profile,_,reason=Auto_strategy.prepare ~check:ignore net config in
+ assert(reason="binary_default" && profile.strategy="bfs-frontier");
+ print_endline "Automatic component closure preserves independent blocks and checks cross-component reads"
+
+let () =
  let producers n=
    let places=Array.init n(fun i->{Petri.id="p"^string_of_int i;initial=Z.zero}) in
    let producer id changed =

@@ -1,3 +1,31 @@
+(* Use encoded fields as vertices. An affine guard also reads the stored
+   inputs of its reconstruction, including when testing token overflow. *)
+let component_block_size ~check net (reduction:Reduction.t) (layout:Layout.t) =
+  let vertices=Array.length reduction.groups in
+  if vertices<2 || Array.length net.Petri.transitions<16 then None else
+  let fields=Layout.groups_by_place (Array.length net.places) reduction.groups in
+  let support=Array.map(fun gi->if gi<0 || Z.sign layout.widths.(gi)=0 then [] else [gi])fields in
+  List.iter(fun (place,(expression:Petri_reduction.Equations.affine))->
+    support.(place)<-List.concat_map(fun (stored,_)->support.(stored))expression.terms
+  )reduction.equations;
+  let supports=Array.mapi(fun t (tr:Petri.transition)->
+    check();
+    if reduction.disabled_transitions.(t) || reduction.transition_representative.(t)<>t then []
+    else List.concat_map(fun place->support.(place))(Petri.Arcs.touched tr)
+      |> List.sort_uniq Int.compare
+  )net.transitions in
+  let labels=Event_components.labels ~check ~vertices supports in
+  let sizes=Array.make vertices 0 in
+  let total=ref 0 and largest=ref 0 in
+  Array.iter(fun label->if label>=0 then begin
+    incr total;
+    sizes.(label)<-sizes.(label)+1;
+    largest:=max !largest sizes.(label)
+  end)labels;
+  (* Leave tiny and heavily coupled cases on the existing profiles.
+     Use the largest component's original event count as the chunk limit. *)
+  if !total>=16 && !largest<= !total - (!total+3)/4 then Some !largest else None
+
 (* Profiles with measured results. The selector only runs numerical planning. *)
 let prepare ~check ?progress ?floor_bounds net config =
   let binary={config with Config.auto_strat=false; encoding="binary"; order="pnml";
@@ -35,7 +63,14 @@ let prepare ~check ?progress ?floor_bounds net config =
       | true,false->"adaptive_bounds"
       | false,true->"affine_guard"
       | false,false->"binary_default" in
-    profile,plan,reason
+    let block_size=match plan with
+      | Symbolic.Legacy _->None
+      | Symbolic.Reduced(reduction,layout,_)->component_block_size ~check net reduction layout in
+    match block_size with
+    | None->profile,plan,reason
+    | Some group->
+      {profile with strategy="block-closure";event_groups="component";group},
+      plan,"independent_components"
 
 let describe profile plan reason =
   let required=Symbolic.required_variables plan in

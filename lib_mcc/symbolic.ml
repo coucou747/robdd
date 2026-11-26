@@ -835,7 +835,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   (* Projection over the written bits distributes over a union of enabling
      conditions. Only the forward images use these events. Named transitions,
      reverse images and overflow witnesses keep their original events. *)
-  let fuse_assignments ~check events =
+  let fuse_assignments ~check ~within_components events =
     let buckets=Hashtbl.create 128 in
     Array.iteri(fun index event->
       check();
@@ -843,11 +843,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         match Hashtbl.find_opt buckets key with
         | None->Hashtbl.add buckets key (index,[event])
         | Some(first,peers)->Hashtbl.replace buckets key (first,event::peers)
-      )event.assignment_key
+      )(if within_components && event.write_set=[] then None else event.assignment_key)
     )events;
     Array.to_list (Array.mapi(fun index event->
       match event.assignment_key,event.update with
-      | Some key,Simple update->
+      | Some key,Simple update when not within_components || event.write_set<>[]->
         let first,peers=Hashtbl.find buckets key in
         if index<>first then None else begin
           match peers with
@@ -888,22 +888,22 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         Array.of_list(Array.to_list events |> List.filter(fun e->
           let i=Hashtbl.find index e.id in
           reduction.transition_representative.(i)=i && not reduction.disabled_transitions.(i))) in
-    let image_events=fuse_assignments ~check explore_events in
+    let within_components=model.config.event_groups="component" in
+    let image_events=fuse_assignments ~check ~within_components explore_events in
     let event_groups=if model.config.event_groups="size" then chunks model.config.group image_events
       else if model.config.event_groups="overlap" then
         overlap_groups ~check ~variables:model.required_variables ~limit:model.config.group image_events
       else begin
-      let parent=Array.init model.required_variables Fun.id in
-      let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
-      let join bits=match bits with []->() | first::rest->List.iter(fun v->parent.(find v)<-find first)rest in
-      if model.config.event_groups="component" then Array.iter(fun e->join(support e))image_events;
+      let labels=if within_components then
+        Event_components.labels ~check ~vertices:model.required_variables (Array.map support image_events)
+        else [||] in
       let units=if model.config.event_groups="nupn" then Some(Nupn.groups model.net) else None in
       let buckets=Hashtbl.create 16 and keys=ref [] in
-      Array.iter(fun e->
+      Array.iteri(fun i e->
         let bits=support e in
         let key=match units with
           | Some units->List.mapi(fun k places->k,Array.exists(fun i->List.exists(fun v->List.mem v bits)(Array.to_list model.fields.(i).current))places)units |> List.filter_map(fun(k,touches)->if touches then Some(string_of_int k) else None) |> String.concat ","
-          | None when model.config.event_groups="component"->(match bits with []->"identity"|v::_->string_of_int(find v))
+          | None when within_components->string_of_int labels.(i)
           | None->string_of_int(e.level / model.config.group) in
         if not(Hashtbl.mem buckets key) then keys:=key::!keys;
         Hashtbl.replace buckets key (e::Option.value ~default:[](Hashtbl.find_opt buckets key)))image_events;

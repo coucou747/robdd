@@ -16,11 +16,18 @@ Le profil est choisi à partir du modèle et de l’examen. Pour
 `StateSpace`, un certificat NUPN vérifié et un encodage qui tient dans
 C68MT donnent le profil BFS avec FORCE et masque fixe N/4. Sinon, le
 solveur prépare le BFS local binaire avec réduction structurelle et
-temporaires partagés. S’il estime qu’une garde affine sur plusieurs
+temporaires partagés. Il choisit la fermeture locale par composante
+quand au moins 16 événements ont un support et que le plus grand
+composant couvre au plus trois quarts de ces événements. La taille du
+groupe suit le nombre d’événements du plus grand composant avant fusion
+des affectations, de façon à contenir chaque composant entier. S’il
+estime qu’une garde affine sur plusieurs
 compteurs atteint le plafond de 512 sous-problèmes de son estimateur,
 il entrelace les bits. Après un débordement qui force une extension des
-bornes, il prépare une nouvelle tentative avec chaining et les temporaires automatiques.
-L’entrelacement reste disponible pendant cette reprise.
+bornes, il prépare une nouvelle tentative avec les temporaires
+automatiques et utilise chaining quand la fermeture par composante
+n’est pas sélectionnée. L’entrelacement reste disponible pendant
+cette reprise.
 
 Ce mode pilote l’algorithme d’exploration, l’encodage, l’ordre des
 variables, la réduction, la relation et la disposition des temporaires.
@@ -59,6 +66,7 @@ sur un seul thread.
 | Ce que montre le modèle ou le premier essai | Profil à privilégier | Résultat qui motive ce choix |
 |---|---|---|
 | L’examen est `StateSpace` et `layouts.nupn` annonce `PREPARED` avec C68MT. | Passer à `--encoding nupn --order force --relation groups-fixed-mask --relation-group-divisor 4 --temporaries auto`. | 8 comptes vérifiés sur 12, dont 6 nouveaux pour le panel. |
+| Les événements se répartissent en composants indépendants après réduction. | Activer `--auto-strat` pour choisir `block-closure` avec un groupe entier par composant. | BART-060 trouve ses 16 verdicts en 63,4 s avec le choix automatique. |
 | La préparation reste dans une garde affine sur plusieurs compteurs binaires. | Garder le profil local et remplacer `--order pnml` par `--order bit-interleaved`. | CloudOps et CircularTrains-192 terminent leur préparation et passent à l’exploration. |
 | La préparation termine, mais le BFS local expire pendant `solve`, en particulier après une extension de bornes. | Comparer à `--strategy chaining --temporaries auto`, en gardant le même budget. | Sur les anciens dépassements de borne, chaining a résolu 16 cas que BFS ne résolvait pas, et BFS en a résolu 4 que chaining ne résolvait pas. |
 | Le BFS local expire et `layouts.binary.relation_layout.implementation` indique encore C68MT. | En second essai, comparer au BFS avec `--relation global --temporaries auto`. Commencer avec `bfs-frontier` ou rejouer `bfs-reached` sur une famille où il a déjà réussi. | Le pilote global a débloqué notamment CSRepetitions-03 et CircadianClock-000100. Le cadre complet peut coûter davantage en variables et en mémoire. |
@@ -468,6 +476,23 @@ témoin qui expirait pendant les propriétés. L’évaluation des propriétés
 prend **2,12 s** sur la nouvelle version. Le compte exact des états
 concorde avec le produit indépendant de 60 composants de 132 états.
 [Essai avec simplification](runs/bart-certified-sums-240s-v1/summary.json) · [Témoin à 240 s](runs/bart-component-closure-240s-v1/summary.json)
+
+### Choix automatique de la fermeture par composantes
+
+Le sélecteur relie les champs stockés que chaque transition utilise
+ensemble. Il inclut les entrées des reconstructions affines dont les
+gardes et les contrôles de débordement dépendent. Les événements sans
+écriture gardent leur support lors du regroupement. Le choix apparaît
+dans le JSON sous le motif `independent_components`.
+
+Sur BART-060, `--auto-strat` choisit 60 blocs et termine
+`ReachabilityCardinality` en **63,4 s**. L’ancien sélecteur choisit le
+BFS local et expire à 240 s. Les 16 verdicts concordent avec le profil
+manuel et le compte d’états avec le produit indépendant. BART-002 et
+deux réseaux synthétiques d’anneaux indépendants conservent leurs
+résultats exacts en passant à la fermeture par composantes. Les témoins
+Philosophers-5 et NQueens-05 gardent le BFS et reproduisent leurs comptes.
+[Comparaison appariée](runs/auto-components-240s-v1/summary.json)
 
 ## Quoi faire ensuite ?
 

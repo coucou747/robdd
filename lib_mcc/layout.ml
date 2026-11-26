@@ -27,11 +27,15 @@ let assignment reduction tr g =
    let upper=Z.min bound (Z.sub bound delta) in
    if Z.geq lower upper then Some(Values[i,Z.max Z.zero(Z.add lower delta)]) else None
 
+let groups_by_place places (groups:Reduction.group array) =
+ let index=Array.make places (-1) in
+ Array.iteri(fun gi group->Array.iter(fun place->index.(place)<-gi)group.Reduction.places)groups;
+ index
+
 let make ?(check=(fun()->())) net config reduction =
  let groups=reduction.Reduction.groups in
  let compact=config.Config.representation="auto" && config.relation="local" in
- let group_of_place=Array.make (Array.length net.Petri.places) (-1) in
- Array.iteri(fun gi g->Array.iter(fun place->group_of_place.(place)<-gi)g.Reduction.places)groups;
+ let group_of_place=groups_by_place (Array.length net.Petri.places) groups in
  let affected=Array.map(fun (tr:Petri.transition)->check();
    List.filter_map(fun (i,_)->let g=group_of_place.(i) in if g<0 then None else Some g)tr.delta
    |> List.sort_uniq Int.compare)net.transitions in
