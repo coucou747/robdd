@@ -58,11 +58,10 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
   "caches",`Assoc caches;"cache_contexts",`Assoc contexts;"detailed_metrics_enabled",`Bool after.metrics_enabled;
   "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
   "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]
-let run_pt ?properties ?generic_formula path config =
+let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday()) path config =
  Config.validate config;
- let start=Unix.gettimeofday() in
  let progress=Progress.create ~started:start () in
- progress "parse" None;
+ progress "parse" parse_step;
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
@@ -391,6 +390,8 @@ let run_pt ?properties ?generic_formula path config =
  end
 
 let run ?properties path config =
- try run_pt ?properties path config with
+ let start=Unix.gettimeofday() in
+ try run_pt ?properties ~start path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
-   Import.with_pt path properties config.Config.exam (fun path properties generic_formula->run_pt ?properties ?generic_formula path config)
+   Import.with_pt path properties config.Config.exam (fun path properties generic_formula->
+     run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)

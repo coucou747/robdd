@@ -413,6 +413,36 @@ demande 6,0 s et 228 Mio de RSS, BART 2,9 s et 109 Mio. Ces mesures
 s’arrêtent avant la construction des ROBDD et l’exploration.
 [Comparaison à 240 s](runs/sparse-preparation-240s-v2/summary.json)
 
+### Lecture PNML en flux
+
+Le moteur traite chaque élément PNML à sa fermeture. Les arcs dont les
+extrémités sont déjà connues alimentent directement les listes
+d’incidence. Les autres sont résolus après lecture, y compris ceux qui
+passent par des références de page. L’importeur coloré vérifie les
+identifiants du P/T déplié en écartant les sous-arbres d’arcs au fil de
+la lecture. Le fichier temporaire est écrit à côté du rapport, sur le
+même système de fichiers que les artefacts.
+
+`DLCshifumi-PT-6b` en `UpperBounds` atteignait 16 Gio à la lecture
+PNML dans la campagne de 16 h. La reprise avec `--auto-strat` atteint
+l’exploration et expire à 240 s avec un pic de **0,59 Gio**.
+[Reprise de DLCshifumi](runs/pt-memory-control-v1/result.json)
+
+Sur `GlobalResAllocation-COL-11` en `LTLCardinality`, le dépliage
+produit environ 2,7 millions de transitions et 25,5 millions d’arcs.
+Dans la reprise d’une heure, l’essai atteignait le plafond de 16 Gio
+après 173 s, avant le choix du profil. Deux diagnostics à 650 s ont
+franchi la validation des identifiants. Le pic passe de **14,17 Gio**
+avec l’ancien parseur P/T à **6,22 Gio** avec la lecture XML en flux.
+Les deux essais expirent pendant le chargement du P/T.
+[Ancien chargement](runs/colored-memory-recheck-v1/result.json) · [Chargement en flux](runs/colored-memory-streaming-v1/result.json)
+
+Avec l’indexation directe des arcs, la reprise du P/T déjà déplié
+entre en réduction après **339,5 s**. Elle expire à 360 s avec un pic
+de **7,51 Gio**. Ce diagnostic mesure le chargement et le début de la
+réduction sous le plafond de 16 Gio.
+[Reprise du P/T déplié](runs/pt-memory-expanded-v1/result.json)
+
 ### Invariants locaux et preuve directe de OneSafe
 
 La recherche de groupes commence par les places marquées et saute les
@@ -519,19 +549,16 @@ Philosophers-5 et NQueens-05 gardent le BFS et reproduisent leurs comptes.
 
 ## Quoi faire ensuite ?
 
-1. **Mesurer les échecs mémoire après le passage au creux.** La lecture
-   PNML, l’incidence, les gardes et les mises à jour conservent seulement
-   les arcs et variations présents. Philosophers-10000 compte 160 000
-   arcs pour 50 000 places et 50 000 transitions. Ses anciens tableaux
-   `pre` et `post` réservaient environ 37 Gio. La recherche générale
-   d’invariants utilise encore une matrice rationnelle sur les réseaux
-   assez petits. Elle est déclarée incomplète si la matrice ou la base
-   maximale estimée dépasse quatre millions d’entrées. Le solveur garde
-   les réductions qu’il a pu certifier. Les cadres de transition gardent
-   des temporaires fixes quand le partage exigerait trop de tables de
-   renommage. Étendre les mesures à CANInsertWithFailure-050,
-   DoubleExponent-200 et NoC3x3-8B pour localiser les pics restants.
-   [Rapport de campagne](runs/autostrat-2026-16h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml) · [Calcul des invariants](../petri_reduction/invariants.ml)
+1. **Rejouer en priorité les dépassements mémoire sous 16 Gio.** Le
+   chargement PNML traite les éléments au fil de l’eau et indexe les arcs
+   dès que leurs extrémités sont connues. Pour les réseaux colorés,
+   l’importeur écarte les arcs pendant la lecture des correspondances et
+   journalise séparément le dépliage, la vérification des identifiants
+   et le chargement du P/T. Reprendre les anciens dépassements en
+   distinguant ces étapes des réductions et de l’exploration. Rejouer les
+   timeouts sous le budget de référence avant de les classer comme
+   blocages persistants.
+   [Campagne de 16 h](runs/autostrat-2026-16h-v1/summary.json) · [Reprise d’une heure](runs/autostrat-retries-1h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml)
 2. **Mesurer le travail restant après le renommage par tour.** Le profil
    à masque fixe réunit désormais les images dans leur cadre de sortie
    commun avant de les renommer. À quatre minutes, le temps mesuré du

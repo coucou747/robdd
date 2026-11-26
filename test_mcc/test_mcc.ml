@@ -109,6 +109,9 @@ let () =
  temp (wrap "<place id='p'/><place id='p'/>") (fun p->expect_status Invalid_input (fun()->Pnml.parse p));
  temp (wrap "<place id='p'/><transition id='t'/><arc id='a' source='missing' target='t'/>") (fun p->expect_status Invalid_input(fun()->Pnml.parse p));
  temp (wrap "<referencePlace id='r' ref='p'/>") (fun p->expect_status Invalid_input(fun()->Pnml.parse p));
+ temp (wrap "<page id='nested'><arc id='a' source='rp' target='rt'/><referencePlace id='rp' ref='p'/><referenceTransition id='rt' ref='t'/></page><place id='p'/><transition id='t'/><arc id='b' source='p' target='t'/>") (fun p->
+  let net=Pnml.parse p in
+  assert(Z.equal (Petri.pre net.transitions.(0) 0) (Z.of_int 2)));
  temp (wrap "<place id='p'/><transition id='t'/><arc id='a' source='t' target='p'/>") (fun p->
   let n=Pnml.parse p in
   expect_status Bound_exceeded(fun()->Explicit.explore ~bound:Z.one n);

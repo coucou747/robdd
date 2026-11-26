@@ -1,5 +1,6 @@
 let with_pt path properties exam fn =
- let temp=Filename.temp_file "mcc-import" "" in Sys.remove temp;Unix.mkdir temp 0o700;
+ let temp=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "mcc-import" "" in
+ Sys.remove temp;Unix.mkdir temp 0o700;
  let cleanup()=Array.iter(fun p->Sys.remove(Filename.concat temp p))(Sys.readdir temp);Unix.rmdir temp in
  Fun.protect ~finally:cleanup (fun()->
   let output=Filename.concat temp "conversion.json" in
@@ -7,6 +8,10 @@ let with_pt path properties exam fn =
   let args=[|"python3";"scripts/mcc_import.py";path;Option.value ~default:"-" properties;exam;temp|] in
   let pid=Unix.create_process "python3" args Unix.stdin fd Unix.stderr in
   Unix.close fd;let _,status=Unix.waitpid [] pid in
+  (match status with
+   | Unix.WSIGNALED signal | Unix.WSTOPPED signal ->
+     Status.fail Internal_error ("colored import interrupted by signal "^string_of_int signal)
+   | Unix.WEXITED _ -> ());
   let json=Yojson.Safe.from_file output in
   let open Yojson.Safe.Util in
   match status,member "status" json with

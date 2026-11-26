@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Use official PT counterparts, or pinned unfolding with validated identifier maps."""
-import hashlib,json,os,pathlib,shutil,subprocess,sys,xml.etree.ElementTree as ET
+import errno,hashlib,json,os,pathlib,shutil,subprocess,sys,time,xml.etree.ElementTree as ET
+
+from mcc_data import atomic
 class Unsupported(Exception):pass
 def tag(n):return n.tag.rsplit('}',1)[-1]
 def digest(path):
@@ -20,6 +22,38 @@ def declarations(net, member):
             if not id or id in result:raise Unsupported('missing/duplicate '+member+' declaration')
             result[id]=node
     return result
+
+def unfolding_declarations(model):
+    """Keep identifier declarations and traceability, discarding arc subtrees."""
+    stack = []
+    retained = {}
+    opaque_depth = None
+    for event, node in ET.iterparse(model, events=('start', 'end')):
+        if event == 'start':
+            stack.append(node)
+            if opaque_depth is None and tag(node) == 'toolspecific':
+                opaque_depth = len(stack)
+            if opaque_depth is None and tag(node) in ('net', 'page'):
+                retained[node] = []
+            continue
+
+        depth = len(stack)
+        if depth == opaque_depth:
+            opaque_depth = None
+        if node in retained:
+            node.extend(retained.pop(node))
+        if opaque_depth is None and depth > 1 and stack[-2] in retained:
+            parent = stack[-2]
+            parent.remove(node)
+            kind = tag(node)
+            if kind in ('page', 'place', 'transition', 'toolspecific'):
+                if kind == 'transition':
+                    node[:] = []
+                retained[parent].append(node)
+            else:
+                node.clear()
+        stack.pop()
+    return node
 
 def validate_maps(net, ptnet, tools, *, complete=False):
     maps={}
@@ -84,6 +118,13 @@ def generic_property(exam,maps,ptnet):
     return ET.ElementTree(result)
 
 def convert(path,properties,exam,out):
+    started = time.monotonic()
+    run_dir = os.environ.get('MCC_RUN_DIR')
+    def progress(step):
+        if run_dir:
+            atomic(pathlib.Path(run_dir) / 'progress.json', dict(
+                phase='parse', step=step, elapsed_seconds=time.monotonic()-started))
+
     source=pathlib.Path(path).resolve();directory=pathlib.Path(out);root=ET.parse(source).getroot()
     net=next(x for x in root if tag(x)=='net')
     if net.get('type')!='http://www.pnml.org/version-2009/grammar/symmetricnet':raise Unsupported('unsupported PNML net type')
@@ -106,13 +147,17 @@ def convert(path,properties,exam,out):
     if not resolved:raise Unsupported('pinned dalzilio/mcc 2.0.0 converter unavailable')
     if not lock.get('binary_sha256') or digest(resolved)!=lock['binary_sha256']:raise Unsupported('unfolder binary digest mismatch')
     model=directory/'model.pnml'
+    progress('colored_unfolding')
     with open(model,'w') as f:
         proc=subprocess.run([resolved,'pnml','--properties','-i',str(source),'-o','-'],stdout=f,stderr=subprocess.PIPE,text=True)
     if proc.returncode:raise Unsupported('unfolding failed: '+proc.stderr)
-    unfolded=ET.parse(model).getroot();ptnet=next(x for x in unfolded if tag(x)=='net')
+    progress('colored_mapping')
+    unfolded=unfolding_declarations(model);ptnet=next(x for x in unfolded if tag(x)=='net')
     tools=[x for x in ptnet.iter() if tag(x)=='toolspecific' and x.get('tool')=='mcc-unfolder']
     if len(tools)!=1:raise Unsupported('unfolder omitted/duplicated traceability')
     maps=validate_maps(net,ptnet,tools[0],complete=generic)
+    del unfolded, tools
+    progress('colored_properties')
     prop_output=None
     if generic:
         prop_output=directory/'properties.xml'
@@ -130,11 +175,21 @@ def convert(path,properties,exam,out):
                 if len(identifiers)!=len(set(identifiers)):raise Unsupported('overlapping property identifier map')
                 for id in identifiers:ET.SubElement(node,member).text=id
         prop_output=directory/'properties.xml';tree.write(prop_output,encoding='utf-8',xml_declaration=True)
-    (directory/'mapping.json').write_text(json.dumps(maps,indent=2))
-    if os.environ.get('MCC_RUN_DIR'):
-        artifact=pathlib.Path(os.environ['MCC_RUN_DIR'])/'unfolding';artifact.mkdir(parents=True,exist_ok=True)
+    del ptnet
+    with (directory/'mapping.json').open('w') as output:
+        json.dump(maps, output, indent=2)
+    if run_dir:
+        progress('colored_artifacts')
+        artifact=pathlib.Path(run_dir)/'unfolding';artifact.mkdir(parents=True,exist_ok=True)
         for p in directory.iterdir():
-            if p.is_file() and p.name!='conversion.json':shutil.copy2(p,artifact/p.name)
+            if p.is_file() and p.name!='conversion.json':
+                target = artifact / p.name
+                try:
+                    os.link(p, target)
+                except OSError as error:
+                    if error.errno not in (errno.EXDEV, errno.EEXIST):
+                        raise
+                    shutil.copy2(p, target)
         (artifact/'command.json').write_text(json.dumps(dict(argv=[resolved,'pnml','--properties','-i',str(source),'-o','-'],source_sha256=digest(source),binary_sha256=digest(resolved)),indent=2))
     return dict(status='SOLVED',model=str(model),properties=str(prop_output) if prop_output else None,generic_exam=exam if generic else None,conversion=dict(kind='dalzilio/mcc',version='2.0.0',binary_sha256=digest(resolved),model_sha256=digest(model),mapping_sha256=digest(directory/'mapping.json'),properties_sha256=digest(prop_output) if prop_output else None,generic_exam=exam if generic else None))
 if __name__=='__main__':

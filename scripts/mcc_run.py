@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fresh worker, process-group timeout, atomic logs and resource accounting."""
-import argparse, hashlib, json, os, pathlib, resource, signal, subprocess, sys, time, uuid
+import argparse, hashlib, json, os, pathlib, resource, signal, subprocess, sys, tempfile, time, uuid
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 from mcc_data import atomic
 from mcc_reference import compare
@@ -25,8 +25,10 @@ def run(executable,args,run_dir=None,cgroup=None):
             pathlib.Path(cgroup,'cgroup.procs').write_text(str(os.getpid()))
         else: resource.setrlimit(resource.RLIMIT_AS,(memory,memory))
     start=time.monotonic();timed_out=False
-    with open(run_dir/'stdout.log','w') as out,open(run_dir/'stderr.log','w') as err:
-        p=subprocess.Popen(command,stdout=out,stderr=err,preexec_fn=setup,env={**os.environ,"MCC_RUN_DIR":str(run_dir.resolve())})
+    with (tempfile.TemporaryDirectory(prefix='mcc-work-', dir=run_dir.resolve()) as scratch,
+          open(run_dir/'stdout.log','w') as out, open(run_dir/'stderr.log','w') as err):
+        env = {**os.environ, "MCC_RUN_DIR": str(run_dir.resolve()), "MCC_IMPORT_TMP": scratch}
+        p=subprocess.Popen(command,stdout=out,stderr=err,preexec_fn=setup,env=env)
         deadline=start+timeout
         while True:
             pid,status,usage=os.wait4(p.pid,os.WNOHANG)
