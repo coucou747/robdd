@@ -7,8 +7,7 @@ let order_force ?(check=(fun()->())) net groups =
  let edges=Array.to_list net.transitions |> List.filter_map(fun (tr:Petri.transition)->
    check();
    let touched=ref [] in
-   Array.iteri(fun place pre->
-     if Z.sign pre<>0 || Z.sign tr.post.(place)<>0 then touched:=unit_of.(place)::!touched)tr.pre;
+   List.iter(fun place->touched:=unit_of.(place)::!touched)(Petri.Arcs.touched tr);
    match List.sort_uniq Int.compare !touched with
    | [] | [_]->None
    | units->Some(Array.of_list units)) in
@@ -53,10 +52,11 @@ let certify ~check net groups =
  if Array.exists(fun tokens->Z.gt tokens Z.one)initial then
    Status.fail Invalid_input "NUPN group initial marking is not safe";
  let predecessors=Array.make count [] in
+ let unit_of=Array.make (Array.length marking) 0 in
+ Array.iteri(fun u places->Array.iter(fun p->unit_of.(p)<-u)places)groups;
  let effects=Array.map(fun (tr:Petri.transition)->
    check();
-   Array.to_list(Array.mapi(fun unit places->unit,Z.sub(sum places tr.post)(sum places tr.pre))groups)
-   |> List.filter(fun (_,delta)->Z.sign delta<>0))net.transitions in
+   List.map(fun (p,d)->unit_of.(p),d)tr.delta |> Petri.Arcs.normalize)net.transitions in
  Array.iter(fun deltas->
    let sources=List.filter_map(fun (unit,delta)->if Z.sign delta<0 then Some unit else None)deltas in
    List.iter(fun (unit,delta)->if Z.sign delta>0 then
@@ -86,10 +86,12 @@ let groups ?(check=(fun()->())) ?(certificate=false) net =
  let tool=match tool with Some n->n | None->Status.fail Unsupported "NUPN metadata absent" in
  let structure=Xml.one "structure" tool in
  let nodes=Hashtbl.create 32 in
+ let place_index=Hashtbl.create (Array.length net.Petri.places) in
+ Array.iteri(fun i (p:Petri.place)->Hashtbl.add place_index p.id i)net.places;
  List.iter(fun n->
   if Xml.tag n<>"unit" then Status.fail Invalid_input "unknown NUPN structure member";
   let id=Xml.attr "id" n in if Hashtbl.mem nodes id then Status.fail Invalid_input "duplicate NUPN unit";
-  let places=Xml.text(Xml.one "places" n) |> words |> List.map(Petri.place_index net) in
+  let places=Xml.text(Xml.one "places" n) |> words |> List.map(fun id->match Hashtbl.find_opt place_index id with Some i->i | None->Status.fail Invalid_input ("unknown place "^id)) in
   let subunits=Xml.text(Xml.one "subunits" n) |> words in Hashtbl.add nodes id (places,subunits)) (Xml.elements structure);
  let visited=Hashtbl.create 32 and place_seen=Hashtbl.create 32 in
  let rec walk id =

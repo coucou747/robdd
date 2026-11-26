@@ -13,18 +13,20 @@ let primitive qvector =
   match first with Some n when Z.sign n < 0 -> Array.map Z.neg values | _ -> values
 
 let verify (inc : Incidence.t) v =
-  Array.length v = Array.length inc.place_transitions
+  Array.length v = Array.length inc.incoming
   && Array.for_all (fun row ->
     let total = ref Z.zero in
-    Array.iteri (fun i d -> if Z.sign d <> 0 && Z.sign v.(i) <> 0 then
+    List.iter (fun (i,d) -> if Z.sign v.(i) <> 0 then
       total := Z.add !total (Z.mul v.(i) d)) row;
     Z.equal !total Z.zero
   ) inc.delta
 
 let basis ?(check=fun () -> ()) (inc : Incidence.t) =
   let rows = Array.length inc.delta in
-  let cols = Array.length inc.place_transitions in
-  let a = Array.init rows (fun r -> Array.map Q.of_bigint inc.delta.(r)) in
+  let cols = Array.length inc.incoming in
+  let a=Array.map(fun sparse->
+    let row=Array.make cols Q.zero in
+    List.iter(fun (i,d)->row.(i)<-Q.of_bigint d)sparse;row)inc.delta in
   let pivot_cols = ref [] and rank = ref 0 in
   for col = 0 to cols - 1 do
     check ();
@@ -97,7 +99,7 @@ let nonnegative_vectors ?(max_candidates=4096) vectors =
    The nonnegative cone is a product across blocks, so each ray belongs
    to exactly one block. *)
 let components (inc : Incidence.t) =
-  let n = Array.length inc.place_transitions in
+  let n = Array.length inc.incoming in
   let parent = Array.init n Fun.id in
   let rec root i =
     if parent.(i) = i then i else begin
@@ -106,11 +108,9 @@ let components (inc : Incidence.t) =
       r
     end in
   let supports = Array.map (fun row ->
-    let support = ref [] in
-    Array.iteri (fun i d -> if Z.sign d <> 0 then support := i :: !support) row;
-    match !support with
+    match List.rev_map fst row with
     | [] -> []
-    | i :: rest -> List.iter (fun j -> parent.(root j) <- root i) rest; !support
+    | i :: rest as support -> List.iter (fun j -> parent.(root j) <- root i) rest; support
   ) inc.delta in
   let places = Array.make n [] and rows = Array.make n [] in
   for i = n - 1 downto 0 do
@@ -140,7 +140,7 @@ let enumerate ~check (inc : Incidence.t) places rows accept =
     let equations = List.map (fun r ->
       let terms = ref [] in
       Array.iteri (fun i p ->
-        let d = inc.delta.(r).(p) in
+        let d = Net.weight p inc.delta.(r) in
         if Z.sign d <> 0 then terms := (coefficient d, i) :: !terms) places;
       constraint_ Lincons0.EQ !terms None
     ) rows in
@@ -173,7 +173,7 @@ let enumerate ~check (inc : Incidence.t) places rows accept =
           if Array.exists (fun x -> Q.sign x < 0) q
              || not (Q.equal (Array.fold_left Q.add Q.zero q) Q.one) then complete := false
           else begin
-            let vector = Array.make (Array.length inc.place_transitions) Z.zero in
+            let vector = Array.make (Array.length inc.incoming) Z.zero in
             Array.iteri (fun i v -> vector.(places.(i)) <- v) (primitive q);
             if verify inc vector then accept vector else complete := false
           end
@@ -183,7 +183,7 @@ let enumerate ~check (inc : Incidence.t) places rows accept =
     with Manager.Error _ -> false
   end
 
-let find ?(check=fun () -> ()) inc =
+let find_dense ?(check=fun () -> ()) inc =
   let basis = basis ~check inc in
   let seen = Hashtbl.create 32 and vectors = ref [] in
   let accept v =
@@ -200,3 +200,13 @@ let find ?(check=fun () -> ()) inc =
     if verify inc v then accept v
   ) (nonnegative_vectors basis);
   { basis; nonnegative=Array.of_list (List.rev !vectors); nonnegative_complete= !complete }
+
+(* Rational elimination and its dense output can both grow quadratically.
+   Leave discovery incomplete when its working set is too wide. The solver
+   still checks guards, updates and bounds for every reachable marking. *)
+let find ?(check=fun () -> ()) (inc:Incidence.t) =
+  let places=Array.length inc.incoming and transitions=Array.length inc.delta in
+  let max_cells=4_000_000 in
+  if places>0 && (places>max_cells/places || transitions>max_cells/places) then
+    {basis=[||];nonnegative=[||];nonnegative_complete=false}
+  else find_dense ~check inc

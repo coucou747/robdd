@@ -388,20 +388,38 @@ préparation avec l’ordre entrelacé et expirent pendant l’exploration.
 
 [Témoin PNML](runs/guard-aware-pivots-v1/summary.json) · [Essai entrelacé](runs/bit-interleaved-120s-v1/summary.json)
 
+### Préparation creuse sous 16 Gio
+
+Les deux reprises ont conservé les examens, les options `--auto-strat`
+et les limites de la campagne d’origine. Les anciens essais atteignaient
+tous deux le plafond mémoire avant le choix du profil. Les nouveaux
+atteignent l’exploration avec Table, puis expirent à 240 s.
+
+| Modèle et examen | Dernière phase de l’ancien essai | Pic mémoire du nouvel essai | Dernier tour annoncé |
+|---|---|---:|---:|
+| Philosophers-10000, `OneSafe` | Lecture PNML | 0,50 Gio | 1 |
+| BART-060, `ReachabilityCardinality` | Réduction | 5,17 Gio | 4 |
+
+En rejouant seulement la lecture et le choix du profil, Philosophers
+demande 6,0 s et 228 Mio de RSS, BART 2,9 s et 109 Mio. Ces mesures
+s’arrêtent avant la construction des ROBDD et l’exploration.
+[Comparaison à 240 s](runs/sparse-preparation-240s-v2/summary.json)
+
 ## Quoi faire ensuite ?
 
-1. **Réduire le pic mémoire avant l’exploration.** Commencer par mesurer
-   les allocations lors de la réduction, puis supprimer les copies
-   redondantes des tableaux `pre` et `post` en gardant les mêmes règles
-   et certificats. Comparer avant et après sur les couples en échec de
-   BART-060, CANInsertWithFailure-050, DoubleExponent-200 et NoC3x3-8B,
-   avec `--auto-strat`, 240 s et 16 Gio par essai. Relever le pic mémoire,
-   le dernier checkpoint, le nombre de profils enregistrés et les
-   éventuels résultats exacts. Pour les cas qui échouent dès la lecture,
-   préparer la représentation creuse des arcs. Sur Philosophers-10000,
-   les deux tableaux denses de 50 000 places par 50 000 transitions
-   représentent déjà environ 37 Gio à eux seuls.
-   [Rapport de campagne](runs/autostrat-2026-16h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml) · [Copies de l’incidence](../petri_reduction/incidence.ml)
+1. **Mesurer les échecs mémoire après le passage au creux.** La lecture
+   PNML, l’incidence, les gardes et les mises à jour conservent seulement
+   les arcs et variations présents. Philosophers-10000 compte 160 000
+   arcs pour 50 000 places et 50 000 transitions. Ses anciens tableaux
+   `pre` et `post` réservaient environ 37 Gio. La recherche générale
+   d’invariants utilise encore une matrice rationnelle sur les réseaux
+   assez petits. Elle est déclarée incomplète si la matrice ou la base
+   maximale estimée dépasse quatre millions d’entrées. Le solveur garde
+   les réductions qu’il a pu certifier. Les cadres de transition gardent
+   des temporaires fixes quand le partage exigerait trop de tables de
+   renommage. Étendre les mesures à CANInsertWithFailure-050,
+   DoubleExponent-200 et NoC3x3-8B pour localiser les pics restants.
+   [Rapport de campagne](runs/autostrat-2026-16h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml) · [Calcul des invariants](../petri_reduction/invariants.ml)
 2. **Mesurer le travail restant après le renommage par tour.** Le profil
    à masque fixe réunit désormais les images dans leur cadre de sortie
    commun avant de les renommer. À quatre minutes, le temps mesuré du

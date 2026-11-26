@@ -19,65 +19,85 @@ let evaluate_integer equation marking =
   if not (Z.equal (Q.den value) Z.one) then invalid_arg "reconstruction equation is not integral";
   Q.num value
 
-let eliminate ~check ~initial ~constants ~columns vectors =
-  let n = Array.length initial in
-  let rows = Array.map (fun vector ->
-    let total = ref Z.zero in
-    let row = Array.init (n + 1) (fun i ->
-      if i = n then Q.of_bigint !total else
-      match constants.(i) with
-      | Some _ -> Q.zero
-      | None ->
-        total := Z.add !total (Z.mul vector.(i) initial.(i));
-        Q.of_bigint vector.(i)) in
-    row) vectors in
-  let rank = ref 0 and pivots = ref [] in
-  let support row = Array.fold_left (fun n c -> if Q.sign c = 0 then n else n+1) 0 row in
-  List.iter (fun col ->
-    check ();
-    let pivot = ref None and size = ref max_int in
-    for r = !rank to Array.length rows - 1 do
-      if Q.sign rows.(r).(col) <> 0 then begin
-        let count = support rows.(r) in
-        if count < !size then (pivot := Some r; size := count)
-      end
-    done;
-    match !pivot with
-    | None -> ()
-    | Some r ->
-      let row = rows.(r) in
-      rows.(r) <- rows.(!rank);
-      rows.(!rank) <- row;
-      let divisor = row.(col) in
-      for i = 0 to n do row.(i) <- Q.div row.(i) divisor done;
-      Array.iteri (fun j other ->
-        if j <> !rank && Q.sign other.(col) <> 0 then begin
-          let factor = other.(col) in
-          for i = 0 to n do
-            if Q.sign row.(i) <> 0 then other.(i) <- Q.sub other.(i) (Q.mul factor row.(i))
-          done
-        end) rows;
-      pivots := col :: !pivots;
-      incr rank
-  ) columns;
-  let expression pivot row =
-    let terms = ref [] in
-    for i = n - 1 downto 0 do
-      if Some i <> pivot && Q.sign row.(i) <> 0 then terms := (i, Q.neg row.(i)) :: !terms
-    done;
-    {constant=row.(n); terms= !terms} in
-  let equations = List.rev !pivots |> List.mapi (fun r i -> i, expression (Some i) rows.(r)) in
-  let residual = List.init (Array.length rows - !rank) (fun r -> expression None rows.(r + !rank))
-    |> List.filter (fun eq -> eq.terms <> [] || Q.sign eq.constant <> 0)
-    |> List.sort_uniq compare in
-  equations, residual
+module Column = Map.Make(Int)
+module Rows = Set.Make(Int)
 
-let verify ~initial ~deltas pivot equation =
-  let linear marking = List.fold_left (fun value (i, coefficient) ->
-    Q.add value (Q.mul coefficient (Q.of_bigint marking.(i)))) Q.zero equation.terms in
-  let target values = match pivot with None -> Q.zero | Some i -> Q.of_bigint values.(i) in
-  Q.equal (evaluate equation initial) (target initial)
-  && List.for_all (fun delta -> Q.equal (linear delta) (target delta)) deltas
+let eliminate ~check ~initial ~constants ~columns vectors =
+  let n=Array.length initial in
+  let rows=Array.map(fun vector->
+    let row,total=List.fold_left(fun (row,total) (i,value)->
+      if Option.is_some constants.(i) then row,total
+      else Column.add i (Q.of_bigint value) row,Z.add total (Z.mul value initial.(i)))
+      (Column.empty,Z.zero)vector in
+    if Z.sign total=0 then row else Column.add n (Q.of_bigint total) row)vectors in
+  let users=Array.make n Rows.empty in
+  let entries=ref 0 in
+  Array.iteri(fun r row->
+    entries:= !entries+Column.cardinal row;
+    Column.iter(fun i _->if i<n then users.(i)<-Rows.add r users.(i))row)rows;
+  let limit=max 1_000_000 !entries in
+  let exception Fill_limit in
+  let set r row =
+    let old=rows.(r) in
+    entries:= !entries+Column.cardinal row-Column.cardinal old;
+    if !entries>limit then raise Fill_limit;
+    Column.iter(fun i _->if i<n && not(Column.mem i row) then users.(i)<-Rows.remove r users.(i))old;
+    Column.iter(fun i _->if i<n && not(Column.mem i old) then users.(i)<-Rows.add r users.(i))row;
+    rows.(r)<-row in
+  let indices=Array.init(Array.length rows)Fun.id and positions=Array.init(Array.length rows)Fun.id in
+  let rank=ref 0 and pivots=ref [] in
+  let coeff i row=Option.value ~default:Q.zero (Column.find_opt i row) in
+  let expression pivot row =
+    {constant=coeff n row;terms=Column.bindings row
+      |> List.filter_map(fun (i,q)->if i=n || Some i=pivot then None else Some(i,Q.neg q))} in
+  try
+    List.iter(fun col->
+      check();
+      let best=Rows.fold(fun r candidate->
+        if positions.(r)< !rank then candidate else
+        let score=Column.cardinal rows.(r),positions.(r),r in
+        if Option.fold ~none:true ~some:(fun other->score<other)candidate then Some score else candidate
+      )users.(col)None in
+      match best with
+      | None->()
+      | Some(_,position,r)->
+        let displaced=indices.(!rank) in
+        indices.(!rank)<-r;indices.(position)<-displaced;
+        positions.(r)<- !rank;positions.(displaced)<-position;
+        let divisor=Column.find col rows.(r) in
+        let pivot=Column.map(fun q->Q.div q divisor)rows.(r) in
+        set r pivot;
+        Rows.iter(fun j->if j<>r then begin
+          let factor=Column.find col rows.(j) in
+          let updated=Column.merge(fun _ a b->match a,b with
+            | value,None->value
+            | _,Some q->
+              let value=Q.sub (Option.value ~default:Q.zero a) (Q.mul factor q) in
+              if Q.sign value=0 then None else Some value)rows.(j)pivot in
+          set j updated
+        end)users.(col);
+        pivots:=(col,r)::!pivots;
+        incr rank)columns;
+    let equations=List.rev_map(fun (i,r)->i,expression (Some i) rows.(r))!pivots in
+    let residual=List.init(Array.length rows- !rank)(fun i->expression None rows.(indices.(!rank+i)))
+      |> List.filter(fun eq->eq.terms<>[] || Q.sign eq.constant<>0)
+      |> List.sort_uniq compare in
+    equations,residual,false
+  with Fill_limit->[],[],true
+
+let verify ~initial ~effects pivot equation =
+  let target=Option.fold ~none:Q.zero ~some:(fun i->Q.of_bigint initial.(i))pivot in
+  if not(Q.equal (evaluate equation initial) target) then false else
+  let changes=Hashtbl.create 16 in
+  let add coefficient i=
+    List.iter(fun (t,d)->
+      let current=Option.value ~default:Q.zero (Hashtbl.find_opt changes t) in
+      let next=Q.add current (Q.mul coefficient (Q.of_bigint d)) in
+      if Q.sign next=0 then Hashtbl.remove changes t else Hashtbl.replace changes t next
+    )effects.(i) in
+  List.iter(fun (i,q)->add q i)equation.terms;
+  Option.iter(add Q.minus_one)pivot;
+  Hashtbl.length changes=0
 
 (* Exchange a reconstructed place with one of its stored inputs, preserving
    all equations in the new set of coordinates. *)

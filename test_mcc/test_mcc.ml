@@ -105,7 +105,7 @@ let () =
  expect_status Unsupported(fun()->Config.validate {Config.defaults with order="force"});
 
  temp (wrap "<place id='p'><initialMarking><text>123456789012345678901234567890</text></initialMarking></place><transition id='t'/><arc id='a' source='p' target='t'><inscription><text>2</text></inscription></arc><arc id='b' source='p' target='t'/>") (fun p->
-  let n=Pnml.parse p in assert(Z.equal n.transitions.(0).pre.(0) (Z.of_int 3));assert(Z.numbits n.places.(0).initial>64));
+  let n=Pnml.parse p in assert(Z.equal (Petri.pre n.transitions.(0) 0) (Z.of_int 3));assert(Z.numbits n.places.(0).initial>64));
  temp (wrap "<place id='p'/><place id='p'/>") (fun p->expect_status Invalid_input (fun()->Pnml.parse p));
  temp (wrap "<place id='p'/><transition id='t'/><arc id='a' source='missing' target='t'/>") (fun p->expect_status Invalid_input(fun()->Pnml.parse p));
  temp (wrap "<referencePlace id='r' ref='p'/>") (fun p->expect_status Invalid_input(fun()->Pnml.parse p));
@@ -115,7 +115,7 @@ let () =
   let m=S.compile n {Config.defaults with workers=1} in expect_status Bound_exceeded(fun()->S.explore m));
  (* Source, sink, loop and empty transitions, with weighted conserved tokens. *)
  let places=Array.init 3(fun i->({Petri.id="p"^string_of_int i;initial=if i=0 then Z.of_int 3 else Z.zero}:Petri.place)) in
- let mk id pre post=({Petri.id;pre=Array.map Z.of_int pre;post=Array.map Z.of_int post}:Petri.transition) in
+ let mk id pre post=Petri.transition_of_arrays id (Array.map Z.of_int pre) (Array.map Z.of_int post) in
  let n={Petri.places;transitions=[|mk "a" [|2;0;0|] [|0;1;1|];mk "b" [|0;1;1|] [|2;0;0|];mk "noop" [|0;0;0|] [|0;0;0|]|];metadata=[]} in compare n (Z.of_int 3);
  (* Deterministic random conservative nets; both encodings are compared as sets. *)
  let rng=Random.State.make [|2026|] in
@@ -123,7 +123,7 @@ let () =
   let places=Array.init 4(fun i->({Petri.id="p"^string_of_int i;initial=if i=0 then Z.of_int 2 else Z.zero}:Petri.place)) in
   let transitions=Array.init 5(fun i->let a=Random.State.int rng 4 and b=Random.State.int rng 4 in
    let pre=Array.make 4 Z.zero and post=Array.make 4 Z.zero in pre.(a)<-Z.one;post.(b)<-Z.one;
-   ({Petri.id="t"^string_of_int i;pre;post}:Petri.transition)) in
+   Petri.transition_of_arrays ("t"^string_of_int i) pre post) in
   compare {Petri.places;transitions;metadata=[]} (Z.of_int 2)
  done;
  let oversized={net with places=Array.init 129(fun i->({Petri.id=string_of_int i;initial=Z.zero}:Petri.place));transitions=[||]} in
@@ -187,7 +187,7 @@ let ()=
 
 let () =
  let place i initial=({Petri.id="r"^string_of_int i;initial=Z.of_int initial}:Petri.place) in
- let transition id pre post=({Petri.id;pre=Array.map Z.of_int pre;post=Array.map Z.of_int post}:Petri.transition) in
+ let transition id pre post=Petri.transition_of_arrays id (Array.map Z.of_int pre) (Array.map Z.of_int post) in
  let net places transitions={Petri.places;transitions;metadata=[]} in
  (* A conserved pair reconstructs the eliminated counter, including values >1. *)
  let pair=net [|place 0 3;place 1 0;place 2 5|] [|
@@ -268,7 +268,7 @@ let () =
    let places=Array.init n(fun i->place i (if i mod 2=0 then 1 else 0)) in
    let transitions=Array.init n(fun i->let pre=Array.make n Z.zero and post=Array.make n Z.zero in
      pre.(i)<-Z.one;post.(if i mod 2=0 then i+1 else i-1)<-Z.one;
-     ({Petri.id="flip"^string_of_int i;pre;post}:Petri.transition)) in
+     Petri.transition_of_arrays ("flip"^string_of_int i) pre post) in
    {Petri.places;transitions;metadata=[]} in
  let small=independent 3 in
  List.iter(fun strategy->List.iter(fun event_order->List.iter(fun event_groups->
@@ -300,7 +300,7 @@ let () =
  assert(B.count_exact model.vars(S.explore model)=Z.to_string(Z.shift_left Z.one pair_count));
  expect_status Unsupported(fun()->S.compile large {Config.defaults with representation="relation";workers=1});
  let pre=[|Z.zero|] and post=[|Z.one|] in
- let unbounded={Petri.places=[|place 0 0|];transitions=[|{Petri.id="grow";pre;post}|];metadata=[]} in
+ let unbounded={Petri.places=[|place 0 0|];transitions=[|Petri.transition_of_arrays "grow" pre post|];metadata=[]} in
  List.iter(fun strategy->let model=S.compile unbounded {Config.defaults with strategy;workers=1} in
    expect_status Bound_exceeded(fun()->S.explore model))
  ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
@@ -310,8 +310,7 @@ let () =
  let producers n=
    let places=Array.init n(fun i->{Petri.id="p"^string_of_int i;initial=Z.zero}) in
    let producer id changed =
-     {Petri.id;pre=Array.make n Z.zero;
-      post=Array.init n(fun i->if List.mem i changed then Z.one else Z.zero)} in
+     Petri.Arcs.transition id [] (List.map(fun i->i,Z.one)changed) in
    let transitions=Array.init (n+1)(fun i->
      if i=n then producer "both" [0;n-1] else producer ("grow"^string_of_int i) [i]) in
    {Petri.places;transitions;metadata=[]} in
@@ -343,8 +342,8 @@ let () =
 
 let () =
  let net={Petri.places=[|{id="stock";initial=Z.of_int 3};{id="empty";initial=Z.zero}|];
-  transitions=[|{id="drain";pre=[|Z.one;Z.zero|];post=[|Z.zero;Z.zero|]};
-                {id="empty-drain";pre=[|Z.zero;Z.one|];post=[|Z.zero;Z.zero|]}|];metadata=[]} in
+  transitions=[|Petri.transition_of_arrays "drain" [|Z.one;Z.zero|] [|Z.zero;Z.zero|];
+                Petri.transition_of_arrays "empty-drain" [|Z.zero;Z.one|] [|Z.zero;Z.zero|]|];metadata=[]} in
  let reduction=Reduction.analyze net Config.defaults in
  assert(reduction.bounds=[|Z.of_int 3;Z.zero|]);
  assert(reduction.certified=[|true;true|]);
@@ -367,7 +366,7 @@ let () =
  assert(explicit_limit.bounds=[|Z.one;Z.zero|]);assert(explicit_limit.initial_floor=[|false;false|]);
  let huge=Z.shift_left Z.one 128 in
  let large={net with places=[|{id="stock";initial=huge}|];
-   transitions=[|{id="drain";pre=[|Z.one|];post=[|Z.zero|]}|]} in
+   transitions=[|Petri.transition_of_arrays "drain" [|Z.one|] [|Z.zero|]|]} in
  let planned=Reduction.analyze large Config.defaults in
  assert(Z.equal planned.bounds.(0)huge);assert(planned.certified.(0));
  expect_status Unsupported(fun()->S.compile large Config.defaults);
@@ -375,7 +374,7 @@ let () =
 
 let () =
  let z=Z.of_int in
- let transition id pre post={Petri.id;pre=[|z pre|];post=[|z post|]} in
+ let transition id pre post=Petri.transition_of_arrays id [|z pre|] [|z post|] in
  let net={Petri.places=[|{id="stock";initial=z 7}|];
    transitions=[|transition "drain" 4 1;transition "read" 2 2|];metadata=[]} in
  compare net (z 7);
@@ -403,8 +402,8 @@ let () =
  (* Check every encoded marking, including unreachable ones. The weighted
     event connects the third place structurally but cannot fire from total 2. *)
  let net={Petri.places=[|{id="p";initial=Z.of_int 2};{id="q";initial=Z.zero};{id="r";initial=Z.zero}|];
-   transitions=[|{id="move";pre=[|Z.one;Z.zero;Z.zero|];post=[|Z.zero;Z.one;Z.zero|]};
-                 {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.of_int 2;Z.one|]}|];metadata=[]} in
+   transitions=[|Petri.transition_of_arrays "move" [|Z.one;Z.zero;Z.zero|] [|Z.zero;Z.one;Z.zero|];
+                 Petri.transition_of_arrays "weighted" [|Z.zero;Z.of_int 3;Z.zero|] [|Z.zero;Z.of_int 2;Z.one|]|];metadata=[]} in
  List.iter(fun (encoding,order)->List.iter(fun relation->
    let model=S.compile net {Config.defaults with encoding;order;relation;representation="relation";workers=1} in
    let markings=ref [] in
@@ -427,7 +426,7 @@ let () =
 let () =
  let z=Z.of_int in
  let net={Petri.places=[|{id="p";initial=Z.zero};{id="q";initial=z 6}|];
-   transitions=[|{id="step";pre=[|Z.zero;z 6|];post=[|z 2;z 3|]}|];metadata=[]} in
+   transitions=[|Petri.transition_of_arrays "step" [|Z.zero;z 6|] [|z 2;z 3|]|];metadata=[]} in
  compare net (z 6);
  let expected=[|[|Z.zero;z 6|];[|z 2;z 3|];[|z 4;Z.zero|]|] in
  List.iter(fun encoding->List.iter(fun relation->List.iter(fun representation->
@@ -453,7 +452,7 @@ let () =
  )["auto";"relation"])["local";"partitioned";"global"])["binary";"one-hot"];
  let large=Z.shift_left Z.one 80 in
  let large_net={net with places=[|{id="p";initial=large};{id="q";initial=Z.zero}|];
-   transitions=[|{id="step";pre=[|large;Z.zero|];post=[|Z.zero;z 3|]}|]} in
+   transitions=[|Petri.transition_of_arrays "step" [|large;Z.zero|] [|Z.zero;z 3|]|]} in
  compare large_net large;
  let model=S.compile large_net {Config.defaults with workers=1} in
  assert(B.count_exact model.vars (S.domain model)="2");
@@ -462,7 +461,7 @@ let () =
 
 let () =
  let z=Z.of_int in
- let transition id pre post={Petri.id;pre=Array.map z pre;post=Array.map z post} in
+ let transition id pre post=Petri.transition_of_arrays id (Array.map z pre) (Array.map z post) in
  let net={Petri.places=[|{id="p";initial=z 6};{id="q";initial=Z.zero};{id="r";initial=Z.zero}|];
    transitions=[|transition "two" [|2;0;0|] [|0;1;0|];
                  transition "three" [|3;0;0|] [|0;0;1|];
@@ -488,10 +487,10 @@ let () =
  (* A conserved total does not authorize exceeding a smaller explicit place
     limit. In particular the eliminated pivot may overflow on an enabled fire. *)
  let net={Petri.places=[|{id="pivot";initial=Z.one};{id="source";initial=Z.one};{id="other";initial=Z.zero}|];
-  transitions=[|{id="into-pivot";pre=[|Z.zero;Z.one;Z.zero|];post=[|Z.one;Z.zero;Z.zero|]};
-                {id="weighted";pre=[|Z.zero;Z.of_int 3;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]};
-                {id="weighted-pivot";pre=[|Z.of_int 3;Z.zero;Z.zero|];post=[|Z.zero;Z.zero;Z.of_int 3|]};
-                {id="read-other";pre=[|Z.zero;Z.zero;Z.one|];post=[|Z.zero;Z.zero;Z.one|]}|];metadata=[]} in
+  transitions=[|Petri.transition_of_arrays "into-pivot" [|Z.zero;Z.one;Z.zero|] [|Z.one;Z.zero;Z.zero|];
+                Petri.transition_of_arrays "weighted" [|Z.zero;Z.of_int 3;Z.zero|] [|Z.zero;Z.zero;Z.of_int 3|];
+                Petri.transition_of_arrays "weighted-pivot" [|Z.of_int 3;Z.zero;Z.zero|] [|Z.zero;Z.zero;Z.of_int 3|];
+                Petri.transition_of_arrays "read-other" [|Z.zero;Z.zero;Z.one|] [|Z.zero;Z.zero;Z.one|]|];metadata=[]} in
  List.iter(fun encoding->List.iter(fun relation->
   let model=S.compile net {Config.defaults with bounds="uniform";bound=Z.one;encoding;relation;workers=1} in
   assert(List.mem_assoc 0 (Option.get model.reduction).equations);

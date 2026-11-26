@@ -50,7 +50,7 @@ let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petr
     if Array.exists Fun.id (Array.mapi(fun i (p:Petri.place)->Z.gt p.initial reduction.bounds.(i))net.places) then
       Status.fail Bound_exceeded "initial marking exceeds bound";
     let groups=Array.copy reduction.groups in
-    let touches tr g=Array.exists(fun i->Z.sign tr.Petri.pre.(i)<>0 || Z.sign tr.post.(i)<>0)g.Reduction.places in
+    let touches tr g=Array.exists(fun i->Petri.touches tr i)g.Reduction.places in
     let degree g=Array.fold_left(fun n tr->if touches tr g then n+1 else n)0 net.transitions in
     if config.order="nupn" then begin
       let rank=Array.make (Array.length net.places)0 in
@@ -138,7 +138,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let width group=Z.to_int(width_z group) in
     let groups=Array.of_list groups in
     let degree group=Array.fold_left(fun n (tr:Petri.transition)->
-      if Array.exists(fun i->Z.sign tr.pre.(i)<>0 || Z.sign tr.post.(i)<>0)group then n+1 else n) 0 net.transitions in
+      if Array.exists(fun i->Petri.touches tr i)group then n+1 else n) 0 net.transitions in
     if config.order="nupn" && not compressed then begin
       let ids=Nupn.groups net |> List.concat_map Array.to_list |> Array.of_list in
       Array.iteri(fun i p->groups.(i)<-[|p|]) ids
@@ -147,7 +147,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     if config.order="leaf-6" || config.order="hybrid" then begin
       (* Pack small, strongly interacting fields into six-variable leaf blocks. *)
       let coupling a b=Array.fold_left(fun n (tr:Petri.transition)->
-        let touches group=Array.exists(fun i->Z.sign tr.pre.(i)<>0 || Z.sign tr.post.(i)<>0)group in
+        let touches group=Array.exists(fun i->Petri.touches tr i)group in
         if touches a && touches b then n+1 else n) 0 net.transitions in
       let remaining=ref(Array.to_list groups) and result=ref [] in
       while !remaining<>[] do
@@ -189,16 +189,20 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let domain=if compressed then all(Array.to_list(Array.map(fun group->le fields.(group.(0)).current (Z.of_int(Array.length group)))groups))
       else all(Array.to_list(Array.mapi(fun i x->field_domain i x.current) fields)) in
     let initial=domain &&& all(Array.to_list(Array.mapi(fun i fld->place_value fld fld.current net.places.(i).initial) fields)) in
-    if Array.exists(fun (p:Petri.place)->Z.gt p.initial bounds.(Petri.place_index net p.id)) net.places then Status.fail Bound_exceeded "initial marking exceeds bound";
+    if Array.exists2(fun (p:Petri.place) bound->Z.gt p.initial bound)net.places bounds then
+      Status.fail Bound_exceeded "initial marking exceeds bound";
+    let group_of_place=Array.make (Array.length fields) 0 in
+    Array.iteri(fun group->Array.iter(fun i->group_of_place.(i)<-group))groups;
     let events=Array.map(fun (tr:Petri.transition)->
-      let guard=all(Array.to_list(Array.mapi(fun i fld->not'(place_at_most fld i (Z.pred tr.pre.(i)))) fields)) in
+      let guard=all(List.map(fun (i,pre)->not'(place_at_most fields.(i) i (Z.pred pre)))tr.pre) in
       let affected=ref [] and updates=ref [] and overflow=ref [] and level=ref 0 in
-      Array.iteri(fun i fld->
-        let delta=Z.sub tr.post.(i) tr.pre.(i) in
+      let changed_groups=if compressed then List.map(fun (i,_)->group_of_place.(i))tr.delta
+        |> List.sort_uniq Int.compare else [] in
+      let places=if compressed then List.concat_map(fun g->Array.to_list groups.(g))changed_groups
+        |> List.sort Int.compare else List.map fst tr.delta in
+      List.iter(fun i->
+        let fld=fields.(i) and delta=Petri.delta tr i in
         if Z.sign delta>0 then overflow:=not'(place_at_most fld i (Z.sub bounds.(i) delta))::!overflow;
-        let group_changed=compressed && Array.exists(fun j->not(Z.equal tr.pre.(j) tr.post.(j)))
-          (Array.find_opt(fun group->Array.exists((=)i)group) groups |> Option.get) in
-        if Z.sign delta<>0 || group_changed then begin
           affected:=i::!affected;level:=max !level (Array.fold_left max 0 fld.current);
           let update=if compressed then
             let old=place_value fld fld.current Z.one and next=place_value fld fld.next Z.one in
@@ -218,10 +222,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
               let nextcarry=if k then a ||| !carry else a &&& !carry in
               carry:=nextcarry;eq (asserttrue fld.next.(b)) sum) fld.current))
           end in updates:=update::!updates
-        end) fields;
+      )places;
       let overflow=guard &&& any !overflow in
-      if compressed then Array.iter(fun group->if Array.exists(fun i->List.mem i !affected)group then
-        updates:=le fields.(group.(0)).next (Z.of_int(Array.length group))::!updates)groups;
+      List.iter(fun gi->let group=groups.(gi) in
+        updates:=le fields.(group.(0)).next (Z.of_int(Array.length group))::!updates)changed_groups;
       let update=Local_relation(paired_transfer(List.concat_map(fun i->field_pairs fields.(i)) !affected)) in
       {update;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=guard &&& not' overflow &&& all !updates;affected= !affected;level= !level}
     ) net.transitions in
@@ -523,20 +527,21 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       else begin
       Option.iter(fun _->active_event:=Some(ti,tr.id))profile_events;
       let predicates=time_event "guard_predicates" (fun()->
-        Array.to_list(Array.mapi(fun i pre->not'(place_le i (Z.pred pre)))tr.pre)) in
+        List.map(fun (i,pre)->not'(place_le i (Z.pred pre)))tr.pre) in
       let guard=time_event "guard_conjunction" (fun()->all predicates) in
-      let simple=layout.compact && Array.for_all Option.is_some layout.assignments.(ti) in
-      let changed=if layout.compact && not simple then layout.affected.(ti) else Layout.affected_groups groups tr in
+      let simple=layout.compact && List.for_all(fun (_,value)->Option.is_some value)layout.assignments.(ti) in
+      let changed=layout.affected.(ti) in
       let affected=List.concat_map(fun gi->Array.to_list groups.(gi).places)changed in
-      let overflow=time_event "overflow" (fun()->guard &&& any(Array.to_list(Array.mapi(fun i pre->let delta=Z.sub tr.post.(i)pre in
-        if Z.sign delta>0 && not reduction.invariant_bounds.(i) then not'(place_le i (Z.sub reduction.bounds.(i)delta)) else f)tr.pre))) in
-      let read_support=Array.to_list(Array.mapi(fun i pre->if Z.sign pre>0 || not(Z.equal pre tr.post.(i)) then token_support.(i) else [])tr.pre) |> List.concat |> unique in
+      let overflow=time_event "overflow" (fun()->guard &&& any(List.filter_map(fun (i,delta)->
+        if Z.sign delta>0 && not reduction.invariant_bounds.(i) then Some(not'(place_le i (Z.sub reduction.bounds.(i)delta)))
+        else None)tr.delta)) in
+      let read_support=List.concat_map(fun i->token_support.(i))(Petri.Arcs.touched tr) |> unique in
       let update,write_set,relation=time_event "update_relation" (fun()->
         if simple then begin
-          let assignments=Array.to_list(Array.mapi(fun gi assignment->match Option.get assignment with
+          let assignments=List.concat_map(fun (gi,assignment)->match Option.get assignment with
             | Layout.Values values->List.map(fun (i,n)->fields.(i).current,value config fields.(i).current n)values
             | Layout.Code code->let current=stable.source.(gi) in [current,value binary current code]
-          )layout.assignments.(ti)) |> List.concat in
+          )layout.assignments.(ti) in
           let write_set=List.concat_map(fun (vars,_)->Array.to_list vars)assignments |> unique in
           let assigned=all(List.map snd assignments) in
           Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},write_set,f
@@ -558,7 +563,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
               else Array.map(fun i->stored.(i))g.places in
             let updates=Array.to_list(Array.mapi(fun j i->
               let next=bits.(j) in
-              let delta=Z.sub tr.post.(i) tr.pre.(i) in
+              let delta=Petri.delta tr i in
               let delta=if is_counter.(i) then Reduction.counter_delta reduction.counters.(i) delta else delta in
               let expected=add_bits (Array.length next) source.(j)(constant_bits (Array.length next) delta)f in
               let matches=all(Array.to_list(Array.map2 eq expected next)) in
@@ -828,10 +833,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
 
   let configure_events ?(check=(fun()->())) model =
     let unique=List.sort_uniq Int.compare in
-    let events=Array.map(fun e->
+    let events=Array.mapi(fun ti e->
       if e.read_support<>[] || e.write_set<>[] then e else begin
-        let tr=Petri.transition model.net e.id in
-        let read_support=Array.to_list(Array.mapi(fun i pre->if Z.sign pre>0 || not(Z.equal pre tr.post.(i)) then Array.to_list model.fields.(i).current else [])tr.pre) |> List.concat |> unique in
+        let tr=model.net.transitions.(ti) in
+        let read_support=List.concat_map(fun i->Array.to_list model.fields.(i).current)(Petri.Arcs.touched tr) |> unique in
         let write_set=List.concat_map(fun i->Array.to_list model.fields.(i).current)e.affected |> unique in
         {e with read_support;write_set}
       end)model.events |> Array.map(fun e->{e with level=List.fold_left max 0(e.read_support@e.write_set)}) in

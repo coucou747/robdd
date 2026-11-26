@@ -16,26 +16,38 @@ let counter_at_most counter limit=Z.fdiv (Z.sub limit counter.residue) counter.s
 let counter_bound counter bound=Z.max Z.zero (counter_at_most counter bound)
 let counter_value counter tokens=Z.divexact (Z.sub tokens counter.residue) counter.step
 let counter_delta counter delta=Z.divexact delta counter.step
-let sum _net ids get=Array.fold_left(fun n i->Z.add n (get i)) Z.zero ids
-let prove net ids =
- let exact=ref true in
- let valid=Array.for_all(fun (tr:Petri.transition)->
-   let delta=sum net ids (fun i->Z.sub tr.post.(i) tr.pre.(i)) in
-   if not(Z.equal delta Z.zero) then exact:=false; Z.sign delta<=0)net.Petri.transitions in
- valid, !exact
+let sum ids get=Array.fold_left(fun n i->Z.add n (get i)) Z.zero ids
+let prove effects ids =
+ let variation=Hashtbl.create 8 in
+ Array.iter(fun i->List.iter(fun (t,d)->
+   let current=Option.value ~default:Z.zero (Hashtbl.find_opt variation t) in
+   let next=Z.add current d in
+   if Z.sign next=0 then Hashtbl.remove variation t else Hashtbl.replace variation t next
+ )effects.(i))ids;
+ let exact=Hashtbl.length variation=0 in
+ let nonincreasing=Hashtbl.to_seq_values variation |> Seq.for_all(fun d->Z.sign d<=0) in
+ nonincreasing,exact
+
+let place_effects net =
+ let effects=Array.make(Array.length net.Petri.places)[] in
+ Array.iteri(fun t (tr:Petri.transition)->
+   List.iter(fun (i,d)->effects.(i)<-(t,d)::effects.(i))tr.delta)net.transitions;
+ effects
+
 let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let n=Array.length net.Petri.places in
  let reduction_net={Petri_reduction.Net.places=Array.map(fun (p:Petri.place)->{Petri_reduction.Net.id=p.id;initial=p.initial})net.places;
-   transitions=Array.map(fun (tr:Petri.transition)->{Petri_reduction.Net.id=tr.id;pre=Array.copy tr.pre;post=Array.copy tr.post})net.transitions} in
+   transitions=net.transitions} in
  let structural=Petri_reduction.Engine.reduce ~check reduction_net in
  let floor_bounds=match floor_bounds with
   | None->Array.make n config.Config.bound
   | Some bounds when Array.length bounds=n->bounds
   | Some _->invalid_arg "Reduction.analyze: floor bounds length mismatch" in
- let constants=Array.make n None in
- Array.iteri(fun i (p:Petri.place)->
-   constants.(i)<-List.assoc_opt p.id structural.Petri_reduction.Engine.property_mapping.Petri_reduction.Properties.constant_places
- )net.places;
+ let mapping=structural.Petri_reduction.Engine.property_mapping in
+ let constants_by_id=Petri_reduction.Engine.index mapping.constant_places in
+ let place_index=Hashtbl.create n in
+ Array.iteri(fun i (p:Petri.place)->Hashtbl.add place_index p.id i)net.places;
+ let constants=Array.map(fun (p:Petri.place)->Hashtbl.find_opt constants_by_id p.id)net.places in
  let known=Array.map Option.is_some constants in
  (* An uncertified domain must at least contain the given initial marking.
     This is a starting domain, not a boundedness certificate: overflow checks
@@ -43,10 +55,10 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let bounds=Array.init n(fun i->match constants.(i) with
    | None->if config.Config.bounds="uniform" then config.bound else Z.max floor_bounds.(i) net.places.(i).initial
    | Some v->if config.bounds="uniform" then Z.min config.bound v else v) in
- let effects=Array.make n [] and negative=Array.make (Array.length net.transitions) [] in
- Array.iteri(fun t (tr:Petri.transition)->check();Array.iteri(fun i pre->let d=Z.sub tr.post.(i) pre in
-   if Z.sign d<>0 then effects.(i)<-(t,d)::effects.(i);
-   if Z.sign d<0 then negative.(t)<-i::negative.(t))tr.pre)net.transitions;
+ let effects=place_effects net in
+ let negative=Array.map(fun (tr:Petri.transition)->
+   check(); List.fold_left(fun places (i,d)->if Z.sign d<0 then i::places else places)[]tr.delta
+ )net.transitions in
  let candidates=ref [] and certificates=ref 0 in
  let invariant_limits=Array.copy constants in
  let certify_bound ?(invariant=false) i limit =
@@ -67,10 +79,10 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    let ids=Array.of_list(List.sort_uniq Int.compare ids) in
    if Array.length ids>1 && not(Hashtbl.mem seen ids) then begin
      Hashtbl.add seen ids ();check();
-     let valid,exact=prove net ids in
+     let valid,exact=prove effects ids in
      if valid then begin
        incr certificates;
-       let total=sum net ids (fun i->net.places.(i).initial) in
+       let total=sum ids (fun i->net.places.(i).initial) in
        Array.iter(fun i->certify_bound ~invariant:exact i total;
          if Z.equal total Z.zero then constants.(i)<-Some Z.zero)ids;
        candidates:=(ids,total,exact)::!candidates
@@ -92,8 +104,8 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let parent=Array.init n Fun.id in
  let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
  Array.iter(fun (tr:Petri.transition)->
-   let first=ref None in Array.iteri(fun i pre->if not(Z.equal pre tr.post.(i)) then
-     match !first with None->first:=Some i | Some j->parent.(find i)<-find j)tr.pre)net.transitions;
+   match tr.delta with []->() | (i,_)::rest->
+     List.iter(fun (j,_)->parent.(find i)<-find j)rest)net.transitions;
  let components=Hashtbl.create n in
  Array.iteri(fun i _->let r=find i in Hashtbl.replace components r (i::Option.value ~default:[] (Hashtbl.find_opt components r)))net.places;
  Hashtbl.to_seq components |> List.of_seq |> List.sort compare |> List.iter(fun (_,ids)->add ids);
@@ -135,8 +147,8 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  (* Equal place rows preserve equal markings. If their common sum never
     increases, the initial value is a certified individual upper bound. *)
  let aliases=List.map(fun (id,representative)->
-   Petri.place_index net id,Petri.place_index net representative
- ) structural.property_mapping.place_aliases in
+   Hashtbl.find place_index id,Hashtbl.find place_index representative
+ ) mapping.place_aliases in
  let alias_groups=Hashtbl.create 16 in
  List.iter(fun (member,rep)->
    Hashtbl.replace alias_groups rep (member::Option.value ~default:[rep](Hashtbl.find_opt alias_groups rep))
@@ -164,19 +176,18 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  List.iter(fun (g,saving)->if Z.sign saving>0 && Array.for_all(fun i->not used.(i))g.places then
    (groups:=g::!groups;Array.iter(fun i->used.(i)<-true)g.places))options;
  let exact_vectors=Hashtbl.create (Array.length invariants.nonnegative) in
- Array.iter(fun vector->Hashtbl.add exact_vectors vector ())invariants.nonnegative;
+ let invariant_vectors=Array.map Petri.Arcs.dense_arcs invariants.nonnegative in
+ Array.iter(fun vector->Hashtbl.add exact_vectors vector ())invariant_vectors;
  let exact_sums=List.filter_map(fun (ids,_,exact)->
    if not exact then None else begin
-     let vector=Array.make n Z.zero in
-     Array.iter(fun i->vector.(i)<-Z.one)ids;
+     let vector=Array.to_list(Array.map(fun i->i,Z.one)ids) in
      if Hashtbl.mem exact_vectors vector then None else Some vector
    end) !candidates in
  let alias_vectors=List.map(fun (i,j)->
-   let vector=Array.make n Z.zero in
-   vector.(i)<-Z.one;vector.(j)<-Z.minus_one;vector)aliases in
+   List.sort compare [i,Z.one;j,Z.minus_one])aliases in
  let consumption=Array.make n 0 in
  Array.iter(fun (tr:Petri.transition)->
-   Array.iteri(fun i pre->if Z.sign pre>0 then consumption.(i)<-consumption.(i)+1)tr.pre
+   List.iter(fun (i,_)->consumption.(i)<-consumption.(i)+1)tr.pre
  )net.transitions;
  let columns=List.init n Fun.id |> List.filter(fun i->not used.(i))
    |> List.sort(fun i j->
@@ -186,20 +197,17 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
      if reads<>0 then reads else Int.compare i j) in
  let initial=Petri.initial net in
  let disabled_transitions=Array.map(fun (tr:Petri.transition)->
-   Array.exists Fun.id (Array.mapi(fun i fixed->match fixed with
-     | None->false | Some tokens->Z.gt tr.pre.(i) tokens)constants)
+   List.exists(fun (i,pre)->Option.fold ~none:false ~some:(fun tokens->Z.gt pre tokens) constants.(i))tr.pre
  )net.transitions in
- let deltas=Array.to_list(Array.mapi(fun i (tr:Petri.transition)->
-   if disabled_transitions.(i) then None else
-     Some(Array.mapi(fun p pre->Z.sub tr.post.(p) pre)tr.pre))net.transitions)
-   |> List.filter_map Fun.id in
+ let active_effects=Array.map(List.filter(fun (t,_)->not disabled_transitions.(t)))effects in
  let module E=Petri_reduction.Equations in
- let verify pivot equation=E.verify ~initial ~deltas pivot equation in
+ let verify pivot equation=E.verify ~initial ~effects:active_effects pivot equation in
  Array.iteri(fun i fixed->Option.iter(fun v->
    if not(verify (Some i) E.{constant=Q.of_bigint v;terms=[]}) then
      Status.fail Internal_error "invalid constant place certificate")fixed)constants;
- let vectors=Array.of_list(alias_vectors @ exact_sums @ Array.to_list invariants.nonnegative) in
- let equations,residual=E.eliminate ~check ~initial ~constants ~columns vectors in
+ let vectors=Array.of_list(alias_vectors @ exact_sums @ Array.to_list invariant_vectors) in
+ let equations,residual,limited=E.eliminate ~check ~initial ~constants ~columns vectors in
+ if limited then truncated:=true;
  List.iter(fun (i,eq)->
    if not(verify (Some i) eq) then Status.fail Internal_error "invalid place reconstruction";
    used.(i)<-true
@@ -215,7 +223,8 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let transition_representative=Array.init(Array.length net.transitions)Fun.id in
  let transition_index=Hashtbl.create(Array.length net.transitions) in
  Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add transition_index tr.id i)net.transitions;
- Array.iteri(fun i (tr:Petri.transition)->match List.assoc_opt tr.id structural.Petri_reduction.Engine.property_mapping.Petri_reduction.Properties.transition_aliases with
+ let transition_aliases=Petri_reduction.Engine.index mapping.transition_aliases in
+ Array.iteri(fun i (tr:Petri.transition)->match Hashtbl.find_opt transition_aliases tr.id with
    | None->() | Some representative->transition_representative.(i)<-Hashtbl.find transition_index representative
  )net.transitions;
  let invariant_bounds=Array.mapi(fun i bound->
@@ -232,13 +241,11 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
 let guard_thresholds net reduction =
  let thresholds=Array.make(Array.length net.Petri.places)[] in
  Array.iteri(fun ti (tr:Petri.transition)->if not reduction.disabled_transitions.(ti) then
-   Array.iteri(fun i pre->
-     let add limit=if Z.sign limit>=0 && Z.lt limit reduction.bounds.(i) then
-       thresholds.(i)<-limit::thresholds.(i) in
-     add(Z.pred pre);
-     let delta=Z.sub tr.post.(i)pre in
-     if Z.sign delta>0 && not reduction.invariant_bounds.(i) then
-       add(Z.sub reduction.bounds.(i)delta))tr.pre)net.transitions;
+   let add i limit=if Z.sign limit>=0 && Z.lt limit reduction.bounds.(i) then
+     thresholds.(i)<-limit::thresholds.(i) in
+   List.iter(fun (i,pre)->add i (Z.pred pre))tr.pre;
+   List.iter(fun (i,delta)->if Z.sign delta>0 && not reduction.invariant_bounds.(i) then
+     add i (Z.sub reduction.bounds.(i)delta))tr.delta)net.transitions;
  Array.map (List.sort_uniq Z.compare) thresholds
 
 (* Estimate the work of the weighted comparison without allocating ROBDDs.
@@ -341,10 +348,8 @@ let optimize_guards ~check ~accept ~thresholds net config reduction =
        end)equation.terms)candidates;
    if !best!=reduction then begin
      let initial=Petri.initial net in
-     let deltas=Array.to_list(Array.mapi(fun i (tr:Petri.transition)->
-       if reduction.disabled_transitions.(i) then None
-       else Some(Array.map2 Z.sub tr.post tr.pre))net.transitions) |> List.filter_map Fun.id in
-     let verify pivot equation=if not(E.verify ~initial ~deltas pivot equation) then
+     let effects=place_effects net |> Array.map(List.filter(fun (t,_)->not reduction.disabled_transitions.(t))) in
+     let verify pivot equation=if not(E.verify ~initial ~effects pivot equation) then
        Status.fail Internal_error "invalid guard-aware pivot exchange" in
      List.iter(fun (i,e)->verify (Some i) e)(!best).equations;
      List.iter(verify None)(!best).residual

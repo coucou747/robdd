@@ -20,65 +20,69 @@ type transition_target = Transition of string | Disabled
 
 let find_assoc key fields = List.assoc_opt key fields
 
+let index pairs =
+  let table=Hashtbl.create (List.length pairs) in
+  List.iter(fun (id,value)->Hashtbl.add table id value)pairs;
+  table
+
+let project net retained =
+  if List.length retained=Array.length net.Net.places then net else begin
+    let positions=Array.make (Array.length net.places) (-1) in
+    List.iteri(fun i old->positions.(old)<-i)retained;
+    let reindex arcs=List.filter_map(fun (i,w)->
+      let j=positions.(i) in if j<0 then None else Some(j,w))arcs in
+    {Net.places=Array.of_list(List.map(fun i->net.places.(i))retained);
+     transitions=Array.map(fun (tr:Net.transition)->
+       {tr with pre=reindex tr.pre;post=reindex tr.post;delta=reindex tr.delta})net.transitions}
+  end
+
 let reduce_once (net : Net.t) =
   let incidence=Incidence.make net in
   let constants=Constants.find net incidence in
-  let constant_ids=List.map(fun(i,_)->net.Net.places.(i).id)constants.Constants.values in
-  let disabled_ids=List.map(fun i->net.Net.transitions.(i).id)constants.disabled_transitions in
-  let places : (int * Net.place) list=Array.to_list(Array.mapi(fun i (p : Net.place)->i,p)net.places)
-    |> List.filter(fun(_, (p : Net.place))->not(List.mem p.id constant_ids)) in
-  let transitions : (int * Net.transition) list=Array.to_list(Array.mapi(fun i (t : Net.transition)->i,t)net.transitions)
-    |> List.filter(fun(_, (t : Net.transition))->not(List.mem t.id disabled_ids)) in
-  let project_transition (old_index, (tr : Net.transition)) =
-    old_index, {Net.id=tr.Net.id;
-      pre=Array.of_list(List.map(fun(i,_)->tr.pre.(i))places);
-      post=Array.of_list(List.map(fun(i,_)->tr.post.(i))places)} in
-  let projected={Net.places=Array.of_list(List.map snd places);
-    transitions=Array.of_list(List.map project_transition transitions |> List.map snd)} in
-  let projected_incidence=Incidence.make projected in
-  let duplicates=Duplicates.find projected projected_incidence in
-  let place_representatives=Array.init(Array.length projected.places)Fun.id in
-  List.iter(fun members->let rep=members.(0) in Array.iter(fun i->place_representatives.(i)<-rep)members)duplicates.places;
-  let retained_places=Array.to_list(Array.init(Array.length projected.places)Fun.id)
-    |> List.filter(fun i->place_representatives.(i)=i) in
-  let place_aliases=List.concat_map(fun members->
-    let rep=projected.places.(members.(0)).id in
-    Array.to_list members |> List.filter_map(fun i->if i=members.(0) then None else Some(projected.places.(i).id,rep))
-  )duplicates.places in
-  let reduced_places=Array.of_list(List.map(fun i->projected.places.(i))retained_places) in
-  let transitions_after_places=Array.map(fun (tr:Net.transition)->
-    {tr with pre=Array.of_list(List.map(fun i->tr.pre.(i))retained_places);
-             post=Array.of_list(List.map(fun i->tr.post.(i))retained_places)})projected.transitions in
-  let after_places={Net.places=reduced_places;transitions=transitions_after_places} in
-  let after_incidence=Incidence.make after_places in
-  let transition_duplicates=Duplicates.find after_places after_incidence in
-  let transition_representatives=Array.init(Array.length after_places.transitions)Fun.id in
-  List.iter(fun members->let rep=members.(0) in Array.iter(fun i->transition_representatives.(i)<-rep)members)transition_duplicates.transitions;
-  let transition_aliases=List.concat_map(fun members->
-    let rep=after_places.transitions.(members.(0)).id in
-    Array.to_list members |> List.filter_map(fun i->if i=members.(0) then None else Some(after_places.transitions.(i).id,rep))
-  )transition_duplicates.transitions in
-  let reduced_transitions=Array.to_list(Array.init(Array.length after_places.transitions)Fun.id)
-    |> List.filter(fun i->transition_representatives.(i)=i)
-    |> List.map(fun i->after_places.transitions.(i)) |> Array.of_list in
-  let reduced={Net.places=reduced_places;transitions=reduced_transitions} in
+  let fixed=index constants.values in
+  let disabled=index(List.map(fun i->i,())constants.disabled_transitions) in
+  let retained_places=List.init(Array.length net.places)Fun.id |> List.filter(fun i->not(Hashtbl.mem fixed i)) in
+  let transitions=Array.to_list net.transitions |> List.filteri(fun i _->not(Hashtbl.mem disabled i)) |> Array.of_list in
+  let projected=project {net with transitions} retained_places in
+  let duplicates=Duplicates.find projected (Incidence.make projected) in
+  let representatives classes count =
+    let reps=Array.init count Fun.id in
+    List.iter(fun members->Array.iter(fun i->reps.(i)<-members.(0))members)classes;
+    reps in
+  let place_reps=representatives duplicates.places (Array.length projected.places) in
+  let retained_places=List.init(Array.length projected.places)Fun.id |> List.filter(fun i->place_reps.(i)=i) in
+  let place_aliases=List.filter_map(fun i->if place_reps.(i)=i then None else
+    Some(projected.places.(i).id,projected.places.(place_reps.(i)).id))
+    (List.init(Array.length projected.places)Fun.id) in
+  let after_places=project projected retained_places in
+  let transition_duplicates=if after_places==projected then duplicates
+    else Duplicates.find after_places (Incidence.make after_places) in
+  let transition_reps=representatives transition_duplicates.transitions (Array.length after_places.transitions) in
+  let transition_aliases=List.filter_map(fun i->if transition_reps.(i)=i then None else
+    Some(after_places.transitions.(i).id,after_places.transitions.(transition_reps.(i)).id))
+    (List.init(Array.length after_places.transitions)Fun.id) in
+  let reduced={after_places with transitions=Array.to_list after_places.transitions
+    |> List.filteri(fun i _->transition_reps.(i)=i) |> Array.of_list} in
   let constant_map=List.map(fun(i,value)->net.places.(i).id,value)constants.values in
-  (reduced,constant_map,place_aliases,disabled_ids,transition_aliases)
+  let disabled_ids=List.map(fun i->net.transitions.(i).id)constants.disabled_transitions in
+  reduced,constant_map,place_aliases,disabled_ids,transition_aliases
 
 let normalize (net : Net.t) =
   let place_targets=ref(List.map(fun (p:Net.place)->p.id,Place p.id)(Array.to_list net.places)) in
   let transition_targets=ref(List.map(fun (t:Net.transition)->t.id,Transition t.id)(Array.to_list net.transitions)) in
   let rec loop current =
     let reduced,constants,place_aliases,disabled,transition_aliases=reduce_once current in
+    let constants=index constants and place_aliases=index place_aliases
+    and disabled=index(List.map(fun id->id,())disabled) and transition_aliases=index transition_aliases in
     place_targets:=List.map(fun (id,target)->match target with
       | Constant _->id,target
-      | Place current_id->match List.assoc_opt current_id constants with
+      | Place current_id->match Hashtbl.find_opt constants current_id with
         | Some value->id,Constant value
-        | None->id,Place(Option.value ~default:current_id(List.assoc_opt current_id place_aliases)))!place_targets;
+        | None->id,Place(Option.value ~default:current_id(Hashtbl.find_opt place_aliases current_id)))!place_targets;
     transition_targets:=List.map(fun (id,target)->match target with
       | Disabled->id,Disabled
-      | Transition current_id->if List.mem current_id disabled then id,Disabled else
-        id,Transition(Option.value ~default:current_id(List.assoc_opt current_id transition_aliases)))!transition_targets;
+      | Transition current_id->if Hashtbl.mem disabled current_id then id,Disabled else
+        id,Transition(Option.value ~default:current_id(Hashtbl.find_opt transition_aliases current_id)))!transition_targets;
     if Array.length reduced.places=Array.length current.places
        && Array.length reduced.transitions=Array.length current.transitions then reduced
     else loop reduced in

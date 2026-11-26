@@ -5,7 +5,7 @@ module P=Property.Make(B)
 
 let place id initial : Petri.place = {id;initial=Z.of_int initial}
 let transition id pre post : Petri.transition =
-  {id;pre=Array.map Z.of_int pre;post=Array.map Z.of_int post}
+  Petri.transition_of_arrays id (Array.map Z.of_int pre) (Array.map Z.of_int post)
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =

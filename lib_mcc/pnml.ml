@@ -37,10 +37,11 @@ let parse path =
   | tag -> fail Unsupported ("PNML element "^tag) in
   walk net;
   let places=Array.of_list(List.rev !places) in
-  let transitions=Array.of_list(List.rev_map (fun id->({Petri.id;pre=Array.make (Array.length places) Z.zero;post=Array.make (Array.length places) Z.zero}:Petri.transition)) !transitions) in
+  let transition_ids=Array.of_list(List.rev !transitions) in
+  let pre=Array.make (Array.length transition_ids) [] and post=Array.make (Array.length transition_ids) [] in
   let pidx=Hashtbl.create 128 and tidx=Hashtbl.create 128 in
   Array.iteri (fun i (p:Petri.place)->Hashtbl.add pidx p.id i) places;
-  Array.iteri (fun i (t:Petri.transition)->Hashtbl.add tidx t.id i) transitions;
+  Array.iteri (fun i id->Hashtbl.add tidx id i) transition_ids;
   let aliases=Hashtbl.create 16 in
   List.iter(fun (id,target,kind)->Hashtbl.add aliases id (target,kind)) !references;
   let rec resolve seen id =
@@ -55,7 +56,8 @@ let parse path =
   List.iter (fun (s,d,w)->
     let s=resolve [] s and d=resolve [] d in
     match Hashtbl.find_opt pidx s,Hashtbl.find_opt tidx d,Hashtbl.find_opt tidx s,Hashtbl.find_opt pidx d with
-    | Some p,Some t,_,_->let a=transitions.(t).pre in a.(p)<-Z.add a.(p) w
-    | _,_,Some t,Some p->let a=transitions.(t).post in a.(p)<-Z.add a.(p) w
+    | Some p,Some t,_,_->pre.(t)<-(p,w)::pre.(t)
+    | _,_,Some t,Some p->post.(t)<-(p,w)::post.(t)
     | _ -> fail Invalid_input ("invalid arc "^s^" -> "^d)) !arcs;
+  let transitions=Array.mapi(fun i id->Petri.Arcs.transition id pre.(i) post.(i))transition_ids in
   {Petri.places;transitions;metadata=List.rev !metadata}

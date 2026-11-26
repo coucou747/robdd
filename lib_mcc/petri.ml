@@ -1,11 +1,18 @@
 type place = { id:string; initial:Z.t }
-type transition = { id:string; pre:Z.t array; post:Z.t array }
+module Arcs = Petri_reduction.Net
+type transition = Arcs.transition = { id:string; pre:Arcs.arcs; post:Arcs.arcs; delta:Arcs.arcs }
 type t = { places:place array; transitions:transition array; metadata:Xml.t list }
 let initial net = Array.map (fun (p:place)->p.initial) net.places
-let enabled tr marking = Array.for_all2 (fun value needed->Z.geq value needed) marking tr.pre
+let pre tr i=Arcs.weight i tr.pre
+let delta tr i=Arcs.weight i tr.delta
+let touches tr i=Z.sign(pre tr i)<>0 || Z.sign(Arcs.weight i tr.post)<>0
+let transition_of_arrays id pre post=Arcs.of_dense id pre post
+let enabled tr marking = List.for_all(fun (i,n)->Z.geq marking.(i) n)tr.pre
 let fire tr marking =
   if not (enabled tr marking) then invalid_arg "Petri.fire: disabled transition";
-  Array.mapi (fun i value->Z.add (Z.sub value tr.pre.(i)) tr.post.(i)) marking
+  let next=Array.copy marking in
+  List.iter(fun (i,d)->next.(i)<-Z.add next.(i) d)tr.delta;
+  next
 let successors net marking = Array.to_list net.transitions |> List.filter_map (fun tr->
   if enabled tr marking then Some(tr.id,fire tr marking) else None)
 let place_index net id =
