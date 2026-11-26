@@ -1,13 +1,19 @@
-type t = { implementation:string; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={implementation="c68mt";representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
-let uses_native c=c.implementation="c68mt"
-let variable_capacity c=if uses_native c then 256 else Sys.max_array_length
-let fits c variables=Z.leq variables (Z.of_int(variable_capacity c))
+type t = { auto_strat:bool; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={auto_strat=false;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type backend = C68mt | Table
+let backend_name = function C68mt->"c68mt" | Table->"table"
+let variable_capacity = function C68mt->256 | Table->Sys.max_array_length
+let fits backend variables=Z.leq variables (Z.of_int(variable_capacity backend))
+let backend variables =
+  if fits C68mt variables then C68mt
+  else if fits Table variables then Table
+  else Status.fail Unsupported (Printf.sprintf "requires %s variables, Table maximum is %d"
+    (Z.to_string variables) (variable_capacity Table))
 let greedy_groups c=List.mem c.relation ["groups";"groups-fixed-mask"]
 let groups_relation c=c.relation="groups-same-write" || greedy_groups c
 let apply c k v =
   try match k with
-  | "implementation"->{c with implementation=v}
+  | "auto-strat"->{c with auto_strat=bool_of_string v}
   | "transition-repr"->{c with representation=v}
   | "temporaries"->{c with temporaries=v}
   | "event-order"->{c with event_order=v}
@@ -22,7 +28,7 @@ let apply c k v =
   | "workers"->{c with workers=int_of_string v} | "timeout"->{c with timeout=float_of_string v}
   | "memory"->{c with memory=v} | _->Status.fail Invalid_input ("unknown option "^k)
   with Invalid_argument _ | Failure _ ->Status.fail Invalid_input ("invalid option "^k)
-let scalar = function `String s->s | `Float f->if abs_float f>9007199254740992. then Status.fail Invalid_input "quote large exact YAML integers" else Printf.sprintf "%.17g" f | _->Status.fail Invalid_input "configuration scalar required"
+let scalar = function `String s->s | `Bool b->string_of_bool b | `Float f->if abs_float f>9007199254740992. then Status.fail Invalid_input "quote large exact YAML integers" else Printf.sprintf "%.17g" f | _->Status.fail Invalid_input "configuration scalar required"
 let load ?model ?properties path exam c =
   let ch=open_in_bin path in
   let text=Fun.protect ~finally:(fun()->close_in ch) (fun()->really_input_string ch (in_channel_length ch)) in
@@ -42,6 +48,8 @@ let load ?model ?properties path exam c =
         verify "model_sha256" model; verify "properties_sha256" properties;
         match List.assoc_opt "options" section with
         | Some (`O a)->a | _->Status.fail Invalid_input "exam has no measured options") in
+  (* Older strategy files can include the backend used by their benchmark. *)
+  let fields=List.remove_assoc "implementation" fields in
   List.fold_left (fun c (k,v)->apply c k (scalar v)) c fields
 let memory_bytes text =
   let suffixes=["GiB",Z.shift_left Z.one 30;"MiB",Z.shift_left Z.one 20;"KiB",Z.shift_left Z.one 10] in
@@ -54,7 +62,6 @@ let memory_bytes text =
   Z.to_int value
 let validate c =
   ignore(memory_bytes c.memory);
-  if not(List.mem c.implementation ["c68mt";"table"]) then Status.fail Invalid_input "unknown BDD implementation";
   if not(List.mem c.representation ["auto";"relation"]) || not(List.mem c.event_order ["pnml";"reverse";"top";"support"]) || not(List.mem c.event_groups ["size";"support";"component";"nupn";"overlap"]) || c.batch_limit<1 then Status.fail Invalid_input "invalid event options";
   if c.strategy="saturation" then Status.fail Unsupported "saturation was a hierarchical root closure; use --strategy hierarchical-closure";
   if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
@@ -76,7 +83,7 @@ let validate c =
   if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
 let to_json c =
   let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
-  let fields=if uses_native c then fields else ("implementation",`String c.implementation)::fields in
+  let fields=if c.auto_strat then ("auto-strat",`String "true")::fields else fields in
   let fields=if greedy_groups c then ("relation-group-divisor",`Int c.relation_group_divisor)::fields else fields in
   `Assoc(if c.temporaries="auto" then fields else ("temporaries",`String c.temporaries)::fields)
 

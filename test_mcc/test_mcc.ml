@@ -49,7 +49,13 @@ let () =
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;
  let body="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><place id='d'/><transition id='ab'/><transition id='bc'/><transition id='cd'/><transition id='da'/><transition id='sink'/><arc id='a1' source='a' target='ab'/><arc id='a2' source='ab' target='b'/><arc id='a3' source='b' target='bc'/><arc id='a4' source='bc' target='c'/><arc id='a5' source='c' target='cd'/><arc id='a6' source='cd' target='d'/><arc id='a7' source='d' target='da'/><arc id='a8' source='da' target='a'/><arc id='a9' source='a' target='sink'/><toolspecific tool='nupn' version='1.1'><structure units='1' root='u' safe='true'><unit id='u'><places>a b c d</places><subunits/></unit></structure></toolspecific>" in
  temp (wrap body)(fun path->let net=Pnml.parse path in compare ~encodings:["binary";"one-hot";"nupn"] net Z.one;
-   List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact model.vars (S.explore model)="5"))["pnml";"interaction";"nupn";"leaf-6";"hybrid"]);
+   List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact model.vars (S.explore model)="5"))["pnml";"interaction";"nupn";"leaf-6";"hybrid"];
+   let result=Solver.run_pt path {Config.defaults with auto_strat=true;workers=1} in
+   let open Yojson.Safe.Util in
+   let selected=member "auto_strategy" result in
+   assert(member "states" result=`String "5");
+   assert(member "reason" selected=`String "certified_nupn");
+   assert(member "relation" (member "options" selected)=`String "groups-fixed-mask"));
  let fork="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><transition id='fork'/><arc id='a1' source='a' target='fork'/><arc id='a2' source='fork' target='b'/><arc id='a3' source='fork' target='c'/>" in
  let units="<toolspecific tool='nupn'><structure units='3' root='u' safe='true'><unit id='u'><places>a</places><subunits>v w</subunits></unit><unit id='v'><places>b</places><subunits/></unit><unit id='w'><places>c</places><subunits/></unit></structure></toolspecific>" in
  temp (wrap(fork^units))(fun path->compare ~encodings:["nupn"] (Pnml.parse path) Z.one);
@@ -557,9 +563,23 @@ let () =
 
 let () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in
- let body="<place id='p'/><transition id='fill'/><arc id='a' source='fill' target='p'><inscription><text>"^huge^"</text></inscription></arc>\
- <transition id='small'/><arc id='b' source='small' target='p'/>" in
- temp (wrap body)(fun path->
-   try ignore(Solver.run_pt path {Config.defaults with workers=1;timeout=5.});assert false
-   with Solver.Adaptive_error(Status.Unsupported,_,`List(_::_))->());
- print_endline "Adaptive bounds retain the 256-variable limit and report the retry history"
+ let body="<place id='p'/><place id='start'><initialMarking><text>1</text></initialMarking></place>\
+ <transition id='fill'/><arc id='a' source='fill' target='p'><inscription><text>"^huge^"</text></inscription></arc>\
+ <transition id='small'/><arc id='b' source='small' target='p'/>\
+ <arc id='c' source='start' target='fill'/><arc id='d' source='start' target='small'/>" in
+ temp (wrap body)(fun model_path->
+   let result=Solver.run_pt model_path {Config.defaults with workers=1;timeout=5.} in
+   let automatic=Solver.run_pt model_path {Config.defaults with auto_strat=true;workers=1;timeout=5.} in
+   let open Yojson.Safe.Util in
+   assert(member "implementation" result=`String "table");
+   assert(member "states" result=`String "3");
+   assert(member "states" automatic=member "states" result);
+   assert(member "strategy" (automatic |> member "auto_strategy" |> member "options")=`String "chaining");
+   let bound_history=member "bound_history" automatic |> to_list in
+   let selection=Solver.inspect_auto_strat ~bound_history model_path
+     {Config.defaults with workers=1;timeout=5.} in
+   assert(member "auto_strategy_history" selection=member "auto_strategy_history" automatic);
+   match member "bound_history" result with
+   | `List (retry::_)->assert(to_int(member "variables" retry)<=256)
+   | _->assert false);
+ print_endline "Adaptive bounds switch to Table when a retry crosses the native capacity"

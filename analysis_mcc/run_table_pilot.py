@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the OCaml Table engine on P/T layouts above the native limit."""
+"""Replay the Table pilot with its original, digest-pinned solver binaries."""
 
 import argparse
 from collections import Counter
@@ -62,6 +62,7 @@ def prepare(plan_path):
                     result=expected, source=dict(kind='official_weighted_consensus',
                         instance=model['instance'], archive_sha256=plan['official_archive']['sha256'])))
             argv = [str(path), '--exam', exam]
+            # Both archived binaries predate automatic backend selection.
             options = dict(BASELINE, implementation='table', workers=1, memory='16GiB',
                            timeout=plan['timeout_seconds'], bound='auto')
             for name, value in options.items():

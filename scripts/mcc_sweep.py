@@ -74,22 +74,15 @@ def size(entry):
             entry['transitions'], entry.get('bytes', 0), entry['id'])
 
 
-def profile_admissible(layout, option):
-    if option['encoding'] == 'nupn':
-        return layout.get('admissible') is not False
-    field = 'layout' if option.get('transition-repr', 'auto') == 'auto' and option['relation'] == 'local' else 'relation_layout'
-    plan = layout.get(field, {})
-    if 'required_variables' in plan:
-        return int(plan['required_variables']) <= 256
-    # A report without this representation's estimate cannot exclude it.
-    return True
-
-
 def options_for(entry, options):
-    # Unknown preparation is kept: only the solver may reject it after reducing.
+    # Widths above 256 are handled by Table. Keep unknown preparations.
     layouts = entry.get('preparation', {}).get('layouts', {})
-    return tuple(option for option in options
-                 if profile_admissible(layouts.get(option['encoding'], {}), option))
+    def admissible(option):
+        layout = layouts.get(option['encoding'], {})
+        local = option.get('transition-repr', 'auto') == 'auto' and option['relation'] == 'local'
+        plan = layout.get('layout' if local else 'relation_layout', {})
+        return plan.get('admissible', layout.get('admissible')) is not False
+    return tuple(option for option in options if admissible(option))
 
 
 def families(entries):

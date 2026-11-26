@@ -67,9 +67,10 @@ class Pipeline(unittest.TestCase):
   large=self.entry('large','Large',1000,10)
   large['preparation']={'layouts':{'binary':{'layout':{'required_variables':'20'},'relation_layout':{'required_variables':'300'}},'one-hot':{'layout':{'required_variables':'300'},'relation_layout':{'required_variables':'600'}},'nupn':{'admissible':False}}}
   admitted=list(itertools.islice(sweep.trials([large]),10));self.assertTrue(admitted)
-  self.assertTrue(all(o['encoding']=='binary' for _,_,o in admitted))
+  self.assertTrue(all(o['encoding']!='nupn' for _,_,o in admitted))
+  self.assertTrue(sweep.options_for(large,[dict(sweep.BASELINE,encoding='one-hot')]))
   large['preparation']['layouts']['binary']['layout']['required_variables']='300'
-  self.assertEqual(list(sweep.trials([large])),[])
+  self.assertTrue(sweep.options_for(large,[sweep.BASELINE]))
   large['preparation']['layouts']['binary']={'status':'TIMEOUT'}
   self.assertTrue(list(itertools.islice(sweep.trials([large]),1)))
   single=[self.entry('only','f')];self.assertEqual(len(list(sweep.trials(single))),6*len(grid))
@@ -239,6 +240,15 @@ State: 1
    result=run('--config',str(config),'--bound','1');self.assertEqual(result['result']['states'],'2');self.assertEqual(result['config']['strategy'],'hierarchical-closure')
    config.write_text(json.dumps({'exams':{'StateSpace':{'model_sha256':'wrong','options':{'workers':1}}}}))
    self.assertEqual(run('--config',str(config))['status'],'INVALID_INPUT')
+ def test_auto_strategy_cli(self):
+  analyzed=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE,'--auto-strat','--workers','1']))
+  solved=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--auto-strat','--workers','1']))
+  choice=solved['result']['auto_strategy']
+  self.assertEqual(choice,analyzed['auto_strategy'])
+  self.assertEqual(choice['reason'],'binary_default')
+  self.assertEqual(choice['options']['strategy'],'bfs-frontier')
+  self.assertEqual(choice['options']['temporaries'],'shared')
+  self.assertEqual(solved['result']['states'],'2')
  def test_preparation(self):
   result=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE],text=True))
   self.assertEqual(result['status'],'PREPARED')
@@ -333,7 +343,7 @@ State: 1
    bounds={b['place']:b for b in prepared['bounds']}
    self.assertEqual(bounds['stock']['bound'],'3');self.assertEqual(bounds['empty']['bound'],'0')
    self.assertFalse(bounds['stock']['certificate']);self.assertTrue(bounds['stock']['initial_floor'])
- def test_table_beyond_native_capacity(self):
+ def test_automatic_backend_selection(self):
   with tempfile.TemporaryDirectory() as directory:
    model=pathlib.Path(directory,'wide.pnml')
    places=[]; transitions=[]
@@ -349,15 +359,16 @@ State: 1
                     +''.join(places+transitions)+"</page></net></pnml>")
    args=[EXE,'--child',str(model),'--workers','1','--event-groups','component']
    rejected=subprocess.run(args,capture_output=True,text=True)
-   self.assertEqual(json.loads(rejected.stdout)['status'],'UNSUPPORTED')
-   table=json.loads(subprocess.check_output(args+['--implementation','table']))
+   rejected=subprocess.run(args+['--implementation','table'],capture_output=True,text=True)
+   self.assertEqual(json.loads(rejected.stdout)['status'],'INVALID_INPUT')
+   table=json.loads(subprocess.check_output(args))
    self.assertEqual(table['status'],'SOLVED')
-   self.assertEqual(table['config']['implementation'],'table')
-   self.assertEqual(table['result']['variables'],264)
+   self.assertEqual(table['result']['implementation'],'table')
+   self.assertEqual(table['result']['variables'],262)
    self.assertEqual(table['result']['states'],'16')
    self.assertEqual(table['result']['deadlocks'],'1')
    self.assertIsNone(table['result']['native_stats'])
-   shared=['--implementation','table','--temporaries','shared']
+   shared=['--temporaries','shared']
    compact=json.loads(subprocess.check_output(args+shared))
    self.assertEqual(compact['result']['variables'],262)
    self.assertEqual(compact['result']['states'],table['result']['states'])
@@ -366,6 +377,15 @@ State: 1
    self.assertTrue(checked['admissible'])
    self.assertTrue(checked['layout']['shared_temporaries'])
    self.assertEqual(checked['layout']['required_variables'],'262')
+   self.assertEqual(checked['layout']['implementation'],'table')
+   native=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--workers','1']))
+   self.assertEqual(native['result']['implementation'],'c68mt')
+   borderline=pathlib.Path(directory,'borderline.pnml')
+   borderline.write_text(model.read_text().replace('<text>3</text></initialMarking>',
+                                                     '<text>1</text></initialMarking>',6))
+   at_limit=json.loads(subprocess.check_output([EXE,'--child',str(borderline),'--workers','1']+shared))
+   self.assertEqual(at_limit['result']['variables'],256)
+   self.assertEqual(at_limit['result']['implementation'],'c68mt')
    properties=pathlib.Path(directory,'properties.xml')
    properties.write_text("<property-set><property><id>successor-can-drain</id><formula>"
                          "<exists-path><next><is-fireable><transition>t129</transition></is-fireable>"

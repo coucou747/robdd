@@ -2,8 +2,75 @@
 
 Document de référence du moteur MCC local. Il distingue les mesures réalisées
 des essais prévus et des validations fonctionnelles. Les détails par essai
-restent dans les JSON et CSV sous `data_mcc/runs/`. Dernière mise à jour le
-25 novembre 2026 après les essais d’entrelacement des bits.
+restent dans les JSON et CSV sous `data_mcc/runs/`.
+
+## Quel profil lancer ?
+
+**Pour laisser le moteur choisir, lancer avec `--auto-strat`.**
+
+```sh
+_build/default/bin/mcc.exe "$model" --exam StateSpace --auto-strat --timeout 120
+```
+
+Le profil est choisi à partir du modèle et de l’examen. Pour
+`StateSpace`, un certificat NUPN vérifié et un encodage qui tient dans
+C68MT donnent le profil BFS avec FORCE et masque fixe N/4. Sinon, le
+solveur prépare le BFS local binaire avec réduction structurelle et
+temporaires partagés. S’il estime qu’une garde affine sur plusieurs
+compteurs atteint le plafond de 512 sous-problèmes de son estimateur,
+il entrelace les bits. Après un débordement qui force une extension des
+bornes, il prépare une nouvelle tentative avec chaining et les temporaires automatiques.
+L’entrelacement reste disponible pendant cette reprise.
+
+Ce mode pilote l’algorithme d’exploration, l’encodage, l’ordre des
+variables, la réduction, la relation et la disposition des temporaires.
+Il conserve l’examen, les bornes demandées, les propriétés et les
+limites d’exécution. `--analyze --auto-strat "$model"` donne une
+prévision du premier choix. La section `auto_strategy` indique le
+motif, les options appliquées et le moteur ROBDD dans l’analyse, dans
+le résultat de résolution ou dans le dernier checkpoint disponible.
+Les mesures sur les relations globales proviennent de comparaisons
+après essai du BFS local. Leur choix reste manuel.
+
+**Pour un premier essai manuel, partir du BFS local binaire avec
+réduction structurelle, bornes automatiques et temporaires partagés.**
+C’est le profil le mieux éprouvé sur des familles et des examens variés
+dans la campagne de rattrapage.
+
+```sh
+_build/default/bin/mcc.exe "$model" --exam StateSpace \
+  --encoding binary --bound auto --reduction structural \
+  --strategy bfs-frontier --relation local --transition-repr auto \
+  --temporaries shared --order pnml --workers 4 --memory 16GiB --timeout 120
+```
+
+Pour préparer le choix, `_build/default/bin/mcc.exe --analyze "$model"`
+compare les encodages et vérifie le certificat NUPN. Pour l’encodage
+binaire, lire `layouts.binary.layout.required_variables`, qui inclut
+les temporaires du profil analysé. Ajouter `--temporaries shared` à
+l’analyse binaire pour mesurer exactement le profil de départ. Une
+fois le plan calculé, le solveur
+choisit C68MT jusqu’à **256 variables incluses**, puis Table au-delà.
+Le choix est recalculé quand les bornes changent. `--analyze` affiche
+le moteur prévu dans `implementation` et le résultat de résolution
+indique le moteur utilisé dans `result.implementation`. Table travaille
+sur un seul thread.
+
+| Ce que montre le modèle ou le premier essai | Profil à privilégier | Résultat qui motive ce choix |
+|---|---|---|
+| L’examen est `StateSpace` et `layouts.nupn` annonce `PREPARED` avec C68MT. | Passer à `--encoding nupn --order force --relation groups-fixed-mask --relation-group-divisor 4 --temporaries auto`. | 8 comptes vérifiés sur 12, dont 6 nouveaux pour le panel. |
+| La préparation reste dans une garde affine sur plusieurs compteurs binaires. | Garder le profil local et remplacer `--order pnml` par `--order bit-interleaved`. | CloudOps et CircularTrains-192 terminent leur préparation et passent à l’exploration. |
+| La préparation termine, mais le BFS local expire pendant `solve`, en particulier après une extension de bornes. | Comparer à `--strategy chaining --temporaries auto`, en gardant le même budget. | Sur les anciens dépassements de borne, chaining a résolu 16 cas que BFS ne résolvait pas, et BFS en a résolu 4 que chaining ne résolvait pas. |
+| Le BFS local expire et `layouts.binary.relation_layout.implementation` indique encore C68MT. | En second essai, comparer au BFS avec `--relation global --temporaries auto`. Commencer avec `bfs-frontier` ou rejouer `bfs-reached` sur une famille où il a déjà réussi. | Le pilote global a débloqué notamment CSRepetitions-03 et CircadianClock-000100. Le cadre complet peut coûter davantage en variables et en mémoire. |
+
+Comparer les variantes au même délai et avec la même limite mémoire.
+Pour un timeout, relever la phase du dernier checkpoint, puis le nombre
+d’événements compilés en `prepare` ou les tours atteints en `solve`.
+Pour identifier une garde bloquante, relancer la même commande avec
+`MCC_PROFILE_EVENTS=1` et lire `event-profile.json` dans le répertoire
+indiqué par `run_id`.
+Les [profils détaillés](#méthodes-qui-ont-résolu-des-cas) donnent les options
+complètes et expliquent les algorithmes.
 
 ## Où en sommes-nous ?
 
@@ -13,9 +80,8 @@ examens MCC StateSpace, ReachabilityDeadlock, génériques, Reachability, CTL et
 LTL. Les bornes automatiques s’agrandissent à partir des témoins de débordement.
 `StateSpace` ferme exactement l’ensemble des états atteignables avant de le
 compter. Certains verdicts de propriétés peuvent être établis plus tôt par des
-témoins. C68MT accepte jusqu’à 256 variables, temporaires comprises. Le mode
-`--implementation table` permet d’explorer des modèles P/T au-delà de cette
-capacité après réduction structurelle.
+témoins. Le choix automatique entre C68MT et Table s’applique après le
+calcul du nombre de variables, temporaires comprises.
 
 Le corpus 2026 contient 1 953 instances : 1 681 P/T et 272 colorées. Les
 campagnes locales couvrent une partie de ce corpus. Les sweeps historiques
@@ -73,10 +139,70 @@ disponibles avec NUPN et BFS. [Compilation des groupes](../lib_mcc/symbolic.ml)
 | `pilot-2026-bound-adaptive-v1` | 11 examens sur les 116 modèles précédemment en dépassement de borne | 24 h | 3 246 essais : 474 `SOLVED`, 2 673 `TIMEOUT`, 99 `UNSUPPORTED`. 190 couples modèle/examen distincts résolus. |
 | [`recovery-2026-9h-v1`](runs/recovery-2026-9h-v1/summary.json) | Anciens échecs et couples P/T inédits | 9 h | 393 essais, 157 `SOLVED` dont 99 anciens échecs et 58 cas inédits, 231 `TIMEOUT`, 5 `OUT_OF_MEMORY`. Les 16 résultats disposant d’une référence concordent avec elle. |
 | [`nupn-fixed-mask-campaign-v1`](runs/nupn-fixed-mask-campaign-v1/summary.json) | `StateSpace` sur 12 modèles NUPN | 44 min | 8 `SOLVED` dont 6 nouveaux comptes, 4 `TIMEOUT`. Huit comptes exacts validés contre tedd. |
+| [`autostrat-2026-16h-v1`](runs/autostrat-2026-16h-v1/summary.json) | `--auto-strat` sur les 13 examens, en P/T et en coloré | 16 h | 715 essais sur 289 modèles de 147 familles. 199 `SOLVED` (27,8 %), 420 `TIMEOUT`, 96 `OUT_OF_MEMORY`. Les 22 résultats comparés concordent avec leur référence. |
 
 Les campagnes et leurs essais sont conservés dans `data_mcc/runs/<campagne>/`.
 Les nombres d’essais réussis ne sont pas des nombres de couples distincts :
 plusieurs configurations peuvent résoudre le même couple.
+
+### Campagne de 16 h sur le choix automatique
+
+`autostrat-2026-16h-v1` a exécuté uniquement `--auto-strat`, une fois par
+couple modèle/examen. La file couvre les 13 examens, les modèles P/T et
+colorés du corpus 2026 et ses 147 familles. Les 26 premières entrées
+couvrent chaque combinaison d’examen et de type de modèle. La suite
+alterne les examens avec environ trois essais P/T par essai coloré et
+répartit les tailles dans chaque famille. Le rapport distingue les
+essais terminés de l’ensemble des 25 389 couples planifiés.
+
+Le budget mural est de 16 h, avec un maximum de 240 s par essai,
+deux essais simultanés, quatre workers par essai et un cgroup v2
+de 16 Gio par essai sous un plafond commun de 28 Gio, sans swap.
+Le binaire, les scripts exécutés et les registres de catalogue, de
+références et de convertisseurs sont conservés avec le plan. Chaque
+essai enregistre le profil réellement appliqué, le motif, les options,
+le moteur, le nombre de variables et les choix successifs après
+extension de bornes. Un essai qui s’arrête avant tout choix a une
+valeur vide. Les verdicts sont comparés aux références enregistrées
+quand elles existent. Ces mesures locales servent à évaluer le sélecteur.
+[Plan de campagne](runs/autostrat-2026-16h-v1/plan.json) · [Rapport final](runs/autostrat-2026-16h-v1/summary.json)
+
+| Dernier choix enregistré | Résolus | Essais |
+|---|---:|---:|
+| BFS local binaire standard | 176 | 398 |
+| BFS binaire avec bits entrelacés | 11 | 108 |
+| Chaining après extension des bornes | 9 | 50 |
+| Chaining avec bits entrelacés | 0 | 5 |
+| NUPN/FORCE à masque fixe | 3 | 6 |
+| Aucun choix enregistré | 0 | 148 |
+
+Le panel a résolu 149 essais P/T sur 530 et 50 essais colorés sur 185.
+Les profils ont été appliqués à des cas différents. Leurs taux de
+réussite décrivent le panel tel qu’il a été exécuté.
+
+Le dernier checkpoint situe 266 des 420 timeouts en exploration.
+Table était le dernier moteur choisi dans 138 essais, dont 104 timeouts
+en exploration. Les 199 succès utilisaient C68MT. Parmi les 96 échecs
+mémoire, **82 sont survenus avant l’enregistrement d’un profil**.
+Le dernier checkpoint indique la réduction pour 42 et `parse` pour 40.
+Cette dernière phase peut inclure la conversion des modèles colorés.
+Les 66 autres essais sans profil ont expiré.
+
+Pour comparer le choix d’un binaire ultérieur sur les cas déjà réussis,
+rejouer uniquement le planificateur, en lui redonnant les bornes
+successives qui avaient déclenché les reprises.
+
+```sh
+python3 analysis_mcc/run_auto_strategy_campaign.py \
+  --binary _build/default/bin/mcc.exe \
+  --replay data_mcc/runs/autostrat-2026-16h-v1/summary.json \
+  --output data_mcc/runs/autostrat-2026-16h-v1/profile-comparison.json
+```
+
+`SAME_PROFILE` signifie que les options de résolution et le moteur
+sont identiques à chaque tentative. Les nombres de variables restent
+consultables dans les deux traces. La comparaison ne recalcule aucun
+état ou verdict, et ne mesure pas le temps de résolution.
 
 ### Effet mesuré des bornes adaptatives
 
@@ -128,13 +254,14 @@ remplacent pas la vérification des nouveaux résultats adaptatifs.
 
 Les options ci-dessous reprennent les profils des essais cités. Les durées
 correspondent aux budgets et binaires de ces essais. Pour rejouer un cas,
-prendre sa commande dans le `result.json` indiqué par le rapport et reprendre
-le même budget et le mode d’isolation indiqué.
+reprendre les options ci-dessous, le budget et le mode d’isolation
+consignés dans son `result.json`. Les anciens rapports conservent les
+options des binaires historiques, y compris le choix manuel du moteur.
 
 ### Encodage binaire réduit, temporaires partagés et BFS local
 
 ```text
---implementation c68mt --encoding binary --bound auto --reduction structural
+--encoding binary --bound auto --reduction structural
 --strategy bfs-frontier --relation local --transition-repr auto --temporaries shared
 --order pnml --event-order pnml --event-groups size --group 8 --workers 4 --memory 16GiB
 ```
@@ -164,7 +291,8 @@ réunit ces images et retire les états déjà atteints. La frontière vide
 
 ### Repli Table au-delà de 256 variables
 
-Reprendre le profil binaire précédent avec `--implementation table --workers 1`.
+Le solveur utilise Table automatiquement si le profil requiert plus de
+256 variables après réduction et disposition des temporaires.
 Les deux moteurs appliquent le même réducteur structurel. Lors d’une
 image, Table calcule `∃x (S(x) ∧ R(x,y))` par une
 récursion fusionnée qui choisit entre construire le nœud courant et réunir
@@ -181,7 +309,7 @@ de mémoire en moins dans la version fusionnée.
 ### NUPN certifié, ordre FORCE et groupes à masque fixe
 
 ```text
---exam StateSpace --implementation c68mt --encoding nupn --bound auto
+--exam StateSpace --encoding nupn --bound auto
 --strategy bfs-frontier --order force --relation groups-fixed-mask
 --relation-group-divisor 4 --group 8 --workers 4 --memory 16GiB --timeout 900
 ```
@@ -238,9 +366,9 @@ la même relation globale qui termine, en 25,30 s.
 
 ### Entrelacement des bits pour les gardes affines
 
-Reprendre le profil Table local et remplacer `--order pnml` par
+Reprendre le profil binaire local et remplacer `--order pnml` par
 `--order bit-interleaved`. Les deux essais utilisent `--exam StateSpace
---timeout 120 --memory 16GiB` et un cgroup par modèle. Le mode
+--timeout 120 --memory 16GiB`, le moteur Table et un cgroup par modèle. Le mode
 entrelacé visite les bits de même poids de tous les champs avant de
 passer au poids inférieur. Dans chaque cadre de transition, les bits
 temporaires sont accolés aux bits d’état qu’ils copient. Les pivots et
@@ -262,7 +390,19 @@ préparation avec l’ordre entrelacé et expirent pendant l’exploration.
 
 ## Quoi faire ensuite ?
 
-1. **Mesurer le travail restant après le renommage par tour.** Le profil
+1. **Réduire le pic mémoire avant l’exploration.** Commencer par mesurer
+   les allocations lors de la réduction, puis supprimer les copies
+   redondantes des tableaux `pre` et `post` en gardant les mêmes règles
+   et certificats. Comparer avant et après sur les couples en échec de
+   BART-060, CANInsertWithFailure-050, DoubleExponent-200 et NoC3x3-8B,
+   avec `--auto-strat`, 240 s et 16 Gio par essai. Relever le pic mémoire,
+   le dernier checkpoint, le nombre de profils enregistrés et les
+   éventuels résultats exacts. Pour les cas qui échouent dès la lecture,
+   préparer la représentation creuse des arcs. Sur Philosophers-10000,
+   les deux tableaux denses de 50 000 places par 50 000 transitions
+   représentent déjà environ 37 Gio à eux seuls.
+   [Rapport de campagne](runs/autostrat-2026-16h-v1/summary.json) · [Lecture PNML](../lib_mcc/pnml.ml) · [Copies de l’incidence](../petri_reduction/incidence.ml)
+2. **Mesurer le travail restant après le renommage par tour.** Le profil
    à masque fixe réunit désormais les images dans leur cadre de sortie
    commun avant de les renommer. À quatre minutes, le temps mesuré du
    renommage passe de 58,9 à 14,9 s sur Erlangen et de 85,4 à 15,5 s sur
@@ -271,12 +411,12 @@ préparation avec l’ordre entrelacé et expirent pendant l’exploration.
    contre 26. Les deux modèles expirent encore. Comparer les autres
    opérations à travail égal sur ces cas.
    [Profilages initiaux](runs/mcc-targeted-profiles-v1/summary.json) · [Renommage par tour](runs/nupn-rename-once-240s-v1/summary.json)
-2. **Tester un changement à la fois sur les cas profilés.** Comparer au
+3. **Tester un changement à la fois sur les cas profilés.** Comparer au
    profil actuel sous les mêmes limites de 15 min et 16 Gio. Garder
    HealthRecord-15 et -16 comme témoins avec des comptes exacts. Élargir
    ensuite le panel pour mesurer les nouveaux cas résolus, le temps total
    et le pic mémoire sur d’autres familles.
-3. **Profiler l’exploration après entrelacement.** L’ordre PNML bloque
+4. **Profiler l’exploration après entrelacement.** L’ordre PNML bloque
    dans les gardes de `Wsr3Started` sur CloudOps et de `F62` sur
    CircularTrains-192. Le choix de pivots selon les gardes a conservé les
    reconstructions sur ces deux modèles. L’entrelacement débloque leur
@@ -284,7 +424,7 @@ préparation avec l’ordre entrelacé et expirent pendant l’exploration.
    encore 56,6 s. Mesurer le coût des images, des renommages de cadres et
    de la croissance de la frontière pour comprendre le nouveau blocage.
    [Profilages ciblés](runs/mcc-targeted-profiles-v1/summary.json) · [Essai entrelacé](runs/bit-interleaved-120s-v1/summary.json)
-4. **Mesurer le niveau au MCC.** Préparer une exécution avec le BenchKit
+5. **Mesurer le niveau au MCC.** Préparer une exécution avec le BenchKit
    officiel sur un panel représentatif de familles P/T et colorées.
 
 ### Diagnostic : dix timeouts avec une heure par essai
@@ -384,7 +524,7 @@ Commande de résolution directe pour un modèle du panel.
 ```sh
 _build/default/bin/mcc.exe \
   data_mcc/corpus/2026/HealthRecord-PT-15/HealthRecord-PT-15/model.pnml \
-  --exam StateSpace --bound auto --implementation c68mt \
+  --exam StateSpace --bound auto \
   --encoding nupn --order force --strategy bfs-frontier \
   --relation groups-fixed-mask --relation-group-divisor 4 \
   --workers 4 --memory 16GiB --timeout 900
@@ -422,8 +562,8 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/colored-bindings.pnml \
 `--bound auto` agrandit les seules places ayant débordé ; `--bound N` reste une
 limite stricte. Les états sont comptés exactement. Les statuts de fin sont
 `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`,
-`INVALID_INPUT` ou `INTERNAL_ERROR`. La limite native reste 256 variables ; les
-modèles plus grands ne sont pas tronqués.
+`INVALID_INPUT` ou `INTERNAL_ERROR`. Table prend le relais si l’encodage
+symbolique dépasse 256 variables.
 
 Pour la conception détaillée des moteurs ROBDD, voir la
 [spécification algorithmique](../mcc_algorithms.md). Pour les résultats

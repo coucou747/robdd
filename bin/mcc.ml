@@ -1,12 +1,18 @@
 open Lib_mcc
 let emit value=Yojson.Safe.pretty_to_channel stdout value;print_newline()
 let child () =
- let path=ref None and properties=ref None and yaml=ref None and options=ref [] in
- let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->x<>"--child" && x<>"--inspect-config" && x<>"--analyze") in
+ let path=ref None and properties=ref None and yaml=ref None and history=ref None and options=ref [] in
+ let inspect_auto=Array.exists((=)"--inspect-auto-strat")Sys.argv in
+ let args=Array.to_list Sys.argv |> List.tl |> List.filter(fun x->
+   not(List.mem x ["--child";"--inspect-config";"--analyze";"--inspect-auto-strat"])) in
  let rec parse=function
  | []->()
  | "--properties"::p::rest->properties:=Some p;parse rest
  | "--config"::p::rest->yaml:=Some p;parse rest
+ | "--bound-history"::p::rest when inspect_auto->history:=Some p;parse rest
+ | "--auto-strat"::(("true" | "false") as value)::rest->
+   options:= !options @ ["auto-strat",value];parse rest
+ | "--auto-strat"::rest->options:= !options @ ["auto-strat","true"];parse rest
  | flag::value::rest when String.starts_with ~prefix:"--" flag->
    options:= !options @ [String.sub flag 2 (String.length flag-2),value];parse rest
  | arg::rest when not(String.starts_with ~prefix:"--" arg) && !path=None ->path:=Some arg;parse rest
@@ -17,22 +23,31 @@ let child () =
  let config=match !yaml with None->Config.defaults | Some p->Config.load ~model:path ?properties:!properties p exam {Config.defaults with exam} in
  let config=List.fold_left(fun c (k,v)->Config.apply c k v) config !options in
  Config.validate config;
+ if inspect_auto then begin
+   let bound_history=Option.map(fun path->Yojson.Safe.from_file path |> Yojson.Safe.Util.to_list)!history in
+   emit(Solver.inspect_auto_strat ?properties:!properties ?bound_history path config);exit 0
+ end;
  if List.mem "--inspect-config" (Array.to_list Sys.argv) then (emit(`Assoc["status",`String "CONFIG";"model",`String path;"config",Config.to_json config]);exit 0);
  if List.mem "--analyze" (Array.to_list Sys.argv) then begin
    let started=Unix.gettimeofday() in
    let check()=if Unix.gettimeofday()-.started>config.timeout then Status.fail Timeout "preparation timeout" in
    let net=Pnml.parse path in check();
-   emit(`Assoc["status",`String "PREPARED";"model_sha256",`String(Hash.sha path);
+   let selection=if config.auto_strat then
+     let profile,plan,reason=Auto_strategy.prepare ~check net config in
+     ["auto_strategy",Auto_strategy.describe profile plan reason]
+     else [] in
+   emit(`Assoc(selection @ ["status",`String "PREPARED";"model_sha256",`String(Hash.sha path);
      "bound",`String(if config.bounds="certified" then "auto" else Z.to_string config.bound);"layouts",Preparation.layouts ~check net config;
-     "elapsed_seconds",`Float(Unix.gettimeofday()-.started)]);exit 0
+     "elapsed_seconds",`Float(Unix.gettimeofday()-.started)]));exit 0
  end;
  let result=Solver.run ?properties:!properties path config in
  emit(`Assoc["status",`String "SOLVED";"model_sha256",`String(Solver.sha path);"properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));"config",Config.to_json config;"result",result])
-let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound auto|INTEGER] [--reduction structural|none] [--implementation c68mt|table] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order pnml|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
+let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; --inspect-auto-strat model.pnml [--bound-history history.json]; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound auto|INTEGER] [--reduction structural|none] [--auto-strat] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order pnml|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
 let () =
  try
   if Array.length Sys.argv=1 || List.mem "--help" (Array.to_list Sys.argv) then print_endline help
   else if List.mem "--analyze" (Array.to_list Sys.argv) then child()
+  else if List.mem "--inspect-auto-strat" (Array.to_list Sys.argv) then child()
   else if List.mem "--inspect-config" (Array.to_list Sys.argv) then child()
   else if List.mem "--child" (Array.to_list Sys.argv) then child()
   else begin

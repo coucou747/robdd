@@ -5,7 +5,11 @@ def render(result,exam):
     status=result.get('status')
     if status=='UNSUPPORTED':return ['DO_NOT_COMPETE']
     if status!='SOLVED':return ['CANNOT_COMPUTE']
-    values=result['result'];tech=('DECISION_DIAGRAMS' if result['config']['strategy']!='explicit' else 'EXPLICIT')+' '+('PARALLEL_PROCESSING' if result['config']['workers']>1 and result['config']['strategy']!='explicit' else 'SEQUENTIAL_PROCESSING')
+    values=result['result']
+    config=values.get('auto_strategy',{}).get('options',result['config'])
+    symbolic=config['strategy']!='explicit'
+    parallel=symbolic and config['workers']>1 and values.get('implementation')!='table'
+    tech=('DECISION_DIAGRAMS' if symbolic else 'EXPLICIT')+' '+('PARALLEL_PROCESSING' if parallel else 'SEQUENTIAL_PROCESSING')
     if exam=='StateSpace':
         return [f'STATE_SPACE STATES {values["states"]} TECHNIQUES {tech}']+[
             f'STATE_SPACE {key} -1 TECHNIQUES {tech}' for key in ['TRANSITIONS','MAX_TOKEN_PER_MARKING','MAX_TOKEN_IN_PLACE']]

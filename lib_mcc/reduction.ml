@@ -244,8 +244,10 @@ let guard_thresholds net reduction =
 (* Estimate the work of the weighted comparison without allocating ROBDDs.
    Use the same suffix bound and gcd pruning as its compiler, with a small
    fixed work limit so pivot selection cannot recreate the expensive guard. *)
+let guard_work_limit=512
+
 let guard_work weights limit =
- let cap=512 in
+ let cap=guard_work_limit in
  let count=Array.length weights in
  let sums=Array.make(count+1)Z.zero and gcds=Array.make(count+1)Z.zero in
  for i=count-1 downto 0 do
@@ -268,11 +270,15 @@ let guard_work weights limit =
  visit 0 limit;
  cap- !remaining
 
-let optimize_guards ~check ~accept ~thresholds net config reduction =
- let module E=Petri_reduction.Equations in
+let guard_inputs net config reduction =
  let cost i=width config.Config.encoding (counter_bound reduction.counters.(i) reduction.bounds.(i)) in
  let exclusive=Array.make(Array.length net.Petri.places)false in
  Array.iter(fun g->if g.kind=Exclusive then Array.iter(fun i->exclusive.(i)<-true)g.places)reduction.groups;
+ cost,exclusive
+
+let guard_estimator ~check ~thresholds net config reduction =
+ let module E=Petri_reduction.Equations in
+ let cost,exclusive=guard_inputs net config reduction in
  let estimates=Hashtbl.create 64 in
  let estimate i (equation:E.affine) =
    if thresholds.(i)=[] then 0,0 else
@@ -283,7 +289,7 @@ let optimize_guards ~check ~accept ~thresholds net config reduction =
      let constant,terms,denominator=E.numerator equation in
      let value=
        if List.exists(fun (j,_)->Z.gt (cost j) (Z.of_int 256))terms then
-         512,512*List.length thresholds.(i)
+         guard_work_limit,guard_work_limit*List.length thresholds.(i)
        else
          let offset=ref constant and weights=ref [] in
          let add weight=
@@ -306,6 +312,12 @@ let optimize_guards ~check ~accept ~thresholds net config reduction =
            max worst work,total+work)(0,0)thresholds.(i) in
      Hashtbl.add estimates (i,equation) value;
      value in
+ estimate
+
+let optimize_guards ~check ~accept ~thresholds net config reduction =
+ let module E=Petri_reduction.Equations in
+ let estimate=guard_estimator ~check ~thresholds net config reduction in
+ let cost,exclusive=guard_inputs net config reduction in
  let score equations=List.fold_left(fun (worst,total) (i,e)->
    let w,t=estimate i e in max worst w,total+t)(0,0)equations in
  let baseline=score reduction.equations in

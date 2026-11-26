@@ -1,6 +1,36 @@
 open Status
 let sha=Hash.sha
 exception Adaptive_error of Status.t * string * Yojson.Safe.t
+let initial_floors net (config:Config.t) =
+ Array.map(fun (place:Petri.place)->Z.max config.bound place.initial)net.Petri.places
+
+let inspect_auto_strat ?properties ?(bound_history=[]) path config =
+ Config.validate config;
+ let started=Unix.gettimeofday() in
+ let check()=if Unix.gettimeofday()-.started>config.Config.timeout then fail Timeout "strategy inspection timeout" in
+ let inspect path =
+   let net=Pnml.parse path in
+   let select floors =
+     check();
+     let profile,plan,reason=Auto_strategy.prepare ~check ?floor_bounds:floors net config in
+     Auto_strategy.describe profile plan reason in
+   let first=select None in
+   let floors=initial_floors net config in
+   let open Yojson.Safe.Util in
+   let retries=List.map(fun retry->
+     List.iter(fun update->
+       let place=Petri.place_index net (member "place" update |> to_string) in
+       let raised=member "raised_to" update |> to_string |> Z.of_string in
+       if Z.lt raised floors.(place) then fail Invalid_input "invalid bound replay: decreasing floor";
+       floors.(place)<-raised
+     )(member "expanded" retry |> to_list);
+     select(Some floors)
+   )bound_history in
+   `Assoc["status",`String "PREPARED";"auto_strategy_history",`List(first::retries)] in
+ try inspect path with
+ | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
+   Import.with_pt path properties config.exam (fun path _ _->inspect path)
+
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
  val count_exact_with_nodes : int list -> t -> string * int
@@ -37,15 +67,17 @@ let run_pt ?properties ?generic_formula path config =
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
  let bound_history=ref [] in
+ let strategy_history=ref [] in
  let history_json ()=`List(List.rev !bound_history) in
- let persist_history ()=match Sys.getenv_opt "MCC_RUN_DIR" with
+ let strategy_history_json ()=`List(List.rev !strategy_history) in
+ let persist filename json=match Sys.getenv_opt "MCC_RUN_DIR" with
   | None->()
   | Some directory->
-    let path=Filename.concat directory "bound-history.json" in
+    let path=Filename.concat directory filename in
     let temporary=path^".tmp" in
-    Yojson.Safe.to_file temporary (history_json());Unix.rename temporary path in
- let initial_floors ()=Array.mapi(fun _ (place:Petri.place)->Z.max config.bound place.initial)net.places in
- let expand_bounds floors (witness:Bound.witness) =
+    Yojson.Safe.to_file temporary json;Unix.rename temporary path in
+ let persist_history ()=persist "bound-history.json" (history_json()) in
+ let expand_bounds (config:Config.t) floors (witness:Bound.witness) =
    if config.bounds<>"certified" then fail Bound_exceeded "enabled firing leaves the encoded domain";
    if config.encoding="nupn" && config.strategy<>"explicit" then
      fail Unsupported "NUPN encoding cannot adapt token bounds";
@@ -69,9 +101,11 @@ let run_pt ?properties ?generic_formula path config =
    bound_history:=record::!bound_history;persist_history();
    next in
  let with_history result=match result with
-  | `Assoc fields->`Assoc(fields@["bound_history",history_json()])
+  | `Assoc fields->
+    let automatic=if config.auto_strat then ["auto_strategy_history",strategy_history_json()] else [] in
+    `Assoc(fields @ ["bound_history",history_json()] @ automatic)
   | _->result in
- if config.strategy="explicit" then begin
+ if config.strategy="explicit" && not config.auto_strat then begin
    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
    let rec attempt floors =
     check();
@@ -92,14 +126,21 @@ let run_pt ?properties ?generic_formula path config =
        "verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(deadlocks>0)] else []);
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]]
     with Bound.Overflow witness->
-     let next=expand_bounds (Option.value ~default:(initial_floors()) floors) witness in
+     let next=expand_bounds config (Option.value ~default:(initial_floors net config) floors) witness in
      Gc.full_major();attempt(Some next)
    in
    (try with_history(attempt None) with
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
     | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end else begin
-   let native=Config.uses_native config in
+   let profile_events=if Sys.getenv_opt "MCC_PROFILE_EVENTS"=Some "1" then
+     let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
+     Some(fun step details->checkpoint ~details "prepare" (Some step))
+     else None in
+   let solve (config:Config.t) ~selection
+       ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
+   let prepare_progress step=progress "prepare" (Some step) in
+   let native=backend=Config.C68mt in
    let (module B : Bdd)=if native then begin
      if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
      Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int (Config.memory_bytes config.memory / 4 * 3));
@@ -114,13 +155,7 @@ let run_pt ?properties ?generic_formula path config =
    end in
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
-   let profile_events=if Sys.getenv_opt "MCC_PROFILE_EVENTS"=Some "1" then
-     let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
-     Some(fun step details->checkpoint ~details "prepare" (Some step))
-     else None in
-   let rec attempt floors = try
-   progress "prepare" None;
-   let model=S.compile ~check ~progress:(fun step->progress "prepare"(Some step)) ?profile_events ?floor_bounds:floors net config in check();
+   let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events ~backend plan net config in check();
    let native_start=if native then Some(Robdds.C68MT.stats()) else None in
    let prepared=Unix.gettimeofday() in
    let reachability_properties=lazy(match properties with
@@ -290,7 +325,7 @@ let run_pt ?properties ?generic_formula path config =
          "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])stats.worker_stats))],
      i64 stats.peak_bytes in
    check();let finished=Unix.gettimeofday() in
-   with_history (`Assoc["states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
+   with_history (`Assoc(selection @ ["implementation",`String(Config.backend_name backend);"states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
      "reachability_complete",`Bool(Option.is_some reached);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
@@ -300,16 +335,35 @@ let run_pt ?properties ?generic_formula path config =
      "preparation",`Assoc(List.map(fun(name,seconds)->name,`Float seconds)model.preparation_timings);
      "exploration",exploration;"symbolic_total",S.metrics_json model;
      "reduction",(match model.reduction with None->`Null | Some r->
-       Reduction.to_json ~required:(Z.of_int model.required_variables) ~capacity:(Config.variable_capacity config) net r);
+       Reduction.to_json ~required:(Z.of_int model.required_variables) ~capacity:(Config.variable_capacity backend) net r);
      "nodes",nodes;
      "nodes_source",(if Option.is_some reached then `String(if native then "count_exact" else "count_nodes") else `Null);
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]])
-   with Bound.Overflow witness->
-    let next=expand_bounds (Option.value ~default:(initial_floors()) floors) witness in
-    Gc.full_major();Gc.full_major();if native then Robdds.C68MT.collect();
-    attempt(Some next)
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]))
+   in
+   let rec attempt floors =
+     progress "prepare" None;
+     let prepare_progress step=progress "prepare" (Some step) in
+     let profile,plan,selection=
+       if config.auto_strat then begin
+         prepare_progress "auto_strategy";
+         let profile,plan,reason=Auto_strategy.prepare ~check ~progress:prepare_progress
+           ?floor_bounds:floors net config in
+         let choice=Auto_strategy.describe profile plan reason in
+         strategy_history:=choice::!strategy_history;
+         persist "auto-strategy-history.json" (strategy_history_json());
+         profile,plan,["auto_strategy",choice]
+       end else
+         config,Symbolic.prepare ~check ~progress:prepare_progress ?floor_bounds:floors net config,[] in
+     let backend=Config.backend (Symbolic.required_variables plan) in
+     let report ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
+     if config.auto_strat then report "prepare" (Some "strategy_selected");
+     try solve profile ~selection ~progress:report backend plan with Bound.Overflow witness->
+       let next=expand_bounds profile (Option.value ~default:(initial_floors net config) floors) witness in
+       Gc.full_major();Gc.full_major();
+       if backend=Config.C68mt then Robdds.C68MT.collect();
+       attempt(Some next)
    in
    (try attempt None with
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))

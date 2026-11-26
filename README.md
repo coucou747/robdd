@@ -520,7 +520,7 @@ Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, 
 
 Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` réserve des temporaires fixes tant que le codage tient dans 256 variables. Au-delà, il essaie de les partager entre les transitions. Le nombre de bits temporaires partagés correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
 
-Dans ce même mode local, `--temporaries shared` utilise le partage dès qu’il économise des variables, y compris avec `--implementation table`.
+Dans ce même mode local, `--temporaries shared` utilise le partage dès qu’il économise des variables.
 
 Une place dont aucune transition n’augmente le marquage est bornée par son stock initial. Pour chaque compteur stocké, le PGCD des variations permet de coder uniquement les valeurs qui ont le même reste que le marquage initial. Les propriétés, les traces et les diagnostics de débordement utilisent les nombres de jetons reconstruits.
 
@@ -552,7 +552,9 @@ dune exec bin/mcc.exe -- --help
 
 Le chemin positionnel est celui du modèle ; `--properties` désigne les formules. Les options explicites remplacent le YAML, puis les défauts. Par défaut, `--bound auto` utilise les bornes certifiées par place et `max(1, marquage initial)` sans certificat ; si un tir atteint sort du domaine, il agrandit géométriquement les seules places concernées et reprend l’exploration sous le même délai. `--bound N` reste un plafond uniforme strict. L’historique est enregistré dans le JSON et, sous supervision, `bound-history.json`. Les encodages sont `binary`, `one-hot` et `nupn`, ce dernier exigeant un certificat vérifié.
 
-Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Un tir sortant de la borne n’est pas supprimé silencieusement. C68MT reste le moteur par défaut avec son plafond de 256 variables. Pour essayer un modèle plus large, `--implementation table --workers 1` sélectionne le moteur OCaml monothread, qui accepte des indices au-delà de 255. Cette option est également disponible avec `--analyze`. Le produit de Büchi des examens LTL conserve son plafond propre de 256 variables.
+`--auto-strat` choisit le profil d’exploration d’après le modèle et l’examen. Combiner avec `--analyze` pour inspecter le choix avant de lancer la résolution. [Profils automatiques et critères de choix](data_mcc/README.md#quel-profil-lancer-)
+
+Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Le solveur calcule le nombre de variables après réduction et disposition des temporaires à chaque tentative, puis utilise C68MT jusqu’à 256 variables et Table au-delà. `--analyze` affiche le moteur prévu. Table s’exécute sur un seul thread. Le produit de Büchi des examens LTL conserve son plafond propre de 256 variables. [Choisir un profil MCC](data_mcc/README.md#quel-profil-lancer-)
 
 ### Tests, références et convertisseurs
 

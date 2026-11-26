@@ -49,7 +49,7 @@ let make ?(check=(fun()->())) net config reduction =
  let dedicated=Array.fold_left Z.add Z.zero
    (Array.mapi(fun group width->if copied.(group) then width else Z.zero)widths_z) in
  let shared_temporaries,temporary=
-   if compact && (config.temporaries="shared" || not(Config.fits config (Z.add state dedicated))) then
+   if compact && (config.temporaries="shared" || not(Config.fits Config.C68mt (Z.add state dedicated))) then
      let shared=Array.fold_left(fun maximum fields->
        Z.max maximum (List.fold_left(fun n group->Z.add n widths_z.(group))Z.zero fields)
      )Z.zero affected in

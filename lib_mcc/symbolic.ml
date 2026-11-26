@@ -5,6 +5,88 @@ module V = struct
   let index x=x
   let pp=Format.pp_print_int
 end
+type legacy_layout = {
+  compressed:bool; bounds:Z.t array; groups:int array list;
+  width_z:int array -> Z.t; legacy_required:Z.t;
+}
+
+type plan =
+  | Legacy of legacy_layout
+  | Reduced of Reduction.t * Layout.t * (string * float) list
+
+let required_variables = function
+  | Legacy layout->layout.legacy_required
+  | Reduced(_,layout,_)->layout.required
+
+let prepare_legacy ?check ?floor_bounds (net:Petri.t) (config:Config.t) =
+  let compressed=config.Config.encoding="nupn" in
+  if compressed && not(Z.equal config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
+  let floor_bounds=match floor_bounds with
+    | None->Array.make(Array.length net.Petri.places)config.bound
+    | Some bounds when Array.length bounds=Array.length net.places->bounds
+    | Some _->invalid_arg "Symbolic.prepare_legacy: floor bounds length mismatch" in
+  let bounds=Array.mapi(fun i (place:Petri.place)->
+    if compressed || config.bounds="uniform" then config.bound
+    else Z.max floor_bounds.(i) place.initial)net.places in
+  let groups=if compressed then begin
+      let groups=Nupn.groups ?check ~certificate:true net in
+      if config.order="force" then Nupn.order_force ?check net groups else groups
+    end else
+    Array.to_list(Array.init (Array.length net.Petri.places) (fun i->[|i|])) in
+  let width_z group=if compressed then Z.of_int(max 1 (Z.numbits(Z.of_int(Array.length group)))) else
+    if config.encoding="binary" then Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) else Z.succ bounds.(group.(0)) in
+  let required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
+  {compressed;bounds;groups;width_z;legacy_required=required}
+
+let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petri.t) (config:Config.t) =
+  progress "legacy";
+  if config.reduction<>"structural" || config.encoding="nupn" then
+    Legacy(prepare_legacy ~check ?floor_bounds net config)
+  else begin
+    let timings=ref [] and last=ref(Unix.gettimeofday()) in
+    let mark name=let now=Unix.gettimeofday() in timings:=(name,now-. !last)::!timings;last:=now in
+    progress "reduction";
+    let reduction=Layout.reduce ~check ?floor_bounds net config in mark "reduction";progress "ordering";
+    if Array.exists Fun.id (Array.mapi(fun i (p:Petri.place)->Z.gt p.initial reduction.bounds.(i))net.places) then
+      Status.fail Bound_exceeded "initial marking exceeds bound";
+    let groups=Array.copy reduction.groups in
+    let touches tr g=Array.exists(fun i->Z.sign tr.Petri.pre.(i)<>0 || Z.sign tr.post.(i)<>0)g.Reduction.places in
+    let degree g=Array.fold_left(fun n tr->if touches tr g then n+1 else n)0 net.transitions in
+    if config.order="nupn" then begin
+      let rank=Array.make (Array.length net.places)0 in
+      List.concat_map Array.to_list (Nupn.groups net) |> List.iteri(fun r i->rank.(i)<-r);
+      Array.sort(fun a b->Int.compare rank.(a.Reduction.places.(0)) rank.(b.Reduction.places.(0)))groups
+    end else if config.order="interaction" || config.order="hybrid" then
+      Array.sort(fun a b->let c=Int.compare(degree b)(degree a) in if c=0 then compare a.Reduction.places b.Reduction.places else c)groups;
+    if config.order="leaf-6" || config.order="hybrid" then begin
+      let group_width g=Z.to_int(Z.min (Z.of_int 257)(Layout.group_width config reduction g)) in
+      let remaining=ref(Array.to_list groups) and ordered=ref [] in
+      while !remaining<>[] do
+        check();let seed=List.hd !remaining in remaining:=List.tl !remaining;
+        let factor=if config.representation="auto" && config.relation="local" then 1 else 2 in
+        let block=ref[seed] and used=ref(factor*group_width seed) and searching=ref true in
+        while !searching do
+          let candidates=List.filter(fun g-> !used+factor*group_width g<=6) !remaining in
+          match candidates with []->searching:=false | first::rest->
+            let score g=List.fold_left(fun n h->n+Array.fold_left(fun n tr->if touches tr g && touches tr h then n+1 else n)0 net.transitions)0 !block in
+            let best=List.fold_left(fun a b->if score b>score a then b else a)first rest in
+            remaining:=List.filter(fun g->g!=best) !remaining;used:= !used+factor*group_width best;block:= !block@[best]
+        done;ordered:= !ordered @ !block
+      done;Array.blit(Array.of_list !ordered)0 groups 0 (Array.length groups)
+    end;
+    mark "ordering";progress "layout";
+    let reduction={reduction with groups} in
+    let layout=Layout.make ~check net config reduction in mark "layout";
+    Reduced(reduction,layout,!timings)
+  end
+
+let check_capacity backend context required =
+  if not(Config.fits backend required) then
+    let engine=Config.backend_name backend in
+    Status.fail Unsupported
+      (Printf.sprintf "%s capacity exceeded%s: requires %s variables, maximum %d"
+        engine context (Z.to_string required) (Config.variable_capacity backend))
+
 module Make (B:Robdds.Intf.S with type var=int) = struct
   open B
   let all=function []->t | xs->conj xs
@@ -50,31 +132,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let at_most config bits n =
     if config.Config.encoding="binary" then le bits n
     else Array.to_list(Array.mapi(fun i v->if Z.leq (Z.of_int i) n then asserttrue v else f) bits) |> any
-  let check_capacity config context required =
-    if not(Config.fits config required) then
-      let engine=if Config.uses_native config then "C68MT" else "Table" in
-      Status.fail Unsupported
-        (Printf.sprintf "%s capacity exceeded%s: requires %s variables, maximum %d"
-          engine context (Z.to_string required) (Config.variable_capacity config))
-  let compile_legacy ?check ?floor_bounds net config =
-    let compressed=config.Config.encoding="nupn" in
-    if compressed && not(Z.equal config.bound Z.one) then Status.fail Unsupported "NUPN encoding requires bound 1";
-    let floor_bounds=match floor_bounds with
-      | None->Array.make(Array.length net.Petri.places)config.bound
-      | Some bounds when Array.length bounds=Array.length net.places->bounds
-      | Some _->invalid_arg "Symbolic.compile_legacy: floor bounds length mismatch" in
-    let bounds=Array.mapi(fun i (place:Petri.place)->
-      if compressed || config.bounds="uniform" then config.bound
-      else Z.max floor_bounds.(i) place.initial)net.places in
-    let groups=if compressed then begin
-        let groups=Nupn.groups ?check ~certificate:true net in
-        if config.order="force" then Nupn.order_force ?check net groups else groups
-      end else
-      Array.to_list(Array.init (Array.length net.Petri.places) (fun i->[|i|])) in
-    let width_z group=if compressed then Z.of_int(max 1 (Z.numbits(Z.of_int(Array.length group)))) else
-      if config.encoding="binary" then Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) else Z.succ bounds.(group.(0)) in
-    let required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
-    check_capacity config "" required;
+  let compile_legacy ~backend plan (net:Petri.t) (config:Config.t) =
+    let {compressed;bounds;groups;width_z;legacy_required=required}=plan in
+    check_capacity backend "" required;
     let width group=Z.to_int(width_z group) in
     let groups=Array.of_list groups in
     let degree group=Array.fold_left(fun n (tr:Petri.transition)->
@@ -277,8 +337,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           result
       end in
     try Some(visit 0 limit) with Too_many_thresholds->None
-  let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
-    let preparation_timings=ref [] and last=ref(Unix.gettimeofday()) in
+  let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events
+      ~backend reduction (layout:Layout.t) timings (net:Petri.t) (config:Config.t) =
+    let groups=reduction.Reduction.groups in
+    let preparation_timings=ref timings and last=ref(Unix.gettimeofday()) in
     let mark name=let now=Unix.gettimeofday() in preparation_timings:=(name,now-. !last)::!preparation_timings;last:=now in
     let active_event=ref None and completed_events=ref 0 in
     let event_timings=Hashtbl.create 8 in
@@ -299,39 +361,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let calls,seconds=Option.value ~default:(0,0.)(Hashtbl.find_opt event_timings step) in
         Hashtbl.replace event_timings step (calls+1,seconds+.(Unix.gettimeofday()-.started));
         value in
-    progress "reduction";
-    let reduction=Layout.reduce ~check ?floor_bounds net config in mark "reduction";progress "ordering";
-    if Array.exists Fun.id (Array.mapi(fun i (p:Petri.place)->Z.gt p.initial reduction.bounds.(i))net.places) then
-      Status.fail Bound_exceeded "initial marking exceeds bound";
-    let groups=Array.copy reduction.groups in
-    let touches tr g=Array.exists(fun i->Z.sign tr.Petri.pre.(i)<>0 || Z.sign tr.post.(i)<>0)g.Reduction.places in
-    let degree g=Array.fold_left(fun n tr->if touches tr g then n+1 else n)0 net.transitions in
-    if config.order="nupn" then begin
-      let rank=Array.make (Array.length net.places)0 in
-      List.concat_map Array.to_list (Nupn.groups net) |> List.iteri(fun r i->rank.(i)<-r);
-      Array.sort(fun a b->Int.compare rank.(a.Reduction.places.(0)) rank.(b.Reduction.places.(0)))groups
-    end else if config.order="interaction" || config.order="hybrid" then
-      Array.sort(fun a b->let c=Int.compare(degree b)(degree a) in if c=0 then compare a.Reduction.places b.Reduction.places else c)groups;
-    if config.order="leaf-6" || config.order="hybrid" then begin
-      let group_width g=Z.to_int(Z.min (Z.of_int 257)(Layout.group_width config reduction g)) in
-      let remaining=ref(Array.to_list groups) and ordered=ref [] in
-      while !remaining<>[] do
-        check();let seed=List.hd !remaining in remaining:=List.tl !remaining;
-        let factor=if config.representation="auto" && config.relation="local" then 1 else 2 in
-        let block=ref[seed] and used=ref(factor*group_width seed) and searching=ref true in
-        while !searching do
-          let candidates=List.filter(fun g-> !used+factor*group_width g<=6) !remaining in
-          match candidates with []->searching:=false | first::rest->
-            let score g=List.fold_left(fun n h->n+Array.fold_left(fun n tr->if touches tr g && touches tr h then n+1 else n)0 net.transitions)0 !block in
-            let best=List.fold_left(fun a b->if score b>score a then b else a)first rest in
-            remaining:=List.filter(fun g->g!=best) !remaining;used:= !used+factor*group_width best;block:= !block@[best]
-        done;ordered:= !ordered @ !block
-      done;Array.blit(Array.of_list !ordered)0 groups 0 (Array.length groups)
-    end;
-    mark "ordering";progress "layout";
-    let reduction={reduction with groups} in
-    let layout=Layout.make ~check net config reduction in mark "layout";
-    check_capacity config " after reductions and local update planning" layout.required;
+    check_capacity backend " after reductions and local update planning" layout.required;
     progress "fields";
     let interleaved=if config.order="bit-interleaved" then Some(Layout.bit_order layout) else None in
     let stable=Layout.frame ?interleaved layout ~changed:[] in
@@ -549,9 +579,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
     {preparation_timings=List.rev !preparation_timings;event_groups=[||];relation_partitions=None;explore_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
-  let compile_raw ?check ?progress ?profile_events ?floor_bounds net config =
-    if config.Config.reduction="structural" && config.encoding<>"nupn" then compile_reduced ?check ?progress ?profile_events ?floor_bounds net config
-    else compile_legacy ?check ?floor_bounds net config
   let full_relation model e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
@@ -846,13 +873,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let relation_partitions=if Config.groups_relation model.config then
       Some(build_relation_partitions ~check model explore_events) else None in
     {model with events;explore_events;event_groups;relation_partitions}
-  let compile ?check ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
-    progress "legacy";
-    let model=compile_raw ?check ~progress ?profile_events ?floor_bounds net config in
+  let compile_prepared ?check ?(progress=(fun _->())) ?profile_events ~backend plan net config =
+    let model=match plan with
+      | Legacy layout->compile_legacy ~backend layout net config
+      | Reduced(reduction,layout,timings)->compile_reduced ?check ~progress ?profile_events
+          ~backend reduction layout timings net config in
     progress "grouping";
     let start=Unix.gettimeofday() in
     let configured=configure_events ?check model in
     {configured with preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
+  let compile ?check ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
+    let plan=prepare ?check ~progress ?floor_bounds net config in
+    compile_prepared ?check ~progress ?profile_events ~backend:Config.C68mt plan net config
   let metrics_json model =
     let m=model.metrics in
     let simple=Array.fold_left(fun n e->match e.update with Simple _->n+1 | _->n)0 model.explore_events in
