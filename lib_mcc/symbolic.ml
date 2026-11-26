@@ -621,12 +621,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     | Some _->predecessors &&& event.guard &&& not' event.overflow
   type bfs_timing={name:string;mutable calls:int;mutable seconds:float}
   type bfs_profile={and_exists:bfs_timing;unions:bfs_timing;overflow_checks:bfs_timing;
+                    local_images:bfs_timing;global_images:bfs_timing;
                     rename:bfs_timing;domain_filter:bfs_timing;frontier_filter:bfs_timing;
                     started:float;mutable next_sample:float;sample:(string * Yojson.Safe.t) list -> unit}
   let create_bfs_profile sample =
     let counter name={name;calls=0;seconds=0.} in
     let started=Unix.gettimeofday() in
     {and_exists=counter "and_exists";unions=counter "unions";overflow_checks=counter "overflow";
+     local_images=counter "local_images";global_images=counter "global_images";
      rename=counter "rename";domain_filter=counter "domain_filter";frontier_filter=counter "frontier_filter";
      started;next_sample=started;sample}
   let sample_bfs_profile ?active profile now =
@@ -635,7 +637,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let active=match active with None->`Null | Some name->`String name in
     profile.sample (("profiled_seconds",`Float(now-.profile.started))::("active_operation",active)::
       List.map json [profile.and_exists;profile.unions;profile.overflow_checks;
-                     profile.rename;profile.domain_filter;profile.frontier_filter])
+                     profile.rename;profile.domain_filter;profile.frontier_filter;
+                     profile.local_images;profile.global_images])
   let measure_bfs profile select f =
     match profile with None->f ()
     | Some profile->
@@ -662,9 +665,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.peak_nodes<-max nodes model.metrics.peak_nodes
   end
   let post_valid ?profile model states=
+    let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
     let result=match model.relation_partitions with
     | Some partitions->
-      let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
       let shared_frame=model.config.relation="groups-fixed-mask" in
       let rename movement states=
         measure_bfs profile (fun p->p.rename) (fun()->remap movement.leave_target states) in
@@ -678,10 +681,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
        | (movement,_)::_ when shared_frame->rename movement successors
        | _->successors)
     | None when model.config.relation="global"->begin
-      model.metrics.images<-model.metrics.images+1;full_image model (Lazy.force model.global) states
+      model.metrics.images<-model.metrics.images+1;
+      measure_bfs profile (fun p->p.global_images) (fun()->full_image model (Lazy.force model.global) states)
     end
-    | None->any(Array.to_list(Array.map(fun group->grouped model.config.group(fun e->
-      let out=image model e states in observe model out;out)(Array.to_list group))model.event_groups)) in
+    | None->combine(Array.to_list(Array.map(fun group->grouped ~combine model.config.group(fun e->
+      let out=measure_bfs profile (fun p->p.local_images) (fun()->image model e states) in
+      observe model out;out)(Array.to_list group))model.event_groups)) in
     observe model result;result
   let post ?profile model states=
     let filter states=measure_bfs profile (fun p->p.domain_filter) (fun()->states &&& domain model) in
@@ -944,7 +949,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       measure_bfs profile (fun p->p.overflow_checks) (fun()->check_overflow ?on_bound_exceeded model states);
       on_states states;observe model states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in
-    let apply event states=let result=image model event states in observe model result;result in
+    let apply event states=
+      let result=measure_bfs profile (fun p->p.local_images) (fun()->image model event states) in
+      observe model result;result in
     let close_group states events =
       let rec loop old=round();tick old;
         let next=old ||| grouped model.config.group (fun e->apply e old)(Array.to_list events) in
@@ -965,7 +972,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         if equals old next then old else loop next in loop model.initial
     | "chaining"->
       let rec loop old=round();tick old;
-        let next=Array.fold_left(fun reached event->tick reached;reached ||| apply event reached)old model.image_events in
+        let next=Array.fold_left(fun reached event->
+          tick reached;
+          let successor=apply event reached in
+          measure_bfs profile (fun p->p.unions) (fun()->reached ||| successor))old model.image_events in
         if equals old next then old else loop next in loop model.initial
     | "delta-worklist"->
       let reached=ref model.initial and pending=Queue.create() in

@@ -547,6 +547,51 @@ résultats exacts en passant à la fermeture par composantes. Les témoins
 Philosophers-5 et NQueens-05 gardent le BFS et reproduisent leurs comptes.
 [Comparaison appariée](runs/auto-components-240s-v1/summary.json)
 
+### Les 13 timeouts en exploration de la reprise d’une heure
+
+Le rapport de la reprise d’une heure contient 13 expirations dont le
+dernier checkpoint était l’exploration. Le diagnostic les rejoue avec
+`--auto-strat`, 900 s et 16 Gio par essai. Le fichier
+`bfs-profile.json` sépare le coût des images locales, des unions, du
+filtrage et des contrôles de débordement.
+[Campagne de diagnostic](runs/exploration-retries-900s-v1/summary.json)
+
+Une vérification bornée de `StableMarking` a trouvé, pour chaque place
+du modèle d’origine, une séquence valide qui change son nombre de jetons.
+La profondeur maximale des témoins est de 1 pour PGCD, 2 pour
+Philosophers et 5 pour TwoPhaseLocking. Sur les réseaux colorés, la
+vérification compare la somme sur toutes les instances P/T de chaque
+place d’origine. Cela établit `false` sur les trois cas.
+[Séquences de tir](runs/exploration-retries-900s-v1/stable-marking-witnesses.json)
+
+Le moteur intègre désormais cette preuve avec `--auto-strat`. Après le
+choix du profil et avant la compilation ROBDD, il choisit des transitions
+selon leur effet sur les groupes de places, puis cherche des séquences
+courtes en vérifiant exactement chaque tir. Il rend `false` dès qu’il
+dispose d’un témoin pour chaque groupe. Si la recherche bornée est
+inconclusive, le solveur poursuit l’exploration habituelle. Le mode
+`--diagnostics true` conserve l’exploration complète.
+
+Sous 240 s et 16 Gio, les trois reprises produisent le certificat
+`stable_marking_witnesses`. TwoPhaseLocking termine en **0,07 s**,
+PGCD en **1,07 s** et Philosophers-100000 en **129,4 s**, dont **0,64 s**
+pour la recherche de témoins et **111,7 s** pour l’import et la lecture.
+[Reprises avec le moteur](runs/stable-marking-witnesses-240s-v1/summary.json)
+
+Sur Solitaire en `LTLFireability`, le rejeu termine les 22 tours
+symboliques en 168 s environ. Le profil cumule 84 s d’images locales et
+75 s d’unions. Le solveur passe ensuite à la construction d’un second
+graphe, explicite, avant le produit avec l’automate LTL.
+[Profil de Solitaire](runs/exploration-retries-900s-v1/trial-00001/bfs-profile.json)
+
+Sur TwoPhaseLocking, le profil BFS à 300 s cumule environ 291 s dans
+les images. À options identiques en passant à `chaining`, l’essai
+expire aussi à 240 s. Sur Murphy, les cinq reprises de bornes ont
+toutes eu lieu pendant la première seconde de l’essai précédent.
+SatelliteMemory avait déjà subi un arrêt mémoire en exploration lors
+de la campagne de 16 h.
+[Essai chaining](runs/two-phase-chaining-240s-v1/result.json) · [Historique de Murphy](runs/autostrat-retries-1h-v1/trial-00020/bound-history.json) · [Arrêt mémoire de SatelliteMemory](runs/autostrat-2026-16h-v1/trial-00553/result.json)
+
 ## Quoi faire ensuite ?
 
 1. **Rejouer en priorité les dépassements mémoire sous 16 Gio.** Le

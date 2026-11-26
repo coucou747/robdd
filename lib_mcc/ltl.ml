@@ -1,5 +1,7 @@
-let solve ~check ~variables ~bound net properties =
+let solve ~check ~progress ~variables ~bound net properties =
+ progress "ltl_explicit_graph";
  let graph=Explicit.explore ~check ~bound net in
+ progress "ltl_graph_export";
  let input=Filename.temp_file "mcc-ltl" ".json" and output=Filename.temp_file "mcc-ltl-result" ".json" in
  Fun.protect ~finally:(fun()->Sys.remove input;Sys.remove output) (fun()->
   let data=`Assoc["variables",`Int variables;"places",`List(Array.to_list(Array.map(fun (p:Petri.place)->`String p.id) net.Petri.places));
@@ -7,6 +9,7 @@ let solve ~check ~variables ~bound net properties =
    "states",`List(Array.to_list(Array.map(fun m->`List(Array.to_list(Array.map(fun n->`String(Z.to_string n))m)))graph.states));
    "edges",`List(Array.to_list(Array.map(fun es->`List(List.map(fun (tr,i)->`List[`String tr;`Int i])es))graph.edges))] in
   Yojson.Safe.to_file input data;
+  progress "ltl_product";
   let fd=Unix.openfile output [Unix.O_WRONLY;Unix.O_TRUNC] 0o600 in
   let pid=Unix.create_process "python3" [|"python3";"scripts/mcc_ltl.py";input;properties|] Unix.stdin fd Unix.stderr in
   Unix.close fd;let _,status=Unix.waitpid [] pid in check();

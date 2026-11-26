@@ -264,6 +264,17 @@ State: 1
    self.assertNotIn('proof',unsafe)
    capped=subprocess.run(args+['--bound','1'],capture_output=True,text=True)
    self.assertEqual(json.loads(capped.stdout)['status'],'BOUND_EXCEEDED')
+ def test_stable_marking_witnesses(self):
+  args=[EXE,'--child',FIXTURE,'--exam','StableMarking','--auto-strat','--workers','1']
+  early=json.loads(subprocess.check_output(args))['result']
+  self.assertEqual(early['verdicts'],{'StableMarking':False})
+  self.assertEqual(early['proof']['kind'],'stable_marking_witnesses')
+  self.assertEqual(len(early['proof']['witnesses']),2)
+  self.assertFalse(early['reachability_complete'])
+  self.assertEqual(early['auto_strategy_history'][-1],early['auto_strategy'])
+  full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
+  self.assertTrue(full['reachability_complete'])
+  self.assertEqual(full['verdicts'],early['verdicts'])
  def test_auto_strategy_cli(self):
   analyzed=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE,'--auto-strat','--workers','1']))
   solved=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--auto-strat','--workers','1']))

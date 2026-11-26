@@ -79,6 +79,24 @@ let place_lookup net =
  fun id->match Hashtbl.find_opt (Lazy.force index) id with
  | Some i->i | None->fail Invalid_input ("unknown place "^id)
 
+let stable_marking_groups ~check net = function
+ | None when Array.length net.Petri.places<=32 ->
+   Some(List.init (Array.length net.places) (fun i->[i]))
+ | None -> None
+ | Some formula ->
+   let lookup=place_lookup net in
+   let rec collect pending groups =
+     match pending with
+     | [] -> Some(List.rev groups)
+     | Or formulas::rest -> collect (formulas @ rest) groups
+     | AG(And[Le(Tokens places,Constant a);Le(Constant b,Tokens same)])::rest
+       when Z.equal a b && places=same ->
+       let indices=List.map (fun place->check();lookup place) places in
+       let initial=List.fold_left (fun total i->Z.add total net.places.(i).initial) Z.zero indices in
+       if Z.equal initial a then collect rest (indices::groups) else None
+     | _ -> None in
+   collect [formula] []
+
 module Make(B:Robdds.Intf.S with type var=int) = struct
  module S=Symbolic.Make(B)
  open B

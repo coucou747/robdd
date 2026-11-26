@@ -23,6 +23,10 @@ class Converters(unittest.TestCase):
      self.assertEqual(result['verdicts'],{exam:expected})
      self.assertEqual(result['conversion']['generic_exam'],exam)
      self.assertTrue(result['conversion']['properties_sha256'])
+     if exam=='StableMarking':
+      self.assertEqual(result['reachability_complete'],expected)
+      if not expected:
+       self.assertEqual(result['proof']['kind'],'stable_marking_witnesses')
   # Applying each generic query directly to the unfolded net gives different
   # answers. These assertions catch accidental loss of the colored grouping.
   contrasts={'colored':{'OneSafe':True},'colored-bindings':{'QuasiLiveness':False,'Liveness':False,'StableMarking':True},'colored-redistribution':{'StableMarking':False}}

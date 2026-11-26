@@ -132,14 +132,34 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
     | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end else begin
+   let stable_witnesses=lazy(
+     if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
+       Option.bind (Property.stable_marking_groups ~check net generic_formula)
+         (Explicit.stable_marking_witnesses ~check net)
+     else None) in
    let profile_events=if Sys.getenv_opt "MCC_PROFILE_EVENTS"=Some "1" then
      let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
      Some(fun step details->checkpoint ~details "prepare" (Some step))
      else None in
    let solve (config:Config.t) ~selection
        ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
-   match plan with
-   | Symbolic.Reduced(reduction,layout,stages)
+   let proof_start=Unix.gettimeofday() in
+   if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
+     progress "properties" (Some "stable_marking_witnesses");
+   match Lazy.force stable_witnesses,plan with
+   | Some witnesses,_ ->
+     check();
+     let certificate=List.mapi(fun group path->
+       `Assoc["group",`Int group;"transitions",`List(List.map (fun id->`String id) path)])witnesses in
+     with_history (`Assoc(selection @ [
+       "implementation",`Null;"states",`Null;"deadlocks",`Null;"nodes",`Null;
+       "variables",`Int(Z.to_int(Symbolic.required_variables plan));
+       "verdicts",`Assoc["StableMarking",`Bool false];"reachability_complete",`Bool false;
+       "proof",`Assoc["kind",`String "stable_marking_witnesses";"witnesses",`List certificate];
+       "trace",`Null;
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
+         "solve",`Float 0.;"properties",`Float(Unix.gettimeofday()-.proof_start);"count_exact",`Float 0.]]))
+   | None,Symbolic.Reduced(reduction,layout,stages)
      when config.exam="OneSafe" && generic_formula=None && not config.diagnostics
           && Reduction.one_safe reduction ->
      progress "properties" (Some "certified_place_bounds");
@@ -249,7 +269,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      if round<=4 || round mod 16=0 then
        progress ~details:(("symbolic_images",`Int model.metrics.images)::(fusion @ relation_groups)) "solve" (Some ("round "^string_of_int round));
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
-   let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" && Config.groups_relation config then
+   let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" then
      let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in
      Some(S.create_bfs_profile(fun details->
        let native_details=match native_start with
@@ -304,7 +324,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      [exam,`Bool verdict]
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
-     let verdicts,diagnostics=Ltl.solve ~check ~variables:model.required_variables ~bound:(match model.reduction with None->config.bound | Some r->Array.fold_left Z.max Z.zero r.bounds) net path in
+     let ltl_progress step=progress "properties" (Some step) in
+     let verdicts,diagnostics=Ltl.solve ~check ~progress:ltl_progress ~variables:model.required_variables ~bound:(match model.reduction with None->config.bound | Some r->Array.fold_left Z.max Z.zero r.bounds) net path in
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
