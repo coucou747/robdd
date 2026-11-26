@@ -183,7 +183,8 @@ let run_pt ?properties ?generic_formula path config =
    let reachability_properties=lazy(match properties with
      | None->fail Invalid_input "--properties is required"
      | Some path->let formulas=Property.load path in
-       List.iter(fun (p:Property.t)->Property.validate net p.formula)formulas;
+       let validate=Property.validator net in
+       List.iter(fun (p:Property.t)->validate p.formula)formulas;
        formulas) in
    (* On layouts admitted by compression, stop when all verdicts have
       witnesses. Unresolved queries still use the ordinary fixed point. *)

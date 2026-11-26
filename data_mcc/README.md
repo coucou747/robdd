@@ -447,6 +447,28 @@ passe de 12 120 à 7 920 images par tour. Le quatrième tour est annoncé
 en exploration, avec des pics mémoire de 6,02 et 6,16 Gio.
 [Comparaison sur BART-060](runs/assignment-fusion-240s-v1/summary.json)
 
+### Sommes de jetons et groupes exclusifs certifiés
+
+Pour les comparaisons linéaires, le compilateur de propriétés ramène
+les deux membres à une seule expression. Il annule les termes communs,
+intègre les places constantes et rassemble les coefficients par groupe
+exclusif. Un groupe exact couvert avec le même coefficient sur chaque
+place contribue une constante. Pour un groupe partiellement couvert,
+la valeur dépend seulement de la place sélectionnée par son code, avec
+une contribution nulle quand aucune place de la somme est active. Le
+compilateur construit les bits des contributions restantes avant de les
+additionner. Les références répétées à une place conservent leur
+multiplicité.
+
+Sur BART-060, `ReachabilityCardinality` termine en **64,1 s**
+avec un pic de **2,75 Gio** et rend les 16 verdicts. Le profil est
+`--relation local --strategy block-closure --event-groups component --group 256`.
+Le délai est de 240 s et la limite mémoire de 16 Gio, comme dans le
+témoin qui expirait pendant les propriétés. L’évaluation des propriétés
+prend **2,12 s** sur la nouvelle version. Le compte exact des états
+concorde avec le produit indépendant de 60 composants de 132 états.
+[Essai avec simplification](runs/bart-certified-sums-240s-v1/summary.json) · [Témoin à 240 s](runs/bart-component-closure-240s-v1/summary.json)
+
 ## Quoi faire ensuite ?
 
 1. **Mesurer les échecs mémoire après le passage au creux.** La lecture

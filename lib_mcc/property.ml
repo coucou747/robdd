@@ -71,9 +71,108 @@ let fireability_witness = function
  | AG condition when fireability_predicate condition -> Some (Neg condition,false)
  | _ -> None
 
+let place_lookup net =
+ let index=lazy(
+   let table=Hashtbl.create (Array.length net.Petri.places) in
+   Array.iteri(fun i (p:Petri.place)->Hashtbl.add table p.id i)net.places;
+   table) in
+ fun id->match Hashtbl.find_opt (Lazy.force index) id with
+ | Some i->i | None->fail Invalid_input ("unknown place "^id)
+
 module Make(B:Robdds.Intf.S with type var=int) = struct
  module S=Symbolic.Make(B)
  open B
+ type summand = { maximum:Z.t; bits:B.t array Lazy.t }
+
+ (* Normalize a comparison to left - right <= 0. This also cancels repeated
+    places before consulting their storage representation. *)
+ let linear ~check lookup left right =
+  let terms=Hashtbl.create 16 and offset=ref Z.zero in
+  let exception Nonlinear in
+  let rec collect sign = function
+   | Constant value->offset:=Z.add !offset (Z.mul sign value)
+   | Tokens places->List.iter(fun id->
+       check();
+       let place=lookup id in
+       let previous=Option.value ~default:Z.zero (Hashtbl.find_opt terms place) in
+       let weight=Z.add previous sign in
+       if Z.sign weight=0 then Hashtbl.remove terms place
+       else Hashtbl.replace terms place weight
+     )places
+   | Sum expressions->List.iter(collect sign)expressions
+   | Difference(a,b)->collect sign a;collect (Z.neg sign) b
+   | Product _->raise Nonlinear in
+  try
+    collect Z.one left;collect Z.minus_one right;
+    Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
+  with Nonlinear->None
+
+ let group_summand model (group:Reduction.group) weights =
+  (* Unlisted places and, for a group which can be empty, the empty code
+     contribute zero. At most one of the listed predicates can hold. *)
+  let default_possible=not group.exact || List.length weights<Array.length group.places in
+  let first=if default_possible then Z.zero else snd(List.hd weights) in
+  let minimum,maximum=List.fold_left(fun (low,high) (_,w)->Z.min low w,Z.max high w)
+    (first,first)weights in
+  let maximum=Z.sub maximum minimum in
+  let bits=lazy(Array.init (Z.numbits maximum)(fun bit->
+    let default=default_possible && Z.testbit (Z.neg minimum) bit in
+    let differing=List.filter_map(fun (place,weight)->
+      if Z.testbit (Z.sub weight minimum) bit=default then None
+      else Some((S.token_bits model place).(0)))weights in
+    let selected=S.any differing in
+    if default then not' selected else selected)) in
+  minimum,{maximum;bits}
+
+ let place_summand model place weight =
+  let bound=model.S.bounds.(place) in
+  let coefficient=Z.abs weight and negative=Z.sign weight<0 in
+  let minimum=if negative then Z.mul bound weight else Z.zero in
+  let maximum=Z.mul bound coefficient in
+  let bits=lazy(
+    let tokens=S.token_bits model place in
+    let normalized=
+      if negative then begin
+        let width=Z.numbits bound in
+        let complement=Array.init width (fun i->if i<Array.length tokens then not' tokens.(i) else t) in
+        S.add_bits width (S.constant_bits width bound) complement t
+      end else tokens in
+    if Z.equal coefficient Z.one then normalized
+    else S.multiply_bits (Z.numbits maximum) normalized coefficient) in
+  minimum,{maximum;bits}
+
+ let compile_linear model exclusive reduction reached (offset,terms) =
+  let total=ref offset and summands=ref [] in
+  let push (minimum,term) =
+    total:=Z.add !total minimum;
+    if Z.sign term.maximum>0 then summands:=term::!summands in
+  let grouped=Hashtbl.create 8 in
+  List.iter(fun (place,weight)->
+    let constant=Option.bind reduction (fun r->r.Reduction.constants.(place)) in
+    match constant with
+    | Some value->total:=Z.add !total (Z.mul value weight)
+    | None->
+      match (Lazy.force exclusive).(place) with
+      | None->push(place_summand model place weight)
+      | Some gi->
+        let values=Option.value ~default:[] (Hashtbl.find_opt grouped gi) in
+        Hashtbl.replace grouped gi ((place,weight)::values))terms;
+  Hashtbl.to_seq grouped |> List.of_seq |> List.sort compare |> List.iter(fun (gi,weights)->
+    let group=(Option.get reduction).Reduction.groups.(gi) in
+    push(group_summand model group (List.rev weights)));
+  let limit=Z.neg !total in
+  if Z.sign limit<0 then f
+  else
+    let maximum=List.fold_left(fun n term->Z.add n term.maximum)Z.zero !summands in
+    if Z.geq limit maximum then reached
+    else
+      let width=Z.numbits maximum in
+      let bits=match List.rev !summands with
+        | []->assert false
+        | head::tail->List.fold_left(fun acc term->S.add_bits width acc (Lazy.force term.bits) f)
+            (Lazy.force head.bits)tail in
+      reached &&& S.bits_le bits limit
+
  let evaluate ~check model reached formula =
   let dead=lazy(S.deadlocks ~check model reached) in
   (* EX has no successor at a deadlock; AX is vacuously true.
@@ -83,34 +182,15 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let ax states=neg(pre(neg states)) in
   let strong_ax states=neg(Lazy.force dead) &&& ax states in
   let fix init step=let rec loop old=check();let next=step old in if equals old next then next else loop next in loop init in
-  let sums=Hashtbl.create 16 in
-  let sum_bits ids = match Hashtbl.find_opt sums ids with
-   | Some bits->bits
-   | None->
-     let token_bits id=S.token_bits model (Petri.place_index model.net id) in
-     let maximum=List.fold_left(fun n id->let i=Petri.place_index model.net id in
-       Z.add n (match model.reduction with None->model.config.bound | Some r->r.bounds.(i)))Z.zero ids in
-     let width=max 1(Z.numbits maximum) in
-     let bits=List.fold_left(fun sum id->
-       let term=token_bits id and carry=ref f in
-       Array.init width(fun bit->
-         let a=sum.(bit) and b=if bit<Array.length term then term.(bit) else f in
-         let result=S.eq (S.eq a b) !carry in
-         carry:=(a &&& b) ||| (!carry &&& (a ||| b));result)
-     )(Array.make width f)ids in
-     Hashtbl.add sums ids bits;bits in
-  let sum_le ids constant =
-    let bits=sum_bits ids in
-    if Z.sign constant<0 then f
-    else if Z.numbits constant>Array.length bits then reached
-    else begin
-      let less=ref f and equal=ref t in
-      for i=Array.length bits-1 downto 0 do
-        if Z.testbit constant i then less:= !less ||| (!equal &&& not' bits.(i));
-        equal:= !equal &&& (if Z.testbit constant i then bits.(i) else not' bits.(i))
-      done;
-      reached &&& (!less ||| !equal)
-    end in
+  let lookup=place_lookup model.S.net in
+  let reduction=model.S.reduction in
+  let exclusive=lazy(
+    let groups=Array.make (Array.length model.net.places) None in
+    Option.iter(fun r->Array.iteri(fun gi (g:Reduction.group)->
+      if g.kind=Reduction.Exclusive then
+        Array.iter(fun place->groups.(place)<-Some gi)g.places
+    )r.Reduction.groups)reduction;
+    groups) in
   let atom formula=match formula with
    | True->reached | False->f | Deadlock->Lazy.force dead
    | Fireable ids->
@@ -119,14 +199,16 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        match Array.find_opt(fun (e:S.event)->e.id=id)model.events with
        | Some e->e.guard | None->Status.fail Internal_error "missing transition event")ids in
      reached &&& S.any guards
-   | Le(Tokens ids,Constant constant)->sum_le ids constant
-   | Le(Constant constant,Tokens ids)->neg(sum_le ids (Z.pred constant))
-   | Le(Constant a,Constant b)->if Z.leq a b then reached else f
-   | _->
-     let nodes=ref [] in
-     iter(fun bindings->check();let marking=S.decode model (fun v->List.assoc v bindings) in
-       if atom model.S.net marking formula then nodes:=S.marking model marking::!nodes) model.vars reached;
-     S.any !nodes in
+   | Le(left,right)->begin
+     match linear ~check lookup left right with
+     | Some expression->compile_linear model exclusive reduction reached expression
+     | None->
+       let nodes=ref [] in
+       iter(fun bindings->check();let marking=S.decode model (fun v->List.assoc v bindings) in
+         if atom model.S.net marking formula then nodes:=S.marking model marking::!nodes) model.vars reached;
+       S.any !nodes
+     end
+   | _->invalid_arg "expected atomic formula" in
   let rec evaluate = function
   | (True|False|Deadlock|Fireable _|Le _) as f->atom f
   | Neg f->neg(evaluate f) | And fs->S.all(List.map evaluate fs) &&& reached
@@ -150,15 +232,20 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    | _->intersects model.S.initial (evaluate ~check model reached formula)
 end
 
-let rec validate_integer net = function
- | Constant _->()
- | Tokens ids->List.iter(fun id->ignore(Petri.place_index net id))ids
- | Sum xs | Product xs->List.iter(validate_integer net)xs
- | Difference(a,b)->validate_integer net a;validate_integer net b
-let rec validate net = function
- | True | False | Deadlock->()
- | Fireable ids->List.iter(fun id->ignore(Petri.transition net id))ids
- | Le(a,b)->validate_integer net a;validate_integer net b
- | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->validate net f
- | And fs | Or fs->List.iter(validate net)fs
- | EU(a,b) | AU(a,b)->validate net a;validate net b
+let validator net =
+ let lookup=place_lookup net in
+ let rec integer = function
+  | Constant _->()
+  | Tokens ids->List.iter(fun id->ignore(lookup id))ids
+  | Sum xs | Product xs->List.iter integer xs
+  | Difference(a,b)->integer a;integer b in
+ let rec formula = function
+  | True | False | Deadlock->()
+  | Fireable ids->List.iter(fun id->ignore(Petri.transition net id))ids
+  | Le(a,b)->integer a;integer b
+  | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->formula f
+  | And fs | Or fs->List.iter formula fs
+  | EU(a,b) | AU(a,b)->formula a;formula b in
+ formula
+
+let validate net formula = validator net formula

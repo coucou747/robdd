@@ -186,6 +186,41 @@ let ()=
  print_endline "Aggregated symbolic predicates preserve exact large integers"
 
 let () =
+ let open Property in
+ let fixed=Z.shift_left Z.one 80 in
+ let ids=[|"a";"b";"c";"d";"u";"v";"w";"stock";"fixed"|] in
+ let places=Array.mapi(fun i id->
+   let initial=match i with 0|4->Z.one | 7->Z.of_int 3 | 8->fixed | _->Z.zero in
+   {Petri.id;initial})ids in
+ let arc i=if i<0 then [] else [i,Z.one] in
+ let move id a b=Petri.Arcs.transition id (arc a) (arc b) in
+ let transitions=[|move "ab" 0 1;move "bc" 1 2;move "cd" 2 3;move "da" 3 0;
+   move "uv" 4 5;move "vw" 5 6;move "wu" 6 4;move "drop" 6 (-1);move "drain" 7 (-1)|] in
+ let net={Petri.places;transitions;metadata=[]} in
+ let constant n=Constant(Z.of_int n) in
+ let exact=Tokens["a";"b";"c";"d"] and optional=Tokens["u";"v";"w"] in
+ let formulas=[Le(exact,constant 1);Le(constant 1,exact);
+   Le(Tokens["a";"b";"c";"d";"d";"c";"b";"a"],constant 1);
+   Le(Tokens["a";"a";"b"],Tokens["c";"d"]);Le(optional,constant 0);
+   Le(Difference(optional,Tokens["stock";"stock"]),constant (-2));
+   Le(Sum[Tokens["fixed";"fixed"];Tokens["stock"]],Sum[Constant(Z.mul (Z.of_int 2) fixed);Tokens["u"]]);
+   Le(Product[Tokens["stock"];Tokens["stock"]],constant 4)] in
+ let graph=Explicit.explore ~bound:fixed net in
+ List.iter(fun encoding->
+   let model=S.compile net {Config.defaults with encoding;workers=1} in
+   let groups=(Option.get model.reduction).groups in
+   assert(Array.exists(fun (g:Reduction.group)->g.kind=Exclusive && g.exact)groups);
+   assert(Array.exists(fun (g:Reduction.group)->g.kind=Exclusive && not g.exact)groups);
+   let reached=S.explore model in
+   List.iter(fun formula->
+     let expected=Array.to_list graph.states |> List.filter_map(fun marking->
+       if atom net marking formula then Some(S.marking model marking) else None) |> S.any in
+     assert(B.equals expected (P.evaluate ~check:ignore model reached formula))
+   )formulas
+ )["binary";"one-hot"];
+ print_endline "Token counts use certified exclusive groups and preserve signed comparisons"
+
+let () =
  let place i initial=({Petri.id="r"^string_of_int i;initial=Z.of_int initial}:Petri.place) in
  let transition id pre post=Petri.transition_of_arrays id (Array.map Z.of_int pre) (Array.map Z.of_int post) in
  let net places transitions={Petri.places;transitions;metadata=[]} in
