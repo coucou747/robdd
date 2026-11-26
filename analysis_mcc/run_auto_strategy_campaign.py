@@ -23,6 +23,10 @@ from mcc_sweep import EXAMS, configure_group, duration, exams, remove_group
 
 CPUS = ([0, 2, 4, 6], [8, 10, 12, 14])
 KINDS = ('pt', 'colored')
+COMPLETED_STATUSES = {
+    'SOLVED', 'TIMEOUT', 'OUT_OF_MEMORY', 'BOUND_EXCEEDED',
+    'UNSUPPORTED', 'INVALID_INPUT', 'INTERNAL_ERROR',
+}
 
 
 def read(path):
@@ -34,7 +38,7 @@ def size(entry):
 
 
 def panel(catalogue):
-    """Start with all kind/exam strata, then sample P/T and colored at 3:1."""
+    """Order every eligible case, starting with all kind/exam strata."""
     buckets = {kind: {exam: defaultdict(list) for exam in EXAMS} for kind in KINDS}
     for entry in catalogue['instances']:
         if entry['edition'] != catalogue['edition'] or entry['kind'] not in buckets or entry.get('error'):
@@ -86,6 +90,66 @@ def panel(catalogue):
                     yield item
 
 
+def corpus_path(filename):
+    if not isinstance(filename, str):
+        return None
+    parts = Path(filename).parts
+    if 'corpus' not in parts:
+        return None
+    return Path(*parts[parts.index('corpus'):]).as_posix()
+
+
+def prioritize(cases, runs):
+    """Use the last completed result for the same model and full exam."""
+    inputs = {(case['model'], case['exam'], case['properties']): case for case in cases}
+    latest = {}
+    for path in runs.rglob('result.json'):
+        try:
+            timestamp = path.stat().st_mtime_ns
+            result = read(path)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(result, dict):
+            continue
+        status = result.get('status')
+        if not isinstance(status, str) or status not in COMPLETED_STATUSES:
+            continue
+        command = result.get('command')
+        if not isinstance(command, list) or len(command) < 3 or command[1] != '--child':
+            continue
+        options = {key: value for key, value in zip(command[3:], command[4:])
+                   if key in ('--exam', '--properties')}
+        properties = options.get('--properties')
+        property_path = corpus_path(properties)
+        if properties is not None and property_path is None:
+            continue
+        exam = options.get('--exam', 'StateSpace')
+        case = inputs.get((corpus_path(command[2]), exam, property_path))
+        if case is None:
+            continue
+        if any(result.get(key) not in (None, case[key])
+               for key in ('model_sha256', 'properties_sha256')):
+            continue
+        pair = (case['instance'], exam)
+        if result.get('reference_disagreement'):
+            status = 'REFERENCE_DISAGREEMENT'
+        record = (timestamp, str(path), status)
+        if pair not in latest or record[:2] > latest[pair][:2]:
+            latest[pair] = record
+
+    buckets = {'failed': [], 'untested': [], 'solved': []}
+    for case in cases:
+        previous = latest.get((case['instance'], case['exam']))
+        if previous is None:
+            buckets['untested'].append(dict(case, priority='untested'))
+        else:
+            _, path, status = previous
+            priority = 'solved' if status == 'SOLVED' else 'failed'
+            buckets[priority].append(dict(case, priority=priority, previous_status=status,
+                                          previous_result=path))
+    return [case for bucket in buckets.values() for case in bucket]
+
+
 def model_args(case, data):
     model = data / case['model']
     properties = data / case['properties'] if case['properties'] else None
@@ -97,7 +161,42 @@ def model_args(case, data):
     return args
 
 
-def init(directory, binary, budget, trial_timeout):
+def physical_cpu_slot():
+    """Select four available CPUs from distinct physical cores."""
+    slot, cores = [], set()
+    for cpu in sorted(os.sched_getaffinity(0)):
+        topology = Path(f'/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list')
+        siblings = topology.read_text().strip()
+        if siblings in cores:
+            continue
+        cores.add(siblings)
+        slot.append(cpu)
+        if len(slot) == 4:
+            return slot
+    raise ValueError('The MCC campaign needs four available physical cores.')
+
+
+def pinned_converters(lock, env, *, local_paths=None):
+    local_paths = local_paths or {}
+    commands = {}
+    for kind, variable, default in (('spot', 'MCC_SPOT', 'ltl2tgba'), ('unfolder', 'MCC_UNFOLDER', 'mcc-unfold')):
+        names = [env[variable]] if env.get(variable) else [local_paths.get(variable), default]
+        for name in filter(None, names):
+            path = shutil.which(name, path=env.get('PATH'))
+            if path is not None and sha(Path(path)) == lock[kind]['binary_sha256']:
+                commands[variable] = str(Path(path).resolve())
+                break
+        else:
+            raise ValueError(f'Missing pinned MCC converter: {variable}')
+    spot_lib = Path(commands['MCC_SPOT']).parent.parent / 'lib'
+    for name, digest in lock['spot'].get('libraries', {}).items():
+        library = spot_lib / name
+        if not library.is_file() or sha(library) != digest:
+            raise ValueError(f'Spot library differs from converter lock: {name}')
+    return commands
+
+
+def init(directory, binary, budget, trial_timeout, *, single_slot=False, prioritize_failures=False):
     directory.mkdir(parents=True, exist_ok=True)
     runtime = directory / 'runtime'
     metadata = runtime / 'data_mcc'
@@ -110,19 +209,11 @@ def init(directory, binary, budget, trial_timeout):
         shutil.copy2(script, runtime / 'scripts')
     shutil.copy2(__file__, runtime / 'analysis_mcc')
     shutil.copy2(binary, directory / 'mcc.exe')
-    converters = read(metadata / 'converters.json')
-    commands = {}
-    for kind, variable, default in (('spot', 'MCC_SPOT', 'ltl2tgba'), ('unfolder', 'MCC_UNFOLDER', 'mcc-unfold')):
-        path = shutil.which(os.environ.get(variable, default))
-        if path is None or sha(Path(path)) != converters[kind]['binary_sha256']:
-            raise ValueError(f'Missing pinned MCC converter: {variable}')
-        commands[variable] = str(Path(path).resolve())
-    spot_lib = Path(commands['MCC_SPOT']).parent.parent / 'lib'
-    for name, digest in converters['spot'].get('libraries', {}).items():
-        if sha(spot_lib / name) != digest:
-            raise ValueError(f'Spot library differs from converter lock: {name}')
+    commands = pinned_converters(read(metadata / 'converters.json'), os.environ)
     catalogue = read(metadata / 'catalogue.json')
     cases = list(panel(catalogue))
+    if prioritize_failures:
+        cases = prioritize(cases, PROJECT / 'data_mcc/runs')
     plan = dict(edition=catalogue['edition'], budget_seconds=budget, trial_timeout_seconds=trial_timeout,
                 binary_sha256=sha(directory / 'mcc.exe'), catalogue_sha256=sha(metadata / 'catalogue.json'),
                 engine_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=PROJECT, text=True).strip(),
@@ -130,9 +221,12 @@ def init(directory, binary, budget, trial_timeout):
                 converters=commands, converter_lock_sha256=sha(metadata / 'converters.json'),
                 references_sha256=sha(metadata / 'references.json'),
                 scripts={p.name:sha(p) for p in sorted((runtime / 'scripts').glob('*.py'))},
-                driver_sha256=sha(Path(__file__)), workers_per_trial=4, cpu_slots=CPUS,
-                memory_gib=16, aggregate_memory_gib=28, swap_bytes=0,
+                driver_sha256=sha(Path(__file__)), workers_per_trial=4,
+                cpu_slots=[physical_cpu_slot()] if single_slot else CPUS,
+                memory_gib=16, aggregate_memory_gib=17 if single_slot else 28, swap_bytes=0,
                 options={'auto-strat': True}, cases=cases)
+    if prioritize_failures:
+        plan['priority_counts'] = dict(Counter(case['priority'] for case in cases))
     atomic(directory / 'plan.json', plan)
     return plan
 
@@ -172,13 +266,14 @@ def worker(directory, number, group, slot, timeout):
     print(json.dumps(record), flush=True)
 
 
-def campaign(directory, binary, budget, trial_timeout):
+def campaign(directory, binary, budget, trial_timeout, *, single_slot=False, prioritize_failures=False):
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / 'campaign.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if (directory / 'plan.json').exists():
             raise ValueError('Campaign already has a plan. Use a new directory.')
-        plan = init(directory, binary, budget, trial_timeout)
+        plan = init(directory, binary, budget, trial_timeout, single_slot=single_slot,
+                    prioritize_failures=prioritize_failures)
         location = next(line[3:] for line in Path('/proc/self/cgroup').read_text().splitlines() if line.startswith('0::'))
         supervisor = Path('/sys/fs/cgroup') / location.lstrip('/')
         if supervisor.name != 'supervisor':
@@ -194,7 +289,11 @@ def campaign(directory, binary, budget, trial_timeout):
         families_seen = set()
         report = dict(status='running', started_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                       plan_pairs=len(plan['cases']), budget_seconds=budget, trials=rows,
+                      engine_revision=plan['engine_revision'], engine_dirty=plan['engine_dirty'],
+                      binary_sha256=plan['binary_sha256'],
                       source_plan=str(directory / 'plan.json'), service_cgroup=str(root))
+        if prioritize_failures:
+            report['priority_counts'] = plan['priority_counts']
 
         def save():
             report.update(completed=len(rows), elapsed_seconds=time.monotonic()-start,
@@ -221,8 +320,9 @@ def campaign(directory, binary, budget, trial_timeout):
 
         save()
         try:
-            with ThreadPoolExecutor(max_workers=len(CPUS)) as pool:
-                for slot in range(len(CPUS)):
+            slot_count = len(plan['cpu_slots'])
+            with ThreadPoolExecutor(max_workers=slot_count) as pool:
+                for slot in range(slot_count):
                     launch(pool, slot)
                 save()
                 while active:
@@ -312,6 +412,10 @@ def main():
     parser.add_argument('--binary', type=Path, default=PROJECT / '_build/default/bin/mcc.exe')
     parser.add_argument('--budget', type=duration, default=16 * 3600)
     parser.add_argument('--trial-timeout', type=duration, default=240)
+    parser.add_argument('--single-slot', action='store_true',
+                        help='run one trial at a time on four distinct physical cores')
+    parser.add_argument('--prioritize-failures', action='store_true',
+                        help='schedule previous failures, then untested cases, then previous successes')
     parser.add_argument('--replay', type=Path)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
@@ -321,7 +425,8 @@ def main():
     if args.replay and args.output and not args.directory:
         replay(args.replay.resolve(), binary, args.output, args.trial_timeout)
     elif args.directory and not args.replay and not args.output:
-        campaign(args.directory.resolve(), binary, args.budget, args.trial_timeout)
+        campaign(args.directory.resolve(), binary, args.budget, args.trial_timeout,
+                 single_slot=args.single_slot, prioritize_failures=args.prioritize_failures)
     else:
         parser.error('use --directory for a campaign or --replay with --output for selection-only comparison')
 

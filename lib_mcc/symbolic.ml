@@ -608,11 +608,21 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let states=remap movement.enter_source states in
     let out=and_exists movement.source states event.relation in
     remap movement.leave_target out
-  let preimage model event states =
+  let preimage ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
-    match event.update with
-    | Simple update->pre_simple states update
-    | Local_relation movement->
+    match source,event.update with
+    | Some source,Simple update->
+      let condition=source &&& update.condition in
+      if equals condition f then f else
+      condition &&& and_exists(VarsSet.from_list update.overwritten)states update.assigned
+    | Some source,Local_relation movement when model.config.relation="local"->
+      let guard=source &&& event.guard &&& not' event.overflow in
+      if equals guard f then f else
+      let target=remap movement.enter_target states in
+      let filtered=target &&& remap movement.enter_source guard in
+      remap movement.leave_source (and_exists movement.target event.relation filtered)
+    | _,Simple update->pre_simple states update
+    | _,Local_relation movement->
     if model.config.relation="partitioned" then full_preimage model (full_relation model event) states else
     let in_frame=and_exists movement.target event.relation (remap movement.enter_target states) in
     let predecessors=remap movement.leave_source in_frame in
@@ -691,16 +701,19 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let post ?profile model states=
     let filter states=measure_bfs profile (fun p->p.domain_filter) (fun()->states &&& domain model) in
     filter(post_valid ?profile model (filter states))
-  let pre model states=
+  let pre ?source model states=
     let states=states &&& domain model in
-    domain model &&& (match model.relation_partitions with
+    let predecessors=domain model &&& (match model.relation_partitions with
     | Some partitions->grouped model.config.group (fun (movement,relation)->
         model.metrics.preimages<-model.metrics.preimages+1;
         and_exists movement.target relation (remap movement.enter_target states)) partitions
     | None when model.config.relation="global"->begin
       model.metrics.preimages<-model.metrics.preimages+1;full_preimage model (Lazy.force model.global) states
     end
-    | None->grouped model.config.group (fun e->preimage model e states) (Array.to_list model.explore_events))
+    | None->grouped model.config.group (fun e->preimage ?source model e states) (Array.to_list model.explore_events)) in
+    match source with
+    | Some guard when model.config.relation<>"local"->guard &&& predecessors
+    | _->predecessors
   let deadlocks ?(check=(fun()->())) model reached=
     (* Intersect with the reached set before combining guards. Constructing the
        union over the whole encoded domain can dwarf the reachable graph. *)
@@ -944,7 +957,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "event_groups",`Int(Array.length model.event_groups);
      "assignment_fusion",assignment_fusion_json model;
       "relation_groups",(match model.relation_partitions with None->`Null | Some groups->`Int(List.length groups))]
-  let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ()) ?on_bound_exceeded ?profile model =
+  let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ())
+      ?on_frontier ?on_bound_exceeded ?profile model =
     let tick states=check();
       measure_bfs profile (fun p->p.overflow_checks) (fun()->check_overflow ?on_bound_exceeded model states);
       on_states states;observe model states in
@@ -998,6 +1012,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let reached=ref model.initial and frontier=ref model.initial in
       while not(equals !frontier f) do
         round();tick !frontier;
+        Option.iter(fun sample->sample !reached !frontier)on_frontier;
         let source=if model.config.strategy="bfs-reached" then !reached else !frontier in
         let successors=match model.reduction with
           | None->post ?profile model source

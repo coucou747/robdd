@@ -63,6 +63,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let open Yojson.Safe.Util in
   progress "ltl_automata";
   let compiled=compile ~check properties in
+  let guarded_pre=
+   if model.S.config.relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
+  let per_guard=guarded_pre=Some "1" and shared_guard=guarded_pre=Some "shared" in
   let terminal_cycles=terminating ~check model.S.net in
   let deadlocks=lazy(S.deadlocks ~check model reached) in
   let validate=Property.validator model.S.net in
@@ -77,9 +80,10 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       | _ -> P.evaluate ~check model reached formula in
      Hashtbl.add atom_cache formula set;
      set in
-  let petri_pre target =
-   if equals target f || equals target reached then target else
-   reached &&& (S.pre model target ||| (target &&& Lazy.force deadlocks)) in
+  let restrict source set=match source with None->set | Some guard->guard &&& set in
+  let petri_pre ?source target =
+   if equals target f || equals target reached then restrict source target else
+   reached &&& (S.pre ?source model target ||| restrict source (target &&& Lazy.force deadlocks)) in
   let empty product=Array.for_all (equals f) product in
   let intersects point set=not(equals f (point &&& set)) in
   let step_json q firing target =
@@ -154,20 +158,42 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let accepting=Array.make (Array.length edges) false in
    List.iter(fun q->accepting.(to_int q)<-true)(member "accepting" query |> to_list);
    let start=member "start" query |> to_int in
+   let incoming_guards=
+    if shared_guard then begin
+     let guards=Array.make (Array.length edges) [] in
+     Array.iter(List.iter(fun (guard,dst)->guards.(dst)<-guard::guards.(dst)))edges;
+     Array.map S.any guards
+    end else [||] in
    (* An automaton edge consumes the label of the source marking. A slice
       contains the markings for one automaton state, without extra BDD bits. *)
    let predecessor step target =
     let memo=ref [] in
-    let cached set =
-     match List.find_opt(fun (key,_)->equals key set) !memo with
-     | Some(_,value) -> value
+    let cached source set =
+     match List.find_opt(fun (guard,key,_)->Option.equal equals source guard && equals key set) !memo with
+     | Some(_,_,value) -> value
      | None ->
        check();
-       let value=measure pre_cost (fun()->step set) in
-       memo:=(set,value)::!memo;
+       let value=measure pre_cost (fun()->step ?source set) in
+       memo:=(source,set,value)::!memo;
        value in
-    let incoming=Array.map(fun states->lazy(cached states))target in
-    fun q->List.fold_left(fun set (guard,dst)->set ||| (guard &&& Lazy.force incoming.(dst)))f edges.(q) in
+    let guard_unions=ref [] in
+    let shared_source states =
+      if not shared_guard || equals states f || equals states reached then None
+      else match List.find_opt(fun (key,_)->equals key states) !guard_unions with
+      | Some(_,source)->source
+      | None->
+        let sources=Array.to_list(Array.mapi(fun dst other->
+          if equals states other then incoming_guards.(dst) else f)target) in
+        let mask=S.any sources in
+        let source=if equals mask reached then None else Some mask in
+        guard_unions:=(states,source)::!guard_unions;
+        source in
+    let incoming=Array.map(fun states->lazy(cached (shared_source states) states))target in
+    fun q->List.fold_left(fun set (guard,dst)->
+      let predecessors=
+        if per_guard && not(equals guard reached) then cached (Some guard) target.(dst)
+        else guard &&& Lazy.force incoming.(dst) in
+      set ||| predecessors)f edges.(q) in
    let accept_in region=Array.mapi(fun q states->if accepting.(q) then states else f)region in
    (* Least fixed point for reaching the seed along edges inside the current
       approximation. Only the newly discovered layer needs a predecessor. *)
@@ -276,7 +302,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       method_used:="terminal_cycles";
       (* Every infinite path in the ranked net stutters at a deadlock. *)
       let terminal=Array.map(fun _->Lazy.force deadlocks)edges in
-      let stay=Fun.id in
+      let stay ?source set=restrict source set in
       match winning ~admissible:(fun region->not(empty region)) ~step:stay terminal with
       | None -> None
       | Some region ->
@@ -349,5 +375,6 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
     "required_variables",`Int model.required_variables;"converter",member "converter" compiled;
     "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
+    "guarded_pre",`Bool(per_guard || shared_guard);
     "counterexamples",`Assoc witnesses]
 end

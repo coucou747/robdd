@@ -1,8 +1,48 @@
 # MCC : état, résultats et prochaines étapes
 
-Document de référence du moteur MCC local. Il distingue les mesures réalisées
-des essais prévus et des validations fonctionnelles. Les détails par essai
-restent dans les JSON et CSV sous `data_mcc/runs/`.
+Depuis la racine du dépôt, lancer une campagne sur l’état actuel du projet.
+
+```sh
+python3 scripts/run_mcc_campaign.py --hours 16
+```
+
+Le lanceur compile le solveur et planifie **tous les examens de tous
+les modèles P/T et colorés du catalogue**, soit 25 389 couples
+modèle–examen pour le corpus 2026. Les 13 types couvrent les six catégories
+du MCC. La file commence par les couples dont le dernier essai
+comparable a échoué, puis passe aux couples inédits et enfin aux
+couples déjà réussis. Les résultats locaux sous `data_mcc/runs/`
+alimentent cette priorité.
+
+Le solveur utilise `--auto-strat`, un essai à la fois, sur quatre cœurs
+physiques et avec 16 Gio en cgroup v2, sans swap. `--hours 16` fixe le
+budget mural à 16 h. La campagne traite cette file jusqu’à épuisement
+du budget, avec 240 s au plus par essai par défaut.
+[Conditions du MCC 2026](https://mcc.lip6.fr/2026/pdf/rules.pdf)
+
+Le chemin du rapport `summary.json` est affiché au lancement. Le
+dossier sous `data_mcc/runs/` inclut la date UTC et le hash Git
+complet. Le suffixe `-dirty` signale un état de travail avec des
+modifications locales.
+
+Pour utiliser le moteur actuel, voir [le choix du profil](#quel-profil-lancer-)
+et les [procédures actuelles](#procédures-actuelles). Les
+[campagnes mesurées](#campagnes-mesurées) donnent des points de comparaison
+datés. Les [priorités](#quoi-faire-ensuite-) décrivent les travaux encore
+ouverts.
+
+## Où trouver les résultats ?
+
+| Dans Git | Sur la machine qui a lancé la campagne |
+|---|---|
+| Ce README, le catalogue, les [références de verdicts](references.json) et certains exports, par exemple le [rapport du pilote v4](analysis/pilot-2026-v4/report.json) et son [CSV](analysis/pilot-2026-v4/trials.csv). | `data_mcc/runs/<campagne>/` contient le plan, les résultats par essai et, selon le lanceur, le binaire, les profils et les journaux. |
+
+La règle [`data_mcc/runs/` dans `.gitignore`](../.gitignore) date du
+premier commit MCC, `efd5401` du 17 novembre 2026. Tous les liens
+`runs/…` dans ce document pointent vers ces fichiers locaux. Pour les
+ouvrir depuis un autre clone, il faut récupérer le dossier de campagne
+ou rejouer les essais. Les exports versionnés sont repérables avec
+`git ls-files data_mcc`.
 
 ## Quel profil lancer ?
 
@@ -80,6 +120,15 @@ indiqué par `run_id`.
 Les [profils détaillés](#méthodes-qui-ont-résolu-des-cas) donnent les options
 complètes et expliquent les algorithmes.
 
+### Options et méthodes remplacées
+
+| Dans un rapport historique | Équivalent actuel |
+|---|---|
+| `--implementation c68mt` ou `--implementation table` | Le moteur choisit C68MT ou Table après réduction. Lire le choix dans `result.implementation`. |
+| `--strategy saturation` | La fermeture hiérarchique correspond à `--strategy hierarchical-closure`. |
+| Reconstruction du graphe explicite pour LTL | Le [produit de Büchi symbolique](#produit-de-büchi-symbolique) réutilise les ROBDD du solveur. |
+| Comparaisons avec `--relation groups` à masques locaux | Le profil NUPN automatique utilise `groups-fixed-mask` à N/4. Les masques locaux restent disponibles pour les comparaisons manuelles. |
+
 ## Où en sommes-nous ?
 
 Le dépôt contient un solveur ROBDD pour les réseaux de Petri P/T et une voie de
@@ -144,9 +193,14 @@ disponibles avec NUPN et BFS. [Compilation des groupes](../lib_mcc/symbolic.ml)
 
 ### Campagnes mesurées
 
+Chaque ligne décrit le binaire et le panel de l’essai à cette date.
+Les diagnostics et les reprises ciblées documentés plus bas montrent
+l’effet des changements depuis ces campagnes. Les taux du tableau
+restent des points de comparaison historiques.
+
 | Campagne | Périmètre | Durée | Essais et résultats |
 |---|---|---:|---|
-| `pilot-2026-v4` | StateSpace et ReachabilityDeadlock | 8 h | 3 626 essais : 1 708 `SOLVED`, 1 054 `BOUND_EXCEEDED`, 733 `TIMEOUT`, 131 `UNSUPPORTED`. 153 couples distincts résolus. |
+| [`pilot-2026-v4`](analysis/pilot-2026-v4/report.json) | StateSpace et ReachabilityDeadlock | 8 h | 3 626 essais : 1 708 `SOLVED`, 1 054 `BOUND_EXCEEDED`, 733 `TIMEOUT`, 131 `UNSUPPORTED`. 153 couples distincts résolus. |
 | `pilot-2026-v8` | StateSpace et ReachabilityDeadlock | 12 h | 4 130 essais : 1 843 `SOLVED`, 875 `BOUND_EXCEEDED`, 1 184 `TIMEOUT`, 228 `UNSUPPORTED`. 168 couples résolus sur 237 modèles. 103 comparaisons à des références, aucun désaccord. |
 | `pilot-2026-other-exams-v1` | 11 examens sur les modèles P/T | 24 h | 6 348 essais : 946 `SOLVED`, 1 276 `BOUND_EXCEEDED`, 2 520 `TIMEOUT`, 1 595 `UNSUPPORTED`, 11 `OUT_OF_MEMORY`. 578 modèles visités. |
 | `pilot-2026-bound-adaptive-v1` | 11 examens sur les 116 modèles précédemment en dépassement de borne | 24 h | 3 246 essais : 474 `SOLVED`, 2 673 `TIMEOUT`, 99 `UNSUPPORTED`. 190 couples modèle/examen distincts résolus. |
@@ -265,11 +319,12 @@ remplacent pas la vérification des nouveaux résultats adaptatifs.
 
 ## Méthodes qui ont résolu des cas
 
-Les options ci-dessous reprennent les profils des essais cités. Les durées
-correspondent aux budgets et binaires de ces essais. Pour rejouer un cas,
-reprendre les options ci-dessous, le budget et le mode d’isolation
-consignés dans son `result.json`. Les anciens rapports conservent les
-options des binaires historiques, y compris le choix manuel du moteur.
+Les blocs d’options ci-dessous utilisent la syntaxe actuelle. Les durées
+correspondent aux budgets et binaires des essais cités. Pour reproduire
+exactement un résultat historique, utiliser le binaire archivé et la
+commande du `result.json` local. Pour comparer avec le moteur actuel,
+reprendre le même modèle, le même examen, le même budget et la même
+isolation, avec les options actuelles.
 
 ### Encodage binaire réduit, temporaires partagés et BFS local
 
@@ -675,6 +730,40 @@ sur la même entrée.
   Le pic mémoire de l’essai est de **13,34 Gio**.
   [Profil d’UtilityControlRoom](runs/ltl-product-profile-900s-v1/trial-00002/ltl-profile.json)
 
+Les prédécesseurs ont été comparés en plaçant la garde de Büchi
+avant l’union des transitions, avec une variante qui partage le calcul
+entre les étiquettes demandant le même ensemble cible. Les verdicts
+concordent et les trois témoins d’UtilityControlRoom ont été rejoués.
+
+| Formule isolée | Filtre après l’union | Filtre par étiquette | Filtre partagé par cible |
+|---|---:|---:|---:|
+| UtilityControlRoom 00 | 278,69 s · 34 appels | 338,74 s · 127 appels | 234,79 s · 34 appels |
+| SwimmingPool 03 | 77,02 s · 1 055 appels | 288,72 s · 4 580 appels | 97,21 s · 1 055 appels |
+
+Le calcul de référence est le filtre après l’union. Les variantes
+locales s’activent avec `MCC_LTL_GUARDED_PRE=1` pour filtrer par
+étiquette ou `MCC_LTL_GUARDED_PRE=shared` pour partager le calcul.
+Les temps muraux proviennent d’essais qui se chevauchaient différemment.
+[Essais appariés](runs/guarded-pre-and-live-roots-v1/ltl-summary.json) · [Vérification des témoins](runs/guarded-pre-and-live-roots-v1/verified-witnesses.json)
+
+### Collecte des nœuds sur SatelliteMemory
+
+Le profil des racines du BFS compte séparément les nœuds de
+l’ensemble atteint et de la frontière. Au premier déclenchement
+anticipé, à 122 s, leurs tailles sont de 34 417 et 26 031 nœuds.
+La collecte ramène la table native de **35,90 millions à 54 385
+nœuds** en **4,61 s**. La mémoire du cgroup passe de **4,52 à 2,29 Gio**.
+
+Les deux essais instrumentés expirent à 900 s. Le profil de référence
+atteint le tour 3 792 avec un pic de **14,18 Gio**. Avec la collecte
+anticipée, le pic est de **7,19 Gio** au terme de l’essai et le dernier
+relevé atteint le tour 4 544. Les neuf collectes anticipées cumulent
+**41,56 s**. Le volume des racines explique une petite part de la table
+avant collecte. Pour reproduire le profil, utiliser
+`MCC_PROFILE_LIVE_ROOTS=1` et ajouter `MCC_C68MT_EARLY_GC=1` pour
+l’essai de collecte à un tiers du budget natif.
+[Profil de référence](runs/guarded-pre-and-live-roots-v1/satellite/bdd-roots-profile.json) · [Profil avec collecte anticipée](runs/guarded-pre-and-live-roots-v1/satellite-early/bdd-roots-profile.json)
+
 ### Autres blocages observés dans les 13 reprises
 
 Sur TwoPhaseLocking, le profil BFS à 300 s cumule environ 291 s dans
@@ -730,7 +819,12 @@ de la campagne de 16 h.
 6. **Mesurer le niveau au MCC.** Préparer une exécution avec le BenchKit
    officiel sur un panel représentatif de familles P/T et colorées.
 
-### Diagnostic : dix timeouts avec une heure par essai
+## Procédures historiques
+
+Ces procédures servent à reprendre les campagnes nommées ci-dessous,
+avec leur état local et leur binaire d’origine.
+
+### Diagnostic historique sur dix timeouts
 
 Le plan [`timeout-extension-1h.json`](analysis/pilot-2026-other-exams-v1/timeout-extension-1h.json)
 reprend dix essais `TIMEOUT` de la campagne adaptative, avec exactement les
@@ -744,7 +838,8 @@ La campagne a terminé ses dix essais en environ 5 h 43. Bilan de 4 `SOLVED`,
 2 `TIMEOUT` et 4 `UNSUPPORTED`. Le budget d’une heure servait à diagnostiquer
 la résolution avec les anciens profils. [Rapport du diagnostic](runs/timeout-extension-1h-v1/summary.json)
 
-Depuis le shell cgroup délégué décrit ci-dessus, vérifier puis lancer :
+Depuis le shell cgroup délégué décrit dans la section suivante,
+vérifier puis lancer.
 
 ```sh
 python3 analysis_mcc/run_timeout_extensions.py --dry-run
@@ -758,9 +853,7 @@ terminés si elle est interrompue et n’écrit aucune sélection YAML. Le bilan
 les journaux sont dans `data_mcc/runs/timeout-extension-1h-v1/`. Modifier le
 plan ou le binaire exige un nouveau nom de campagne.
 
-## Comment reprendre, tester et analyser
-
-### Reprendre la campagne sans refaire les essais terminés
+### Reprendre le sweep historique à bornes adaptatives
 
 Le budget est cumulatif : `48h` signifie 48 heures au total, donc jusqu’à
 24 heures supplémentaires après le budget déjà consommé. Garder le même nom,
@@ -799,10 +892,12 @@ binaire avant cette reprise : leur identité est vérifiée contre l’état dé
 enregistré. Les résultats courants sont dans
 `data_mcc/runs/pilot-2026-bound-adaptive-v1/campaign.json` et `trial-*/`.
 
+## Procédures actuelles
+
 ### Installer, compiler et lancer les tests MCC
 
 ```sh
-opam install . --deps-only --locked
+opam install . --deps-only
 eval "$(opam env)"
 dune build bin/mcc.exe
 dune runtest test_mcc
@@ -819,6 +914,23 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
   --exam StateSpace --strategy bfs-frontier --workers 4 \
   --memory 16GiB --timeout 30
 ```
+
+### Lancer une nouvelle campagne automatique
+
+La commande en tête du document utilise une session utilisateur systemd
+avec délégation cgroup v2, quatre cœurs physiques disponibles et les
+convertisseurs épinglés. Le lanceur les cherche aux emplacements
+`/tmp/mcc-deps/spot/bin/ltl2tgba` et `/tmp/mcc-deps/mcc-unfold`,
+puis dans le `PATH`. Les variables d’environnement `MCC_SPOT` et
+`MCC_UNFOLDER` permettent d’utiliser une autre installation des mêmes
+binaires. Le corpus épinglé est téléchargé si le reçu local manque.
+
+La durée totale se règle avec `--hours`. La limite par essai se règle
+dans l’environnement avec `MCC_TRIAL_TIMEOUT` et accepte les suffixes
+`s`, `m` et `h`. Le plan local fixe le binaire, les entrées et l’ordre
+des essais, avec le dernier résultat comparable quand il existe. Le
+fichier `summary.json` enregistre les résultats et la stratégie
+choisie par essai.
 
 ### Rejouer le profil NUPN à masque fixe
 
@@ -839,10 +951,11 @@ exacts de tedd. Pour comparer des temps, reprendre cette isolation. La
 [commande exacte de chaque essai](runs/nupn-fixed-mask-campaign-v1/summary.json)
 est accessible via son `result_path`.
 
-### Analyser une campagne terminée
+### Analyser un sweep terminé
 
-L’analyseur produit `report.json`, `next_trials.json` et `trials.csv`, sans créer
-un README par campagne :
+Le lanceur de campagnes automatiques produit directement `summary.json`.
+Pour un sweep doté d’un `campaign.json`, l’analyseur produit
+`report.json`, `next_trials.json` et `trials.csv`.
 
 ```sh
 python3 analysis_mcc/analyze_campaign.py \
@@ -869,7 +982,6 @@ limite stricte. Les états sont comptés exactement. Les statuts de fin sont
 symbolique dépasse 256 variables.
 
 Pour la conception détaillée des moteurs ROBDD, voir la
-[spécification algorithmique](../mcc_algorithms.md). Pour les résultats
-traçables, utiliser `data_mcc/runs/`, `data_mcc/references.json`, les rapports
-JSON et les manifests de campagne ; ce document reste le seul résumé Markdown
-de l’état MCC.
+[spécification algorithmique](../mcc_algorithms.md). Pour retrouver les
+rapports locaux et les exports versionnés, voir
+[où trouver les résultats](#où-trouver-les-résultats-).

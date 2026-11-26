@@ -43,7 +43,11 @@ let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
     let expected=List.map(fun (_,j)->S.marking model graph.states.(j)) graph.edges.(i) |> S.any in
     assert(B.equals (S.post model state) expected);
     let pred=Array.to_list(Array.mapi(fun j es->if List.exists(fun (_,target)->target=i) es then S.marking model graph.states.(j) else B.f) graph.edges) |> S.any in
-    assert(B.equals (B.(&&&) reached (S.pre model state)) pred)) graph.states
+    assert(B.equals (B.(&&&) reached (S.pre model state)) pred);
+    if strategy="bfs-frontier" then
+      List.iter(fun source->
+        assert(B.equals (S.pre ~source model state) (B.(&&&) source pred)))
+        [model.initial;B.(&&&) reached (B.not' model.initial);state]) graph.states
  end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) relations) encodings) ["auto";"relation"]
 let () =
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;

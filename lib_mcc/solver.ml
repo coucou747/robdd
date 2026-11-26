@@ -279,8 +279,58 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        let details=("round",`Int model.metrics.rounds)::("symbolic_images",`Int model.metrics.images)::(details @ native_details) in
        checkpoint ~details "solve" None))
      else None in
+   let on_frontier=
+     if native && Sys.getenv_opt "MCC_PROFILE_LIVE_ROOTS"=Some "1" then begin
+       let next=ref 0. and samples=ref [] in
+       let memory_file=try
+         In_channel.with_open_text "/proc/self/cgroup" (fun ch->
+           In_channel.input_lines ch |> List.find_map(fun line->
+             if String.starts_with ~prefix:"0::/" line then
+               Some("/sys/fs/cgroup"^String.sub line 3 (String.length line-3)^"/memory.current")
+             else None))
+         with Sys_error _->None in
+       let i64 n=`Intlit(Int64.to_string n) in
+       let early_gc=Sys.getenv_opt "MCC_C68MT_EARLY_GC"=Some "1" in
+       let cgroup_bytes ()=match memory_file with
+        | None->`Null
+        | Some path->
+          (try In_channel.with_open_text path (fun ch->
+             i64(Int64.of_string(String.trim(In_channel.input_all ch))))
+           with Sys_error _ | Failure _->`Null) in
+       Some(fun reached frontier->
+         let now=Unix.gettimeofday() in
+         if now>= !next then begin
+           next:=now+.30.;
+           let stats=Robdds.C68MT.stats() in
+           let memory=cgroup_bytes () in
+           let count root=
+             if Int64.mul stats.memory_bytes 5L >= Int64.mul stats.memory_limit 4L then `Null
+             else try `Int(B.count_nodes root) with Out_of_memory->`Null in
+           let reached_nodes=count reached and frontier_nodes=count frontier in
+           let after=Robdds.C68MT.stats() in
+           let collection=if early_gc && Int64.mul after.memory_bytes 3L >= after.memory_limit then begin
+             let started=Unix.gettimeofday() in
+             Gc.full_major(); Gc.full_major(); Robdds.C68MT.collect();
+             let collected=Robdds.C68MT.stats() in
+             `Assoc["seconds",`Float(Unix.gettimeofday()-.started);
+               "native_nodes_before",i64 after.live_nodes;"native_nodes_after",i64 collected.live_nodes;
+               "native_bytes_before",i64 after.memory_bytes;"native_bytes_after",i64 collected.memory_bytes;
+               "cgroup_bytes_after",cgroup_bytes ()]
+           end else `Null in
+           let sample=`Assoc["round",`Int model.metrics.rounds;"elapsed_seconds",`Float(now-.start);
+             "reached_nodes",reached_nodes;"frontier_nodes",frontier_nodes;
+             "cgroup_bytes",memory;"native_bytes",i64 stats.memory_bytes;
+             "native_nodes",i64 stats.live_nodes;"collections",i64 stats.collections;
+             "collections_after_count",i64 after.collections;
+             "forced_collection",collection;
+             "sample_seconds",`Float(Unix.gettimeofday()-.now)] in
+           samples:=sample::!samples;
+           persist "bdd-roots-profile.json" (`List(List.rev !samples))
+         end)
+     end else None in
    let reached,witnessed=try
-     Some(S.explore ~check ~on_round ~on_states ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),[]
+     Some(S.explore ~check ~on_round ~on_states ?on_frontier
+       ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),[]
    with Witnessed verdicts->None,verdicts in
    let solved=Unix.gettimeofday() in
    Option.iter(fun p->S.sample_bfs_profile p solved)profile;
