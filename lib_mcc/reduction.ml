@@ -34,6 +34,68 @@ let place_effects net =
    List.iter(fun (i,d)->effects.(i)<-(t,d)::effects.(i))tr.delta)net.transitions;
  effects
 
+module Transitions = Set.Make(Int)
+
+let discover_exclusive ~check ~add ~covered ~eligible ~initial ~effects negative =
+ let n=Array.length effects in
+ let arcs=Array.fold_left(fun total place->total + List.length place)0 effects in
+ let remaining=ref(max 50_000 (8 * min 1_000_000 arcs)) in
+ let searched=ref 0 and truncated=ref false in
+ let exception Work_limit in
+ let spend () =
+   if !remaining=0 then raise Work_limit;
+   decr remaining;
+   if !remaining land 4095=0 then check() in
+ let search seed =
+   incr searched;spend();check();
+   let members=Hashtbl.create 16 and delta=Hashtbl.create 16 in
+   let positive=ref Transitions.empty and total=ref Z.zero and ids=ref [] in
+   let current t=Option.value ~default:Z.zero (Hashtbl.find_opt delta t) in
+   let insert place =
+     Hashtbl.add members place ();
+     ids:=place::!ids;
+     total:=Z.add !total initial.(place);
+     List.iter(fun (t,d)->
+       spend();
+       let next=Z.add (current t) d in
+       Hashtbl.replace delta t next;
+       positive:=(if Z.sign next>0 then Transitions.add else Transitions.remove)t !positive
+     )effects.(place) in
+   let score place=List.fold_left(fun score (t,d)->
+     spend();
+     let before=current t in
+     Z.add score (Z.sub (Z.max Z.zero (Z.add before d)) (Z.max Z.zero before))
+   )Z.zero effects.(place) in
+   let rec close ()=match Transitions.min_elt_opt !positive with
+     | None->add !ids
+     | Some t when Hashtbl.length members<64->
+       let best=List.fold_left(fun best place->
+         spend();
+         if Hashtbl.mem members place || not(eligible place)
+            || Z.gt (Z.add !total initial.(place)) Z.one then best
+         else
+           let candidate=score place,place in
+           match best with Some other when other<=candidate->best | _->Some candidate
+       )None negative.(t) in
+       Option.iter(fun (_,place)->insert place;close())best
+     | Some _->truncated:=true in
+   insert seed;close() in
+ (* Start at marked places, then use PNML order for the remaining candidates. *)
+ (try
+    List.iter(fun marked->
+      for place=0 to n-1 do
+        if not covered.(place) && eligible place
+           && (if marked then Z.equal initial.(place) Z.one else Z.equal initial.(place) Z.zero)
+        then search place
+      done
+    )[true;false]
+  with Work_limit->truncated:=true);
+ !searched,!truncated
+
+let one_safe reduction =
+ Array.for_all2(fun bound certified->certified && Z.leq bound Z.one)
+   reduction.bounds reduction.invariant_bounds
+
 let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let n=Array.length net.Petri.places in
  let reduction_net={Petri_reduction.Net.places=Array.map(fun (p:Petri.place)->{Petri_reduction.Net.id=p.id;initial=p.initial})net.places;
@@ -60,6 +122,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    check(); List.fold_left(fun places (i,d)->if Z.sign d<0 then i::places else places)[]tr.delta
  )net.transitions in
  let candidates=ref [] and certificates=ref 0 in
+ let covered=Array.make n false and initial=Petri.initial net in
  let invariant_limits=Array.copy constants in
  let certify_bound ?(invariant=false) i limit =
    if invariant then invariant_limits.(i)<-Some(match invariant_limits.(i) with None->limit | Some b->Z.min b limit);
@@ -83,7 +146,9 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
      if valid then begin
        incr certificates;
        let total=sum ids (fun i->net.places.(i).initial) in
-       Array.iter(fun i->certify_bound ~invariant:exact i total;
+       Array.iter(fun i->
+         certify_bound ~invariant:true i total;
+         if Z.leq total Z.one then covered.(i)<-true;
          if Z.equal total Z.zero then constants.(i)<-Some Z.zero)ids;
        candidates:=(ids,total,exact)::!candidates
      end
@@ -120,30 +185,9 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  (* Official NUPN annotations are candidates, not trusted safety assertions. *)
  (try List.iter(fun ids->add(Array.to_list ids))(Nupn.groups net)
   with Status.Error(Status.Unsupported,_)->());
- (* Discover exclusive groups by closing positive incidence with consuming
-    places. Hard work limits keep preprocessing bounded on enormous nets. *)
- let searched=ref 0 and work=ref 0 and truncated=ref false in
- let seeds=Array.to_list(Array.init n Fun.id) |> List.filter(fun i->constants.(i)=None && Z.leq net.places.(i).initial Z.one) in
- let seeds=List.sort(fun a b->let c=Z.compare net.places.(b).initial net.places.(a).initial in if c=0 then Int.compare a b else c)seeds in
- List.iter(fun seed->
-  if !searched>=256 || !work>=50000 then truncated:=true else begin
-   incr searched;check();
-   let members=Hashtbl.create 16 and delta=Hashtbl.create 16 and total=ref Z.zero and ids=ref [] in
-   let insert i=Hashtbl.add members i ();ids:=i::!ids;total:=Z.add !total net.places.(i).initial;
-     List.iter(fun (t,d)->Hashtbl.replace delta t (Z.add d (Option.value ~default:Z.zero (Hashtbl.find_opt delta t))))effects.(i) in
-   insert seed;
-   let rec close () =
-    let positive=Hashtbl.to_seq delta |> List.of_seq |> List.filter(fun (_,d)->Z.sign d>0) |> List.sort compare in
-    match positive with
-    | []->add !ids
-    | (t,_)::_ when List.length !ids<64 && !work<50000->
-      let choices=List.filter(fun i->incr work;not(Hashtbl.mem members i) && constants.(i)=None && Z.leq (Z.add !total net.places.(i).initial) Z.one)negative.(t) in
-      let score i=List.fold_left(fun score (t,d)->let old=Option.value ~default:Z.zero (Hashtbl.find_opt delta t) in
-        Z.add score (Z.sub (Z.max Z.zero (Z.add old d)) (Z.max Z.zero old)))Z.zero effects.(i) in
-      (match List.sort(fun a b->let c=Z.compare(score a)(score b) in if c=0 then Int.compare a b else c)choices with
-       | []->() | i::_->insert i;close())
-    | _->truncated:=true in close()
-  end)seeds;
+ let searched,search_truncated=discover_exclusive ~check ~add ~covered ~initial
+   ~eligible:(fun i->constants.(i)=None) ~effects negative in
+ let truncated=ref search_truncated in
  (* Equal place rows preserve equal markings. If their common sum never
     increases, the initial value is a certified individual upper bound. *)
  let aliases=List.map(fun (id,representative)->
@@ -195,7 +239,6 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
      if width<>0 then width else
      let reads=Int.compare consumption.(i) consumption.(j) in
      if reads<>0 then reads else Int.compare i j) in
- let initial=Petri.initial net in
  let disabled_transitions=Array.map(fun (tr:Petri.transition)->
    List.exists(fun (i,pre)->Option.fold ~none:false ~some:(fun tokens->Z.gt pre tokens) constants.(i))tr.pre
  )net.transitions in
@@ -235,7 +278,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
   invariant_rank=Array.length invariants.basis;
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
-  after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched= !searched;truncated= !truncated}
+  after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched;truncated= !truncated}
 (* Test thresholds requested by the transition compiler, with duplicates
    removed because the compiler shares each comparison for a given place. *)
 let guard_thresholds net reduction =

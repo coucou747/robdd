@@ -405,6 +405,25 @@ demande 6,0 s et 228 Mio de RSS, BART 2,9 s et 109 Mio. Ces mesures
 s’arrêtent avant la construction des ROBDD et l’exploration.
 [Comparaison à 240 s](runs/sparse-preparation-240s-v2/summary.json)
 
+### Invariants locaux et preuve directe de OneSafe
+
+La recherche de groupes commence par les places marquées et saute les
+points de départ déjà couverts par un groupe certifié d’au plus un
+jeton. Le budget dépend du nombre de variations non nulles et décompte
+les parcours d’arcs. Le réducteur vérifie la borne sur le réseau avant
+de la retenir.
+
+Pour un examen `OneSafe` sur le réseau P/T, si une borne d’au plus un
+jeton est certifiée pour chaque place, le moteur répond pendant la
+préparation. Le résultat indique `proof.kind = certified_place_bounds`,
+`reachability_complete = false` et ne fournit pas de comptes d’états ou
+de blocages. `--diagnostics true` demande toujours l’exploration.
+
+Philosophers-10000 passe d’un timeout à 240 s à `OneSafe = true` en
+**6,23 s** avec un pic cgroup de **252 Mio**. Les **50 000 places** sont
+couvertes par les bornes certifiées. Le solveur n’a construit aucun ROBDD.
+[Reprise à 240 s et 16 Gio](runs/local-invariants-240s-v1/summary.json)
+
 ## Quoi faire ensuite ?
 
 1. **Mesurer les échecs mémoire après le passage au creux.** La lecture

@@ -240,6 +240,30 @@ State: 1
    result=run('--config',str(config),'--bound','1');self.assertEqual(result['result']['states'],'2');self.assertEqual(result['config']['strategy'],'hierarchical-closure')
    config.write_text(json.dumps({'exams':{'StateSpace':{'model_sha256':'wrong','options':{'workers':1}}}}))
    self.assertEqual(run('--config',str(config))['status'],'INVALID_INPUT')
+ def test_onesafe_certified_bounds(self):
+  args=[EXE,'--child',FIXTURE,'--exam','OneSafe','--workers','1']
+  certified=json.loads(subprocess.check_output(args))['result']
+  self.assertEqual(certified['verdicts'],{'OneSafe':True})
+  self.assertEqual(certified['proof']['kind'],'certified_place_bounds')
+  self.assertFalse(certified['reachability_complete'])
+  self.assertIsNone(certified['states'])
+  full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
+  self.assertTrue(full['reachability_complete'])
+  self.assertEqual(full['states'],'2')
+  self.assertEqual(full['verdicts'],certified['verdicts'])
+  with tempfile.TemporaryDirectory() as directory:
+   model=pathlib.Path(directory,'unsafe.pnml')
+   model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'>"
+                    "<page id='page'><place id='p'/><place id='q'><initialMarking><text>1</text>"
+                    "</initialMarking></place><transition id='t'/><arc id='a' source='q' target='t'/>"
+                    "<arc id='b' source='t' target='p'><inscription><text>2</text></inscription></arc>"
+                    "</page></net></pnml>")
+   args[2]=str(model)
+   unsafe=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(unsafe['verdicts'],{'OneSafe':False})
+   self.assertNotIn('proof',unsafe)
+   capped=subprocess.run(args+['--bound','1'],capture_output=True,text=True)
+   self.assertEqual(json.loads(capped.stdout)['status'],'BOUND_EXCEEDED')
  def test_auto_strategy_cli(self):
   analyzed=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE,'--auto-strat','--workers','1']))
   solved=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--auto-strat','--workers','1']))

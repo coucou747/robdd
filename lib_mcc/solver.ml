@@ -139,6 +139,28 @@ let run_pt ?properties ?generic_formula path config =
      else None in
    let solve (config:Config.t) ~selection
        ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
+   match plan with
+   | Symbolic.Reduced(reduction,layout,stages)
+     when config.exam="OneSafe" && generic_formula=None && not config.diagnostics
+          && Reduction.one_safe reduction ->
+     progress "properties" (Some "certified_place_bounds");
+     check();
+     let details=Reduction.to_json ~required:layout.required
+       ~capacity:(Config.variable_capacity backend) net reduction in
+     check();
+     let finished=Unix.gettimeofday() in
+     with_history (`Assoc(selection @ [
+       "implementation",`Null;"states",`Null;"deadlocks",`Null;"nodes",`Null;
+       "verdicts",`Assoc["OneSafe",`Bool true];"reachability_complete",`Bool false;
+       "proof",`Assoc["kind",`String "certified_place_bounds";
+         "places",`Int(Array.length reduction.bounds)];
+       "trace",`Null;"variables",`Int(Z.to_int layout.required);
+       "state_variables",`Int(Z.to_int layout.state);
+       "preparation",`Assoc(List.rev_map(fun (name,seconds)->name,`Float seconds)stages);
+       "reduction",details;"native_stats",`Null;"native_solve",`Null;"native_peak_bytes",`Null;
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(finished-.parsed);
+         "solve",`Float 0.;"properties",`Float 0.;"count_exact",`Float 0.]]))
+   | _ ->
    let prepare_progress step=progress "prepare" (Some step) in
    let native=backend=Config.C68mt in
    let (module B : Bdd)=if native then begin
