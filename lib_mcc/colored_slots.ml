@@ -1,6 +1,7 @@
 (* Compile a checked finite colored fragment into joins over marked tuples.
    A certified coordinate can index an optional payload instead of a bag. *)
 module Int_map = Map.Make(Int)
+module Int_set = Set.Make(Int)
 
 type operand = Variable of int | Constant of int
 type place = { id:string; sorts:int array; strides:int array; size:int; initial:int }
@@ -10,6 +11,7 @@ type event = { id:string; inputs:arc list; outputs:arc list; guard:guard option;
 type plan = {
   places:place array; events:event array; sizes:int array; variable_sorts:int array;
   anchor:int; coordinates:int array; projection_states:int; dense_slots:Z.t; payload_slots:Z.t;
+  fixed_colors:Int_set.t array;
 }
 
 exception Unsupported_shape
@@ -119,13 +121,16 @@ let compile ~check path =
     let var_ids=index(List.map id variables) in
     let variable_sorts=Array.of_list(List.map(fun v->
         known sort_ids (Xml.attr "declaration" (element "usersort" v)))variables) in
+    let fixed_colors=Array.make (Array.length sizes) Int_set.empty in
     let literal node =
       require(Xml.elements node=[]);
       match Xml.tag node with
       | "variable"->
         let v=known var_ids (Xml.attr "refvariable" node) in Variable v,variable_sorts.(v)
       | "useroperator"->
-        let sort,value=known constants (Xml.attr "declaration" node) in Constant value,sort
+        let sort,value=known constants (Xml.attr "declaration" node) in
+        fixed_colors.(sort)<-Int_set.add value fixed_colors.(sort);
+        Constant value,sort
       | _ -> raise Unsupported_shape in
     let place_nodes=Xml.named "place" page and transition_nodes=Xml.named "transition" page in
     let place_ids=index(List.map id place_nodes) and event_ids=index(List.map id transition_nodes) in
@@ -204,7 +209,7 @@ let compile ~check path =
           let gain=Z.sub dense_slots payload_slots in
           let worthwhile=Z.sign gain>0 &&
             Option.fold ~none:true ~some:(fun p->Z.gt gain (Z.sub p.dense_slots p.payload_slots))best in
-          if worthwhile then Some {places;events;sizes;variable_sorts;anchor;coordinates;projection_states;dense_slots;payload_slots}
+          if worthwhile then Some {places;events;sizes;variable_sorts;anchor;coordinates;projection_states;dense_slots;payload_slots;fixed_colors}
           else best
         with Unsupported_shape->best)None(Array.mapi(fun i n->i,n)sizes)
   with Unsupported_shape | Status.Error((Status.Invalid_input | Status.Unsupported),_)->None
@@ -253,8 +258,106 @@ let token_total plan m p =
     Int_map.fold(fun _ n count->Z.add count (Z.of_int(n-place.initial)))data
       (Z.mul(Z.of_int place.size)(Z.of_int place.initial))
 
-let each_successor ~check plan event initial emit =
+let iter_deviations plan marking visit =
+  Int_map.iter(fun p entries->
+      if plan.coordinates.(p)>=0 then Int_map.iter(fun _ rank->visit p (rank-1) 1)entries
+      else Int_map.iter(fun rank value->visit p rank (value-plan.places.(p).initial))entries)
+    marking.cells
+
+let color plan place field rank =
+  rank / place.strides.(field) mod plan.sizes.(place.sorts.(field))
+
+module Symmetry = struct
+  type t = { interchangeable:bool array; normalization:(int * int array) list }
+
+  let create plan =
+    let used=Array.make (Array.length plan.sizes) false in
+    Array.iter(fun event->List.iter(fun v->used.(plan.variable_sorts.(v))<-true)event.variables)
+      plan.events;
+    let interchangeable=Array.mapi(fun sort size->
+        used.(sort) && size-Int_set.cardinal plan.fixed_colors.(sort)>1)plan.sizes in
+    let coordinates sort =
+      let fields=Array.map(fun p->
+          let field=ref (-1) in
+          Array.iteri(fun i s->if sort=s then field:=(if !field= -1 then i else -2))p.sorts;
+          !field)plan.places in
+      if Array.exists ((=)(-2)) fields then None else Some(sort,fields) in
+    let candidates=Array.to_list(Array.mapi(fun sort enabled->sort,enabled)interchangeable)
+        |> List.filter_map(fun(sort,enabled)->if enabled then Some sort else None) in
+    let normalization=List.filter_map coordinates
+        (List.filter ((<>)plan.anchor) candidates @ List.filter ((=)plan.anchor) candidates) in
+    if candidates=[] then None else Some {interchangeable;normalization}
+
+  let active plan symmetry marking =
+    let active=Array.copy plan.fixed_colors in
+    iter_deviations plan marking (fun p rank _->
+        let place=plan.places.(p) in
+        Array.iteri(fun field sort->
+            if symmetry.interchangeable.(sort) then
+              active.(sort)<-Int_set.add (color plan place field rank) active.(sort))place.sorts);
+    active
+
+  (* Holding all other sorts fixed, a color's signature is its complete
+     multiset of occurrences. This canonically renames one sort at a time.
+     A pass across several sorts may leave extra representatives of a joint
+     orbit. Every relabeling is still an automorphism. *)
+  let normalize ~check plan symmetry marking =
+    let rows=ref [] in
+    iter_deviations plan marking (fun p rank delta->rows:=(p,rank,delta)::!rows);
+    let changed=ref false in
+    List.iter(fun (sort,fields)->
+        check();
+        let fixed=plan.fixed_colors.(sort) in
+        let signatures=List.fold_left(fun signatures (p,rank,delta)->
+            let field=fields.(p) in
+            if field<0 then signatures else
+              let place=plan.places.(p) in
+              let n=color plan place field rank in
+              if Int_set.mem n fixed then signatures else
+                let entry=p,rank-n*place.strides.(field),delta in
+                Int_map.update n (fun known->Some(entry::Option.value ~default:[] known))signatures)
+            Int_map.empty !rows in
+        let ordered=Int_map.bindings signatures
+            |> List.map(fun (n,entries)->List.sort compare entries,n)
+            |> List.sort compare in
+        let rec assign next renaming = function
+          | []->renaming
+          | remaining when Int_set.mem next fixed->assign (next+1) renaming remaining
+          | (_,n)::rest->
+            let renaming=if n=next then renaming else Int_map.add n next renaming in
+            assign (next+1) renaming rest in
+        let renaming=assign 0 Int_map.empty ordered in
+        if not(Int_map.is_empty renaming) then begin
+          changed:=true;
+          rows:=List.map(fun ((p,rank,delta) as row)->
+              let field=fields.(p) in
+              if field<0 then row else
+                let place=plan.places.(p) in
+                let n=color plan place field rank in
+                match Int_map.find_opt n renaming with
+                | None->row
+                | Some k->p,rank+(k-n)*place.strides.(field),delta)!rows
+        end)symmetry.normalization;
+    if !changed then List.fold_left(fun m (p,rank,delta)->update plan m p rank delta) initial !rows
+    else marking
+end
+
+let each_successor ~check ?symmetry plan event initial emit =
   let env=Array.make(Array.length plan.variable_sorts)(-1) in
+  let each_color sort f =
+    match symmetry with
+    | Some (descriptor,active) when descriptor.Symmetry.interchangeable.(sort)->
+      let bound=List.fold_left(fun colors v->
+          if env.(v)>=0 && plan.variable_sorts.(v)=sort then Int_set.add env.(v) colors else colors)
+          active.(sort) event.variables in
+      (* Permutations fixing the source and the partial binding act transitively
+         on the remaining colors. Keep one fresh choice and all equalities. *)
+      Int_set.iter f bound;
+      let rec fresh n =
+        if n<plan.sizes.(sort) then
+          if Int_set.mem n bound then fresh (n+1) else f n in
+      fresh 0
+    | _->for n=0 to plan.sizes.(sort)-1 do f n done in
   let value=function Constant n->n | Variable v->env.(v) in
   let guard ()=match event.guard with
     | None->true
@@ -270,11 +373,11 @@ let each_successor ~check plan event initial emit =
                state event.outputs)
     | v::rest->
       if env.(v)>=0 then unbound state rest else begin
-        for n=0 to plan.sizes.(plan.variable_sorts.(v))-1 do
+        each_color plan.variable_sorts.(v) (fun n->
           check();
           env.(v)<-n;
           if guard () then unbound state rest
-        done;
+        );
         env.(v)<- -1
       end in
   let rec inputs state = function
@@ -304,7 +407,8 @@ let each_successor ~check plan event initial emit =
           if anchor>=0 then Option.iter(fun rank->consume(rank-1))(Int_map.find_opt anchor data)
           else Int_map.iter(fun _ rank->consume(rank-1))data
         end else if place.initial=0 then Int_map.iter(fun rank _->consume rank)data
-        else for rank=0 to place.size-1 do consume rank done in
+        (* Uniform initial markings are supported only on scalar places. *)
+        else each_color place.sorts.(0) consume in
   inputs initial event.inputs
 
 module States = Hashtbl.Make(struct
@@ -315,7 +419,7 @@ module States = Hashtbl.Make(struct
 
 type graph={ markings:marking array; edges:(int * int) list array; rounds:int }
 
-let explore ~check ~memory ?(on_discover=fun _->()) ~on_round plan =
+let explore ~check ~memory ?symmetry ?(on_discover=fun _->()) ~on_round plan =
   let visited=States.create 128 and queue=Queue.create() in
   let markings=Hashtbl.create 128 and edges=Hashtbl.create 128 in
   let live_word_limit=memory / (Sys.word_size/8) / 4 * 3 in
@@ -339,9 +443,14 @@ let explore ~check ~memory ?(on_discover=fun _->()) ~on_round plan =
       check();
       let id=Queue.pop queue in
       let current=Hashtbl.find markings id in
+      let binding_symmetry=Option.map(fun s->s,Symmetry.active plan s current)symmetry in
       let row=Hashtbl.create 12 in
       Array.iteri(fun i event->
-          each_successor ~check plan event current(fun nxt->Hashtbl.replace row (i,push nxt) ()))plan.events;
+          each_successor ~check ?symmetry:binding_symmetry plan event current (fun next->
+              let next=match symmetry with
+                | None->next
+                | Some s->Symmetry.normalize ~check plan s next in
+              Hashtbl.replace row (i,push next) ()))plan.events;
       Hashtbl.add edges id (Hashtbl.to_seq_keys row |> List.of_seq)
     done
   done;

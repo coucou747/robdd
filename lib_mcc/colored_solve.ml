@@ -3,8 +3,13 @@ let eligible (config:Config.t) =
   List.mem config.exam ["StateSpace";"ReachabilityCardinality";"ReachabilityFireability";
                         "CTLCardinality";"CTLFireability"]
 
-let choice config =
-  `Assoc["reason",`String "parametric_colored_slots";"implementation",`String "colored_slots";
+let symmetry config plan =
+  if config.Config.exam="StateSpace" then None else Colored_slots.Symmetry.create plan
+
+let choice config plan =
+  let reason=if Option.is_some(symmetry config plan) then "parametric_colored_symmetry"
+    else "parametric_colored_slots" in
+  `Assoc["reason",`String reason;"implementation",`String "colored_slots";
          "variables",`Null;"options",Config.to_json config]
 
 let certificate (plan:Colored_slots.plan) =
@@ -31,7 +36,8 @@ let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.g
   List.map(fun (p:Property.t)->p.id, `Bool ((evaluate p.formula).(0))) properties
 
 let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
-  let choice=choice config in
+  let symmetry=symmetry config plan in
+  let choice=choice config plan in
   Progress.write "auto-strategy-history.json" (`List[choice]);
   let inputs=if config.Config.exam="StateSpace" then [] else
       match properties with
@@ -53,18 +59,22 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
     current_round:=round;
     if round<=4 || round mod 16=0 then checkpoint round stored in
   let on_discover stored=if !current_round>0 then checkpoint !current_round stored in
-  let graph=Colored_slots.explore ~check ~memory:(Config.memory_bytes config.memory) ~on_round ~on_discover plan in
+  let graph=Colored_slots.explore ~check ~memory:(Config.memory_bytes config.memory)
+      ?symmetry ~on_round ~on_discover plan in
   let solved=Unix.gettimeofday() in
   progress ~details "properties" None;
   let verdicts=if inputs=[] then [] else verdicts ~check ~properties:inputs plan graph in
   let deadlocks=Array.fold_left(fun n row->if row=[] then n+1 else n)0 graph.edges in
   check();
   let count n=`String(string_of_int n) in
+  let states=count(Array.length graph.markings) and deadlocks=count deadlocks in
+  let counts=match symmetry with
+    | None->["states",states;"deadlocks",deadlocks]
+    | Some _->["states",`Null;"deadlocks",`Null;"symmetry_states",states;"symmetry_deadlocks",deadlocks] in
   `Assoc (details @ [
-    "implementation",`String "colored_slots";"states",count(Array.length graph.markings);
-    "deadlocks",count deadlocks;"verdicts",`Assoc verdicts;"reachability_complete",`Bool true;
+    "implementation",`String "colored_slots";"verdicts",`Assoc verdicts;"reachability_complete",`Bool true;
     "auto_strategy_history",`List[choice];"bound_history",`List[];
     "nodes",`Null;"trace",`Null;"variables",`Null;
     "exploration",`Assoc["rounds",`Int graph.rounds];
     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(solved-.prepared);
-                     "properties",`Float(Unix.gettimeofday()-.solved)]])
+                     "properties",`Float(Unix.gettimeofday()-.solved)]] @ counts)

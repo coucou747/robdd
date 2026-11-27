@@ -889,6 +889,36 @@ de marquages au deuxième tour et expirent à 120 s sous une limite d’espace
 d’adressage de 16 Gio, avec un pic RSS individuel inférieur à 10,5 Gio.
 [Comparaison et mesures](runs/family-reunion-parametric-engine-v1/summary.json)
 
+#### Symétrie des couleurs
+
+Pour les examens de propriétés, `--auto-strat` choisit
+`parametric_colored_symmetry` si un domaine utilisé contient au moins
+deux couleurs interchangeables. Le fragment compilé n’observe que
+l’égalité des couleurs et ses marquages initiaux sont uniformes ou
+vides. Toute permutation interne à un domaine qui fixe les constantes
+des gardes et des arcs préserve donc les tirs étiquetés et les sommes de
+jetons par place.
+
+Pendant un tir, le moteur essaie les couleurs présentes dans les écarts
+au marquage initial et celles déjà liées, ainsi qu’une couleur fraîche
+parmi les autres. Après le tir, il renomme les couleurs domaine par
+domaine selon leurs occurrences dans les places. Ce passage peut garder
+plusieurs représentants d’une même orbite entre domaines. Chaque
+renommage préserve les transitions franchissables et les verdicts CTL.
+Le rapport donne le nombre de représentants dans `symmetry_states`.
+`StateSpace` conserve l’exploration exacte sans quotient pour dénombrer
+les marquages et les blocages du réseau d’origine.
+
+Sur FamilyReunion aux domaines réduits, l’exploration passe de 252 à
+127 marquages. Les 413 pas étiquetés concordent après projection et les
+64 verdicts concordent avec le dépliage. Sur la plus grande instance,
+les deux examens atteignent le 24ᵉ tour avec environ 530 000
+représentants et un pic RSS inférieur à 1 Gio chacun. Ils expirent
+encore à 120 s. Sans symétrie, ils étaient au deuxième tour et
+utilisaient environ 10,4 Gio chacun sous la même limite d’espace
+d’adressage de 16 Gio.
+[Comparaison et mesures](runs/family-reunion-symmetry-v1/summary.json)
+
 ## Quoi faire ensuite ?
 
 1. **Rejouer en priorité les dépassements mémoire sous 16 Gio.** Le

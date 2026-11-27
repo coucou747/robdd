@@ -770,7 +770,7 @@ let test_colored_slots () =
       "<arc id='%s' source='%s' target='%s'><hlinscription>%s</hlinscription></arc>" id src dst (token value) in
   let header="<pnml><net id='test' type='http://www.pnml.org/version-2009/grammar/symmetricnet'>"
     ^"<declaration><structure><declarations>"
-    ^sort "A" (finite ["resident"])^sort "B" (finite ["blue";"red"])
+    ^sort "A" (finite ["resident"])^sort "B" (finite ["blue";"red";"green"])
     ^sort "AB" ("<productsort>"^usersort "A"^usersort "B"^"</productsort>")
     ^variable "a" "A"^variable "b" "B"^variable "c" "B"
     ^"</declarations></structure></declaration><page id='page'>" in
@@ -784,19 +784,19 @@ let test_colored_slots () =
     ^arc "a5" "permit" "finish" (bind "b")^arc "a6" "finish" "done" (bind "a") in
   let model extra=header^body^extra^"</page></net></pnml>" in
   let config={Config.defaults with auto_strat=true} in
-  temp (model "") (fun path->
-      let plan=Option.get(Colored_slots.compile ~check:ignore path) in
+  temp (model "") (fun model_path->
+      let plan=Option.get(Colored_slots.compile ~check:ignore model_path) in
       let graph=Colored_slots.explore ~check:ignore ~memory:1_000_000_000
           ~on_round:(fun _ _->()) plan in
       let states_for name=Array.to_list graph.markings |> List.filter(fun m->
           Z.equal (Colored_slots.token_total plan m name) Z.one) in
-      assert(Array.length graph.markings=6);
-      assert(List.length(states_for 1)=4);
+      assert(Array.length graph.markings=11);
+      assert(List.length(states_for 1)=9);
       assert(List.length(states_for 3)=1);
-      let result=Solver.run path config in
-      let selection=Solver.inspect_auto_strat path config in
+      let result=Solver.run model_path config in
+      let selection=Solver.inspect_auto_strat model_path config in
       let open Yojson.Safe.Util in
-      assert(member "deadlocks" result=`String "4");
+      assert(member "deadlocks" result=`String "9");
       assert(member "auto_strategy_history" result=
              member "auto_strategy_history" selection);
       let open Property in
@@ -804,8 +804,33 @@ let test_colored_slots () =
       let properties=[{id="can_finish";formula=EF(Fireable ["finish"])};
                       {id="must_finish";formula=AF target};
                       {id="reachable";formula=EF target}] in
-      assert(Colored_solve.verdicts ~check:ignore ~properties plan graph=
-             ["can_finish",`Bool true;"must_finish",`Bool false;"reachable",`Bool true]));
+      let expected=["can_finish",`Bool true;"must_finish",`Bool false;"reachable",`Bool true] in
+      assert(Colored_solve.verdicts ~check:ignore ~properties plan graph=expected);
+      let symmetry=Option.get(Colored_slots.Symmetry.create plan) in
+      let quotient=Colored_slots.explore ~check:ignore ~memory:1_000_000_000 ~symmetry
+          ~on_round:(fun _ _->()) plan in
+      assert(Array.length quotient.markings=7);
+      assert(Colored_solve.verdicts ~check:ignore ~properties plan quotient=expected);
+      let representatives=Colored_slots.States.create 7 in
+      Array.iteri(fun i m->Colored_slots.States.add representatives m i)quotient.markings;
+      let project m=Colored_slots.Symmetry.normalize ~check:ignore plan symmetry m
+                    |> Colored_slots.States.find representatives in
+      let projected=Array.map project graph.markings in
+      Array.iteri(fun i row->
+          let expected=List.map(fun(event,j)->event,projected.(j))row in
+          assert(List.sort_uniq Stdlib.compare expected =
+                 List.sort_uniq Stdlib.compare quotient.edges.(projected.(i))))graph.edges;
+      let properties_xml="<property-set><property><id>can_finish</id><formula><exists-path><finally>"
+        ^"<is-fireable><transition>finish</transition></is-fireable></finally></exists-path></formula>"
+        ^"</property></property-set>" in
+      temp properties_xml (fun properties->
+          let config={config with exam="ReachabilityFireability"} in
+          let result=Solver.run ~properties model_path config in
+          assert(member "states" result=`Null);
+          assert(member "symmetry_states" result=`String "7");
+          assert(member "can_finish" (member "verdicts" result)=`Bool true);
+          let history=member "auto_strategy_history" (Solver.inspect_auto_strat model_path config) in
+          assert(member "auto_strategy_history" result=history)));
   temp (model (arc "unsafe" "pick" "packet" packet)) (fun path->
       assert(Colored_slots.compile ~check:ignore path=None))
 
