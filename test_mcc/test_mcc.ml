@@ -851,8 +851,12 @@ let test_colored_slots () =
       let expected=["can_finish",`Bool true;"always_start",`Bool false] in
       let witnesses="parametric_colored_cardinality_witnesses" in
       run_cardinality witnessed ~reason:witnesses ~complete:false ~states:`Null ~expected;
+      (* The nonlinear target still exercises exhaustion after linear proofs. *)
+      let done_count="<tokens-count><place>done</place></tokens-count>" in
+      let unreachable="<integer-le><integer-constant>2</integer-constant><integer-product>"
+        ^done_count^done_count^"</integer-product></integer-le>" in
       run_cardinality
-        (witnessed ^ property "unreachable" (ef(at_least "done" 2)) ^
+        (witnessed ^ property "unreachable" (ef unreachable) ^
          property "invariant" (ag(at_least "done" 0)))
         ~reason:witnesses ~complete:true ~states:(`String "7")
         ~expected:(expected @ ["unreachable",`Bool false;"invariant",`Bool true]);

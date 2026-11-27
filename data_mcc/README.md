@@ -939,8 +939,17 @@ calculés une fois par place consultée. Un marquage qui satisfait la
 cible établit un `EF` vrai. Un marquage qui viole la condition établit
 un `AG` faux.
 
+En préparation, le moteur calcule les invariants de conservation sur
+les totaux de jetons par place. Il vérifie si la cible d’un `EF` ou le
+contre-exemple d’un `AG` est compatible avec ces invariants, la
+non-négativité des compteurs et les capacités déjà certifiées. Une
+contradiction suffit à établir le verdict. Les prédicats non linéaires
+sont relâchés pour ce calcul, et les cibles encore compatibles suivent
+la recherche de témoins. Le rapport identifie les résultats de cette
+étape dans `invariant_verdicts`.
+
 Cette stratégie conserve les marquages visités sans construire le
-graphe des arcs. Elle s’arrête quand tous les verdicts ont un témoin.
+graphe des arcs. Elle s’arrête quand tous les verdicts sont établis.
 Si la file s’épuise, les `EF` en attente sont faux et les `AG` en
 attente sont vrais, pour les formules non niées. Une formule hors de
 ce fragment déclenche l’évaluation CTL habituelle.

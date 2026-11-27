@@ -111,33 +111,33 @@ let stable_marking_groups ~check net = function
      | _ -> None in
    collect [formula] []
 
+(* Normalize a comparison to left - right <= 0. This also cancels repeated
+   places before consulting their storage representation. *)
+let linear ~check lookup left right =
+ let terms=Hashtbl.create 16 and offset=ref Z.zero in
+ let exception Nonlinear in
+ let rec collect sign = function
+  | Constant value->offset:=Z.add !offset (Z.mul sign value)
+  | Tokens places->List.iter(fun id->
+      check();
+      let place=lookup id in
+      let previous=Option.value ~default:Z.zero (Hashtbl.find_opt terms place) in
+      let weight=Z.add previous sign in
+      if Z.sign weight=0 then Hashtbl.remove terms place
+      else Hashtbl.replace terms place weight
+    )places
+  | Sum expressions->List.iter(collect sign)expressions
+  | Difference(a,b)->collect sign a;collect (Z.neg sign) b
+  | Product _->raise Nonlinear in
+ try
+   collect Z.one left;collect Z.minus_one right;
+   Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
+ with Nonlinear->None
+
 module Make(B:Robdds.Intf.S with type var=int) = struct
  module S=Symbolic.Make(B)
  open B
  type summand = { maximum:Z.t; bits:B.t array Lazy.t }
-
- (* Normalize a comparison to left - right <= 0. This also cancels repeated
-    places before consulting their storage representation. *)
- let linear ~check lookup left right =
-  let terms=Hashtbl.create 16 and offset=ref Z.zero in
-  let exception Nonlinear in
-  let rec collect sign = function
-   | Constant value->offset:=Z.add !offset (Z.mul sign value)
-   | Tokens places->List.iter(fun id->
-       check();
-       let place=lookup id in
-       let previous=Option.value ~default:Z.zero (Hashtbl.find_opt terms place) in
-       let weight=Z.add previous sign in
-       if Z.sign weight=0 then Hashtbl.remove terms place
-       else Hashtbl.replace terms place weight
-     )places
-   | Sum expressions->List.iter(collect sign)expressions
-   | Difference(a,b)->collect sign a;collect (Z.neg sign) b
-   | Product _->raise Nonlinear in
-  try
-    collect Z.one left;collect Z.minus_one right;
-    Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
-  with Nonlinear->None
 
  let group_summand model (group:Reduction.group) weights =
   (* Unlisted places and, for a group which can be empty, the empty code

@@ -26,7 +26,7 @@ let certificate (plan:Colored_slots.plan) =
          "optional_payload_slots",`String(Z.to_string plan.payload_slots);
          "dense_tuple_slots",`String(Z.to_string plan.dense_slots)]
 
-let cardinality_observer (plan:Colored_slots.plan) queries ~found =
+let cardinality_observer (plan:Colored_slots.plan) queries ~proved ~found =
   let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
   let seen=Array.make (Array.length plan.places) (-1) in
   let totals=Array.make (Array.length plan.places) Z.zero in
@@ -64,9 +64,11 @@ let cardinality_observer (plan:Colored_slots.plan) queries ~found =
     | Property.Or fs->
       let fs=List.map predicate fs in (fun ()->List.exists (fun f->f())fs)
     | _->invalid_arg "expected a cardinality predicate" in
-  let queries=List.map(fun (name,goal,answer)->name,predicate goal,answer,ref false)queries in
-  let pending=List.map(fun (_,goal,_,observed)->goal,observed)queries in
-  let remaining=ref (List.length queries) in
+  let queries=List.map(fun (name,goal,answer)->
+      let pending=if List.mem_assoc name proved then None else Some(predicate goal,ref false) in
+      name,answer,pending)queries in
+  let pending=List.filter_map(fun (_,_,pending)->pending)queries in
+  let remaining=ref (List.length pending) in
   let observe id marking =
     current:=marking;
     index:=id;
@@ -75,8 +77,9 @@ let cardinality_observer (plan:Colored_slots.plan) queries ~found =
           observed:=true;incr found;decr remaining
         end)pending;
     !remaining=0 in
-  let verdicts ()=List.map(fun (name,_,answer,observed)->
-      name,`Bool (if !observed then answer else not answer))queries in
+  let verdicts ()=List.map(fun (name,answer,pending)->
+      let observed=Option.fold ~none:false ~some:(fun (_,observed)-> !observed)pending in
+      name,`Bool (if observed then answer else not answer))queries in
   observe,verdicts
 
 let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
@@ -114,10 +117,16 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
   Progress.write "auto-strategy-history.json" (`List[choice]);
   let progress=Progress.create ~started:start () in
   let details=["auto_strategy",choice;"proof",certificate plan] in
+  let proved=match witnesses with
+    | None->[]
+    | Some queries->
+      progress ~details "prepare" (Some "cardinality_invariants");
+      Colored_invariants.prove ~check plan queries in
   let found=ref 0 in
   let witness_details ()=match witnesses with
     | None->[]
-    | Some queries->["witnesses_found",`Int !found;"witness_targets",`Int(List.length queries)] in
+    | Some queries->["witnesses_found",`Int !found;"witness_targets",`Int(List.length queries);
+                     "invariant_verdicts",`Assoc(List.map(fun (id,value)->id,`Bool value)proved)] in
   let prepared=Unix.gettimeofday() in
   let current_round=ref 0 in
   let checkpoint round stored=
@@ -130,7 +139,7 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
   let memory=Config.memory_bytes config.memory in
   let traversal,evaluate=match witnesses with
     | Some queries->
-      let on_marking,evaluate=cardinality_observer plan queries ~found in
+      let on_marking,evaluate=cardinality_observer plan queries ~proved ~found in
       let traversal=Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover ~on_marking plan in
       traversal,evaluate
     | None->
