@@ -768,11 +768,11 @@ let test_colored_slots () =
       id (usersort sort) marking in
   let arc id src dst value=Printf.sprintf
       "<arc id='%s' source='%s' target='%s'><hlinscription>%s</hlinscription></arc>" id src dst (token value) in
-  let header="<pnml><net id='test' type='http://www.pnml.org/version-2009/grammar/symmetricnet'>"
+  let header residents="<pnml><net id='test' type='http://www.pnml.org/version-2009/grammar/symmetricnet'>"
     ^"<declaration><structure><declarations>"
-    ^sort "A" (finite ["resident"])^sort "B" (finite ["blue";"red";"green"])
+    ^sort "A" (finite residents)^sort "B" (finite ["blue";"red";"green"])
     ^sort "AB" ("<productsort>"^usersort "A"^usersort "B"^"</productsort>")
-    ^variable "a" "A"^variable "b" "B"^variable "c" "B"
+    ^variable "a" "A"^variable "b" "B"^variable "c" "B"^variable "other" "A"
     ^"</declarations></structure></declaration><page id='page'>" in
   let body=place "start" "A" ("<hlinitialMarking>"^token("<all>"^usersort "A"^"</all>")^"</hlinitialMarking>")
     ^place "packet" "AB" ""^place "permit" "B" ""^place "done" "A" ""
@@ -782,7 +782,7 @@ let test_colored_slots () =
     ^arc "a1" "start" "pick" (bind "a")^arc "a2" "pick" "packet" packet
     ^arc "a3" "pick" "permit" (bind "c")^arc "a4" "packet" "finish" packet
     ^arc "a5" "permit" "finish" (bind "b")^arc "a6" "finish" "done" (bind "a") in
-  let model extra=header^body^extra^"</page></net></pnml>" in
+  let model ?(residents=["resident"]) extra=header residents^body^extra^"</page></net></pnml>" in
   let config={Config.defaults with auto_strat=true} in
   temp (model "") (fun model_path->
       let plan=Option.get(Colored_slots.compile ~check:ignore model_path) in
@@ -832,6 +832,39 @@ let test_colored_slots () =
           let history=member "auto_strategy_history" (Solver.inspect_auto_strat model_path config) in
           assert(member "auto_strategy_history" result=history)));
   temp (model (arc "unsafe" "pick" "packet" packet)) (fun path->
-      assert(Colored_slots.compile ~check:ignore path=None))
+      assert(Colored_slots.compile ~check:ignore path=None));
+
+  let blue_packet="<tuple>"^sub(bind "a")^sub "<useroperator declaration='blue'/>"^"</tuple>" in
+  let guarded_loop name op =
+    "<transition id='"^name^"'><condition><structure><"^op^">"^sub(bind "a")^sub(bind "other")
+    ^"</"^op^"></structure></condition></transition>"
+    ^arc (name^"_pre") "packet" name blue_packet^arc (name^"_post") name "packet" blue_packet in
+  temp (model ~residents:["first";"second";"different";"fresh"]
+          (guarded_loop "equal" "equality"^guarded_loop "unequal" "inequality")) (fun path->
+      let open Colored_slots in
+      let plan=Option.get(compile ~check:ignore path) in
+      let names=Array.to_list(Array.map(fun (p:place)->p.id)plan.places) |> index in
+      let update_place name rank delta m=update plan m (Hashtbl.find names name) rank delta in
+      (* Two blue packets are interchangeable. The red packet distinguishes
+         its owner and the remaining resident is still in the initial place. *)
+      let packet_place=plan.places.(Hashtbl.find names "packet") in
+      let state=initial
+        |> update_place "start" 0 (-1) |> update_place "start" 1 (-1) |> update_place "start" 2 (-1)
+        |> update_place "packet" 0 1 |> update_place "packet" 1 1
+        |> update_place "packet" (2+packet_place.strides.(1)) 1
+        |> update_place "permit" 0 3 in
+      let symmetry=Option.get(Symmetry.create plan) in
+      let bindings=Symmetry.bindings plan symmetry state in
+      assert(Int_map.bindings bindings.anchor_classes=[0,[0;1];1,[0;1]]);
+      let count ?symmetry id =
+        let event=Option.get(Array.find_opt(fun (e:event)->e.id=id)plan.events) in
+        let count=ref 0 in
+        each_successor ~check:ignore ?symmetry plan event state (fun _->incr count);
+        !count in
+      assert(count "finish"=2 && count ~symmetry:bindings "finish"=1);
+      assert(count "equal"=2 && count ~symmetry:bindings "equal"=1);
+      (* A second color can still come from the same class, another class or
+         the fresh colors when the guard requires it to differ. *)
+      assert(count "unequal"=6 && count ~symmetry:bindings "unequal"=3))
 
 let () = test_colored_slots ()

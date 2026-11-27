@@ -269,6 +269,7 @@ let color plan place field rank =
 
 module Symmetry = struct
   type t = { interchangeable:bool array; normalization:(int * int array) list }
+  type bindings = { symmetry:t; active:Int_set.t array; anchor_classes:int list Int_map.t }
 
   let create plan =
     let used=Array.make (Array.length plan.sizes) false in
@@ -297,6 +298,43 @@ module Symmetry = struct
               active.(sort)<-Int_set.add (color plan place field rank) active.(sort))place.sorts);
     active
 
+  let add_occurrence plan fields fixed signatures p rank delta =
+    let field=fields.(p) in
+    if field<0 then signatures else
+      let place=plan.places.(p) in
+      let n=color plan place field rank in
+      if Int_set.mem n fixed then signatures else
+        let entry=p,rank-n*place.strides.(field),delta in
+        Int_map.update n
+          (fun entries->Some(entry::Option.value ~default:[] entries))signatures
+
+  (* Equal signatures certify a transposition that fixes the source marking
+     and every other sort. Literal colors are excluded from these classes. *)
+  let anchor_classes plan symmetry marking =
+    match List.assoc_opt plan.anchor symmetry.normalization with
+    | None->Int_map.empty
+    | Some fields->
+      let add=add_occurrence plan fields plan.fixed_colors.(plan.anchor) in
+      let signatures=ref Int_map.empty in
+      iter_deviations plan marking (fun p rank delta->
+          signatures:=add !signatures p rank delta);
+      let groups=Hashtbl.create (Int_map.cardinal !signatures) in
+      Int_map.iter(fun n entries->
+          let signature=List.sort compare entries in
+          let members=Option.value ~default:[] (Hashtbl.find_opt groups signature) in
+          Hashtbl.replace groups signature (n::members))!signatures;
+      Hashtbl.fold(fun _ members classes->
+          match members with
+          | [] | [_]->classes
+          | _->
+            let ascending=List.rev members in
+            List.fold_left(fun acc n->Int_map.add n ascending acc)classes ascending)
+        groups Int_map.empty
+
+  let bindings plan symmetry marking =
+    {symmetry;active=active plan symmetry marking;
+     anchor_classes=anchor_classes plan symmetry marking}
+
   (* Holding all other sorts fixed, a color's signature is its complete
      multiset of occurrences. This canonically renames one sort at a time.
      A pass across several sorts may leave extra representatives of a joint
@@ -308,14 +346,8 @@ module Symmetry = struct
     List.iter(fun (sort,fields)->
         check();
         let fixed=plan.fixed_colors.(sort) in
-        let signatures=List.fold_left(fun signatures (p,rank,delta)->
-            let field=fields.(p) in
-            if field<0 then signatures else
-              let place=plan.places.(p) in
-              let n=color plan place field rank in
-              if Int_set.mem n fixed then signatures else
-                let entry=p,rank-n*place.strides.(field),delta in
-                Int_map.update n (fun known->Some(entry::Option.value ~default:[] known))signatures)
+        let add=add_occurrence plan fields fixed in
+        let signatures=List.fold_left(fun signatures (p,rank,delta)->add signatures p rank delta)
             Int_map.empty !rows in
         let ordered=Int_map.bindings signatures
             |> List.map(fun (n,entries)->List.sort compare entries,n)
@@ -344,12 +376,24 @@ end
 
 let each_successor ~check ?symmetry plan event initial emit =
   let env=Array.make(Array.length plan.variable_sorts)(-1) in
+  let representative v n =
+    match symmetry with
+    | Some (bindings:Symmetry.bindings) when plan.variable_sorts.(v)=plan.anchor->
+      (match Int_map.find_opt n bindings.anchor_classes with
+       | None->true
+       | Some members->
+         (* Only permutations fixing the partial binding are permitted. Each
+            bound color remains available, with one choice among the others. *)
+         let bound color=List.exists(fun w->
+             plan.variable_sorts.(w)=plan.anchor && env.(w)=color)event.variables in
+         bound n || List.find_opt (fun color->not(bound color)) members=Some n)
+    | _->true in
   let each_color sort f =
     match symmetry with
-    | Some (descriptor,active) when descriptor.Symmetry.interchangeable.(sort)->
+    | Some bindings when bindings.symmetry.interchangeable.(sort)->
       let bound=List.fold_left(fun colors v->
           if env.(v)>=0 && plan.variable_sorts.(v)=sort then Int_set.add env.(v) colors else colors)
-          active.(sort) event.variables in
+          bindings.active.(sort) event.variables in
       (* Permutations fixing the source and the partial binding act transitively
          on the remaining colors. Keep one fresh choice and all equalities. *)
       Int_set.iter f bound;
@@ -375,10 +419,11 @@ let each_successor ~check ?symmetry plan event initial emit =
       if env.(v)>=0 then unbound state rest else begin
         each_color plan.variable_sorts.(v) (fun n->
           check();
-          env.(v)<-n;
-          if guard () then unbound state rest
-        );
-        env.(v)<- -1
+          if representative v n then begin
+            env.(v)<-n;
+            if guard () then unbound state rest;
+            env.(v)<- -1
+          end)
       end in
   let rec inputs state = function
     | []->unbound state event.variables
@@ -394,7 +439,8 @@ let each_successor ~check ?symmetry plan event initial emit =
             end else
               let n=rank/place.strides.(i) mod plan.sizes.(place.sorts.(i)) in
               match pattern.(i) with
-              | Variable v when env.(v)<0->env.(v)<-n;bind(i+1);env.(v)<- -1
+              | Variable v when env.(v)<0 && representative v n->
+                env.(v)<-n;bind(i+1);env.(v)<- -1
               | term when value term=n->bind(i+1)
               | _->() in
           bind 0
@@ -443,7 +489,7 @@ let explore ~check ~memory ?symmetry ?(on_discover=fun _->()) ~on_round plan =
       check();
       let id=Queue.pop queue in
       let current=Hashtbl.find markings id in
-      let binding_symmetry=Option.map(fun s->s,Symmetry.active plan s current)symmetry in
+      let binding_symmetry=Option.map(fun s->Symmetry.bindings plan s current)symmetry in
       let row=Hashtbl.create 12 in
       Array.iteri(fun i event->
           each_successor ~check ?symmetry:binding_symmetry plan event current (fun next->

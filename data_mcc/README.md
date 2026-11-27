@@ -901,7 +901,11 @@ jetons par place.
 
 Pendant un tir, le moteur essaie les couleurs présentes dans les écarts
 au marquage initial et celles déjà liées, ainsi qu’une couleur fraîche
-parmi les autres. Après le tir, il renomme les couleurs domaine par
+parmi les autres. Dans le domaine qui indexe les cases, deux couleurs
+actives sont interchangeables si elles ont les mêmes occurrences, avec
+les mêmes multiplicités et les mêmes autres coordonnées. Le moteur
+garde chaque couleur déjà liée et essaie une seule des couleurs encore
+libres de chaque classe. Après le tir, il renomme les couleurs domaine par
 domaine selon leurs occurrences dans les places. Ce passage peut garder
 plusieurs représentants d’une même orbite entre domaines. Chaque
 renommage préserve les transitions franchissables et les verdicts CTL.
@@ -918,6 +922,12 @@ encore à 120 s. Sans symétrie, ils étaient au deuxième tour et
 utilisaient environ 10,4 Gio chacun sous la même limite d’espace
 d’adressage de 16 Gio.
 [Comparaison et mesures](runs/family-reunion-symmetry-v1/summary.json)
+
+Le filtrage des couleurs actives conserve les 13 664 représentants,
+les 41 623 pas étiquetés et les 32 verdicts du modèle réduit à deux
+résidents. Sur le grand `CTLFireability`, il atteint environ 713 000
+représentants contre 549 000 pour le témoin en 120 s sur le même cœur.
+[Mesure du filtrage](runs/family-reunion-active-symmetry-v1/summary.json)
 
 ## Quoi faire ensuite ?
 
