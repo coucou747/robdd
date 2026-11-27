@@ -121,7 +121,7 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
     | None->[]
     | Some queries->
       progress ~details "prepare" (Some "cardinality_invariants");
-      Colored_invariants.prove ~check plan queries in
+      Colored_invariants.prove ~check ~timeout:config.timeout plan queries in
   let found=ref 0 in
   let witness_details ()=match witnesses with
     | None->[]

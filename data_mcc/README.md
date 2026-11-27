@@ -3,7 +3,7 @@
 Depuis la racine du dépôt, lancer une campagne sur l’état actuel du projet.
 
 ```sh
-python3 scripts/run_mcc_campaign.py --hours 16
+MCC_TRIAL_TIMEOUT=4m python3 scripts/run_mcc_campaign.py --hours 16
 ```
 
 Le lanceur compile le solveur et planifie **tous les examens de tous
@@ -16,8 +16,10 @@ alimentent cette priorité.
 
 Le solveur utilise `--auto-strat`, un essai à la fois, sur quatre cœurs
 physiques et avec 16 Gio en cgroup v2, sans swap. `--hours 16` fixe le
-budget mural à 16 h. La campagne traite cette file jusqu’à épuisement
-du budget, avec 240 s au plus par essai par défaut.
+budget mural de la campagne à 16 h. `MCC_TRIAL_TIMEOUT=4m` fixe la
+durée maximale de chaque essai à 4 minutes, la valeur par défaut.
+Pour modifier cette limite, utiliser une durée avec le suffixe `s`,
+`m` ou `h`, par exemple `MCC_TRIAL_TIMEOUT=10m`.
 [Conditions du MCC 2026](https://mcc.lip6.fr/2026/pdf/rules.pdf)
 
 Le chemin du rapport `summary.json` est affiché au lancement. Le
@@ -30,6 +32,27 @@ et les [procédures actuelles](#procédures-actuelles). Les
 [campagnes mesurées](#campagnes-mesurées) donnent des points de comparaison
 datés. Les [priorités](#quoi-faire-ensuite-) décrivent les travaux encore
 ouverts.
+
+## Outils externes
+
+| Outil | Quand le moteur l’utilise |
+|---|---|
+| **Spot 2.14.4** (`ltl2tgba`) | Pour les examens LTL, il traduit la négation de chaque formule en automate de Büchi. Le moteur construit ensuite le produit symbolique. |
+| **`mcc-unfold` 2.0.0** | Il déplie un réseau coloré en réseau P/T quand aucune résolution directe, conversion intégrée ou variante P/T officielle vérifiée ne s’applique. |
+| **Z3** (`z3` ou `libz3`) | Pour `ReachabilityCardinality` sur les réseaux colorés pris en charge, il cherche une contradiction entre les invariants et la cible d’une propriété. Cette étape est facultative. La recherche de témoins traite les cibles encore indécises. |
+| **Apron/Polka 0.9.15** | Cette bibliothèque liée au moteur sert à découvrir des invariants non négatifs pour les réductions P/T. |
+
+Les versions et les empreintes de Spot et de `mcc-unfold` sont
+épinglées. `MCC_SPOT` et `MCC_UNFOLDER` permettent d’indiquer leurs
+chemins. `MCC_Z3` désigne un exécutable Z3, avec recherche dans le
+`PATH` puis chargement de `libz3` sous Linux quand la variable est
+absente. [Manifeste des convertisseurs](converters.json) · [Preuves de cardinalité](#recherche-de-témoins-pour-reachabilitycardinality)
+
+Python 3 exécute les scripts d’import et supervise les essais. Le
+lanceur de campagnes s’appuie sur systemd et les cgroups v2 pour
+appliquer les limites de ressources. **tedd** sert de référence pour
+certains comptages. Les moteurs ROBDD **C68MT** et **Table** sont
+implémentés dans le dépôt. [Procédures de campagne](#procédures-actuelles)
 
 ## Où trouver les résultats ?
 
@@ -942,11 +965,15 @@ un `AG` faux.
 En préparation, le moteur calcule les invariants de conservation sur
 les totaux de jetons par place. Il vérifie si la cible d’un `EF` ou le
 contre-exemple d’un `AG` est compatible avec ces invariants, la
-non-négativité des compteurs et les capacités déjà certifiées. Une
-contradiction suffit à établir le verdict. Les prédicats non linéaires
-sont relâchés pour ce calcul, et les cibles encore compatibles suivent
-la recherche de témoins. Le rapport identifie les résultats de cette
-étape dans `invariant_verdicts`.
+non-négativité des compteurs et les capacités déjà certifiées. Z3 charge
+ces contraintes une fois et teste chaque cible en arithmétique
+rationnelle. Seule une réponse `unsat` établit un verdict. Les prédicats
+non linéaires sont relâchés pour ce calcul. Si Z3 est indisponible,
+dépasse son budget ou laisse une cible indécise, la recherche de
+témoins prend le relais. Le moteur utilise l’exécutable indiqué par
+`MCC_Z3` s’il est défini, sinon `z3` dans le `PATH` ou, à défaut, la
+bibliothèque `libz3` sous Linux.
+Le rapport consigne les preuves dans `invariant_verdicts`.
 
 Cette stratégie conserve les marquages visités sans construire le
 graphe des arcs. Elle s’arrête quand tous les verdicts sont établis.
