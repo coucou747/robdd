@@ -50,11 +50,13 @@ let load path =
    let id=Xml.text(Xml.one "id" node) in
    if Hashtbl.mem ids id then fail Invalid_input ("duplicate property "^id);
    Hashtbl.add ids id (); {id;formula=parse_formula(unary(Xml.one "formula" node))}) (children root)
-let rec eval_integer net marking = function
- | Constant n->n | Tokens ids->List.fold_left(fun acc id->Z.add acc marking.(Petri.place_index net id)) Z.zero ids
- | Sum xs->List.fold_left(fun acc x->Z.add acc (eval_integer net marking x)) Z.zero xs
- | Product xs->List.fold_left(fun acc x->Z.mul acc (eval_integer net marking x)) Z.one xs
- | Difference(a,b)->Z.sub(eval_integer net marking a)(eval_integer net marking b)
+let rec eval_integer_with tokens = function
+ | Constant n->n | Tokens ids->tokens ids
+ | Sum xs->List.fold_left(fun acc x->Z.add acc (eval_integer_with tokens x)) Z.zero xs
+ | Product xs->List.fold_left(fun acc x->Z.mul acc (eval_integer_with tokens x)) Z.one xs
+ | Difference(a,b)->Z.sub(eval_integer_with tokens a)(eval_integer_with tokens b)
+let eval_integer net marking =
+ eval_integer_with (List.fold_left(fun acc id->Z.add acc marking.(Petri.place_index net id)) Z.zero)
 let atom net marking = function
  | True->true | False->false | Deadlock->Petri.successors net marking=[]
  | Fireable ids->List.exists(fun id->Petri.enabled (Petri.transition net id) marking) ids

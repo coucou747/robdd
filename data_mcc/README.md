@@ -860,6 +860,35 @@ concordent avec le dépliage. Sur SharedMemory-100000, l'import intégré
 atteint l'exploration et expire à 120 s avec un pic de 1,3 Gio.
 [Validation du quotient](runs/colored-unfolder-memory-diagnosis-v1/summary.json) · [Essai du moteur](runs/shared-memory-quotient-engine-v1/summary.json)
 
+### Transitions paramétrées pour les réseaux colorés
+
+Avec `--auto-strat`, le moteur cherche une coordonnée de couleur qui
+apparaît au plus une fois par type de tuple et que chaque transition
+modifie avec une seule variable commune. Pour chaque couleur de cette
+coordonnée, la projection abandonne les autres coordonnées et les
+gardes. Elle couvre ainsi tous les tirs possibles. Si son exploration
+prouve une capacité d’un jeton par case de tuple, et que cet encodage
+réduit le nombre de cases, le moteur représente chaque case par une
+valeur optionnelle. Les tirs joignent les jetons présents sur les
+variables partagées, vérifient les gardes d’égalité ou d’inégalité et
+énumèrent les couleurs des variables restantes à la demande.
+
+Le rapport enregistre `auto_strategy.reason = parametric_colored_slots`.
+Cette stratégie explore explicitement les marquages colorés avec
+`StateSpace`, `ReachabilityCardinality`, `ReachabilityFireability`,
+`CTLCardinality` et `CTLFireability`. L’import habituel prend le relais
+pour les autres examens et les modèles sans certificat applicable.
+
+Les 12 variantes de FamilyReunion sélectionnent cette stratégie. Sur
+une variante aux domaines réduits, le dépliage confirme les 252
+marquages, les 413 pas étiquetés, les 4 blocages et les 64 verdicts.
+Sur la plus grande instance, les deux examens auparavant arrêtés
+pendant le dépliage partagent un encodage à 540 045 cases optionnelles
+pour 450 625 549 tuples possibles. Ils atteignent plus de 16 millions
+de marquages au deuxième tour et expirent à 120 s sous une limite d’espace
+d’adressage de 16 Gio, avec un pic RSS individuel inférieur à 10,5 Gio.
+[Comparaison et mesures](runs/family-reunion-parametric-engine-v1/summary.json)
+
 ## Quoi faire ensuite ?
 
 1. **Rejouer en priorité les dépassements mémoire sous 16 Gio.** Le

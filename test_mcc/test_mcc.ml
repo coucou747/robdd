@@ -752,3 +752,61 @@ let () =
    | `List (retry::_)->assert(to_int(member "variables" retry)<=256)
    | _->assert false);
  print_endline "Adaptive bounds switch to Table when a retry crosses the native capacity"
+
+let test_colored_slots () =
+  let sort id body=Printf.sprintf "<namedsort id='%s'>%s</namedsort>" id body in
+  let usersort id=Printf.sprintf "<usersort declaration='%s'/>" id in
+  let finite values="<finiteenumeration>"^String.concat "" (List.map(fun id->
+      Printf.sprintf "<feconstant id='%s'/>" id)values)^"</finiteenumeration>" in
+  let variable id sort=Printf.sprintf "<variabledecl id='%s'>%s</variabledecl>" id (usersort sort) in
+  let sub text="<subterm>"^text^"</subterm>" in
+  let token value="<structure><numberof>"^sub "<numberconstant value='1'><positive/></numberconstant>"
+                  ^sub value^"</numberof></structure>" in
+  let bind id=Printf.sprintf "<variable refvariable='%s'/>" id in
+  let packet="<tuple>"^sub(bind "a")^sub(bind "b")^"</tuple>" in
+  let place id sort marking=Printf.sprintf "<place id='%s'><type><structure>%s</structure></type>%s</place>"
+      id (usersort sort) marking in
+  let arc id src dst value=Printf.sprintf
+      "<arc id='%s' source='%s' target='%s'><hlinscription>%s</hlinscription></arc>" id src dst (token value) in
+  let header="<pnml><net id='test' type='http://www.pnml.org/version-2009/grammar/symmetricnet'>"
+    ^"<declaration><structure><declarations>"
+    ^sort "A" (finite ["resident"])^sort "B" (finite ["blue";"red"])
+    ^sort "AB" ("<productsort>"^usersort "A"^usersort "B"^"</productsort>")
+    ^variable "a" "A"^variable "b" "B"^variable "c" "B"
+    ^"</declarations></structure></declaration><page id='page'>" in
+  let body=place "start" "A" ("<hlinitialMarking>"^token("<all>"^usersort "A"^"</all>")^"</hlinitialMarking>")
+    ^place "packet" "AB" ""^place "permit" "B" ""^place "done" "A" ""
+    ^"<transition id='pick'/><transition id='finish'><condition><structure><equality>"
+    ^sub(bind "b")^sub "<useroperator declaration='blue'/>"
+    ^"</equality></structure></condition></transition>"
+    ^arc "a1" "start" "pick" (bind "a")^arc "a2" "pick" "packet" packet
+    ^arc "a3" "pick" "permit" (bind "c")^arc "a4" "packet" "finish" packet
+    ^arc "a5" "permit" "finish" (bind "b")^arc "a6" "finish" "done" (bind "a") in
+  let model extra=header^body^extra^"</page></net></pnml>" in
+  let config={Config.defaults with auto_strat=true} in
+  temp (model "") (fun path->
+      let plan=Option.get(Colored_slots.compile ~check:ignore path) in
+      let graph=Colored_slots.explore ~check:ignore ~memory:1_000_000_000
+          ~on_round:(fun _ _->()) plan in
+      let states_for name=Array.to_list graph.markings |> List.filter(fun m->
+          Z.equal (Colored_slots.token_total plan m name) Z.one) in
+      assert(Array.length graph.markings=6);
+      assert(List.length(states_for 1)=4);
+      assert(List.length(states_for 3)=1);
+      let result=Solver.run path config in
+      let selection=Solver.inspect_auto_strat path config in
+      let open Yojson.Safe.Util in
+      assert(member "deadlocks" result=`String "4");
+      assert(member "auto_strategy_history" result=
+             member "auto_strategy_history" selection);
+      let open Property in
+      let target=Le(Constant Z.one,Tokens ["done"]) in
+      let properties=[{id="can_finish";formula=EF(Fireable ["finish"])};
+                      {id="must_finish";formula=AF target};
+                      {id="reachable";formula=EF target}] in
+      assert(Colored_solve.verdicts ~check:ignore ~properties plan graph=
+             ["can_finish",`Bool true;"must_finish",`Bool false;"reachable",`Bool true]));
+  temp (model (arc "unsafe" "pick" "packet" packet)) (fun path->
+      assert(Colored_slots.compile ~check:ignore path=None))
+
+let () = test_colored_slots ()

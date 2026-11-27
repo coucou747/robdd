@@ -29,7 +29,12 @@ let inspect_auto_strat ?properties ?(bound_history=[]) path config =
    `Assoc["status",`String "PREPARED";"auto_strategy_history",`List(first::retries)] in
  try inspect path with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
-   Import.with_pt path properties config.exam (fun path _ _->inspect path)
+   let auto={config with auto_strat=true} in
+   let slots=if bound_history=[] && Colored_solve.eligible auto then Colored_slots.compile ~check path else None in
+   (match slots with
+    | Some plan->`Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_solve.choice auto];
+                       "proof",Colored_solve.certificate plan]
+    | None->Import.with_pt path properties config.exam (fun path _ _->inspect path))
 
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
@@ -70,12 +75,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
  let strategy_history=ref [] in
  let history_json ()=`List(List.rev !bound_history) in
  let strategy_history_json ()=`List(List.rev !strategy_history) in
- let persist filename json=match Sys.getenv_opt "MCC_RUN_DIR" with
-  | None->()
-  | Some directory->
-    let path=Filename.concat directory filename in
-    let temporary=path^".tmp" in
-    Yojson.Safe.to_file temporary json;Unix.rename temporary path in
+ let persist=Progress.write in
  let persist_history ()=persist "bound-history.json" (history_json()) in
  let expand_bounds (config:Config.t) floors (witness:Bound.witness) =
    if config.bounds<>"certified" then fail Bound_exceeded "enabled firing leaves the encoded domain";
@@ -515,5 +515,15 @@ let run ?properties path config =
  let start=Unix.gettimeofday() in
  try run_pt ?properties ~start path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
-   Import.with_pt path properties config.Config.exam (fun path properties generic_formula->
-     run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)
+   let parsed=Unix.gettimeofday() in
+   let check ()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
+   let slots=if config.auto_strat && Colored_solve.eligible config then begin
+       let progress=Progress.create ~started:start () in
+       progress "prepare" (Some "colored_slot_projection");
+       Colored_slots.compile ~check path
+     end else None in
+   match slots with
+   | Some plan->Colored_solve.run ~start ~parsed ~check ?properties config plan
+   | None->
+     Import.with_pt path properties config.exam (fun path properties generic_formula->
+       run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)
