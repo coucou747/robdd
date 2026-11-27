@@ -32,7 +32,11 @@ let inspect_auto_strat ?properties ?(bound_history=[]) path config =
    let auto={config with auto_strat=true} in
    let slots=if bound_history=[] && Colored_solve.eligible auto then Colored_slots.compile ~check path else None in
    (match slots with
-    | Some plan->`Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_solve.choice auto plan];
+    | Some plan->
+      let witnesses=auto.exam="ReachabilityCardinality" &&
+        Option.fold ~none:false ~some:(fun path->
+            Option.is_some(Colored_solve.cardinality_witnesses auto (Property.load path)))properties in
+      `Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_solve.choice ~witnesses auto plan];
                        "proof",Colored_solve.certificate plan]
     | None->Import.with_pt path properties config.exam (fun path _ _->inspect path))
 

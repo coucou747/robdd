@@ -464,10 +464,11 @@ module States = Hashtbl.Make(struct
   end)
 
 type graph={ markings:marking array; edges:(int * int) list array; rounds:int }
+type traversal={ stored:int; deadlocks:int; rounds:int; complete:bool }
 
-let explore ~check ~memory ?symmetry ?(on_discover=fun _->()) ~on_round plan =
+let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ~on_marking ~on_round plan =
   let visited=States.create 128 and queue=Queue.create() in
-  let markings=Hashtbl.create 128 and edges=Hashtbl.create 128 in
+  let exception Finished in
   let live_word_limit=memory / (Sys.word_size/8) / 4 * 3 in
   let push marking=match States.find_opt visited marking with
     | Some id->id
@@ -477,28 +478,44 @@ let explore ~check ~memory ?symmetry ?(on_discover=fun _->()) ~on_round plan =
         Gc.full_major();
         if (Gc.stat()).live_words > live_word_limit then raise Out_of_memory
       end;
-      States.add visited marking id;Hashtbl.add markings id marking;Queue.push id queue;
+      States.add visited marking id;
+      if on_marking id marking then raise Finished;
+      Queue.push (id,marking) queue;
       if id land 8191=0 then on_discover (id+1);
       id in
-  ignore(push initial);
-  let rounds=ref 0 in
-  while not(Queue.is_empty queue) do
-    incr rounds;
-    on_round !rounds (States.length visited);
-    for _=1 to Queue.length queue do
-      check();
-      let id=Queue.pop queue in
-      let current=Hashtbl.find markings id in
-      let binding_symmetry=Option.map(fun s->Symmetry.bindings plan s current)symmetry in
-      let row=Hashtbl.create 12 in
-      Array.iteri(fun i event->
-          each_successor ~check ?symmetry:binding_symmetry plan event current (fun next->
-              let next=match symmetry with
-                | None->next
-                | Some s->Symmetry.normalize ~check plan s next in
-              Hashtbl.replace row (i,push next) ()))plan.events;
-      Hashtbl.add edges id (Hashtbl.to_seq_keys row |> List.of_seq)
-    done
-  done;
-  {markings=Array.init (States.length visited)(Hashtbl.find markings);
-   edges=Array.init (States.length visited)(Hashtbl.find edges);rounds= !rounds}
+  let rounds=ref 0 and deadlocks=ref 0 in
+  let complete=try
+      ignore(push initial);
+      while not(Queue.is_empty queue) do
+        incr rounds;
+        on_round !rounds (States.length visited);
+        for _=1 to Queue.length queue do
+          check();
+          let id,current=Queue.pop queue in
+          let binding_symmetry=Option.map(fun s->Symmetry.bindings plan s current)symmetry in
+          let row=Option.map(fun _->Hashtbl.create 12)on_edges in
+          let enabled=ref false in
+          Array.iteri(fun i event->
+              each_successor ~check ?symmetry:binding_symmetry plan event current (fun next->
+                  enabled:=true;
+                  let next=match symmetry with
+                    | None->next
+                    | Some s->Symmetry.normalize ~check plan s next in
+                  let target=push next in
+                  Option.iter(fun row->Hashtbl.replace row (i,target) ())row))plan.events;
+          if not !enabled then incr deadlocks;
+          Option.iter(fun record->
+              record id (Hashtbl.to_seq_keys (Option.get row) |> List.of_seq))on_edges
+        done
+      done;
+      true
+    with Finished->false in
+  {stored=States.length visited;deadlocks= !deadlocks;rounds= !rounds;complete}
+
+let explore ~check ~memory ?symmetry ?on_discover ~on_round plan =
+  let markings=Dynarray.create() and edges=Dynarray.create() in
+  (* Discovery and expansion assign consecutive IDs in queue order. *)
+  let on_marking _ marking=Dynarray.add_last markings marking;false in
+  let on_edges _ row=Dynarray.add_last edges row in
+  let traversal=traverse ~check ~memory ?symmetry ?on_discover ~on_marking ~on_edges ~on_round plan in
+  {markings=Dynarray.to_array markings;edges=Dynarray.to_array edges;rounds=traversal.rounds}

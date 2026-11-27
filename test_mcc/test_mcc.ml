@@ -830,7 +830,35 @@ let test_colored_slots () =
           assert(member "symmetry_states" result=`String "7");
           assert(member "can_finish" (member "verdicts" result)=`Bool true);
           let history=member "auto_strategy_history" (Solver.inspect_auto_strat model_path config) in
-          assert(member "auto_strategy_history" result=history)));
+          assert(member "auto_strategy_history" result=history));
+      let property id formula="<property><id>"^id^"</id><formula>"^formula^"</formula></property>" in
+      let ef target="<exists-path><finally>"^target^"</finally></exists-path>" in
+      let ag target="<all-paths><globally>"^target^"</globally></all-paths>" in
+      let at_least place n="<integer-le><integer-constant>"^string_of_int n
+        ^"</integer-constant><tokens-count><place>"^place^"</place></tokens-count></integer-le>" in
+      let config={config with exam="ReachabilityCardinality"} in
+      let run_cardinality body ~reason ~complete ~states ~expected =
+        temp ("<property-set>"^body^"</property-set>") (fun properties->
+            let result=Solver.run model_path ~properties config in
+            assert(member "reachability_complete" result=`Bool complete);
+            assert(member "symmetry_states" result=states);
+            assert(member "verdicts" result=`Assoc expected);
+            assert(result |> member "auto_strategy" |> member "reason" = `String reason);
+            let history=member "auto_strategy_history" (Solver.inspect_auto_strat ~properties model_path config) in
+            assert(member "auto_strategy_history" result=history)) in
+      let witnessed=property "can_finish" (ef(at_least "done" 1)) ^
+                    property "always_start" (ag(at_least "start" 1)) in
+      let expected=["can_finish",`Bool true;"always_start",`Bool false] in
+      let witnesses="parametric_colored_cardinality_witnesses" in
+      run_cardinality witnessed ~reason:witnesses ~complete:false ~states:`Null ~expected;
+      run_cardinality
+        (witnessed ^ property "unreachable" (ef(at_least "done" 2)) ^
+         property "invariant" (ag(at_least "done" 0)))
+        ~reason:witnesses ~complete:true ~states:(`String "7")
+        ~expected:(expected @ ["unreachable",`Bool false;"invariant",`Bool true]);
+      run_cardinality (witnessed ^ property "nested" (ef(ef(at_least "done" 1))))
+        ~reason:"parametric_colored_symmetry" ~complete:true ~states:(`String "7")
+        ~expected:(expected @ ["nested",`Bool true]));
   temp (model (arc "unsafe" "pick" "packet" packet)) (fun path->
       assert(Colored_slots.compile ~check:ignore path=None));
 

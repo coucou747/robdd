@@ -68,10 +68,22 @@ let rec fireability_predicate = function
  | And formulas | Or formulas -> List.for_all fireability_predicate formulas
  | _ -> false
 
-let fireability_witness = function
- | EF target when fireability_predicate target -> Some (target,true)
- | AG condition when fireability_predicate condition -> Some (Neg condition,false)
+let rec reachability_witness predicate = function
+ | EF target when predicate target -> Some (target,true)
+ | AG condition when predicate condition -> Some (Neg condition,false)
+ | Neg formula->Option.map(fun (target,answer)->target,not answer)
+     (reachability_witness predicate formula)
  | _ -> None
+
+let fireability_witness = reachability_witness fireability_predicate
+
+let rec cardinality_predicate = function
+ | True | False | Le _ -> true
+ | Neg formula -> cardinality_predicate formula
+ | And formulas | Or formulas -> List.for_all cardinality_predicate formulas
+ | _ -> false
+
+let cardinality_witness = reachability_witness cardinality_predicate
 
 let place_lookup net =
  let index=lazy(
