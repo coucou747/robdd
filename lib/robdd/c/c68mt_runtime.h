@@ -76,7 +76,10 @@ _Static_assert(offsetof(struct mt_shard,cache)%MT_CACHE_LINE==0,"aligned cache a
 /* Adaptive: tasks counts queued recursive tasks; executing tasks return their
    slot on claim. Suspended parent frames live on the separately bounded stack.
    Legacy comparison: tasks counts all in-flight recursive tasks. */
-struct mt_context { uint64_t vars[4]; unsigned below[256]; _Atomic unsigned tasks; _Atomic int failed; };
+struct mt_context {
+  uint64_t vars[4]; unsigned below[256]; _Atomic unsigned tasks; _Atomic int failed;
+  unsigned limited; _Atomic unsigned remaining;
+};
 static _Thread_local struct mt_context *mt_current_context;
 static _Thread_local unsigned mt_current_depth;
 static _Thread_local uintptr_t mt_stack_anchor;
@@ -684,6 +687,7 @@ static void mt_cache_context_prepare(unsigned op,const struct mt_context *ctx) {
 static int mt_selected(struct mt_context *c,unsigned var) { return (c->vars[var/64]>>(var%64))&1; }
 static void mt_context_init(struct mt_context *c,const int *vars,size_t n) {
   memset(c,0,sizeof(*c)); atomic_init(&c->tasks,0); atomic_init(&c->failed,0);
+  atomic_init(&c->remaining,0);
   for(size_t i=0;i<n;i++) if(vars[i]>=0 && vars[i]<=255) c->vars[vars[i]/64]|=UINT64_C(1)<<(vars[i]%64);
   unsigned any=0; for(unsigned i=0;i<256;i++) { any|=mt_selected(c,i); c->below[i]=any; }
 }

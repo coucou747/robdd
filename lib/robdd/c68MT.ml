@@ -3,6 +3,7 @@
 module Make (Config : sig val workers : int val segments : int end)
     (Var : Intf.IndexedVariable) : sig
       include Intf.S with type var = Var.t
+      val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
       (* Exact assignments and physical decision nodes in one traversal. *)
       val count_exact_with_nodes : var list -> t -> string * int
     end = struct

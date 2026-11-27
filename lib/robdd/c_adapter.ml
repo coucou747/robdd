@@ -4,6 +4,7 @@
 module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     : sig
       include Intf.S with type var = Var.t
+      val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
       val count_exact_with_nodes : var list -> t -> string * int
     end = struct
   module VarsSet = struct
@@ -254,6 +255,12 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
         |> List.sort_uniq Int.compare |> Array.of_list in
       { vars; root = C_native.and_exists version a.root b.root indices }
     end else remove_variables set (a &&& b)
+
+  let and_exists_bounded ~work set a b =
+    let indices = VarsSet.elements set |> List.map index
+      |> List.sort_uniq Int.compare |> Array.of_list in
+    C_native.and_exists_bounded a.root b.root indices work
+    |> Option.map (fun root -> {vars = vars_union a.vars b.vars; root})
 
   let count vars bdd =
     let sorted = List.sort Var.compare vars in

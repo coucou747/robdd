@@ -606,6 +606,33 @@ CAMLprim value caml_robdd_c68_cache_stats(value noalloc) {
   CAMLreturn(out);
 }
 
+extern void *backend_68mt_bounded_exists(const void *,const void *,const int *,size_t,unsigned);
+
+CAMLprim value caml_robdd_and_exists_bounded(value va,value vb,value vvars,value vwork) {
+  CAMLparam4(va,vb,vvars,vwork); CAMLlocal2(out,some);
+  COUNT_EXTERNAL_CALL();
+  intnat work=Long_val(vwork);
+  mlsize_t n=Wosize_val(vvars);
+  if(Handle(va)->version!=7 || Handle(vb)->version!=7 || n>256 ||
+      work<1 || (uintnat)work>UINT_MAX) caml_invalid_argument("C68MT bounded AndExists");
+  int indices[256];
+  for(mlsize_t i=0;i<n;i++) {
+    intnat index=Long_val(Field(vvars,i));
+    if(index<0 || index>255 || (i && indices[i-1]>=index))
+      caml_invalid_argument("C68MT bounded AndExists indices");
+    indices[i]=(int)index;
+  }
+  out=empty_handle(7);
+  const void *a=Handle(va)->node,*b=Handle(vb)->node;
+  caml_enter_blocking_section();
+  void *result=backend_68mt_bounded_exists(a,b,indices,n,(unsigned)work);
+  caml_leave_blocking_section();
+  if(!result) CAMLreturn(Val_none);
+  Handle(out)->node=result; ++live_handles;
+  some=caml_alloc_some(out);
+  CAMLreturn(some);
+}
+
 CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) {
   CAMLparam4(vv, va, vb, vvars); CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();

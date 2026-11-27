@@ -210,6 +210,27 @@ Avantages : algorithme simple, test de référence, nombre d'itérations interpr
 
 Risques : les grands fronts, le `Or` global et les nombreux parcours de tous les événements. Pour les réseaux très asynchrones, le nombre de tours peut être élevé.
 
+### Raccourcis pour les boucles de transitions
+
+Sur les réseaux réduits traités par BFS avec C68MT, le moteur recherche des séquences
+courtes qui rétablissent le marquage des places certifiées 1-bornées et déplacent des
+jetons dans les compteurs. Pour chaque séquence retenue, il compose les relations
+avec leurs gardes et calcule les puissances de deux par `AndExists` sur les bits
+intermédiaires. Les bits écrits par au moins une transition de la boucle occupent
+trois positions. Les autres occupent une seule position, partagée entre les
+relations et accessible aux gardes. Une boucle qui écrit `k` des `n` bits
+d’état utilise ainsi `n + 2k` variables, dans la limite de 256 de C68MT.
+
+Le moteur conserve les puissances d’au plus 100 000 nœuds. Chaque opération
+facultative utilise aussi un budget natif d’expansions pendant le calcul. Le BFS essaie
+les puissances les plus longues en premier sur des fronts de taille bornée et ajoute
+les états atteints à l’exploration. Les transitions originales servent aux images
+ordinaires, aux propriétés de transition et à la reconstruction des témoins.
+
+Le rapport expose les séquences et leurs puissances maximales dans `loop_shortcuts`,
+avec le nombre de variables de chaque boucle. `loop_shortcut_variables` donne le
+maximum et `loop_shortcut_images` le nombre d’images tentées.
+
 ## 5. Stratégie B — Point fixe global (full-set)
 
 ```ocaml

@@ -33,6 +33,7 @@ let inspect_auto_strat ?properties ?(bound_history=[]) path config =
 
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
+ val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
  val count_exact_with_nodes : int list -> t -> string * int
 end
 let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
@@ -184,13 +185,17 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let native=backend=Config.C68mt in
    let (module B : Bdd)=if native then begin
      if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
-     Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int (Config.memory_bytes config.memory / 4 * 3));
+     let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
+      | Some size->Config.memory_bytes size
+      | None->Config.memory_bytes config.memory / 4 * 3 in
+     Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int budget);
      let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
      (module Native)
    end else begin
      let module Table=Robdds.Table.Make(Symbolic.V) in
      (module struct
        include Table
+       let and_exists_bounded ~work:_ _ _ _ = None
        let count_exact_with_nodes vars diagram=count_exact vars diagram,count_nodes diagram
      end)
    end in
@@ -291,6 +296,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          with Sys_error _->None in
        let i64 n=`Intlit(Int64.to_string n) in
        let early_gc=Sys.getenv_opt "MCC_C68MT_EARLY_GC"=Some "1" in
+       let ocaml_gc=Sys.getenv_opt "MCC_C68MT_OCAML_GC"=Some "1" in
+       let ocaml_threshold=Int64.of_int(Config.memory_bytes config.memory / 4) in
        let cgroup_bytes ()=match memory_file with
         | None->`Null
         | Some path->
@@ -308,11 +315,19 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
              else try `Int(B.count_nodes root) with Out_of_memory->`Null in
            let reached_nodes=count reached and frontier_nodes=count frontier in
            let after=Robdds.C68MT.stats() in
-           let collection=if early_gc && Int64.mul after.memory_bytes 3L >= after.memory_limit then begin
+           let collect_native=early_gc && Int64.mul after.memory_bytes 3L >= after.memory_limit in
+           let collect_ocaml=ocaml_gc && after.memory_bytes>=ocaml_threshold in
+           let collection=if collect_native || collect_ocaml then begin
              let started=Unix.gettimeofday() in
-             Gc.full_major(); Gc.full_major(); Robdds.C68MT.collect();
+             let handles_before=Robdds.C_stats.live_handles() in
+             Gc.full_major(); Gc.full_major();
+             let handles_after=Robdds.C_stats.live_handles() in
+             if collect_native then Robdds.C68MT.collect();
              let collected=Robdds.C68MT.stats() in
              `Assoc["seconds",`Float(Unix.gettimeofday()-.started);
+               "forced_native",`Bool collect_native;
+               "handles_before",`Int handles_before;"handles_after",`Int handles_after;
+               "native_collections_after",i64 collected.collections;
                "native_nodes_before",i64 after.live_nodes;"native_nodes_after",i64 collected.live_nodes;
                "native_bytes_before",i64 after.memory_bytes;"native_bytes_after",i64 collected.memory_bytes;
                "cgroup_bytes_after",cgroup_bytes ()]
@@ -320,6 +335,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
            let sample=`Assoc["round",`Int model.metrics.rounds;"elapsed_seconds",`Float(now-.start);
              "reached_nodes",reached_nodes;"frontier_nodes",frontier_nodes;
              "cgroup_bytes",memory;"native_bytes",i64 stats.memory_bytes;
+             "native_limit",i64 stats.memory_limit;
              "native_nodes",i64 stats.live_nodes;"collections",i64 stats.collections;
              "collections_after_count",i64 after.collections;
              "forced_collection",collection;
@@ -328,8 +344,9 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
            persist "bdd-roots-profile.json" (`List(List.rev !samples))
          end)
      end else None in
+   let and_exists_bounded=if native then Some B.and_exists_bounded else None in
    let reached,witnessed=try
-     Some(S.explore ~check ~on_round ~on_states ?on_frontier
+     Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded
        ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),[]
    with Witnessed verdicts->None,verdicts in
    let solved=Unix.gettimeofday() in

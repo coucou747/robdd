@@ -252,6 +252,18 @@ static void and_insert68(const struct mt_key *key,uint64_t hash,robdd out) { mt_
 static inline robdd and_(robdd,robdd);
 static robdd and_exists_rec68(robdd,robdd);
 static void mt_pair(robdd ta,robdd tb,robdd fa,robdd fb,unsigned var,unsigned op,robdd *t,robdd *f);
+/* Count expanded cache misses, including ANDs performed by abstraction.
+   All workers in an operation share the same remaining work. */
+static inline int mt_binary_step(struct mt_context *ctx) {
+  if(!ctx->limited) return 1;
+  unsigned left=atomic_load_explicit(&ctx->remaining,memory_order_relaxed);
+  while(left) {
+    if(atomic_compare_exchange_weak_explicit(&ctx->remaining,&left,left-1,
+        memory_order_relaxed,memory_order_relaxed)) return 1;
+  }
+  atomic_store(&ctx->failed,1);
+  return 0;
+}
 static inline robdd and_body68(robdd a, robdd b) {
   mt_metric_add(MT_AND_CALLS,1);
   if (allocation_failed68) return robdd_of_table(0);
@@ -266,6 +278,7 @@ static inline robdd and_body68(robdd a, robdd b) {
   struct mt_key key = mt_key_make(a,b,0); uint64_t hash=mt_key_hash(&key);
   robdd out;
   if (findInCacheAnd(&out, &key,hash)) return out;
+  if (!mt_binary_step(mt_current_context)) return false;
   /* Poll before expanding a cache miss, including computations that reduce
      entirely to constants and consequently never reach mt_intern. */
   mt_safe();
@@ -391,7 +404,8 @@ static robdd and_exists_body68(robdd a, robdd b) {
   struct mt_key key=mt_key_make(a,b,1); uint64_t hash=mt_key_hash(&key);
   robdd out;
   if (mt_cache_find_hashed(&key,hash,&out)) return out;
-  mt_safe(); /* expanded quantification; bounded cases above need no poll */
+  if (!mt_binary_step(mt_current_context)) return false;
+  mt_safe();
   robdd ta = a, fa = a, tb = b, fb = b;
   if (va == var) {
     ta = robdd_high(a.r.binary); fa = robdd_low(a.r.binary);

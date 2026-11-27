@@ -764,6 +764,26 @@ avant collecte. Pour reproduire le profil, utiliser
 l’essai de collecte à un tiers du budget natif.
 [Profil de référence](runs/guarded-pre-and-live-roots-v1/satellite/bdd-roots-profile.json) · [Profil avec collecte anticipée](runs/guarded-pre-and-live-roots-v1/satellite-early/bdd-roots-profile.json)
 
+Une reprise distingue l’effet du plafond natif et celui du GC OCaml.
+Le cgroup reste limité à 16 Gio et le délai à 900 s. Les trois variantes
+laissent C68MT déclencher ses collectes. Dans les variantes avec GC OCaml,
+un relevé peut demander une collecte lorsque la mémoire native atteint
+4 Gio. Sur l’un de ces relevés, le nombre de références OCaml passe de
+711 à 151 en 0,16 s et la taille de la table native reste identique.
+
+| Limite native | GC OCaml explicite | Résultat | Dernier tour annoncé | Pic cgroup |
+|---|---|---|---:|---:|
+| 8 Gio | Aucun | TIMEOUT | 4 416 | 8,58 Gio |
+| 12 Gio | Périodique sous pression | OUT_OF_MEMORY à 850 s | 3 904 | 16 Gio |
+| 8 Gio | Périodique sous pression | TIMEOUT | 4 432 | 8,80 Gio |
+
+Les deux variantes à 8 Gio enregistrent quatre collectes natives.
+Sur ce cas, la limite native de 8 Gio suffit à maintenir le processus
+sous le plafond. Les variantes restent accessibles pour les diagnostics
+avec `MCC_C68MT_NATIVE_LIMIT` et `MCC_C68MT_OCAML_GC=1`, en plus de
+`MCC_PROFILE_LIVE_ROOTS=1` pour le relevé périodique.
+[Comparaison du plafond natif et du GC OCaml](runs/satellite-native-budget-900s-v1/summary.json)
+
 ### Autres blocages observés dans les 13 reprises
 
 Sur TwoPhaseLocking, le profil BFS à 300 s cumule environ 291 s dans

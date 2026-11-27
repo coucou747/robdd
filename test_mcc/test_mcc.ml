@@ -49,7 +49,74 @@ let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
         assert(B.equals (S.pre ~source model state) (B.(&&&) source pred)))
         [model.initial;B.(&&&) reached (B.not' model.initial);state]) graph.states
  end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) relations) encodings) ["auto";"relation"]
+let test_loop_shortcuts padding =
+  let reservoir=32768 in
+  let base=[|"a",1;"b",0;"exit",0;"fuel",32;"used",0;"gate",1|] in
+  let places=Array.append base (Array.init padding (fun i -> "reserve" ^ string_of_int i,reservoir))
+    |> Array.map (fun (id,n) -> {Petri.id;initial=Z.of_int n}) in
+  let transition id pre post =
+    let arcs weights=List.map (fun (i,weight) -> i,Z.of_int weight) weights in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  (* The return transition reads a reserve that only an unrelated transition
+     can change. Its guard must survive composition through the shared slot. *)
+  let reserve_start=Array.length base in
+  let guard=if padding=0 then [] else [reserve_start,reservoir] in
+  let transitions=Array.append [|
+    transition "step" [0,1;3,1] [1,1;4,1];
+    transition "back" ((1,1)::guard) ((0,1)::guard);
+    transition "stop" [1,1] [2,1]
+  |] (Array.init padding (fun i ->
+    transition ("spend" ^ string_of_int i) [5,1;reserve_start+i,1] [])) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let explicit=Explicit.explore ~bound:(Z.of_int reservoir) net in
+  List.iter (fun (relation,temporaries,order) ->
+      let config={Config.defaults with workers=1;relation;temporaries;order;event_order="reverse"} in
+      let model=S.compile net config in
+      let expected=S.any (Array.to_list (Array.map (S.marking model) explicit.states)) in
+      let on_states states=assert(B.(equals f (states &&& not' expected))) in
+      let reached=S.explore ~on_states ~and_exists_bounded:B.and_exists_bounded model in
+      let deadlocks=S.any (Array.to_list (Array.mapi (fun i edges ->
+          if edges=[] then S.marking model explicit.states.(i) else B.f) explicit.edges)) in
+      assert(B.equals reached expected);
+      assert(B.equals (S.deadlocks model reached) deadlocks);
+      assert(model.metrics.shortcut_images>0);
+      let shortcut=List.find (fun (shortcut : S.loop_shortcut) ->
+          shortcut.transitions=["step";"back"]) model.metrics.loop_shortcuts in
+      assert(shortcut.max_repetitions>=16);
+      let state_bits=List.length model.vars in
+      let writes=Array.to_list model.events
+        |> List.filter (fun (event : S.event) -> List.mem event.id shortcut.transitions)
+        |> List.concat_map (fun (event : S.event) -> event.write_set)
+        |> List.sort_uniq Int.compare in
+      assert(shortcut.variables=state_bits+2*List.length writes);
+      if padding>0 then begin
+        assert(state_bits>85 && shortcut.variables<=256);
+        assert(Array.length model.fields.(reserve_start).current>0);
+        assert(Array.for_all (fun v -> not (List.mem v writes)) model.fields.(reserve_start).current);
+        let isolated={model with metrics=S.metrics ()} in
+        let image,powers,_=
+          match S.make_loop_shortcuts ~check:(fun () -> ())
+                  ~and_exists_bounded:B.and_exists_bounded isolated with
+          | [loop] -> loop
+          | _ -> failwith "expected one repeated loop" in
+        let initial=Petri.initial net in
+        let blocked=Petri.fire (Petri.transition net "spend0") initial in
+        let other=Petri.fire (Petri.transition net "spend1") initial in
+        let source=S.any (List.map (S.marking model) [initial;blocked;other]) in
+        let step=Petri.transition net "step" and back=Petri.transition net "back" in
+        let repeat marking =
+          List.fold_left (fun state () -> Petri.fire back (Petri.fire step state)) marking
+            (List.init shortcut.max_repetitions (fun _ -> ())) in
+        let expected=S.any (List.map (fun marking -> S.marking model (repeat marking)) [initial;other]) in
+        assert(B.equals (Option.get (image source (List.hd powers))) expected);
+        Printf.printf "Shared loop frames (%s, %s): %d state bits, %d composition variables\n"
+          relation order state_bits shortcut.variables
+      end)
+    ["local","auto","pnml";"local","shared","bit-interleaved";"global","auto","pnml"]
+
 let () =
+ test_loop_shortcuts 0;
+ test_loop_shortcuts 6;
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;
  let body="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><place id='d'/><transition id='ab'/><transition id='bc'/><transition id='cd'/><transition id='da'/><transition id='sink'/><arc id='a1' source='a' target='ab'/><arc id='a2' source='ab' target='b'/><arc id='a3' source='b' target='bc'/><arc id='a4' source='bc' target='c'/><arc id='a5' source='c' target='cd'/><arc id='a6' source='cd' target='d'/><arc id='a7' source='d' target='da'/><arc id='a8' source='da' target='a'/><arc id='a9' source='a' target='sink'/><toolspecific tool='nupn' version='1.1'><structure units='1' root='u' safe='true'><unit id='u'><places>a b c d</places><subunits/></unit></structure></toolspecific>" in
  temp (wrap body)(fun path->let net=Pnml.parse path in compare ~encodings:["binary";"one-hot";"nupn"] net Z.one;

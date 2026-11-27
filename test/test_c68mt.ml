@@ -75,7 +75,19 @@ let native_transforms () =
   Robdds.C68MT.collect ();
   assert (count [2;3;250;255] renamed = count [0;1;250;255] root)
 
+let bounded_and_exists () =
+  let open B in
+  let left=conj (List.init 30 (fun i -> equal_var (2*i) (2*i+1))) in
+  let right=conj (List.init 30 (fun i -> equal_var (2*i+1) (2*i+2))) in
+  let middle=VarsSet.from_list (List.init 30 (fun i -> 2*i+1)) in
+  assert(Option.is_none (and_exists_bounded ~work:1 middle left right));
+  let bounded=Option.get (and_exists_bounded ~work:10_000 middle left right) in
+  let expected=conj (List.init 30 (fun i -> equal_var (2*i) (2*i+2))) in
+  assert(equals bounded expected);
+  assert(equals (and_exists middle left right) expected)
+
 let () =
+  bounded_and_exists ();
   native_transforms ();
   test ();
   let worker=Domain.spawn test in test (); Domain.join worker;

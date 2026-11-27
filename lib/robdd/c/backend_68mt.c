@@ -88,12 +88,13 @@ static mt_bdd mt_run(struct mt_task *t) {
   mt_run_tasks(t,1); atomic_fetch_add(&mt.operations,1); return t->result;
 }
 struct mt_job { struct mt_context ctx; struct mt_task task; };
-static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t n,int op) {
+static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t n,int op,unsigned work) {
   mt_enter();
   mt_bdd left=*(const mt_bdd *)a,right=*(const mt_bdd *)b;
   if(op==2) { left=mt_not(left); right=mt_not(right); }
   unsigned va=left.i==binary ? robdd_var(left.r.binary) : 5, vb=right.i==binary ? robdd_var(right.r.binary) : 5;
   struct mt_context ctx; mt_context_init(&ctx,vars,n);
+  ctx.limited=work!=0; atomic_store(&ctx.remaining,work);
   if(op==1) mt_cache_context_prepare(1,&ctx);
   unsigned actual_op=op==2 ? 0 : (unsigned)op;
   struct mt_key key; mt_bdd out; int failed;
@@ -106,6 +107,7 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
     struct mt_job *job=mt_alloc(sizeof(*job));
     if(!job) { mt_leave(); return NULL; }
     mt_context_init(&job->ctx,vars,n);
+    job->ctx.limited=work!=0; atomic_store(&job->ctx.remaining,work);
     job->task=(struct mt_task){.a=left,.b=right,.op=actual_op,.ctx=&job->ctx};
     out=mt_run(&job->task); failed=atomic_load(&job->ctx.failed); mt_free(job);
   }
@@ -114,14 +116,18 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
   if(!failed) boxed=mt_box(out); else mt_unpin(out);
   mt_leave(); return boxed;
 }
-static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0); }
-static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2); }
-static void *mt_exists_native(const void *a,const void *b,const int *vars,size_t n) {
+static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0,0); }
+static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2,0); }
+void *backend_68mt_bounded_exists(const void *a,const void *b,const int *vars,size_t n,unsigned work) {
+  if(work && !n) return mt_binary_native(a,b,NULL,0,0,work);
   /* One external AndExists at a time; its workers never take this lock.
      Waiting outside mt_enter also keeps blocked callers out of the GC world. */
   pthread_mutex_lock(&mt.cache_context[0].entry_lock);
-  void *out=mt_binary_native(a,b,vars,n,1);
+  void *out=mt_binary_native(a,b,vars,n,1,work);
   pthread_mutex_unlock(&mt.cache_context[0].entry_lock); return out;
+}
+static void *mt_exists_native(const void *a,const void *b,const int *vars,size_t n) {
+  return backend_68mt_bounded_exists(a,b,vars,n,0);
 }
 static void *mt_multi_native(const void *const *values,size_t n) {
   /* C68's reducer takes an int and materializes compact robdd values. */

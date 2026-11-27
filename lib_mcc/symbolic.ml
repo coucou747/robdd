@@ -109,8 +109,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let paired_transfer pairs=transfer ~target_map:pairs pairs
   let pair_bits a b=List.combine (Array.to_list a) (Array.to_list b)
   let field_pairs field=pair_bits field.current field.next
-  type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float}
-  let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.}
+  type loop_shortcut={transitions:string list;max_repetitions:int;variables:int}
+  type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float;
+                mutable loop_shortcuts:loop_shortcut list;mutable shortcut_images:int}
+  let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;loop_shortcuts=[];shortcut_images=0}
   type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
   type model={preparation_timings:(string * float) list;event_groups:event array array;relation_partitions:(transfer * B.t) list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
   let le bits constant =
@@ -946,6 +948,112 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let before=Array.length model.explore_events and after=Array.length model.image_events in
     `Assoc["events_before",`Int before;"events_after",`Int after;"merged_events",`Int(before-after)]
 
+  let shortcut_node_limit=100_000
+  let shortcut_work_limit=100_000
+
+  let make_loop_shortcuts ~check ~and_exists_bounded model =
+    match model.reduction with
+    | None -> []
+    | Some reduction ->
+      match Loop_candidates.find ~check model.net reduction with
+      | [] -> []
+      | candidates ->
+        let events=Hashtbl.create (Array.length model.events) in
+        Array.iter (fun event -> Hashtbl.add events event.id event) model.events;
+        let limited set left right =
+          check ();
+          and_exists_bounded ~work:shortcut_work_limit set left right in
+        let keep_small = function
+          | Some diagram when count_nodes diagram<=shortcut_node_limit -> Some diagram
+          | _ -> None in
+        let build (candidate : Loop_candidates.t) =
+          let sequence=List.map (fun i ->
+              Hashtbl.find events model.net.transitions.(i).id) candidate.transitions in
+          (* A bit read without being written anywhere in the sequence keeps
+             the same index through every composition and image. *)
+          let writes=VarsSet.from_list (List.concat_map (fun event -> event.write_set) sequence) in
+          let variables=List.length model.vars + 2 * VarsSet.cardinal writes in
+          if variables > Config.variable_capacity Config.C68mt then None else begin
+            let offset=ref 0 in
+            let slots=List.map (fun v ->
+                let x= !offset in
+                if VarsSet.mem v writes then begin
+                  offset:=x+3;
+                  v,(x,x+1,x+2)
+                end else begin
+                  offset:=x+1;
+                  v,(x,x,x)
+                end) model.vars in
+            let map mapping=VarsMap.from_list (List.map mapping slots) in
+            let changed=List.filter (fun (_,(x,y,_)) -> x<>y) slots in
+            let changed_map mapping=VarsMap.from_list (List.map mapping changed) in
+            let old_to_first=map (fun (v,(x,_,_)) -> v,x) in
+            let old_to_second=map (fun (v,(_,y,_)) -> v,y) in
+            let to_later=VarsMap.from_list (List.concat_map (fun (_,(x,y,z)) -> [x,y;y,z]) changed) in
+            let third_to_second=changed_map (fun (_,(_,y,z)) -> z,y) in
+            let second_to_old=map (fun (v,(_,y,_)) -> y,v) in
+            let variable_set select=VarsSet.from_list (List.map (fun (_,slot) -> select slot) changed) in
+            let first=variable_set (fun (x,_,_) -> x) in
+            let middle=variable_set (fun (_,y,_) -> y) in
+            let compose a b =
+              limited middle a (rename_variables to_later b)
+              |> Option.map (rename_variables third_to_second)
+              |> keep_small in
+            let image states relation =
+              limited first (rename_variables old_to_first states) relation
+              |> Option.map (rename_variables second_to_old)
+              |> keep_small in
+            let relation_of_event event =
+              let written=VarsSet.from_list event.write_set in
+              let identity=all (List.filter_map (fun (v,(x,y,_)) ->
+                  if VarsSet.mem v written then None else Some (equal_var x y)) changed) in
+              let update=match event.update with
+                | Simple update ->
+                  limited VarsSet.empty (rename_variables old_to_first update.condition)
+                    (rename_variables old_to_second update.assigned)
+                | Local_relation movement ->
+                  let moved mapping v=Option.value ~default:v (VarsMap.find_opt v mapping) in
+                  let pairs=List.concat_map (fun (v,(x,y,_)) ->
+                      let source=moved movement.enter_source v in
+                      if VarsSet.mem v written then [source,x;moved movement.enter_target v,y]
+                      else [source,x]) slots in
+                  (* An event-local frame keeps touched source and target bits in
+                     order. Its guard and overflow use the stable source frame. *)
+                  let update=rename_variables (VarsMap.from_list pairs) event.relation in
+                  if model.config.relation<>"local" then Some update else
+                  let guard=rename_variables old_to_first event.guard in
+                  let no_overflow=rename_variables old_to_first (not' event.overflow) in
+                  Option.bind (limited VarsSet.empty guard no_overflow)
+                    (fun condition -> limited VarsSet.empty condition update) in
+              Option.bind update (fun relation -> limited VarsSet.empty relation identity)
+              |> keep_small in
+            let macro=match sequence with
+              | [] -> None
+              | first::rest ->
+                List.fold_left (fun left event ->
+                    Option.bind left (fun left ->
+                        Option.bind (relation_of_event event) (compose left)))
+                  (relation_of_event first) rest in
+            let rec powers acc left depth =
+              if depth>=candidate.power_count then acc else
+              match compose left left with
+              | Some next when not (equals next f || equals next left) ->
+                powers (next::acc) next (depth+1)
+              | _ -> acc in
+            match macro with
+            | Some relation when not (equals relation f) ->
+              let jumps=powers [relation] relation 1 in
+              if List.length jumps<2 then None else begin
+                let transitions=List.map (fun event -> event.id) sequence in
+                let shortcut={transitions;max_repetitions=1 lsl (List.length jumps-1);variables} in
+                model.metrics.loop_shortcuts<-shortcut::model.metrics.loop_shortcuts;
+                Some (image,jumps,ref false)
+              end
+            | _ -> None
+          end in
+        List.filter_map (fun candidate ->
+            try build candidate with Out_of_memory -> None) candidates
+
   let metrics_json model =
     let m=model.metrics in
     let simple=Array.fold_left(fun n e->match e.update with Simple _->n+1 | _->n)0 model.explore_events in
@@ -955,10 +1063,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "intermediate_node_seconds",`Float m.node_seconds;
       "simple_events",`Int simple;"relational_events",`Int(Array.length model.explore_events-simple);
       "event_groups",`Int(Array.length model.event_groups);
+      "loop_shortcut_images",`Int m.shortcut_images;
+      "loop_shortcut_variables",(match m.loop_shortcuts with
+          | [] -> `Null
+          | shortcuts -> `Int (List.fold_left (fun largest s -> max largest s.variables) 0 shortcuts));
+      "loop_shortcuts",`List(List.rev_map (fun shortcut ->
+          `Assoc["transitions",`List(List.map (fun id -> `String id) shortcut.transitions);
+                 "max_repetitions",`Int shortcut.max_repetitions;
+                 "variables",`Int shortcut.variables]) m.loop_shortcuts);
      "assignment_fusion",assignment_fusion_json model;
       "relation_groups",(match model.relation_partitions with None->`Null | Some groups->`Int(List.length groups))]
   let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ())
-      ?on_frontier ?on_bound_exceeded ?profile model =
+      ?on_frontier ?on_bound_exceeded ?profile ?and_exists_bounded model =
     let tick states=check();
       measure_bfs profile (fun p->p.overflow_checks) (fun()->check_overflow ?on_bound_exceeded model states);
       on_states states;observe model states in
@@ -1010,6 +1126,40 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       done; !reached
     | _->
       let reached=ref model.initial and frontier=ref model.initial in
+      let shortcuts=lazy (match and_exists_bounded with
+          | None -> []
+          | Some and_exists_bounded -> make_loop_shortcuts ~check ~and_exists_bounded model) in
+      let jump states =
+        let pending=List.filter (fun (_,_,used) -> not !used) (Lazy.force shortcuts) in
+        let small_frontier () =
+          try count_nodes states<=shortcut_node_limit with Out_of_memory -> false in
+        if pending=[] || not (small_frontier ()) then [] else
+        (* Try largest powers first. Queue the final endpoint of each chain
+           for ordinary exploration. Earlier endpoints can prove witnesses. *)
+        List.filter_map (fun (image,powers,used) ->
+            let current=ref states in
+            List.iter (fun power ->
+                model.metrics.shortcut_images<-model.metrics.shortcut_images+1;
+                let result=try image !current power with Out_of_memory -> None in
+                match result with
+                | Some next when not (equals next f || equals next !current) ->
+                  current:=next;
+                  used:=true;
+                  on_states next
+                | _ -> ()) powers;
+            if !used then Some !current else None) pending in
+      let add_shortcuts successors states =
+        match and_exists_bounded with
+        | None -> successors
+        | Some bounded ->
+          List.fold_left (fun successors endpoint ->
+              check ();
+              try
+                match bounded ~work:shortcut_work_limit VarsSet.empty
+                        (not' successors) (not' endpoint) with
+                | Some complement -> not' complement
+                | None -> successors
+              with Out_of_memory -> successors) successors (jump states) in
       while not(equals !frontier f) do
         round();tick !frontier;
         Option.iter(fun sample->sample !reached !frontier)on_frontier;
@@ -1017,6 +1167,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let successors=match model.reduction with
           | None->post ?profile model source
           | Some _->post_valid ?profile model source in
+        let successors=
+          if model.metrics.rounds<=4 || model.metrics.rounds mod 32=0 then
+            add_shortcuts successors !frontier
+          else successors in
         let next=measure_bfs profile (fun p->p.frontier_filter) (fun()->successors &&& not' !reached) in
         reached:=measure_bfs profile (fun p->p.unions) (fun()-> !reached ||| next);
         frontier:=next
