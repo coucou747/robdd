@@ -794,6 +794,72 @@ SatelliteMemory avait déjà subi un arrêt mémoire en exploration lors
 de la campagne de 16 h.
 [Essai chaining](runs/two-phase-chaining-240s-v1/result.json) · [Historique de Murphy](runs/autostrat-retries-1h-v1/trial-00020/bound-history.json) · [Arrêt mémoire de SatelliteMemory](runs/autostrat-2026-16h-v1/trial-00553/result.json)
 
+### Écarter un blocage avec un invariant certifié
+
+Pour `ReachabilityDeadlock`, une transition dont la garde dépend d'une
+seule place après prise en compte des constantes donne, à tout blocage
+éventuel, une borne supérieure sur cette place. Le solveur confronte ces
+bornes aux équations de conservation. Une contradiction établit le
+verdict `false` avant la compilation ROBDD. Si la preuve est
+inconclusive, le BFS cherche les blocages accessibles.
+
+Sur SatelliteMemory-PT-X65535Y2048, l'absence de tir de `t4` et de
+`t9` imposerait `p11 = p5 = 0`, en contradiction avec `p5 + p11 = 1`.
+Le verdict est obtenu en 16 ms dans le solveur, contre un timeout au rejeu
+de 25 s. Le rapport contient l'équation et les transitions utilisées.
+[Résultat](runs/certified-deadlock-cover-v1/result.json) · [Rejeu avant optimisation](runs/loop-refill-corpus-probe-v1/deadlock/result.json)
+
+### Comptage combinatoire des anneaux à transferts de paires
+
+Pour `StateSpace --auto-strat`, le moteur reconnaît, d'après les arcs,
+un anneau orienté de blocs à trois places. Les deux transitions locales
+font varier l'écart entre les compteurs, tandis que les transferts
+déplacent une paire de jetons en préservant cet écart. La preuve exige
+des totaux locaux initialement pairs ainsi qu'un marquage local
+depuis lequel on peut équilibrer les deux compteurs. Elle vérifie aussi
+l'ensemble des transitions et la connexion de l'anneau.
+
+Dans un bloc, si les compteurs sont `a` et `b`, on note
+`n = (a + b) / 2` et `h = a - n`. La somme `N` des `n` est conservée.
+Un marquage accessible vérifie `n ≥ |h|` et la somme des parties
+négatives de `h` est au plus `N - 2`. En effet, après un tir qui
+augmente cette somme, le compteur `a` du bloc concerné vaut encore au
+moins deux. Réciproquement, depuis l'équilibre `h = 0`, on fixe les
+écarts négatifs en allouant d'abord deux paires de marge, puis les écarts
+positifs. Les transferts dirigés redistribuent le surplus de paires à
+écarts fixés.
+
+Le calcul dénombre ces marquages par des sommes de coefficients
+binomiaux. Un blocage exige `n = |h|` et `h ≤ 1` dans chaque bloc.
+Les sommes utilisent les entiers exacts et parcourent les blocs.
+Si le réseau ne satisfait pas les hypothèses, l'autostrat choisit un profil
+symbolique. Le rapport indique
+`auto_strategy.reason = paired_transfer_ring` et contient le nombre de
+blocs et de paires dans le certificat.
+
+Sur PGCD-PT-D05N025, le lanceur obtient **1 585 536 525 017 640 états
+et 1 245 836 blocages** en environ **35 ms**. Le modèle D02N005 concorde
+avec l'exploration explicite.
+[Résultat](runs/paired-transfer-ring-engine-v1/D05N025/result.json) · [Preuve de comptage](runs/pgcd-rotation-ab-v1/D05N025/full-rotation-900s/counting-proof.md)
+
+### Quotient par compteurs pour la mémoire partagée colorée
+
+Pour `LTLCardinality`, l'importeur reconnaît un protocole de mémoire
+partagée dont le bus autorise un seul accès externe à la fois. Il vérifie
+les domaines, les marquages, les arcs et les gardes, indépendamment des
+identifiants. Le quotient compte les processeurs ordinaires dans chaque
+phase et distingue la phase du propriétaire de la mémoire empruntée.
+Les pas et les sommes de jetons observées dans les propriétés sont
+préservés. Le rapport identifie cette conversion par
+`shared_memory_quotient`. Le modèle et les propriétés convertis servent
+à relire les témoins et les statistiques du quotient. Les autres examens
+et les réseaux dont la structure diffère suivent l'import habituel.
+
+Sur SharedMemory-5, les 16 verdicts et les successeurs après projection
+concordent avec le dépliage. Sur SharedMemory-100000, l'import intégré
+atteint l'exploration et expire à 120 s avec un pic de 1,3 Gio.
+[Validation du quotient](runs/colored-unfolder-memory-diagnosis-v1/summary.json) · [Essai du moteur](runs/shared-memory-quotient-engine-v1/summary.json)
+
 ## Quoi faire ensuite ?
 
 1. **Rejouer en priorité les dépassements mémoire sous 16 Gio.** Le

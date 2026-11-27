@@ -12,8 +12,8 @@ let inspect_auto_strat ?properties ?(bound_history=[]) path config =
    let net=Pnml.parse path in
    let select floors =
      check();
-     let profile,plan,reason=Auto_strategy.prepare ~check ?floor_bounds:floors net config in
-     Auto_strategy.describe profile plan reason in
+     Auto_strategy.select ~check ?floor_bounds:floors net {config with auto_strat=true}
+     |> Auto_strategy.describe_selection in
    let first=select None in
    let floors=initial_floors net config in
    let open Yojson.Safe.Util in
@@ -147,8 +147,14 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let proof_start=Unix.gettimeofday() in
    if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
      progress "properties" (Some "stable_marking_witnesses");
-   match Lazy.force stable_witnesses,plan with
-   | Some witnesses,_ ->
+   let deadlock_proof=match plan with
+     | Symbolic.Reduced(reduction,_,_) when config.exam="ReachabilityDeadlock"
+          && not config.diagnostics && config.bounds="certified" ->
+       progress "properties" (Some "certified_deadlock_cover");
+       Deadlock_proof.prove ~check net reduction
+     | _ -> None in
+   match Lazy.force stable_witnesses,deadlock_proof,plan with
+   | Some witnesses,_,_ ->
      check();
      let certificate=List.mapi(fun group path->
        `Assoc["group",`Int group;"transitions",`List(List.map (fun id->`String id) path)])witnesses in
@@ -160,7 +166,19 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        "trace",`Null;
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
          "solve",`Float 0.;"properties",`Float(Unix.gettimeofday()-.proof_start);"count_exact",`Float 0.]]))
-   | None,Symbolic.Reduced(reduction,layout,stages)
+   | None,Some proof,Symbolic.Reduced(_,layout,stages) ->
+     let finished=Unix.gettimeofday() in
+     check();
+     with_history (`Assoc(selection @ [
+       "implementation",`Null;"states",`Null;"deadlocks",`String "0";"nodes",`Null;
+       "verdicts",`Assoc["deadlock",`Bool false];"reachability_complete",`Bool false;
+       "proof",Deadlock_proof.to_json net proof;"trace",`Null;
+       "variables",`Int(Z.to_int layout.required);
+       "state_variables",`Int(Z.to_int layout.state);
+       "preparation",`Assoc(List.rev_map(fun (name,seconds)->name,`Float seconds)stages);
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
+         "solve",`Float 0.;"properties",`Float(finished-.proof_start);"count_exact",`Float 0.]]))
+   | None,None,Symbolic.Reduced(reduction,layout,stages)
      when config.exam="OneSafe" && generic_formula=None && not config.diagnostics
           && Reduction.one_safe reduction ->
      progress "properties" (Some "certified_place_bounds");
@@ -457,25 +475,36 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let rec attempt floors =
      progress "prepare" None;
      let prepare_progress step=progress "prepare" (Some step) in
-     let profile,plan,selection=
-       if config.auto_strat then begin
-         prepare_progress "auto_strategy";
-         let profile,plan,reason=Auto_strategy.prepare ~check ~progress:prepare_progress
-           ?floor_bounds:floors net config in
-         let choice=Auto_strategy.describe profile plan reason in
+     if config.auto_strat then prepare_progress "auto_strategy";
+     let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors net config in
+     let selection=if config.auto_strat then begin
+         let choice=Auto_strategy.describe_selection selected in
          strategy_history:=choice::!strategy_history;
          persist "auto-strategy-history.json" (strategy_history_json());
-         profile,plan,["auto_strategy",choice]
-       end else
-         config,Symbolic.prepare ~check ~progress:prepare_progress ?floor_bounds:floors net config,[] in
-     let backend=Config.backend (Symbolic.required_variables plan) in
+         ["auto_strategy",choice]
+       end else [] in
      let report ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
      if config.auto_strat then report "prepare" (Some "strategy_selected");
-     try solve profile ~selection ~progress:report backend plan with Bound.Overflow witness->
-       let next=expand_bounds profile (Option.value ~default:(initial_floors net config) floors) witness in
-       Gc.full_major();Gc.full_major();
-       if backend=Config.C68mt then Robdds.C68MT.collect();
-       attempt(Some next)
+     match selected with
+     | Auto_strategy.Combinatorial(_,ring) ->
+       let counting=Unix.gettimeofday() in
+       report "count_exact" (Some "paired_transfer_ring");
+       let states,deadlocks=Paired_transfer_ring.count ~check ring in
+       check();
+       with_history (`Assoc(selection @ [
+         "implementation",`String "combinatorial";"states",`String(Z.to_string states);
+         "deadlocks",`String(Z.to_string deadlocks);"verdicts",`Assoc[];
+         "reachability_complete",`Bool true;"proof",Paired_transfer_ring.proof ring;
+         "trace",`Null;"nodes",`Null;"variables",`Null;
+         "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(counting-.parsed);
+           "solve",`Float 0.;"properties",`Float 0.;"count_exact",`Float(Unix.gettimeofday()-.counting)]]))
+     | Auto_strategy.Symbolic_plan(profile,plan,_) ->
+       let backend=Config.backend (Symbolic.required_variables plan) in
+       try solve profile ~selection ~progress:report backend plan with Bound.Overflow witness->
+         let next=expand_bounds profile (Option.value ~default:(initial_floors net config) floors) witness in
+         Gc.full_major();Gc.full_major();
+         if backend=Config.C68mt then Robdds.C68MT.collect();
+         attempt(Some next)
    in
    (try attempt None with
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))

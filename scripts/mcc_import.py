@@ -3,6 +3,7 @@
 import errno,hashlib,json,os,pathlib,shutil,subprocess,sys,time,xml.etree.ElementTree as ET
 
 from mcc_data import atomic
+import mcc_shared_memory
 class Unsupported(Exception):pass
 def tag(n):return n.tag.rsplit('}',1)[-1]
 def digest(path):
@@ -117,6 +118,19 @@ def generic_property(exam,maps,ptnet):
     result.set('xmlns','http://mcc.lip6.fr/')
     return ET.ElementTree(result)
 
+def save_artifacts(directory, run_dir, provenance):
+    artifact=pathlib.Path(run_dir)/'unfolding';artifact.mkdir(parents=True,exist_ok=True)
+    for p in directory.iterdir():
+        if p.is_file() and p.name!='conversion.json':
+            target=artifact/p.name
+            try:
+                os.link(p,target)
+            except OSError as error:
+                if error.errno not in (errno.EXDEV,errno.EEXIST):
+                    raise
+                shutil.copy2(p,target)
+    (artifact/'command.json').write_text(json.dumps(provenance,indent=2))
+
 def convert(path,properties,exam,out):
     started = time.monotonic()
     run_dir = os.environ.get('MCC_RUN_DIR')
@@ -142,6 +156,23 @@ def convert(path,properties,exam,out):
         certified=bool(original and pt and original['sha256']==digest(source) and pt['sha256']==digest(counterpart) and original['provenance']==pt['provenance'])
     if certified and not generic and not properties and marker.exists() and marker.read_text().strip()=='TRUE' and counterpart and counterpart.exists():
         return dict(status='SOLVED',model=str(counterpart),properties=None,conversion=dict(kind='official-pt',model_sha256=digest(counterpart)))
+    if exam=='LTLCardinality' and properties:
+        quotient=mcc_shared_memory.quotient(root,properties)
+        if quotient is not None:
+            progress('colored_quotient')
+            processors,ptnet,formulas,mapping=quotient
+            model,prop_output=directory/'model.pnml',directory/'properties.xml'
+            ptnet.write(model,encoding='utf-8',xml_declaration=True)
+            formulas.write(prop_output,encoding='utf-8',xml_declaration=True)
+            mapping_path=directory/'mapping.json'
+            mapping_path.write_text(json.dumps(mapping,indent=2))
+            conversion=dict(kind='shared_memory_quotient',processors=processors,
+                            model_sha256=digest(model),properties_sha256=digest(prop_output),
+                            mapping_sha256=digest(mapping_path))
+            if run_dir:
+                progress('colored_artifacts')
+                save_artifacts(directory,run_dir,dict(source_sha256=digest(source),conversion=conversion))
+            return dict(status='SOLVED',model=str(model),properties=str(prop_output),conversion=conversion)
     lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['unfolder'];command=os.environ.get('MCC_UNFOLDER','mcc-unfold')
     resolved=shutil.which(command)
     if not resolved:raise Unsupported('pinned dalzilio/mcc 2.0.0 converter unavailable')
@@ -180,17 +211,8 @@ def convert(path,properties,exam,out):
         json.dump(maps, output, indent=2)
     if run_dir:
         progress('colored_artifacts')
-        artifact=pathlib.Path(run_dir)/'unfolding';artifact.mkdir(parents=True,exist_ok=True)
-        for p in directory.iterdir():
-            if p.is_file() and p.name!='conversion.json':
-                target = artifact / p.name
-                try:
-                    os.link(p, target)
-                except OSError as error:
-                    if error.errno not in (errno.EXDEV, errno.EEXIST):
-                        raise
-                    shutil.copy2(p, target)
-        (artifact/'command.json').write_text(json.dumps(dict(argv=[resolved,'pnml','--properties','-i',str(source),'-o','-'],source_sha256=digest(source),binary_sha256=digest(resolved)),indent=2))
+        save_artifacts(directory,run_dir,dict(argv=[resolved,'pnml','--properties','-i',str(source),'-o','-'],
+                                               source_sha256=digest(source),binary_sha256=digest(resolved)))
     return dict(status='SOLVED',model=str(model),properties=str(prop_output) if prop_output else None,generic_exam=exam if generic else None,conversion=dict(kind='dalzilio/mcc',version='2.0.0',binary_sha256=digest(resolved),model_sha256=digest(model),mapping_sha256=digest(directory/'mapping.json'),properties_sha256=digest(prop_output) if prop_output else None,generic_exam=exam if generic else None))
 if __name__=='__main__':
     try:print(json.dumps(convert(sys.argv[1],None if sys.argv[2]=='-' else sys.argv[2],sys.argv[3],sys.argv[4])))

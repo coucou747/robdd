@@ -78,3 +78,27 @@ let describe profile plan reason =
   `Assoc["reason",`String reason;"options",Config.to_json profile;
     "variables",`Int(Z.to_int required);
     "implementation",`String(Config.backend_name backend)]
+
+type selection =
+  | Symbolic_plan of Config.t * Symbolic.plan * string
+  | Combinatorial of Config.t * Paired_transfer_ring.t
+
+let select ~check ?progress ?floor_bounds net (config : Config.t) =
+  if not config.auto_strat then
+    Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds net config,"manual")
+  else
+    let ring=
+      if config.exam="StateSpace" && config.bounds="certified" && not config.diagnostics
+         && Option.is_none floor_bounds then Paired_transfer_ring.detect ~check net
+      else None in
+    match ring with
+    | Some ring -> Combinatorial(config,ring)
+    | None ->
+      let profile,plan,reason=prepare ~check ?progress ?floor_bounds net config in
+      Symbolic_plan(profile,plan,reason)
+
+let describe_selection = function
+  | Symbolic_plan(profile,plan,reason) -> describe profile plan reason
+  | Combinatorial(config,_) ->
+    `Assoc["reason",`String "paired_transfer_ring";"implementation",`String "combinatorial";
+           "variables",`Null;"options",Config.to_json config]

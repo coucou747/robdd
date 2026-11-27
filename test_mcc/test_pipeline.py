@@ -199,6 +199,48 @@ class Pipeline(unittest.TestCase):
   big=ET.fromstring('<net><page><place id="a"><initialMarking><text>9223372036854775808</text></initialMarking></place><place id="b"><initialMarking><text>1</text></initialMarking></place></page></net>')
   query=importer.generic_property('StableMarking',{'places':{'p':['a','b']},'transitions':{}},big)
   self.assertEqual([n.text for n in query.getroot().iter('integer-constant')],['9223372036854775809']*2)
+ def test_shared_memory_quotient_import(self):
+  source=pathlib.Path(FIXTURE).with_name('shared-memory-col.pnml')
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory)
+   model=root/'renamed.pnml'
+   properties=root/'LTLCardinality.xml'
+   output=root/'converted'
+   output.mkdir()
+   tree=ET.parse(source)
+   renamed={n.get('id'):f'v{i}' for i,n in enumerate(tree.getroot().iter()) if n.get('id')}
+   for element in tree.getroot().iter():
+    for key in ('id','source','target','declaration','refvariable'):
+     if element.get(key) in renamed:element.set(key,renamed[element.get(key)])
+   tree.write(model,encoding='utf-8')
+   formula=('<property-set><property><id>total</id><formula><all-paths><globally><integer-le>'
+            f'<tokens-count><place>{renamed["Memory"]}</place><place>{renamed["Ext_Bus"]}</place></tokens-count>'
+            '<integer-constant>6</integer-constant></integer-le></globally></all-paths></formula>'
+            '</property></property-set>')
+   properties.write_text(formula)
+   with contextlib.chdir(source.parents[2]), mock.patch.object(importer.shutil,'which',return_value=None):
+    result=importer.convert(model,properties,'LTLCardinality',output)
+    self.assertEqual(result['conversion']['kind'],'shared_memory_quotient')
+    self.assertEqual(result['conversion']['processors'],5)
+    rewritten=ET.parse(result['properties']).findall('.//tokens-count/place')
+    self.assertEqual([p.text for p in rewritten],['memory_base','free','free'])
+    quotient=json.loads(subprocess.check_output(
+        [EXE,'--child',result['model'],'--exam','StateSpace','--strategy','explicit']))['result']
+    self.assertEqual((quotient['states'],quotient['deadlocks']),('51','0'))
+    # The quotient is for observations by sums. Full-state counting and
+    # fireability atoms must use the regular importer.
+    with self.assertRaisesRegex(importer.Unsupported,'converter unavailable'):
+     importer.convert(model,None,'StateSpace',output)
+    properties.write_text('<property-set><property><formula><is-fireable><transition>t</transition>'
+                          '</is-fireable></formula></property></property-set>')
+    with self.assertRaisesRegex(importer.Unsupported,'converter unavailable'):
+     importer.convert(model,properties,'LTLCardinality',output)
+    properties.write_text(formula)
+    different_guard=tree.find('.//{*}inequality')
+    different_guard.tag=different_guard.tag.replace('inequality','equality')
+    tree.write(model,encoding='utf-8')
+    with self.assertRaisesRegex(importer.Unsupported,'converter unavailable'):
+     importer.convert(model,properties,'LTLCardinality',output)
  def test_hoa(self):
   aut=ltl.hoa('''HOA: v1
 States: 2
@@ -275,6 +317,120 @@ State: 1
   full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
   self.assertTrue(full['reachability_complete'])
   self.assertEqual(full['verdicts'],early['verdicts'])
+ def test_certified_deadlock_cover(self):
+  args=[EXE,'--child',FIXTURE,'--exam','ReachabilityDeadlock','--auto-strat','--workers','1']
+  early=json.loads(subprocess.check_output(args))['result']
+  self.assertEqual(early['verdicts'],{'deadlock':False})
+  self.assertEqual(early['proof']['kind'],'certified_deadlock_cover')
+  self.assertEqual(early['deadlocks'],'0')
+  self.assertFalse(early['reachability_complete'])
+  full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
+  self.assertEqual(full['verdicts'],early['verdicts'])
+  self.assertTrue(full['reachability_complete'])
+
+  with tempfile.TemporaryDirectory() as directory:
+   model=pathlib.Path(directory,'deadlock.pnml')
+   args[2]=str(model)
+   fixture=pathlib.Path(FIXTURE).read_text()
+   two='<inscription><text>2</text></inscription>'
+   weighted=fixture.replace('<arc id="b" source="go" target="q"/>',
+                            f'<arc id="b" source="go" target="q">{two}</arc>')
+   weighted=weighted.replace('<arc id="c" source="q" target="back"/>',
+                             f'<arc id="c" source="q" target="back">{two}</arc>')
+   model.write_text(weighted)
+   result=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(result['verdicts'],{'deadlock':False})
+   self.assertEqual(result['proof']['kind'],'certified_deadlock_cover')
+   self.assertFalse(result['reachability_complete'])
+
+   # The return guard now requires both places of a conserved one-token sum.
+   blocked=fixture.replace('</page>',
+                           '<arc id="extra-in" source="p" target="back"/>'
+                           '<arc id="extra-out" source="back" target="p"/></page>')
+   model.write_text(blocked)
+   result=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(result['verdicts'],{'deadlock':True})
+   self.assertNotIn('proof',result)
+   self.assertTrue(result['reachability_complete'])
+   self.assertEqual(result['trace']['transitions'],['go'])
+
+   # An explicit encoding cap still rejects a firing that exceeds it.
+   model.write_text(weighted)
+   capped=subprocess.run(args+['--bound','1'],capture_output=True,text=True)
+   self.assertEqual(json.loads(capped.stdout)['status'],'BOUND_EXCEEDED')
+ def test_paired_transfer_ring(self):
+  def ring(markings, *, stronger_guard=False, successors=None):
+   doc=ET.Element('pnml')
+   net=ET.SubElement(doc,'net',id='test',type='http://www.pnml.org/version-2009/grammar/ptnet')
+   page=ET.SubElement(net,'page',id='page')
+   m=len(markings)
+   rings=[(f'z{i}',f'a{i}',f'q{i}') for i in range(m)]
+   for i in reversed(range(m)):
+    a,b=markings[i]
+    for place,tokens in zip(rings[i],(a,b,a)):
+     node=ET.SubElement(page,'place',id=place)
+     ET.SubElement(ET.SubElement(node,'initialMarking'),'text').text=str(tokens)
+   arcs=0
+   def transition(tid,pre,post):
+    nonlocal arcs
+    ET.SubElement(page,'transition',id=tid)
+    for source,target,weight in ([(p,tid,w) for p,w in pre]+[(tid,p,w) for p,w in post]):
+     arcs+=1
+     arc=ET.SubElement(page,'arc',id=f'edge-{arcs}',source=source,target=target)
+     ET.SubElement(ET.SubElement(arc,'inscription'),'text').text=str(weight)
+   for i in reversed(range(m)):
+    a,b,copy=rings[i]
+    destination=rings[successors[i] if successors is not None else (i+1)%m]
+    transition(f'move{i}',[(p,1) for p in rings[i]],[(p,1) for p in destination])
+    guard=4 if stronger_guard and i==0 else 3
+    transition(f'down{i}',[(copy,1),(a,guard)],[(b,1),(a,guard-1)])
+    transition(f'up{i}',[(b,1),(a,1)],[(copy,1),(a,2)])
+   return ET.tostring(doc,encoding='unicode')
+
+  with tempfile.TemporaryDirectory() as directory:
+   path=pathlib.Path(directory,'renamed-ring.pnml')
+   args=[EXE,'--child',str(path),'--exam','StateSpace','--workers','1']
+   def compare(markings,selected,**kwargs):
+    path.write_text(ring(markings,**kwargs))
+    automatic=json.loads(subprocess.check_output(args+['--auto-strat']))['result']
+    explicit=json.loads(subprocess.check_output(args+['--strategy','explicit']))['result']
+    self.assertEqual((automatic['states'],automatic['deadlocks']),
+                     (explicit['states'],explicit['deadlocks']))
+    self.assertEqual(automatic['auto_strategy']['reason']=='paired_transfer_ring',selected)
+    return automatic
+
+   compare([(1,1),(1,1)],True)
+   compare([(1,1)]*4,True)
+   counts=compare([(1,5),(2,4),(1,3)],True)
+   self.assertTrue(counts['reachability_complete'])
+   self.assertIsNone(counts['nodes'])
+   self.assertEqual(counts['implementation'],'combinatorial')
+   choice=counts['auto_strategy']
+   self.assertEqual(choice['options']['auto-strat'],'true')
+   for command in ('--analyze','--inspect-auto-strat'):
+    report=json.loads(subprocess.check_output([EXE,command,str(path),'--auto-strat','--workers','1']))
+    described=(report['auto_strategy'] if command=='--analyze'
+               else report['auto_strategy_history'][-1])
+    self.assertEqual(described,choice)
+   diagnostic=json.loads(subprocess.check_output(args+['--auto-strat','--diagnostics','true']))['result']
+   self.assertNotEqual(diagnostic['implementation'],'combinatorial')
+   self.assertEqual(diagnostic['states'],counts['states'])
+   capped=subprocess.run(args+['--auto-strat','--bound','1'],capture_output=True,text=True)
+   self.assertEqual(json.loads(capped.stdout)['status'],'BOUND_EXCEEDED')
+
+   compare([(1,3)]*3,False,stronger_guard=True)
+   compare([(1,1)]*4,False,successors=[1,0,3,2])
+   compare([(1,2)]*3,False)
+
+   # The counting cost does not grow with the number of tokens.
+   n=10**100
+   path.write_text(ring([(1,2*n-3),(1,1)]))
+   huge=json.loads(subprocess.check_output(args+['--auto-strat']))['result']
+   from math import comb
+   expected=sum(comb(2,j)*comb(n+3-j,3) for j in range(3))-(n+1)-2-2*n
+   self.assertEqual(huge['implementation'],'combinatorial')
+   self.assertEqual(int(huge['states']),expected)
+   self.assertEqual(huge['deadlocks'],'0')
  def test_auto_strategy_cli(self):
   analyzed=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE,'--auto-strat','--workers','1']))
   solved=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--auto-strat','--workers','1']))
