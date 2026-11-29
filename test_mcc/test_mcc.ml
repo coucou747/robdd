@@ -511,6 +511,32 @@ let () =
  print_endline "Local relations reuse scratch bits and preserve images and preimages across events"
 
 let () =
+ let places=Array.map(fun (id,n)->{Petri.id;initial=Z.of_int n})
+     [|"idle",1;"busy",0;"stock",3;"used",0|] in
+ let make_transition name pre post =
+   let unit_arcs=List.map(fun p->p,Z.one) in
+   Petri.Arcs.transition name (unit_arcs pre) (unit_arcs post) in
+ let transitions=[|make_transition "work" [0;2] [1;3];make_transition "return" [1] [0]|] in
+ let net=Petri.{places;transitions;metadata=[]} in
+ let graph=Explicit.explore ~bound:(Z.of_int 3) net in
+ List.iter(fun order->
+     let config={Config.defaults with order;temporaries="shared";workers=1} in
+     let model=S.compile net config in
+     assert((match model.events.(0).update with S.Mixed _->true | _->false));
+     let markings=Array.map(S.marking model)graph.states in
+     let reached=S.any(Array.to_list markings) in
+     assert(B.equals reached (S.explore model));
+     Array.iteri(fun i marking->
+         let successors=List.map(fun (_,j)->markings.(j))graph.edges.(i) |> S.any in
+         let predecessors=Array.to_list(Array.mapi(fun j edges->
+             if List.exists(fun (_,k)->k=i)edges then markings.(j) else B.f)graph.edges)
+             |> S.any in
+         assert(B.equals successors (S.post model marking));
+         assert(B.equals predecessors (S.pre ~source:reached model marking)))markings)
+   ["pnml";"bit-interleaved"];
+ print_endline "Mixed local updates preserve constant targets, forward images and guarded preimages"
+
+let () =
  let net={Petri.places=[|{id="stock";initial=Z.of_int 3};{id="empty";initial=Z.zero}|];
   transitions=[|Petri.transition_of_arrays "drain" [|Z.one;Z.zero|] [|Z.zero;Z.zero|];
                 Petri.transition_of_arrays "empty-drain" [|Z.zero;Z.one|] [|Z.zero;Z.zero|]|];metadata=[]} in

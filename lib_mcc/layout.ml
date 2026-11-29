@@ -32,6 +32,9 @@ let groups_by_place places (groups:Reduction.group array) =
  Array.iteri(fun gi group->Array.iter(fun place->index.(place)<-gi)group.Reduction.places)groups;
  index
 
+let relational_groups assignments =
+ List.filter_map(fun (group,value)->if Option.is_none value then Some group else None)assignments
+
 let make ?(check=(fun()->())) net config reduction =
  let groups=reduction.Reduction.groups in
  let compact=config.Config.representation="auto" && config.relation="local" in
@@ -47,11 +50,12 @@ let make ?(check=(fun()->())) net config reduction =
  let state=Array.fold_left Z.add Z.zero widths_z in
  let copied=Array.make(Array.length groups)(not compact) in
  let relational_events=ref 0 and shared=ref Z.zero in
- Array.iteri(fun t row->if List.exists(fun (_,value)->Option.is_none value)row then begin
-   incr relational_events;
-   let width=List.fold_left(fun n group->copied.(group)<-true;Z.add n widths_z.(group))Z.zero affected.(t) in
-   shared:=Z.max !shared width
- end)assignments;
+ Array.iter(fun row->match relational_groups row with
+   | []->()
+   | changed->
+     incr relational_events;
+     let width=List.fold_left(fun n group->copied.(group)<-true;Z.add n widths_z.(group))Z.zero changed in
+     shared:=Z.max !shared width)assignments;
  let dedicated=Array.fold_left Z.add Z.zero
    (Array.mapi(fun group width->if copied.(group) then width else Z.zero)widths_z) in
  (* Each shared relation may retain maps for the entire state. Above the

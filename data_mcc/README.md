@@ -370,11 +370,12 @@ quand ses variations préservent un reste constant. Le choix des pivots
 peut garder une place dont la reconstruction rendrait une garde coûteuse,
 à taille ROBDD au plus égale.
 
-Une transition dont les valeurs écrites sont déterminées par sa garde
-utilise une affectation directe. Les autres obtiennent un cadre local,
-avec un bit temporaire à côté de chaque bit d’état modifié. Les cadres
-partagent les mêmes emplacements de travail entre transitions. Le nombre
-de temporaires dépend ainsi de la plus large écriture simultanée.
+Chaque champ dont la valeur finale est déterminée utilise une
+affectation directe, y compris dans une transition qui modifie aussi
+des compteurs par une relation. Le cadre local réserve des bits
+temporaires aux seuls champs dont la valeur finale dépend de
+l’ancienne. Les cadres partagent les mêmes emplacements de travail
+entre transitions quand le layout le permet.
 Pour chaque tour de BFS, le moteur calcule les successeurs de la frontière,
 réunit ces images et retire les états déjà atteints. La frontière vide
 établit le point fixe, puis `StateSpace` compte les affectations exactement.

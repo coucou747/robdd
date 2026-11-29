@@ -97,7 +97,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type transfer={source:VarsSet.t;target:VarsSet.t;
                  enter_source:int VarsMap.t;leave_source:int VarsMap.t;
                  enter_target:int VarsMap.t;leave_target:int VarsMap.t}
-  type local_update=Simple of simple_update | Local_relation of transfer
+  type mixed_update={movement:transfer;project_source:VarsSet.t;project_target:VarsSet.t;fixed_values:B.t}
+  type local_update=Simple of simple_update | Local_relation of transfer | Mixed of mixed_update
   let renamings pairs =
     let changed=List.filter(fun (before,after)->before<>after)pairs in
     VarsMap.from_list changed,VarsMap.from_list(List.map(fun (before,after)->after,before)changed)
@@ -531,26 +532,28 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let predicates=time_event "guard_predicates" (fun()->
         List.map(fun (i,pre)->not'(place_le i (Z.pred pre)))tr.pre) in
       let guard=time_event "guard_conjunction" (fun()->all predicates) in
-      let simple=layout.compact && List.for_all(fun (_,value)->Option.is_some value)layout.assignments.(ti) in
       let changed=layout.affected.(ti) in
+      let assignments=layout.assignments.(ti) in
+      let relational=if layout.compact then Layout.relational_groups assignments else changed in
       let affected=List.concat_map(fun gi->Array.to_list groups.(gi).places)changed in
       let overflow=time_event "overflow" (fun()->guard &&& any(List.filter_map(fun (i,delta)->
         if Z.sign delta>0 && not reduction.invariant_bounds.(i) then Some(not'(place_le i (Z.sub reduction.bounds.(i)delta)))
         else None)tr.delta)) in
       let read_support=List.concat_map(fun i->token_support.(i))(Petri.Arcs.touched tr) |> unique in
       let update,assignment_key,write_set,relation=time_event "update_relation" (fun()->
-        if simple then begin
-          let key=List.map(fun (gi,assignment)->gi,Option.get assignment)layout.assignments.(ti) in
-          let assignments=List.concat_map(fun (gi,assignment)->match assignment with
+        let key=List.filter_map(fun (gi,assignment)->Option.map(fun value->gi,value)assignment)assignments in
+        let assigned_values ()=
+          let bindings=List.concat_map(fun (gi,assignment)->match assignment with
             | Layout.Values values->List.map(fun (i,n)->fields.(i).current,value config fields.(i).current n)values
             | Layout.Code code->let current=stable.source.(gi) in [current,value binary current code]
           )key in
-          let write_set=List.concat_map(fun (vars,_)->Array.to_list vars)assignments |> unique in
-          let assigned=all(List.map snd assignments) in
+          List.concat_map(fun (vars,_)->Array.to_list vars)bindings |> unique,all(List.map snd bindings) in
+        if layout.compact && relational=[] then begin
+          let write_set,assigned=assigned_values() in
           Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},Some key,write_set,f
         end else begin
-          let frame=if layout.shared_temporaries then Layout.frame ?interleaved layout ~changed else stable in
-          let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))changed in
+          let frame=if layout.shared_temporaries then Layout.frame ?interleaved layout ~changed:relational else stable in
+          let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))relational in
           let movement=if layout.shared_temporaries then begin
             let from_stable bits=Array.to_list(Array.map2 pair_bits stable.source bits) |> List.concat in
             transfer ~source_map:(from_stable frame.source) ~target_map:(from_stable frame.target) pairs
@@ -573,10 +576,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
               if is_counter.(i) then matches else matches &&& bits_le next reduction.bounds.(i)
             )g.places) in
             all(group_domain g variables bits::updates)
-          )changed in
+          )relational in
           let relation=all constraints in
           let relation=if local then relation else guard &&& not' overflow &&& relation in
-          Local_relation movement,None,write_set,relation
+          let update=match key with
+            | []->Local_relation movement
+            | _->
+              let overwritten,assigned=assigned_values() in
+              let project_source=List.fold_left(fun mask v->
+                  VarsSet.add (Option.value ~default:v (VarsMap.find_opt v movement.enter_source)) mask)
+                  movement.source overwritten in
+              Mixed{movement;project_source;project_target=VarsSet.from_list overwritten;fixed_values=assigned} in
+          update,None,write_set,relation
         end) in
       let level=List.fold_left max 0 write_set in
       Option.iter(fun _->incr completed_events;event_sample "event_complete" [];active_event:=None)profile_events;
@@ -602,6 +613,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.images<-model.metrics.images+1;
     match event.update with
     | Simple update->post_simple states update
+    | Mixed update->
+      (* Guards read old values. Project every written source bit before
+         installing the constant outputs in the stable frame. *)
+      let guarded=states &&& event.guard &&& not' event.overflow in
+      let framed=remap update.movement.enter_source guarded in
+      let projected=and_exists update.project_source framed event.relation in
+      update.fixed_values &&& remap update.movement.leave_target projected
     | Local_relation movement->
     if model.config.relation="partitioned" then full_image model (full_relation model event) states else
     let states=match model.reduction with
@@ -613,6 +631,15 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let preimage ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
     match source,event.update with
+    | _,Mixed update->
+      let guard=event.guard &&& not' event.overflow in
+      let guard=match source with Some s->s &&& guard | None->guard in
+      if equals guard f then f else
+      (* The target must match the constants before their bits are removed. *)
+      let target=and_exists update.project_target states update.fixed_values in
+      let target=remap update.movement.enter_target target in
+      let filtered=target &&& remap update.movement.enter_source guard in
+      remap update.movement.leave_source (and_exists update.movement.target event.relation filtered)
     | Some source,Simple update->
       let condition=source &&& update.condition in
       if equals condition f then f else
@@ -876,7 +903,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             check();
             let condition=List.rev_map(fun peer->match peer.update with
               | Simple assignment->assignment.condition
-              | Local_relation _->assert false)peers |> any in
+              | Local_relation _ | Mixed _->assert false)peers |> any in
             let read_support=List.concat_map(fun peer->peer.read_support)peers |> List.sort_uniq Int.compare in
             let level=List.fold_left(fun level peer->max level peer.level)event.level peers in
             Some{event with update=Simple{update with condition};guard=condition;overflow=f;read_support;level}
@@ -1007,24 +1034,27 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
               let written=VarsSet.from_list event.write_set in
               let identity=all (List.filter_map (fun (v,(x,y,_)) ->
                   if VarsSet.mem v written then None else Some (equal_var x y)) changed) in
+              let relational_update movement =
+                let moved mapping v=Option.value ~default:v (VarsMap.find_opt v mapping) in
+                let pairs=List.concat_map (fun (v,(x,y,_)) ->
+                    let source=moved movement.enter_source v in
+                    if VarsSet.mem source movement.source then [source,x;moved movement.enter_target v,y]
+                    else [source,x]) slots in
+                (* Guards and overflow use the stable source frame. *)
+                let update=rename_variables (VarsMap.from_list pairs) event.relation in
+                if model.config.relation<>"local" then Some update else
+                let guard=rename_variables old_to_first event.guard in
+                let no_overflow=rename_variables old_to_first (not' event.overflow) in
+                Option.bind (limited VarsSet.empty guard no_overflow)
+                  (fun condition -> limited VarsSet.empty condition update) in
               let update=match event.update with
                 | Simple update ->
                   limited VarsSet.empty (rename_variables old_to_first update.condition)
                     (rename_variables old_to_second update.assigned)
-                | Local_relation movement ->
-                  let moved mapping v=Option.value ~default:v (VarsMap.find_opt v mapping) in
-                  let pairs=List.concat_map (fun (v,(x,y,_)) ->
-                      let source=moved movement.enter_source v in
-                      if VarsSet.mem v written then [source,x;moved movement.enter_target v,y]
-                      else [source,x]) slots in
-                  (* An event-local frame keeps touched source and target bits in
-                     order. Its guard and overflow use the stable source frame. *)
-                  let update=rename_variables (VarsMap.from_list pairs) event.relation in
-                  if model.config.relation<>"local" then Some update else
-                  let guard=rename_variables old_to_first event.guard in
-                  let no_overflow=rename_variables old_to_first (not' event.overflow) in
-                  Option.bind (limited VarsSet.empty guard no_overflow)
-                    (fun condition -> limited VarsSet.empty condition update) in
+                | Local_relation movement ->relational_update movement
+                | Mixed update->
+                  Option.bind (relational_update update.movement) (fun relation->
+                      limited VarsSet.empty relation (rename_variables old_to_second update.fixed_values)) in
               Option.bind update (fun relation -> limited VarsSet.empty relation identity)
               |> keep_small in
             let macro=match sequence with
