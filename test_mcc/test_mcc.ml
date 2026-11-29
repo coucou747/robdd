@@ -537,6 +537,34 @@ let () =
  print_endline "Mixed local updates preserve constant targets, forward images and guarded preimages"
 
 let () =
+ let places=Array.map(fun (id,n)->{Petri.id;initial=Z.of_int n})
+     [|"idle",1;"ready",0;"counter",1|] in
+ let transitions=[|
+   Petri.Arcs.transition "enter" [0,Z.one] [1,Z.one];
+   Petri.Arcs.transition "grow" [1,Z.one] [2,Z.one]
+ |] in
+ let net=Petri.{places;transitions;metadata=[]} in
+ List.iter(fun reduction->
+     let config={Config.defaults with strategy="chaining";reduction;bounds="uniform";workers=1} in
+     let too_small=S.compile net config in
+     (* Entering ready changes the guard of grow, while the full counter is
+        untouched until grow itself fires. *)
+     let exception Overflow of Bound.witness in
+     (try
+        ignore(S.explore ~on_bound_exceeded:(fun witness->raise(Overflow witness)) too_small);
+        failwith "chaining missed an overflow in a successor"
+      with Overflow witness->
+        assert(witness.transition="grow");
+        assert((List.map(fun (v:Bound.violation)->v.place,v.required)witness.violations)
+               =[2,Z.of_int 2]));
+     let bound=Z.of_int 2 in
+     let graph=Explicit.explore ~bound net in
+     let model=S.compile net {config with bound} in
+     let expected=S.any(Array.to_list(Array.map(S.marking model)graph.states)) in
+     assert(B.equals expected (S.explore model)))["none";"structural"];
+ print_endline "Chaining checks successor overflow when a newly enabled guard changes"
+
+let () =
  let net={Petri.places=[|{id="stock";initial=Z.of_int 3};{id="empty";initial=Z.zero}|];
   transitions=[|Petri.transition_of_arrays "drain" [|Z.one;Z.zero|] [|Z.zero;Z.zero|];
                 Petri.transition_of_arrays "empty-drain" [|Z.zero;Z.one|] [|Z.zero;Z.zero|]|];metadata=[]} in

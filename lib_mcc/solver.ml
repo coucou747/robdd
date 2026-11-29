@@ -303,7 +303,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        let native_details=match native_start with
          | None->[]
          | Some before->["native",native_phase before (Robdds.C68MT.stats())] in
-       let details=("round",`Int model.metrics.rounds)::("symbolic_images",`Int model.metrics.images)::(details @ native_details) in
+       let details=("round",`Int model.metrics.rounds)::("symbolic_images",`Int model.metrics.images)::
+         ("overflow_predicates",`Int model.metrics.overflow_predicates)::(details @ native_details) in
        checkpoint ~details "solve" None))
      else None in
    let on_frontier=

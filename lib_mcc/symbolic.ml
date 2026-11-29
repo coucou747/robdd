@@ -112,8 +112,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let field_pairs field=pair_bits field.current field.next
   type loop_shortcut={transitions:string list;max_repetitions:int;variables:int}
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float;
+                mutable overflow_predicates:int;
                 mutable loop_shortcuts:loop_shortcut list;mutable shortcut_images:int}
-  let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;loop_shortcuts=[];shortcut_images=0}
+  let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;
+                  overflow_predicates=0;loop_shortcuts=[];shortcut_images=0}
   type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
   type model={preparation_timings:(string * float) list;event_groups:event array array;relation_partitions:(transfer * B.t) list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
   let le bits constant =
@@ -754,8 +756,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let decode model assignment=Array.mapi(fun i _->
     Array.fold_left(fun n (bit,predicate)->if fetch assignment predicate then Z.add n(Z.shift_left Z.one bit) else n)Z.zero
       (Array.mapi(fun bit predicate->bit,predicate)(token_bits model i)))model.fields
-  let check_overflow ?on_bound_exceeded model states =
-    Array.iter(fun event->
+  let check_event_overflow ?on_bound_exceeded model states event =
+    if not(equals f event.overflow) then begin
+      model.metrics.overflow_predicates<-model.metrics.overflow_predicates+1;
       let bad=states &&& event.overflow in
       if not(equals f bad) then begin
         let exception Found of (int * bool) list in
@@ -771,7 +774,33 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         match on_bound_exceeded with
         | Some callback->callback Bound.{transition=event.id;variables=Some model.required_variables;violations}
         | None->Status.fail Bound_exceeded "enabled firing leaves the encoded domain"
-      end)model.explore_events
+      end
+    end
+
+  let check_overflow ?on_bound_exceeded model states =
+    if not(equals f states) then
+      Array.iter (check_event_overflow ?on_bound_exceeded model states) model.explore_events
+
+  let overflow_after_image ~check ?on_bound_exceeded model =
+    let readers=Hashtbl.create 32 in
+    Array.iteri(fun i event->
+        check();
+        if not(equals f event.overflow) then
+          List.iter(fun variable->
+              Hashtbl.replace readers variable
+                ((i,event)::Option.value ~default:[] (Hashtbl.find_opt readers variable)))
+            event.read_support)model.explore_events;
+    let seen=Array.make (Array.length model.explore_events) 0 and stamp=ref 0 in
+    fun event successor->
+      if not(equals f successor) then begin
+        incr stamp;
+        List.iter(fun variable->
+            List.iter(fun (i,reader)->
+                if seen.(i)<> !stamp then begin
+                  seen.(i)<- !stamp;
+                  check_event_overflow ?on_bound_exceeded model successor reader
+                end)(Option.value ~default:[] (Hashtbl.find_opt readers variable)))event.write_set
+      end
   let chunks size events =
     let rec loop offset acc=if offset>=Array.length events then Array.of_list(List.rev acc) else
       let count=min size(Array.length events-offset) in loop(offset+count)(Array.sub events offset count::acc) in loop 0 []
@@ -1088,6 +1117,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let m=model.metrics in
     let simple=Array.fold_left(fun n e->match e.update with Simple _->n+1 | _->n)0 model.explore_events in
     `Assoc["symbolic_images",`Int m.images;"symbolic_preimages",`Int m.preimages;"rounds",`Int m.rounds;
+      "overflow_predicates",`Int m.overflow_predicates;
       "pending_peak_batches",`Int m.queue_peak;"batch_merges",`Int m.merges;
       "intermediate_peak_decision_nodes",(if model.config.diagnostics then `Int m.peak_nodes else `Null);
       "intermediate_node_seconds",`Float m.node_seconds;
@@ -1105,9 +1135,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "relation_groups",(match model.relation_partitions with None->`Null | Some groups->`Int(List.length groups))]
   let explore ?(check=(fun()->())) ?(on_round=fun _ -> ()) ?(on_states=fun _ -> ())
       ?on_frontier ?on_bound_exceeded ?profile ?and_exists_bounded model =
+    let visit states=on_states states;observe model states in
+    let measure_overflow f=measure_bfs profile (fun p->p.overflow_checks) f in
     let tick states=check();
-      measure_bfs profile (fun p->p.overflow_checks) (fun()->check_overflow ?on_bound_exceeded model states);
-      on_states states;observe model states in
+      measure_overflow (fun()->check_overflow ?on_bound_exceeded model states);
+      visit states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in
     let apply event states=
       let result=measure_bfs profile (fun p->p.local_images) (fun()->image model event states) in
@@ -1130,6 +1162,31 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let rec loop old=round();tick old;
         let next=Array.fold_left close_group old model.event_groups in
         if equals old next then old else loop next in loop model.initial
+    | "chaining" when model.config.relation="local"->
+      (* Every state in reached has been checked. An image can only change a
+         predicate that reads a bit written by its event. *)
+      let incremental=ref true in
+      let report=Option.map(fun callback witness->
+          callback witness;
+          (* A caller that accepts an overflow can no longer use this invariant. *)
+          incremental:=false)on_bound_exceeded in
+      let check_successor=overflow_after_image ~check ?on_bound_exceeded:report model in
+      let before states =
+        check();
+        if not !incremental then measure_overflow (fun()->check_overflow ?on_bound_exceeded model states);
+        visit states in
+      let rec loop old=
+        let next=Array.fold_left(fun reached event->
+            before reached;
+            let successor=apply event reached in
+            if !incremental then measure_overflow (fun()->check_successor event successor);
+            measure_bfs profile (fun p->p.unions) (fun()->reached ||| successor))old model.image_events in
+        if equals old next then old else begin round();before next;loop next end in
+      round();
+      check();
+      measure_overflow (fun()->check_overflow ?on_bound_exceeded:report model model.initial);
+      visit model.initial;
+      loop model.initial
     | "chaining"->
       let rec loop old=round();tick old;
         let next=Array.fold_left(fun reached event->

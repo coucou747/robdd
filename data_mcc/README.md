@@ -443,6 +443,14 @@ borne, chaining résout 186 couples modèle/examen, contre 174 pour BFS,
 avec 16 succès propres à chaining et quatre propres à BFS.
 [Exemple StableMarking](runs/pilot-2026-bound-adaptive-v1/trial-ad138cfb8d6bba52162b0507/result.json) · [Boucle d’adaptation](../lib_mcc/solver.ml)
 
+Avec les relations locales, `chaining` vérifie toutes les transitions
+sur le marquage initial. Après chaque image, il vérifie les successeurs
+contre les seuls prédicats de débordement qui lisent au moins un bit
+modifié par le tir. Le support inclut les bits utilisés pour les places
+reconstruites. Le profil enregistre le nombre d’intersections réellement
+calculées dans `overflow_predicates`.
+[Vérifications de débordement](../lib_mcc/symbolic.ml)
+
 Le profil historique **BFS sur l’atteint avec une relation globale**
 utilisait `--strategy bfs-reached --relation global --encoding binary
 --order pnml --event-order pnml --event-groups support --group 8
