@@ -187,7 +187,8 @@ def pinned_converters(lock, env, *, local_paths=None):
                 commands[variable] = str(Path(path).resolve())
                 break
         else:
-            raise ValueError(f'Missing pinned MCC converter: {variable}')
+            if kind == 'spot':
+                raise ValueError(f'Missing pinned MCC converter: {variable}')
     spot_lib = Path(commands['MCC_SPOT']).parent.parent / 'lib'
     for name, digest in lock['spot'].get('libraries', {}).items():
         library = spot_lib / name

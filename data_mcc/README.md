@@ -38,7 +38,7 @@ ouverts.
 | Outil | Quand le moteur l’utilise |
 |---|---|
 | **Spot 2.14.4** (`ltl2tgba`) | Pour les examens LTL, il traduit la négation de chaque formule en automate de Büchi. Le moteur construit ensuite le produit symbolique. |
-| **`mcc-unfold` 2.0.0** | Il déplie un réseau coloré en réseau P/T quand aucune résolution directe, conversion intégrée ou variante P/T officielle vérifiée ne s’applique. |
+| **`mcc-unfold` 2.0.0** | Ce secours facultatif déplie les fichiers PNML dont le compilateur intégré rejette la syntaxe. |
 | **Z3** (`z3` ou `libz3`) | Pour `ReachabilityCardinality` sur les réseaux colorés pris en charge, il cherche une contradiction entre les invariants et la cible d’une propriété. Cette étape est facultative. La recherche de témoins traite les cibles encore indécises. |
 | **Apron/Polka 0.9.15** | Cette bibliothèque liée au moteur sert à découvrir des invariants non négatifs pour les réductions P/T. |
 
@@ -53,6 +53,48 @@ lanceur de campagnes s’appuie sur systemd et les cgroups v2 pour
 appliquer les limites de ressources. **tedd** sert de référence pour
 certains comptages. Les moteurs ROBDD **C68MT** et **Table** sont
 implémentés dans le dépôt. [Procédures de campagne](#procédures-actuelles)
+
+### Couverture des réseaux colorés
+
+Le catalogue MCC 2026 contient **272 modèles colorés dans 29 familles**,
+soit **3 536 couples modèle–examen**. Avant l’introduction du compilateur
+OCaml, l’audit avec `--auto-strat` recensait 60 couples traités par
+l’exploration colorée de FamilyReunion, 470 par un équivalent P/T officiel,
+14 par le quotient de mémoire partagée et 2 992 dirigés vers `mcc-unfold`.
+[Audit par couple et par examen](runs/colored-exam-coverage-v1/routes.json)
+
+La bibliothèque [`colored_pnml`](../colored_pnml/) compile les domaines
+finis, les produits, les partitions, les inscriptions de multisets et les
+gardes des **272 fichiers colorés du catalogue**. L’import privilégie les
+résolutions directes et les conversions vérifiées, puis déplie le réseau
+P/T en flux. Il conserve la correspondance des places et des transitions
+pour adapter les propriétés des 13 examens. Lorsque les inscriptions
+prouvent qu’une place conserve son multiset initial, le déplieur s’en sert
+pour éliminer les liaisons impossibles et omettre les couleurs absentes.
+Cette règle ramène `StateSpace` sur BART-COL-002 à 1,46 s pour
+17 424 marquages et aucun blocage, contre 7,05 s avec le déplieur Go
+dans la comparaison à une capacité de 16 Gio et un délai de 12 s.
+[Comparaison BART](runs/native-colored-pnml-v1/cross-family-statespace/BART-COL-002/)
+
+Les grands dépliages restent
+soumis au budget de l’essai et à la taille du réseau P/T obtenu.
+[Inventaire PNML](runs/colored-exam-coverage-v1/inputs.json) · [Validation du compilateur](runs/native-colored-pnml-v1/summary.json)
+
+Avec `--auto-strat`, le moteur peut prouver `StableMarking` dès qu’une
+place conserve un total constant. Pour `StateSpace`, il explore directement
+les marquages lorsqu’une coordonnée de tuple identifie exactement un jeton
+dans chaque place et que les transitions préservent ces clés. Il trouve les
+liaisons en joignant les jetons présents sur les arcs d’entrée. Le rapport
+indique respectivement `colored_conserved_total` ou
+`colored_functional_coordinates`.
+
+Sur TokenRing-COL-005, les 13 examens concordent avec le dépliage Go,
+avec 166 marquages et aucun blocage. Sur TokenRing-COL-500,
+`StableMarking` est prouvé en moins d’une seconde. `StateSpace` atteint
+plus d’un million de marquages, avec un pic RSS de 0,70 Gio, avant la
+limite de 30 secondes. Ces essais valident les stratégies sur cette
+famille. La campagne complète des 3 536 couples reste à mesurer.
+[Résultats comparés](runs/native-colored-pnml-v1/summary.json)
 
 ## Où trouver les résultats ?
 
@@ -1134,12 +1176,13 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
 ### Lancer une nouvelle campagne automatique
 
 La commande en tête du document utilise une session utilisateur systemd
-avec délégation cgroup v2, quatre cœurs physiques disponibles et les
-convertisseurs épinglés. Le lanceur les cherche aux emplacements
-`/tmp/mcc-deps/spot/bin/ltl2tgba` et `/tmp/mcc-deps/mcc-unfold`,
-puis dans le `PATH`. Les variables d’environnement `MCC_SPOT` et
-`MCC_UNFOLDER` permettent d’utiliser une autre installation des mêmes
-binaires. Le corpus épinglé est téléchargé si le reçu local manque.
+avec délégation cgroup v2, quatre cœurs physiques disponibles et Spot
+épinglé. Le lanceur cherche Spot dans `/tmp/mcc-deps/spot/bin/ltl2tgba`
+puis dans le `PATH`. Il accepte aussi le déplieur Go épinglé s’il le
+trouve dans `/tmp/mcc-deps/mcc-unfold` ou dans le `PATH`. Les variables
+d’environnement `MCC_SPOT` et `MCC_UNFOLDER` permettent d’indiquer une
+autre installation des mêmes binaires. Le corpus épinglé est téléchargé
+si le reçu local manque.
 
 La durée totale se règle avec `--hours`. La limite par essai se règle
 dans l’environnement avec `MCC_TRIAL_TIMEOUT` et accepte les suffixes
@@ -1186,7 +1229,7 @@ dune exec bin/mcc.exe -- fetch --edition 2026
 dune exec bin/mcc.exe -- index --edition 2026
 dune exec bin/mcc.exe -- list --edition 2026
 
-export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
+dune exec bin/mcc.exe -- --inspect-colored data_mcc/fixtures/colored-bindings.pnml
 dune exec bin/mcc.exe -- data_mcc/fixtures/colored-bindings.pnml \
   --exam Liveness --workers 1
 ```

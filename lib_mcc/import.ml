@@ -1,11 +1,15 @@
-let with_pt path properties exam fn =
+let with_pt ?native_unfolder path properties (config:Config.t) fn =
+ let exam=config.exam in
  let temp=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "mcc-import" "" in
  Sys.remove temp;Unix.mkdir temp 0o700;
  let cleanup()=Array.iter(fun p->Sys.remove(Filename.concat temp p))(Sys.readdir temp);Unix.rmdir temp in
  Fun.protect ~finally:cleanup (fun()->
   let output=Filename.concat temp "conversion.json" in
   let fd=Unix.openfile output [Unix.O_CREAT;Unix.O_WRONLY] 0o600 in
-  let args=[|"python3";"scripts/mcc_import.py";path;Option.value ~default:"-" properties;exam;temp|] in
+  let native=match native_unfolder with
+    | None->[]
+    | Some executable->[executable;string_of_int(Config.memory_bytes config.memory);string_of_float config.timeout] in
+  let args=Array.of_list(["python3";"scripts/mcc_import.py";path;Option.value ~default:"-" properties;exam;temp] @ native) in
   let pid=Unix.create_process "python3" args Unix.stdin fd Unix.stderr in
   Unix.close fd;let _,status=Unix.waitpid [] pid in
   (match status with
@@ -29,4 +33,6 @@ let with_pt path properties exam fn =
     let result=fn model properties generic_formula in
     (match result with `Assoc fields->`Assoc(("conversion",member "conversion" json)::fields) | _->result)
   | _,`String "UNSUPPORTED"->Status.fail Unsupported (member "message" json |> to_string)
+  | _,`String "OUT_OF_MEMORY"->Status.fail Out_of_memory (member "message" json |> to_string)
+  | _,`String "TIMEOUT"->Status.fail Timeout (member "message" json |> to_string)
   | _->Status.fail Invalid_input (Yojson.Safe.to_string json))

@@ -4,7 +4,7 @@ exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let initial_floors net (config:Config.t) =
  Array.map(fun (place:Petri.place)->Z.max config.bound place.initial)net.Petri.places
 
-let inspect_auto_strat ?properties ?(bound_history=[]) path config =
+let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path config =
  Config.validate config;
  let started=Unix.gettimeofday() in
  let check()=if Unix.gettimeofday()-.started>config.Config.timeout then fail Timeout "strategy inspection timeout" in
@@ -38,7 +38,12 @@ let inspect_auto_strat ?properties ?(bound_history=[]) path config =
             Option.is_some(Colored_solve.cardinality_witnesses auto (Property.load path)))properties in
       `Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_solve.choice ~witnesses auto plan];
                        "proof",Colored_solve.certificate plan]
-    | None->Import.with_pt path properties config.exam (fun path _ _->inspect path))
+    | None->
+      let direct=if bound_history=[] then Colored_input.direct ~check path auto else None in
+      match direct with
+      | Some plan->`Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_input.choice auto plan];
+                         "proof",Colored_input.proof plan]
+      | None->Import.with_pt ?native_unfolder path properties config (fun path _ _->inspect path))
 
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
@@ -516,7 +521,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
     | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end
 
-let run ?properties path config =
+let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
  try run_pt ?properties ~start path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
@@ -530,5 +535,7 @@ let run ?properties path config =
    match slots with
    | Some plan->Colored_solve.run ~start ~parsed ~check ?properties config plan
    | None->
-     Import.with_pt path properties config.exam (fun path properties generic_formula->
-       run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)
+     match Colored_input.direct ~check path config with
+     | Some plan->Colored_input.run_direct ~start ~check config plan
+     | None->Import.with_pt ?native_unfolder path properties config (fun path properties generic_formula->
+         run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)

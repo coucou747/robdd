@@ -5,6 +5,7 @@ import errno,hashlib,json,os,pathlib,shutil,subprocess,sys,time,xml.etree.Elemen
 from mcc_data import atomic
 import mcc_shared_memory
 class Unsupported(Exception):pass
+class UnfoldingLimit(Exception):pass
 def tag(n):return n.tag.rsplit('}',1)[-1]
 def digest(path):
     h=hashlib.sha256()
@@ -131,7 +132,7 @@ def save_artifacts(directory, run_dir, provenance):
                 shutil.copy2(p,target)
     (artifact/'command.json').write_text(json.dumps(provenance,indent=2))
 
-def convert(path,properties,exam,out):
+def convert(path,properties,exam,out,native=None):
     started = time.monotonic()
     run_dir = os.environ.get('MCC_RUN_DIR')
     def progress(step):
@@ -173,15 +174,41 @@ def convert(path,properties,exam,out):
                 progress('colored_artifacts')
                 save_artifacts(directory,run_dir,dict(source_sha256=digest(source),conversion=conversion))
             return dict(status='SOLVED',model=str(model),properties=str(prop_output),conversion=conversion)
-    lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['unfolder'];command=os.environ.get('MCC_UNFOLDER','mcc-unfold')
-    resolved=shutil.which(command)
-    if not resolved:raise Unsupported('pinned dalzilio/mcc 2.0.0 converter unavailable')
-    if not lock.get('binary_sha256') or digest(resolved)!=lock['binary_sha256']:raise Unsupported('unfolder binary digest mismatch')
     model=directory/'model.pnml'
-    progress('colored_unfolding')
-    with open(model,'w') as f:
-        proc=subprocess.run([resolved,'pnml','--properties','-i',str(source),'-o','-'],stdout=f,stderr=subprocess.PIPE,text=True)
-    if proc.returncode:raise Unsupported('unfolding failed: '+proc.stderr)
+    provenance=None
+    native_failure=None
+    if native is not None:
+        executable,memory,timeout=native
+        file_budget=min(int(memory),shutil.disk_usage(directory).free)
+        command=[executable,'--unfold-colored',str(source),str(file_budget),timeout]
+        progress('native_colored_unfolding')
+        with open(model,'w') as output:
+            proc=subprocess.run(command,stdout=output,stderr=subprocess.PIPE,text=True)
+        if proc.returncode==0:
+            provenance=dict(kind='native_colored_pnml',binary_sha256=digest(executable))
+        elif proc.returncode==3:
+            native_failure=proc.stderr.strip()
+        elif proc.returncode==4:
+            raise UnfoldingLimit(proc.stderr.strip())
+        elif proc.returncode==5:
+            raise TimeoutError(proc.stderr.strip())
+        else:
+            raise ValueError('native unfolding failed: '+proc.stderr)
+    if provenance is None:
+        lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['unfolder']
+        resolved=shutil.which(os.environ.get('MCC_UNFOLDER','mcc-unfold'))
+        if not resolved:
+            detail=(native_failure+'; ') if native_failure else ''
+            raise Unsupported(detail+'pinned dalzilio/mcc 2.0.0 converter unavailable')
+        binary_sha256=digest(resolved)
+        if not lock.get('binary_sha256') or binary_sha256!=lock['binary_sha256']:
+            raise Unsupported('unfolder binary digest mismatch')
+        command=[resolved,'pnml','--properties','-i',str(source),'-o','-']
+        progress('colored_unfolding')
+        with open(model,'w') as output:
+            proc=subprocess.run(command,stdout=output,stderr=subprocess.PIPE,text=True)
+        if proc.returncode:raise Unsupported('unfolding failed: '+proc.stderr)
+        provenance=dict(kind='dalzilio/mcc',version='2.0.0',binary_sha256=binary_sha256)
     progress('colored_mapping')
     unfolded=unfolding_declarations(model);ptnet=next(x for x in unfolded if tag(x)=='net')
     tools=[x for x in ptnet.iter() if tag(x)=='toolspecific' and x.get('tool')=='mcc-unfolder']
@@ -211,10 +238,14 @@ def convert(path,properties,exam,out):
         json.dump(maps, output, indent=2)
     if run_dir:
         progress('colored_artifacts')
-        save_artifacts(directory,run_dir,dict(argv=[resolved,'pnml','--properties','-i',str(source),'-o','-'],
-                                               source_sha256=digest(source),binary_sha256=digest(resolved)))
-    return dict(status='SOLVED',model=str(model),properties=str(prop_output) if prop_output else None,generic_exam=exam if generic else None,conversion=dict(kind='dalzilio/mcc',version='2.0.0',binary_sha256=digest(resolved),model_sha256=digest(model),mapping_sha256=digest(directory/'mapping.json'),properties_sha256=digest(prop_output) if prop_output else None,generic_exam=exam if generic else None))
+        save_artifacts(directory,run_dir,dict(argv=command,source_sha256=digest(source),**provenance))
+    conversion=dict(**provenance,model_sha256=digest(model),mapping_sha256=digest(directory/'mapping.json'),
+                    properties_sha256=digest(prop_output) if prop_output else None,generic_exam=exam if generic else None)
+    return dict(status='SOLVED',model=str(model),properties=str(prop_output) if prop_output else None,
+                generic_exam=exam if generic else None,conversion=conversion)
 if __name__=='__main__':
-    try:print(json.dumps(convert(sys.argv[1],None if sys.argv[2]=='-' else sys.argv[2],sys.argv[3],sys.argv[4])))
+    try:print(json.dumps(convert(sys.argv[1],None if sys.argv[2]=='-' else sys.argv[2],sys.argv[3],sys.argv[4],sys.argv[5:] or None)))
     except Unsupported as e:print(json.dumps(dict(status='UNSUPPORTED',message=str(e))));sys.exit(2)
+    except UnfoldingLimit as e:print(json.dumps(dict(status='OUT_OF_MEMORY',message=str(e))));sys.exit(2)
+    except TimeoutError as e:print(json.dumps(dict(status='TIMEOUT',message=str(e))));sys.exit(2)
     except Exception as e:print(json.dumps(dict(status='INVALID_INPUT',message=str(e))));sys.exit(2)

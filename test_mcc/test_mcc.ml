@@ -954,3 +954,62 @@ let test_colored_slots () =
       assert(count "unequal"=6 && count ~symmetry:bindings "unequal"=3))
 
 let () = test_colored_slots ()
+
+let () =
+  let open Colored_pnml in
+  let open Model in
+  let bit = {name="bit";size=2;domain=Enumeration true} in
+  let pair = {name="pair";size=4;domain=Product [|bit;bit|]} in
+  let constant n = {sort=bit;value=Constant n} in
+  let var n = {sort=bit;value=Variable n} in
+  let tuple key value = {sort=pair;value=Tuple [|constant key;value|]} in
+  let arc key value = {place=0;inscription=Number(Z.one,tuple key value)} in
+  let x = var 0 and y = var 1 in
+  let place = {id="state";sort=pair;initial=Int_map.of_list [0,Z.one;2,Z.one]} in
+  let rotate = {id="rotate";inputs=[arc 0 x;arc 1 x];
+    outputs=[arc 0 {sort=bit;value=Shift(x,1)};arc 1 x];guard=True;variables=[0]} in
+  let copy = {id="copy";inputs=[arc 1 x;arc 0 y];outputs=[arc 1 y;arc 0 y];
+    guard=Compare(Ne,x,y);variables=[0;1]} in
+  let model = {places=[|place|];events=[|rotate;copy|];variables=[|bit;bit|]} in
+  let check () = () in
+  assert (Simulation.functional_coordinates ~check model = [0,0]);
+  assert (conserves_place model 0);
+  assert (Simulation.state_space ~check ~memory:(64*1024*1024) ~progress:ignore model = (4,0));
+  temp "" (fun path->
+      Out_channel.with_open_bin path (Unfold.write ~check ~max_bytes:65536 model);
+      let net = Pnml.parse path in
+      let graph = Explicit.explore ~bound:Z.one net in
+      let plans = Simulation.prepare model in
+      assert (Array.length graph.states = 4);
+      Array.iteri (fun index tokens->
+          let initial = Array.fold_left (fun (rank,bag) weight->
+              rank+1,add_token rank weight bag) (0,Int_map.empty) tokens |> snd in
+          let marking = Simulation.initial {model with places=[|{place with initial}|]} in
+          let colored_edges = ref [] in
+          Array.iteri (fun event plan->
+              Simulation.each_successor ~check model plan marking (fun next->
+                  let tokens = Array.init pair.size (fun rank->
+                      Option.value ~default:Z.zero (Int_map.find_opt rank next.bags.(0))) in
+                  colored_edges := (event,tokens)::!colored_edges)) plans;
+          let pt_edges = List.map (fun (id,target)->
+              let separator = String.index id '_' in
+              let event = int_of_string (String.sub id 1 (separator-1)) in
+              event,graph.states.(target)) graph.edges.(index) in
+          assert (List.sort Stdlib.compare pt_edges = List.sort Stdlib.compare !colored_edges)) graph.states);
+  let table = {id="table";sort=bit;initial=Int_map.singleton 0 Z.one} in
+  let read = {place=1;inscription=Number(Z.one,x)} in
+  let with_reads event reads =
+    {event with inputs=reads @ event.inputs;outputs=reads @ event.outputs} in
+  let overdraw = with_reads {rotate with id="overdraw"} [read;read] in
+  let model = {model with places=[|place;table|];events=[|with_reads rotate [read];copy;overdraw|]} in
+  assert (constant_marking model 1);
+  assert (Simulation.state_space ~check ~memory:(64*1024*1024) ~progress:ignore model = (3,1));
+  temp "" (fun path->
+      Out_channel.with_open_bin path (Unfold.write ~check ~max_bytes:65536 model);
+      let net = Pnml.parse path in
+      assert (Array.length net.places = 5);
+      assert (Array.length net.transitions = 3);
+      let graph = Explicit.explore ~bound:Z.one net in
+      assert (Array.length graph.states = 3);
+      let deadlocks = Array.fold_left (fun n edges->if edges=[] then n+1 else n) 0 graph.edges in
+      assert (deadlocks = 1))

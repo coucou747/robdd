@@ -25,7 +25,8 @@ let child () =
  Config.validate config;
  if inspect_auto then begin
    let bound_history=Option.map(fun path->Yojson.Safe.from_file path |> Yojson.Safe.Util.to_list)!history in
-   emit(Solver.inspect_auto_strat ?properties:!properties ?bound_history path config);exit 0
+   emit(Solver.inspect_auto_strat ~native_unfolder:Sys.executable_name
+     ?properties:!properties ?bound_history path config);exit 0
  end;
  if List.mem "--inspect-config" (Array.to_list Sys.argv) then (emit(`Assoc["status",`String "CONFIG";"model",`String path;"config",Config.to_json config]);exit 0);
  if List.mem "--analyze" (Array.to_list Sys.argv) then begin
@@ -39,9 +40,9 @@ let child () =
      "bound",`String(if config.bounds="certified" then "auto" else Z.to_string config.bound);"layouts",Preparation.layouts ~check net config;
      "elapsed_seconds",`Float(Unix.gettimeofday()-.started)]));exit 0
  end;
- let result=Solver.run ?properties:!properties path config in
+ let result=Solver.run ~native_unfolder:Sys.executable_name ?properties:!properties path config in
  emit(`Assoc["status",`String "SOLVED";"model_sha256",`String(Solver.sha path);"properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));"config",Config.to_json config;"result",result])
-let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; --inspect-auto-strat model.pnml [--bound-history history.json]; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound auto|INTEGER] [--reduction structural|none] [--auto-strat] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order pnml|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
+let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; --inspect-colored model.pnml; --inspect-auto-strat model.pnml [--bound-history history.json]; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--bound auto|INTEGER] [--reduction structural|none] [--auto-strat] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order pnml|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
 let () =
  try
   if Array.length Sys.argv=1 || List.mem "--help" (Array.to_list Sys.argv) then print_endline help
@@ -52,6 +53,24 @@ let () =
   else begin
     let args=Array.to_list Sys.argv |> List.tl in
     match args with
+    | ["--unfold-colored";path;memory;timeout]->
+      let expires=Unix.gettimeofday()+.float_of_string timeout in
+      let check ()=if Unix.gettimeofday()>=expires then Status.fail Timeout "colored unfolding timeout" in
+      (try
+         let net=Colored_input.load ~check path in
+         Colored_pnml.Unfold.write ~check ~max_bytes:(int_of_string memory) net stdout
+       with
+       | Colored_pnml.Model.Unsupported message | Status.Error((Unsupported | Invalid_input),message)->
+         prerr_endline message;exit 3
+       | Colored_pnml.Unfold.Output_limit | Out_of_memory->
+         prerr_endline "native unfolding exceeds its resource budget";exit 4
+       | Status.Error(Timeout,message)->prerr_endline message;exit 5)
+    | ["--inspect-colored";path]->
+      (try
+         let net=Colored_input.load ~check:ignore path in
+         emit(`Assoc["status",`String "PREPARED";"places",`Int(Array.length net.places);
+                      "transitions",`Int(Array.length net.events)])
+       with Colored_pnml.Model.Unsupported message->Status.fail Unsupported message)
     | ["--yaml-json";path]->emit(Config.yaml_json path)
     | ("fetch"|"index"|"list")::_->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_data.py"::args))
     | "prepare"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_prepare.py"::"--executable"::Sys.executable_name::rest))

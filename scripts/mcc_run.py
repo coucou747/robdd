@@ -62,11 +62,11 @@ def run(executable,args,run_dir=None,cgroup=None):
     result.update(command=command,elapsed_seconds=elapsed,peak_rss_kib=usage.ru_maxrss,cpu_seconds=usage.ru_utime+usage.ru_stime,code_revision=revision,code_dirty=dirty,exit_code=p.returncode,isolation='cgroup-v2' if cgroup else 'rlimit-as',run_id=str(run_dir))
     if cgroup: result['cgroup_peak_bytes']=int(pathlib.Path(cgroup,'memory.peak').read_text())
     manifest={}
-    for directory in ['lib_mcc','lib/robdd','scripts']:
+    for directory in ['colored_pnml','lib_mcc','lib/robdd','scripts']:
         for path in sorted(pathlib.Path(directory).rglob('*')):
             if path.is_file() and not any(part.startswith('.') for part in path.parts) and path.suffix in ['.ml','.mli','.c','.h','.py','.sh']:
                 manifest[str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
-    for name in ['bin/mcc.ml','lib_mcc/dune','lib/robdd/dune','bin/dune','fourinarow.opam','data_mcc/converters.json']:
+    for name in ['bin/mcc.ml','colored_pnml/dune','lib_mcc/dune','lib/robdd/dune','bin/dune','fourinarow.opam','data_mcc/converters.json']:
         path=pathlib.Path(name)
         if path.exists():manifest[name]=hashlib.sha256(path.read_bytes()).hexdigest()
     result['source_sha256']=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()
