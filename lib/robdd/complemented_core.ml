@@ -95,19 +95,19 @@ module Make (Var : Intf.Variable) = struct
             let cache_weak = W.create hashtbl_size in
             begin
               gc_pass := !gc_pass + 1;
-              Format.printf "GARBAGE COLLECTION :\n%!";
+              Format.eprintf "GARBAGE COLLECTION :\n%!";
               H.iter (fun _ bdd -> W.add cache_weak bdd) cache;
               H.clear cache;
               if !gc_pass mod 5 == 1 then begin
-                Format.printf "MAJOR GARBAGE COLLECTION :\n%!";
+                Format.eprintf "MAJOR GARBAGE COLLECTION :\n%!";
                 H.iter (fun _ bdd -> W.add cache_weak bdd) cache_old;
                 H.clear cache_old;
               end;
-              Format.printf "GC START\n%!";
+              Format.eprintf "GC START\n%!";
               Gc.full_major ();
-              Format.printf "GC END\n%!";
+              Format.eprintf "GC END\n%!";
               W.iter (fun bdd -> H.add cache_old bdd bdd) cache_weak;
-              Format.printf "GARBAGE COLLECTION OK\n%!";
+              Format.eprintf "GARBAGE COLLECTION OK\n%!";
             end
         end;
         H.add cache bdd bdd;
