@@ -1013,3 +1013,35 @@ let () =
       assert (Array.length graph.states = 3);
       let deadlocks = Array.fold_left (fun n edges->if edges=[] then n+1 else n) 0 graph.edges in
       assert (deadlocks = 1))
+
+let () =
+  let open Colored_pnml in
+  let open Model in
+  let check = ignore in
+  let key = {name="station";size=3;domain=Enumeration false} in
+  let value = {name="counter";size=64;domain=Range(Z.zero,Z.of_int 63)} in
+  let pair = {name="station_counter";size=192;domain=Product [|key;value|]} in
+  let station = {sort=key;value=Variable 0} in
+  let tuple n = {sort=pair;value=Tuple [|station;{sort=value;value=Constant n}|]} in
+  let arc place expression = {place;inscription=Number(Z.one,expression)} in
+  let places = [|
+    {id="active";sort=pair;initial=Int_map.singleton 71 (Z.of_int 2)};
+    {id="paused";sort=pair;initial=Int_map.empty};
+    {id="attempts";sort=key;initial=Int_map.empty}
+  |] in
+  let pause = {id="pause";inputs=[arc 0 (tuple 7)];outputs=[arc 1 (tuple 23)];
+               guard=True;variables=[0]} in
+  let count = {pause with id="pause_and_count";outputs=arc 2 station::pause.outputs} in
+  let model = {places;events=[|pause;count|];variables=[|key|]} in
+  let layout = Option.get (Packed.detect ~check model) in
+  assert (layout.bits = 14 && layout.residual = [|2|]);
+  let expected = (6,3) in
+  assert (Packed.state_space ~check ~memory:(64*1024*1024) ~progress:ignore model layout = expected);
+  assert (Simulation.state_space ~check ~memory:(64*1024*1024) ~progress:ignore model = expected);
+  temp "" (fun path->
+      Out_channel.with_open_bin path (Unfold.write ~check ~max_bytes:65536 model);
+      let graph = Explicit.explore ~bound:(Z.of_int 2) (Pnml.parse path) in
+      let deadlocks = Array.fold_left (fun n edges->if edges=[] then n+1 else n) 0 graph.edges in
+      assert ((Array.length graph.states,deadlocks) = expected));
+  let create = {pause with id="create";inputs=[];outputs=[arc 0 (tuple 7)]} in
+  assert (Packed.detect ~check {model with events=[|pause;count;create|]} = None)

@@ -51,11 +51,12 @@ let prepare model =
 let token_hash place rank count =
   if Z.sign count=0 then 0 else Hashtbl.hash (place,rank,Z.hash count)
 
-let initial model =
-  let bags=Array.map(fun (p:place)->p.initial)model.places in
+let of_bags bags =
   let hash=ref 0 in
   Array.iteri(fun p->Int_map.iter(fun rank count->hash:= !hash lxor token_hash p rank count))bags;
   {bags;hash= !hash}
+
+let initial model = of_bags (Array.map(fun (p:place)->p.initial)model.places)
 
 let enabled marking pre =
   Int_map.for_all(fun place demand->
@@ -145,29 +146,36 @@ module States = Hashtbl.Make(struct
     let hash marking=marking.hash
   end)
 
-let state_space ~check ~memory ~progress model =
+let explore ~check ~memory ~progress ~pack ~unpack ~add_new model =
   let plans=prepare model in
-  let visited=States.create 128 and pending=Queue.create() in
+  let pending=Queue.create() and count=ref 0 in
   let limit=memory / (Sys.word_size/8) / 4 * 3 in
   let add marking =
-    if not(States.mem visited marking) then begin
-      let count=States.length visited in
-      if count land 1023=0 && (Gc.quick_stat()).heap_words>limit then begin
+    let state=pack marking in
+    if add_new state then begin
+      if !count land 1023=0 && (Gc.quick_stat()).heap_words>limit then begin
         Gc.full_major();
         if (Gc.stat()).live_words>limit then raise Out_of_memory
       end;
-      States.add visited marking ();
-      Queue.push marking pending;
-      if count land 8191=0 then progress(count+1)
+      Queue.push state pending;
+      incr count;
+      if (!count-1) land 8191=0 then progress !count
     end in
   add(initial model);
   let deadlocks=ref 0 in
   while not(Queue.is_empty pending) do
     check();
-    let marking=Queue.pop pending in
+    let marking=unpack(Queue.pop pending) in
     let enabled=ref false in
     Array.iter(fun plan->each_successor ~check model plan marking
         (fun next->enabled:=true;add next))plans;
     if not !enabled then incr deadlocks
   done;
-  States.length visited,!deadlocks
+  !count,!deadlocks
+
+let state_space ~check ~memory ~progress model =
+  let visited=States.create 128 in
+  let add_new state =
+    if States.mem visited state then false
+    else (States.add visited state ();true) in
+  explore ~check ~memory ~progress ~pack:Fun.id ~unpack:Fun.id ~add_new model

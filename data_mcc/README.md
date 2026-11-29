@@ -88,6 +88,25 @@ liaisons en joignant les jetons présents sur les arcs d’entrée. Le rapport
 indique respectivement `colored_conserved_total` ou
 `colored_functional_coordinates`.
 
+Pour `StateSpace`, `--auto-strat` cherche aussi des groupes de places
+qui conservent exactement leur multiset de clés de couleur. Pour chaque
+transition, il projette les inscriptions sur la clé, équilibre les
+coefficients et vérifie la conservation du groupe. Un groupe est retenu
+quand il couvre plus de 256 couleurs explicites et que les champs binaires
+occupent au plus le quart de cette taille. Chaque clé réserve autant de
+champs que son nombre initial de jetons. Les champs sont rangés par valeur
+pour donner une représentation unique de chaque multiset. L’exploration
+explicite partage les marquages constants et garde les places restantes
+sous forme creuse. Le rapport indique `colored_conserved_groups`, la taille
+des champs et les places résiduelles.
+
+Sur VehicularWifi-COL-none, cette règle certifie deux stations de cinq
+jetons. Elle représente les 33 256 couleurs des douze places du cycle de
+vie en 150 bits. Cette largeur mesure le groupe encodé dans l’exploration
+explicite. Les places auxiliaires sont stockées séparément. Un essai à
+60 s enregistre au moins 2 146 305 marquages avec un pic RSS de 0,65 Gio
+avant le timeout. [Essai StateSpace](runs/native-colored-pnml-v1/packed-colored-groups-v1/VehicularWifi-COL-none/result.json)
+
 Sur TokenRing-COL-005, les 13 examens concordent avec le dépliage Go,
 avec 166 marquages et aucun blocage. Sur TokenRing-COL-500,
 `StableMarking` est prouvé en moins d’une seconde. `StateSpace` atteint
