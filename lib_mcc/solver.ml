@@ -351,7 +351,10 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      end else None in
    let on_round round=
      if round<=4 || round mod 16=0 then
-       progress ~details:(("symbolic_images",`Int model.metrics.images)::(fusion @ relation_groups)) "solve" (Some ("round "^string_of_int round));
+       progress ~details:(
+         ["symbolic_images",`Int model.metrics.images;
+          "symbolic_skipped_images",`Int model.metrics.skipped_images] @ fusion @ relation_groups)
+         "solve" (Some ("round "^string_of_int round));
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
    let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" then
      let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in
@@ -360,6 +363,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          | None->[]
          | Some before->["native",native_phase before (Robdds.C68MT.stats())] in
        let details=("round",`Int model.metrics.rounds)::("symbolic_images",`Int model.metrics.images)::
+         ("symbolic_skipped_images",`Int model.metrics.skipped_images)::
          ("overflow_predicates",`Int model.metrics.overflow_predicates)::(details @ native_details) in
        checkpoint ~details "solve" None))
      else None in

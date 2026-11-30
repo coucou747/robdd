@@ -115,12 +115,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let field_pairs field=pair_bits field.current field.next
   type loop_shortcut={transitions:string list;max_repetitions:int;variables:int}
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float;
-                mutable overflow_predicates:int;
+                mutable overflow_predicates:int;mutable skipped_images:int;
                 mutable loop_shortcuts:loop_shortcut list;mutable shortcut_images:int}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;
-                  overflow_predicates=0;loop_shortcuts=[];shortcut_images=0}
-  type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;relation_partitions:(transfer * B.t) list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
+                  overflow_predicates=0;skipped_images=0;loop_shortcuts=[];shortcut_images=0}
+  type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t Lazy.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
+  type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:(transfer * B.t) list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
   let le bits constant =
     if Z.sign constant<0 then f
     else if Z.numbits constant>Array.length bits then t
@@ -235,12 +235,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       List.iter(fun gi->let group=groups.(gi) in
         updates:=le fields.(group.(0)).next (Z.of_int(Array.length group))::!updates)changed_groups;
       let update=Local_relation(paired_transfer(List.concat_map(fun i->field_pairs fields.(i)) !affected)) in
-      {update;assignment_key=None;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=guard &&& not' overflow &&& all !updates;affected= !affected;level= !level}
+      let relation=guard &&& not' overflow &&& all !updates in
+      {update;assignment_key=None;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=Lazy.from_val relation;affected= !affected;level= !level}
     ) net.transitions in
-    let full_relation e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+    let full_relation e=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
-    {preparation_timings=[];event_groups=[||];relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
+    {preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
   (* Logical token bits keep the original places visible after elimination. *)
   let domain model=Lazy.force model.domain
   let token_bits model i = match model.tokens with
@@ -350,7 +351,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       end in
     try Some(visit 0 limit) with Too_many_thresholds->None
   let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events
-      ~backend reduction (layout:Layout.t) timings (net:Petri.t) (config:Config.t) =
+      ~backend ~defer_relations reduction (layout:Layout.t) timings (net:Petri.t) (config:Config.t) =
     let groups=reduction.Reduction.groups in
     let preparation_timings=ref timings and last=ref(Unix.gettimeofday()) in
     let mark name=let now=Unix.gettimeofday() in preparation_timings:=(name,now-. !last)::!preparation_timings;last:=now in
@@ -531,7 +532,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let unique xs=List.sort_uniq Int.compare xs in
     let events=Array.mapi(fun ti (tr:Petri.transition)->check();
       if reduction.disabled_transitions.(ti) then
-        {update=Local_relation(paired_transfer []);assignment_key=None;read_support=[];write_set=[];relation=f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
+        {update=Local_relation(paired_transfer []);assignment_key=None;read_support=[];write_set=[];relation=Lazy.from_val f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
       else begin
       Option.iter(fun _->active_event:=Some(ti,tr.id))profile_events;
       let predicates=time_event "guard_predicates" (fun()->
@@ -555,7 +556,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           List.concat_map(fun (vars,_)->Array.to_list vars)bindings |> unique,all(List.map snd bindings) in
         if layout.compact && relational=[] then begin
           let write_set,assigned=assigned_values() in
-          Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},Some key,write_set,f
+          Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},Some key,write_set,Lazy.from_val f
         end else begin
           let frame=if layout.shared_temporaries then Layout.frame ?interleaved layout ~changed:relational else stable in
           let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))relational in
@@ -566,24 +567,27 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let write_set=List.concat_map(fun gi->Array.to_list stable.source.(gi))changed in
           (* The guard and overflow checks preserve the reconstructed places.
              Each stored field has its own domain and update on the scratch bits. *)
-          let constraints=List.map(fun gi->
-            let g=groups.(gi) in
-            let variables=frame.target.(gi) in
-            let bits=group_bits g variables in
-            let source=if layout.shared_temporaries then group_bits g frame.source.(gi)
-              else Array.map(fun i->stored.(i))g.places in
-            let updates=Array.to_list(Array.mapi(fun j i->
-              let next=bits.(j) in
-              let delta=Petri.delta tr i in
-              let delta=if is_counter.(i) then Reduction.counter_delta reduction.counters.(i) delta else delta in
-              let expected=add_bits (Array.length next) source.(j)(constant_bits (Array.length next) delta)f in
-              let matches=all(Array.to_list(Array.map2 eq expected next)) in
-              if is_counter.(i) then matches else matches &&& bits_le next reduction.bounds.(i)
-            )g.places) in
-            all(group_domain g variables bits::updates)
-          )relational in
-          let relation=all constraints in
-          let relation=if local then relation else guard &&& not' overflow &&& relation in
+          let relation=lazy (
+            let constraints=List.map(fun gi->
+              check();
+              let g=groups.(gi) in
+              let variables=frame.target.(gi) in
+              let bits=group_bits g variables in
+              let source=if layout.shared_temporaries then group_bits g frame.source.(gi)
+                else Array.map(fun i->stored.(i))g.places in
+              let updates=Array.to_list(Array.mapi(fun j i->
+                let next=bits.(j) in
+                let delta=Petri.delta tr i in
+                let delta=if is_counter.(i) then Reduction.counter_delta reduction.counters.(i) delta else delta in
+                let expected=add_bits (Array.length next) source.(j)(constant_bits (Array.length next) delta)f in
+                let matches=all(Array.to_list(Array.map2 eq expected next)) in
+                if is_counter.(i) then matches else matches &&& bits_le next reduction.bounds.(i)
+              )g.places) in
+              all(group_domain g variables bits::updates)
+            )relational in
+            let relation=all constraints in
+            if local then relation else guard &&& not' overflow &&& relation) in
+          if not defer_relations then ignore(Lazy.force relation);
           let update=match key with
             | []->Local_relation movement
             | _->
@@ -600,10 +604,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       end
     )net.transitions in
     mark "events";
-    let global=lazy(any(Array.to_list(Array.map(fun e->e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+    let global=lazy(any(Array.to_list(Array.map(fun e->Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
-    {preparation_timings=List.rev !preparation_timings;event_groups=[||];relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
-  let full_relation model e=e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+    {preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds=reduction.bounds;certified=reduction.certified;vars;domain;initial;events;global}
+  let full_relation model e=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
     let pairs=Array.to_list model.fields |> List.concat_map(fun fld->List.combine (Array.to_list fld.next) (Array.to_list fld.current)) in
@@ -614,24 +618,25 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let post_simple states update=update.assigned &&& and_exists(VarsSet.from_list update.overwritten)states update.condition
   let pre_simple states update=update.condition &&& and_exists(VarsSet.from_list update.overwritten)states update.assigned
   let remap map states=if VarsMap.is_empty map then states else rename_variables map states
-  let image model event states =
+  let image ?(guarded=false) model event states =
     model.metrics.images<-model.metrics.images+1;
+    let without_overflow ()=
+      (if guarded then states else states &&& event.guard) &&& not' event.overflow in
     match event.update with
     | Simple update->post_simple states update
     | Mixed update->
       (* Guards read old values. Project every written source bit before
          installing the constant outputs in the stable frame. *)
-      let guarded=states &&& event.guard &&& not' event.overflow in
-      let framed=remap update.movement.enter_source guarded in
-      let projected=and_exists update.project_source framed event.relation in
+      let framed=remap update.movement.enter_source (without_overflow ()) in
+      let projected=and_exists update.project_source framed (Lazy.force event.relation) in
       update.fixed_values &&& remap update.movement.leave_target projected
     | Local_relation movement->
     if model.config.relation="partitioned" then full_image model (full_relation model event) states else
     let states=match model.reduction with
       | None->states
-      | Some _->states &&& event.guard &&& not' event.overflow in
+      | Some _->without_overflow () in
     let states=remap movement.enter_source states in
-    let out=and_exists movement.source states event.relation in
+    let out=and_exists movement.source states (Lazy.force event.relation) in
     remap movement.leave_target out
   let preimage ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
@@ -644,7 +649,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let target=and_exists update.project_target states update.fixed_values in
       let target=remap update.movement.enter_target target in
       let filtered=target &&& remap update.movement.enter_source guard in
-      remap update.movement.leave_source (and_exists update.movement.target event.relation filtered)
+      remap update.movement.leave_source (and_exists update.movement.target (Lazy.force event.relation) filtered)
     | Some source,Simple update->
       let condition=source &&& update.condition in
       if equals condition f then f else
@@ -654,11 +659,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if equals guard f then f else
       let target=remap movement.enter_target states in
       let filtered=target &&& remap movement.enter_source guard in
-      remap movement.leave_source (and_exists movement.target event.relation filtered)
+      remap movement.leave_source (and_exists movement.target (Lazy.force event.relation) filtered)
     | _,Simple update->pre_simple states update
     | _,Local_relation movement->
     if model.config.relation="partitioned" then full_preimage model (full_relation model event) states else
-    let in_frame=and_exists movement.target event.relation (remap movement.enter_target states) in
+    let in_frame=and_exists movement.target (Lazy.force event.relation) (remap movement.enter_target states) in
     let predecessors=remap movement.leave_source in_frame in
     match model.reduction with
     | None->predecessors
@@ -708,8 +713,27 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.node_seconds<-model.metrics.node_seconds+.Unix.gettimeofday()-.started;
     model.metrics.peak_nodes<-max nodes model.metrics.peak_nodes
   end
-  let post_valid ?profile model states=
+  let post_valid ?profile ?group_guards model states=
     let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
+    let skip count=
+      model.metrics.skipped_images<-model.metrics.skipped_images+count;
+      f in
+    let local_image event source guarded=
+      let out=measure_bfs profile (fun p->p.local_images)
+          (fun()->image ~guarded model event source) in
+      observe model out;out in
+    let local_group index group=
+      match group_guards with
+      | None->grouped ~combine model.config.group
+          (fun event->local_image event states false) (Array.to_list group)
+      | Some guards->
+        (* A group is a disjunction, and each surviving event still sees the
+           whole part of the frontier where it can fire. *)
+        if equals f (states &&& Lazy.force guards.(index)) then skip (Array.length group)
+        else grouped ~combine model.config.group (fun event->
+          let enabled=states &&& event.guard in
+          if equals f enabled then skip 1 else local_image event enabled true)
+          (Array.to_list group) in
     let result=match model.relation_partitions with
     | Some partitions->
       let shared_frame=model.config.relation="groups-fixed-mask" in
@@ -728,13 +752,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       model.metrics.images<-model.metrics.images+1;
       measure_bfs profile (fun p->p.global_images) (fun()->full_image model (Lazy.force model.global) states)
     end
-    | None->combine(Array.to_list(Array.map(fun group->grouped ~combine model.config.group(fun e->
-      let out=measure_bfs profile (fun p->p.local_images) (fun()->image model e states) in
-      observe model out;out)(Array.to_list group))model.event_groups)) in
+    | None->combine(Array.to_list(Array.mapi local_group model.event_groups)) in
     observe model result;result
-  let post ?profile model states=
+  let post ?profile ?group_guards model states=
     let filter states=measure_bfs profile (fun p->p.domain_filter) (fun()->states &&& domain model) in
-    filter(post_valid ?profile model (filter states))
+    filter(post_valid ?profile ?group_guards model (filter states))
   let pre ?source model states=
     let states=states &&& domain model in
     let predecessors=domain model &&& (match model.relation_partitions with
@@ -858,7 +880,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let make_block written peers=
       let support=List.fold_left(fun support event->
         List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
-      {support;written;branches=[written,any(List.map(fun event->event.relation)peers)]} in
+      {support;written;branches=[written,any(List.map(fun event->Lazy.force event.relation)peers)]} in
     let greedy=Config.greedy_groups model.config in
     let size block=VarsSet.cardinal block.support in
     let limit=List.length model.vars / model.config.relation_group_divisor in
@@ -991,15 +1013,20 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let relation_partitions=if Config.groups_relation model.config then
       Some(build_relation_partitions ~check model explore_events) else None in
     {model with events;explore_events;image_events;event_groups;relation_partitions}
-  let compile_prepared ?check ?(progress=(fun _->())) ?profile_events ~backend plan net config =
+  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ~backend plan net config =
+    let filter_frontier=config.Config.strategy="bfs-frontier" && config.relation="local"
+        && Petri.is_unit_marked_graph ~check net in
     let model=match plan with
       | Legacy layout->compile_legacy ~backend layout net config
-      | Reduced(reduction,layout,timings)->compile_reduced ?check ~progress ?profile_events
-          ~backend reduction layout timings net config in
+      | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events
+          (* Detailed event profiling times construction per event. *)
+          ~backend ~defer_relations:(filter_frontier && Option.is_none profile_events)
+          reduction layout timings net config in
     progress "grouping";
     let start=Unix.gettimeofday() in
-    let configured=configure_events ?check model in
-    {configured with preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
+    let configured=configure_events ~check model in
+    {configured with filter_frontier;
+      preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
   let compile ?check ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
     let plan=prepare ?check ~progress ?floor_bounds net config in
     compile_prepared ?check ~progress ?profile_events ~backend:Config.C68mt plan net config
@@ -1073,7 +1100,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                     if VarsSet.mem source movement.source then [source,x;moved movement.enter_target v,y]
                     else [source,x]) slots in
                 (* Guards and overflow use the stable source frame. *)
-                let update=rename_variables (VarsMap.from_list pairs) event.relation in
+                let update=rename_variables (VarsMap.from_list pairs) (Lazy.force event.relation) in
                 if model.config.relation<>"local" then Some update else
                 let guard=rename_variables old_to_first event.guard in
                 let no_overflow=rename_variables old_to_first (not' event.overflow) in
@@ -1119,7 +1146,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let metrics_json model =
     let m=model.metrics in
     let simple=Array.fold_left(fun n e->match e.update with Simple _->n+1 | _->n)0 model.explore_events in
-    `Assoc["symbolic_images",`Int m.images;"symbolic_preimages",`Int m.preimages;"rounds",`Int m.rounds;
+    `Assoc["symbolic_images",`Int m.images;"symbolic_skipped_images",`Int m.skipped_images;
+      "symbolic_preimages",`Int m.preimages;"rounds",`Int m.rounds;
       "overflow_predicates",`Int m.overflow_predicates;
       "pending_peak_batches",`Int m.queue_peak;"batch_merges",`Int m.merges;
       "intermediate_peak_decision_nodes",(if model.config.diagnostics then `Int m.peak_nodes else `Null);
@@ -1216,6 +1244,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       done; !reached
     | _->
       let reached=ref model.initial and frontier=ref model.initial in
+      let group_guards=if model.filter_frontier then
+        Some(Array.map(fun group->
+          lazy (check(); any (Array.to_list(Array.map(fun event->event.guard)group))))
+          model.event_groups)
+        else None in
       let shortcuts=lazy (match and_exists_bounded with
           | None -> []
           | Some and_exists_bounded -> make_loop_shortcuts ~check ~and_exists_bounded model) in
@@ -1255,8 +1288,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         Option.iter(fun sample->sample !reached !frontier)on_frontier;
         let source=if model.config.strategy="bfs-reached" then !reached else !frontier in
         let successors=match model.reduction with
-          | None->post ?profile model source
-          | Some _->post_valid ?profile model source in
+          | None->post ?profile ?group_guards model source
+          | Some _->post_valid ?profile ?group_guards model source in
         let successors=
           if model.metrics.rounds<=4 || model.metrics.rounds mod 32=0 then
             add_shortcuts successors !frontier

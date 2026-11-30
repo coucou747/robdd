@@ -9,6 +9,17 @@ let touches tr i=Z.sign(pre tr i)<>0 || Z.sign(Arcs.weight i tr.post)<>0
 let transition_of_arrays id pre post=Arcs.of_dense id pre post
 let enabled tr marking = List.for_all(fun (i,n)->Z.geq marking.(i) n)tr.pre
 
+let is_unit_marked_graph ~check net =
+  let places=Array.length net.places in
+  let seen_once seen arcs =
+    List.for_all (fun (place,weight)->
+      if seen.(place) || not (Z.equal weight Z.one) then false
+      else begin seen.(place)<-true; true end) arcs in
+  let producer=Array.make places false and consumer=Array.make places false in
+  Array.for_all (fun tr->check (); seen_once consumer tr.pre && seen_once producer tr.post)
+    net.transitions
+  && Array.for_all Fun.id producer && Array.for_all Fun.id consumer
+
 let seed_repeated_firing_bounds ~check ~eligible net initial bounds =
   (* Before the kth firing, p holds initial[p] + (k-1) * delta[p].
      Merge the sorted input arcs and effects to find the tightest limit. *)

@@ -398,6 +398,24 @@ let () =
  ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
  let interleaved={small with Petri.transitions=
    Array.map(fun i->small.transitions.(i))[|0;2;4;1;3;5|]} in
+ let filtered=S.compile interleaved
+   {Config.defaults with representation="relation";group=2;workers=1} in
+ assert(filtered.filter_frontier);
+ assert(Array.for_all(fun (event:S.event)->not(Lazy.is_val event.relation))filtered.events);
+ let initial=Petri.initial interleaved in
+ let on_frontier _ frontier =
+   if filtered.metrics.rounds=2 then begin
+     assert(filtered.metrics.images=3 && filtered.metrics.skipped_images=3);
+     assert(Array.for_all(fun (event:S.event)->
+       Lazy.is_val event.relation=Petri.enabled (Petri.transition interleaved event.id) initial)
+       filtered.events);
+     let expected=Petri.successors interleaved initial
+       |> List.map(fun (_,marking)->S.marking filtered marking) |> S.any in
+     assert(B.equals frontier expected)
+   end in
+ let reached=S.explore ~on_frontier filtered in
+ let oracle=Explicit.explore ~bound:Z.one interleaved in
+ assert(B.equals reached (S.any(Array.to_list(Array.map(S.marking filtered)oracle.states))));
  let model=S.compile interleaved
    {Config.defaults with strategy="block-closure";event_groups="overlap";group=2;workers=1} in
  let ids groups=Array.to_list(Array.map(fun events->
