@@ -376,7 +376,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         value in
     check_capacity backend " after reductions and local update planning" layout.required;
     progress "fields";
-    let interleaved=if config.order="bit-interleaved" then Some(Layout.bit_order layout) else None in
+    let interleaved=match layout.positions with
+      | Some _ as positions->positions
+      | None when config.order="bit-interleaved"->Some(Layout.bit_order layout)
+      | None->None in
     let stable=Layout.frame ?interleaved layout ~changed:[] in
     let n=Array.length net.places in
     let fields=Array.make n {current=[||];next=[||];slot=None} in
@@ -1299,10 +1302,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         reached:=measure_bfs profile (fun p->p.unions) (fun()-> !reached ||| next);
         frontier:=next
       done; !reached
-  let marking model marking=domain model &&& all(Array.to_list(Array.mapi(fun i n->
+  let token_value model i n =
     let bits=token_bits model i in
     if Z.sign n<0 || Z.numbits n>Array.length bits then f else
-    all(Array.to_list(Array.mapi(fun b bit->if Z.testbit n b then bit else not' bit)bits)))marking))
+    all(Array.to_list(Array.mapi(fun b bit->if Z.testbit n b then bit else not' bit)bits))
+  let marking model marking=
+    domain model &&& all(Array.to_list(Array.mapi(token_value model)marking))
   let witness ?(check=(fun()->())) model ~reached ~target =
     if equals target f then None else begin
       let pick set =

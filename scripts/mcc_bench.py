@@ -16,7 +16,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 from mcc_bench_store import Store
@@ -31,6 +31,7 @@ from run_auto_strategy_campaign import panel, pinned_converters, read
 
 
 TESTS_URL = '/api/v1/tests'
+RESTART_URL = '/api/v1/service/restart'
 PAGE = Path(__file__).with_name('mcc_bench.html')
 SPOT_DEFAULT = {'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba'}
 DIAGNOSTICS = (
@@ -86,6 +87,7 @@ def submission(payload, cases):
 class HttpServer(ThreadingHTTPServer):
     def __init__(self, port, store, cases, wakeup):
         self.store = store
+        self.state = Path(store.path).parent
         self.cases = cases
         self.wakeup = wakeup
         self.page = PAGE.read_bytes()
@@ -127,6 +129,38 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return
         path = urlsplit(self.path).path
+        if path == TESTS_URL:
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            allowed = {'state', 'outcome', 'instance', 'exam', 'source', 'limit', 'offset'}
+            if set(query) - allowed or any(len(values) != 1 for values in query.values()):
+                self.respond(400, {'error': 'Invalid tests query parameters'})
+                return
+            state = query.get('state', [None])[0]
+            outcome = query.get('outcome', [None])[0]
+            instance = query.get('instance', [None])[0]
+            exam = query.get('exam', [None])[0]
+            source = query.get('source', [None])[0]
+            if state is not None and state not in {'queued', 'running', 'finished'}:
+                self.respond(400, {'error': 'state must be queued, running or finished'})
+                return
+            if outcome is not None and outcome not in {'success', 'timeout', 'memory', 'internal-fail'}:
+                self.respond(400, {'error': 'Invalid outcome'})
+                return
+            if source is not None and source not in {'api', 'background'}:
+                self.respond(400, {'error': 'source must be api or background'})
+                return
+            try:
+                limit = int(query.get('limit', ['50'])[0])
+                offset = int(query.get('offset', ['0'])[0])
+                if not 1 <= limit <= 100 or offset < 0:
+                    raise ValueError
+            except ValueError:
+                self.respond(400, {'error': 'limit must be 1–100 and offset must be non-negative'})
+                return
+            self.respond(200, self.server.store.list_jobs(
+                state=state, outcome=outcome, instance=instance, exam=exam,
+                source=source, limit=limit, offset=offset))
+            return
         if path == '/':
             self.send_body(200, self.server.page, 'text/html; charset=utf-8')
             return
@@ -134,11 +168,49 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, self.server.store.summary())
             return
         if path.startswith(f'{TESTS_URL}/'):
-            job_id = path[len(TESTS_URL) + 1:]
+            suffix = path[len(TESTS_URL) + 1:]
+            parts = suffix.split('/')
             try:
-                job = self.server.store.get(str(UUID(job_id)))
-            except ValueError:
-                job = None
+                job_id = str(UUID(parts[0]))
+            except (ValueError, IndexError):
+                job_id = None
+            if job_id and len(parts) == 3 and parts[1] == 'artifacts':
+                name = parts[2]
+                allowed_files = {'stdout.log', 'stderr.log', 'result.json', 'build.json',
+                                 'bfs-profile.json', 'event-profile.json',
+                                 'image-cache-profile.json', 'ltl-profile.json',
+                                 'bdd-roots-profile.json', 'progress.json',
+                                 'bound-history.json', 'auto-strategy-history.json'}
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                if name not in allowed_files or set(query) - {'attempt', 'tail'}:
+                    self.respond(400, {'error': 'Invalid artifact request'})
+                    return
+                try:
+                    attempt = int(query.get('attempt', ['1'])[0])
+                    tail = int(query.get('tail', ['65536'])[0])
+                    if attempt < 1 or not 1 <= tail <= 1048576:
+                        raise ValueError
+                except ValueError:
+                    self.respond(400, {'error': 'attempt must be positive and tail must be 1–1048576'})
+                    return
+                job = self.server.store.get(job_id)
+                if not job:
+                    self.respond(404, {'error': 'Not found'})
+                    return
+                artifact = self.server.state / 'runs' / job_id / f'attempt-{attempt:03}' / name
+                try:
+                    with artifact.open('rb') as stream:
+                        stream.seek(max(0, artifact.stat().st_size - tail))
+                        content = stream.read(tail)
+                except FileNotFoundError:
+                    self.respond(404, {'error': 'Artifact not found'})
+                    return
+                self.send_body(200, content, 'application/json' if name.endswith('.json') else 'text/plain; charset=utf-8')
+                return
+            if not job_id:
+                self.respond(404, {'error': 'Not found'})
+                return
+            job = self.server.store.get(job_id)
             if job:
                 self.respond(200, job)
                 return
@@ -147,7 +219,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host():
             return
-        if urlsplit(self.path).path != TESTS_URL:
+        path = urlsplit(self.path).path
+        if path == RESTART_URL:
+            if self.headers.get('Origin') and urlsplit(self.headers['Origin']).netloc not in self.server.allowed_hosts:
+                self.respond(403, {'error': 'Expected a local Origin'})
+                return
+            self.respond(202, {'state': 'restarting'})
+            threading.Thread(target=self.restart_service, daemon=True).start()
+            return
+        if path != TESTS_URL:
             self.respond(404, {'error': 'Not found'})
             return
         if self.headers.get_content_type() != 'application/json':
@@ -172,6 +252,11 @@ class Handler(BaseHTTPRequestHandler):
         location = f'{TESTS_URL}/{job_id}'
         self.server.wakeup.set()
         self.respond(202, {'id': job_id, 'url': location, 'state': 'queued'}, location)
+
+    @staticmethod
+    def restart_service():
+        time.sleep(0.2)
+        subprocess.run(['systemctl', '--user', 'restart', 'mcc-bench.service'], check=False)
 
 
 def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, notify_wakeup,

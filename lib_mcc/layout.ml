@@ -4,7 +4,8 @@ type assignment = Code of Z.t | Values of (int * Z.t) list
 type frame = { source:int array array; target:int array array }
 type t = { state:Z.t; temporary:Z.t; required:Z.t;
            assignments:(int * assignment option) list array; widths:Z.t array;
-           affected:int list array; compact:bool; copied:bool array; shared_temporaries:bool }
+           affected:int list array; compact:bool; copied:bool array; shared_temporaries:bool;
+           positions:(int * int) list option }
 let group_width config (reduction:Reduction.t) g =
  match g.Reduction.kind with
  | Reduction.Exclusive->Z.of_int(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0))))
@@ -68,7 +69,7 @@ let make ?(check=(fun()->())) net config reduction =
      Z.lt !shared dedicated,!shared
    else false,dedicated in
  let required=Z.add state temporary in
- {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries}
+ {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries;positions=None}
 
 (* List fields by increasing bit significance. The ROBDD visits the
    resulting variable indices in reverse, so high bits are tested first. *)

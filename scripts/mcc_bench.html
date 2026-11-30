@@ -48,7 +48,14 @@
       font-size: 1.5rem; font-variant-numeric: tabular-nums;
     }
     .not-tested dd { font-size: 2rem; line-height: 1.1; }
+    .jobs { margin: .75rem 0 0; padding-inline-start: 1.5rem; }
+    .jobs li + li { margin-top: .5rem; }
+    .jobs a { color: #a5d2ff; overflow-wrap: anywhere; }
+    .jobs span, .empty { color: var(--muted); }
+    .empty { margin: .75rem 0 0; }
     #error { margin: 1rem 0 0; color: #ffaaa4; font-size: .9rem; }
+    button { font: inherit; color: inherit; background: #34404b; border: 1px solid #667583; border-radius: .4rem; padding: .55rem .8rem; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
   </style>
 </head>
 <body>
@@ -56,6 +63,8 @@
     <header>
       <h1>mcc-bench</h1>
       <p>Model Checking Contest 2026</p>
+      <button id="restart" type="button">Relancer le service</button>
+      <p id="restart-status" role="status" aria-live="polite"></p>
     </header>
     <section aria-labelledby="coverage">
       <h2 id="coverage">Couverture du catalogue</h2>
@@ -74,26 +83,71 @@
         <div class="internal-fail"><dt>Échec interne</dt><dd>–</dd></div>
         <div class="not-tested"><dt>Non testés</dt><dd>–</dd></div>
       </dl>
-      <p id="error" role="status" hidden>Actualisation indisponible. Nouvelle tentative dans quelques secondes.</p>
     </section>
+    <section aria-labelledby="running-title">
+      <h2 id="running-title">Essais en cours de calcul</h2>
+      <p id="running-empty" class="empty" hidden>Aucun essai en cours.</p>
+      <ul id="running" class="jobs" hidden></ul>
+    </section>
+    <section aria-labelledby="queued-title">
+      <h2 id="queued-title">Essais forcés en attente</h2>
+      <p id="queued-empty" class="empty" hidden>Aucun essai forcé en attente.</p>
+      <ol id="queued" class="jobs" hidden></ol>
+    </section>
+    <p id="error" role="status" hidden>Actualisation indisponible. Nouvelle tentative dans quelques secondes.</p>
   </main>
   <script>
     const format = new Intl.NumberFormat('fr-FR');
     const totals = document.querySelector('#total');
     const error = document.querySelector('#error');
     const statuses = ['success', 'timeout', 'memory', 'internal-fail', 'not-tested'];
+    const restart = document.querySelector('#restart');
+    restart.addEventListener('click', async () => {
+      restart.disabled = true;
+      document.querySelector('#restart-status').textContent = 'Redémarrage demandé…';
+      try {
+        const response = await fetch('/api/v1/service/restart', {method: 'POST'});
+        if (!response.ok) throw new Error(response.status);
+        document.querySelector('#restart-status').textContent = 'Le service redémarre.';
+      } catch {
+        document.querySelector('#restart-status').textContent = 'Impossible de demander le redémarrage.';
+        restart.disabled = false;
+      }
+    });
+
+    function renderJobs(listId, jobs) {
+      const list = document.getElementById(listId);
+      const items = jobs.map(job => {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = `/api/v1/tests/${encodeURIComponent(job.id)}`;
+        link.textContent = `${job.instance} · ${job.exam}`;
+        item.append(link);
+        if (listId === 'running') {
+          const source = document.createElement('span');
+          source.textContent = job.source === 'api' ? ' · Forcé' : ' · Campagne de fond';
+          item.append(source);
+        }
+        return item;
+      });
+      list.replaceChildren(...items);
+      list.hidden = items.length === 0;
+      document.getElementById(`${listId}-empty`).hidden = items.length !== 0;
+    }
 
     async function refresh() {
       try {
         const response = await fetch('/api/v1/summary', {signal: AbortSignal.timeout(5000)});
         if (!response.ok) throw new Error(response.status);
-        const {total, counts} = await response.json();
+        const {total, counts, running, queued} = await response.json();
         totals.textContent = `${format.format(total)} couples modèle–examen`;
         for (const key of statuses) {
           document.querySelector(`.${key} dd`).textContent = format.format(counts[key]);
           document.querySelector(`.segment.${key}`).style.flexBasis =
             total ? `${100 * counts[key] / total}%` : '0%';
         }
+        renderJobs('running', running);
+        renderJobs('queued', queued);
         error.hidden = true;
       } catch {
         error.hidden = false;

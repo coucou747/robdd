@@ -96,7 +96,17 @@ class BenchTests(unittest.TestCase):
                 self.assertEqual(status, 202)
                 self.assertEqual(http(port, 'GET', new['url'])[1]['state'], 'queued')
                 self.assertEqual(http(port, 'GET', '/')[0], 200)
-                self.assertEqual(http(port, 'GET', '/api/v1/summary')[1]['counts']['not-tested'], 4)
+                status, summary = http(port, 'GET', '/api/v1/summary')
+                self.assertEqual(status, 200)
+                self.assertEqual(summary['counts']['not-tested'], 4)
+                self.assertEqual(summary['queued'], [
+                    {'id': new['id'], 'instance': 'D', 'exam': 'StateSpace', 'source': 'api'},
+                    {'id': old['id'], 'instance': 'C', 'exam': 'StateSpace', 'source': 'api'},
+                ])
+                self.assertCountEqual(summary['running'], [
+                    {'id': first['id'], 'instance': 'A', 'exam': 'StateSpace', 'source': 'background'},
+                    {'id': second['id'], 'instance': 'B', 'exam': 'StateSpace', 'source': 'background'},
+                ])
                 self.assertEqual(http(port, 'GET', '/api/v1/tests/missing')[0], 404)
                 self.assertEqual(http(port, 'POST', '/api/v1/tests', {
                     'instance': 'C', 'exam': 'StateSpace', 'options': {'timeout': 5}})[0], 400)
@@ -108,6 +118,10 @@ class BenchTests(unittest.TestCase):
                 self.assertEqual(next_job['options'], {
                     'auto-strat': False, 'strategy': 'chaining', 'seed-repeated-bounds': True})
                 self.assertEqual(self.store.get(second['id'])['state'], 'running')
+                summary = http(port, 'GET', '/api/v1/summary')[1]
+                self.assertEqual([job['id'] for job in summary['queued']], [old['id']])
+                self.assertCountEqual([(job['id'], job['source']) for job in summary['running']],
+                                      [(new['id'], 'api'), (second['id'], 'background')])
                 free_second.set()
                 last_job, free_last = started.get(timeout=5)
                 self.assertEqual(last_job['id'], old['id'])
@@ -116,7 +130,15 @@ class BenchTests(unittest.TestCase):
                 self.wait_result(new['id'])
                 self.wait_result(old['id'])
                 self.assertEqual(http(port, 'GET', new['url'])[1]['result'], SUCCESS)
-                self.assertEqual(http(port, 'GET', '/api/v1/summary')[1]['counts']['success'], 4)
+                for _ in range(2):
+                    job, release = started.get(timeout=5)
+                    self.assertEqual(job['source'], 'background')
+                    release.set()
+                    self.wait_result(job['id'])
+                summary = http(port, 'GET', '/api/v1/summary')[1]
+                self.assertEqual(summary['counts']['success'], 4)
+                self.assertEqual(summary['queued'], [])
+                self.assertEqual(summary['running'], [])
         finally:
             stopping.set()
             wakeup.set()
@@ -134,6 +156,8 @@ class BenchTests(unittest.TestCase):
         started = self.store.claim()
         self.assertEqual(started['instance'], 'A')
         self.store = Store(self.db, CASES.values())
+        self.assertEqual(self.store.summary()['queued'], [])
+        self.assertEqual(self.store.summary()['running'], [])
         resumed = self.store.claim()
         self.assertEqual(resumed['id'], started['id'])
         self.assertEqual(resumed['attempts'], 2)

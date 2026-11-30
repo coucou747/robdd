@@ -310,3 +310,45 @@ let validator net =
  formula
 
 let validate net formula = validator net formula
+
+(* Pointwise fixation is conservative for sums and disjunctions, but works
+   for every formula and for both P/T and unfolded properties. A named
+   transition is fixed by fixing the endpoints of its incidence. *)
+let observed_places ~check ?properties ?generic_formula (net:Petri.t) exam =
+  let places=Hashtbl.create 16 and transitions=Hashtbl.create 16 in
+  let place id=Hashtbl.replace places id () in
+  let transition id=Hashtbl.replace transitions id () in
+  let rec integer = function
+    | Constant _->()
+    | Tokens ids->List.iter place ids
+    | Sum xs | Product xs->List.iter integer xs
+    | Difference(a,b)->integer a;integer b in
+  let rec formula f =
+    check();
+    match f with
+    | True | False | Deadlock->()
+    | Fireable ids->List.iter transition ids
+    | Le(a,b)->integer a;integer b
+    | Neg x | EX x | AX x | EF x | AF x | EG x | AG x->formula x
+    | And xs | Or xs->List.iter formula xs
+    | EU(a,b) | AU(a,b)->formula a;formula b in
+  Option.iter formula generic_formula;
+  if List.mem exam ["UpperBounds";"ReachabilityCardinality";"ReachabilityFireability";
+                    "CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability"]
+  then Option.iter(fun path->
+    let rec visit node =
+      check();
+      match Xml.tag node with
+      | "place"->place(Xml.text node)
+      | "transition"->transition(Xml.text node)
+      | _->List.iter visit (Xml.elements node) in
+    visit(Xml.load path)
+  )properties;
+  let fixed=Array.map(fun (p:Petri.place)->Hashtbl.mem places p.id)net.places in
+  if Hashtbl.length transitions>0 then
+    Array.iter(fun (tr:Petri.transition)->
+      check();
+      if Hashtbl.mem transitions tr.id then
+        List.iter(fun p->fixed.(p)<-true)(Petri.Arcs.touched tr)
+    )net.transitions;
+  fixed

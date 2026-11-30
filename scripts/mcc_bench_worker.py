@@ -155,7 +155,15 @@ def run_solver(binary, args, group, cpus, folder, scratch, environment, timeout,
     output, stderr = folder / 'stdout.log', folder / 'stderr.log'
     command = [sys.executable, '-B', str(Path(__file__).resolve()), str(group),
                ','.join(map(str, cpus)), str(binary), '--child', *args]
+    profile_variable = {
+        'StateSpace': 'MCC_PROFILE_BFS',
+        'Liveness': 'MCC_PROFILE_LTL',
+        'LTLCardinality': 'MCC_PROFILE_LTL',
+        'LTLFireability': 'MCC_PROFILE_LTL',
+    }.get(args[args.index('--exam') + 1] if '--exam' in args else '')
     env = {**environment, 'MCC_RUN_DIR': str(folder), 'MCC_IMPORT_TMP': str(scratch)}
+    if profile_variable:
+        env[profile_variable] = '1'
     with output.open('wb') as out, stderr.open('wb') as err:
         start = time.monotonic()
         process = subprocess.Popen(command, cwd=PROJECT, env=env, stdin=subprocess.DEVNULL,

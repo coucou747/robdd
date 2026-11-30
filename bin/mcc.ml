@@ -34,7 +34,7 @@ let child () =
    let check()=if Unix.gettimeofday()-.started>config.timeout then Status.fail Timeout "preparation timeout" in
    let net=Pnml.parse path in check();
    let selection=if config.auto_strat then
-     ["auto_strategy",Auto_strategy.(describe_selection (select ~check net config))]
+     ["auto_strategy",Auto_strategy.(describe_selection (select ~check ?properties:!properties net config))]
      else [] in
    emit(`Assoc(selection @ ["status",`String "PREPARED";"model_sha256",`String(Hash.sha path);
      "bound",`String(if config.bounds="certified" then "auto" else Z.to_string config.bound);"layouts",Preparation.layouts ~check net config;

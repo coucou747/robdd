@@ -144,14 +144,53 @@ class Store:
             job['result'] = json.loads(job['result']) if job['result'] else None
             return job
 
+    def list_jobs(self, *, state=None, outcome=None, instance=None, exam=None,
+                  source=None, limit=50, offset=0):
+        conditions, values = [], []
+        if state is not None:
+            conditions.append('state = ?')
+            values.append(state)
+        if outcome is not None:
+            conditions.append("json_extract(result, '$.outcome') = ?")
+            values.append(outcome)
+        for column, value in (('instance', instance), ('exam', exam), ('source', source)):
+            if value is not None:
+                conditions.append(f'{column} = ?')
+                values.append(value)
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ''
+        with self.connect() as db:
+            total = db.execute(f'SELECT count(*) FROM jobs {where}', values).fetchone()[0]
+            rows = db.execute(f"""
+                SELECT id, instance, exam, options, source, state, attempts,
+                       queued_at, started_at, finished_at, result
+                FROM jobs {where} ORDER BY seq DESC LIMIT ? OFFSET ?
+            """, [*values, limit, offset]).fetchall()
+        jobs = []
+        for row in rows:
+            job = dict(row)
+            job['options'] = json.loads(job['options'])
+            job['result'] = json.loads(job['result']) if job['result'] else None
+            jobs.append(job)
+        return {'total': total, 'limit': limit, 'offset': offset, 'jobs': jobs}
+
     def summary(self):
         counts = dict.fromkeys(OUTCOMES, 0)
         with self.connect() as db:
+            db.execute('BEGIN')
             counts.update(db.execute("""
                 SELECT coalesce(outcome, 'not-tested'), count(*) FROM cases
                 WHERE available = 1 GROUP BY outcome
             """).fetchall())
-        return {'edition': 2026, 'total': sum(counts.values()), 'counts': counts}
+            running = [dict(row) for row in db.execute("""
+                SELECT id, instance, exam, source FROM jobs
+                WHERE state = 'running' ORDER BY started_at, seq
+            """)]
+            queued = [dict(row) for row in db.execute("""
+                SELECT id, instance, exam, source FROM jobs
+                WHERE state = 'queued' AND source = 'api' ORDER BY seq DESC
+            """)]
+        return {'edition': 2026, 'total': sum(counts.values()), 'counts': counts,
+                'running': running, 'queued': queued}
 
     def pending_notifications(self):
         with self.connect() as db:

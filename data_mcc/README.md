@@ -40,7 +40,11 @@ La barre compte chaque couple une fois, selon son dernier résultat terminé,
 essais API compris. Les catégories sont `success` (réussi), `timeout` (délai
 atteint), `memory` (mémoire épuisée), `internal-fail` (autre échec, dont un
 désaccord avec une référence) et `not-tested` (aucun résultat terminé).
-Les mêmes compteurs sont disponibles en JSON.
+Le tableau de bord affiche aussi les essais en cours, avec leur origine
+(demande API ou campagne de fond), et les essais forcés en attente, dans
+l’ordre où ils seront lancés. Chaque couple affiché renvoie à la fiche JSON
+de son essai. Le tableau se rafraîchit toutes les cinq secondes. Les listes
+`running` et `queued` sont disponibles en JSON avec les compteurs.
 
 ```sh
 curl -fsS http://127.0.0.1:8765/api/v1/summary
@@ -62,6 +66,32 @@ Le service renvoie immédiatement `202 Accepted` avec `id`, `url` et
 essais en cours. La demande API la plus récente passe en tête des demandes
 en attente. Conserver l’identifiant et reprendre le suivi à la notification
 GNOME. Si la session GNOME est indisponible, la notification reste en attente.
+
+Pour parcourir l’historique, `GET /api/v1/tests` renvoie une page d’essais,
+du plus récent au plus ancien. Filtrer par `state` (`queued`, `running` ou
+`finished`), `outcome` (`success`, `timeout`, `memory` ou `internal-fail`),
+`instance`, `exam` ou `source` (`api` ou `background`). `limit` vaut de 1 à 100
+et `offset` commence à zéro.
+La réponse contient `total`, `limit`, `offset` et `jobs`, avec le résultat
+complet de chaque essai terminé.
+
+```sh
+curl -fsS 'http://127.0.0.1:8765/api/v1/tests?outcome=timeout&limit=20' \
+  | python3 -m json.tool
+```
+
+Le champ `id` d’un essai permet ensuite de consulter sa fiche directement.
+Les fichiers de diagnostic d’une tentative sont accessibles sous
+`/api/v1/tests/IDENTIFIANT/artifacts/NOM`. Les noms autorisés sont
+`stdout.log`, `stderr.log`, `result.json`, `build.json`, `bfs-profile.json`,
+`event-profile.json`, `image-cache-profile.json`, `ltl-profile.json` et
+`bdd-roots-profile.json`. Les paramètres `attempt` (positif, par défaut 1)
+et `tail` (octets, de 1 à 1 048 576, par défaut 65 536) sélectionnent la
+tentative et la fin du fichier. Un artefact absent renvoie `404`.
+
+```sh
+curl -fsS 'http://127.0.0.1:8765/api/v1/tests/IDENTIFIANT/artifacts/stderr.log?attempt=1&tail=65536'
+```
 
 ```sh
 curl -fsS http://127.0.0.1:8765/api/v1/tests/IDENTIFIANT | python3 -m json.tool

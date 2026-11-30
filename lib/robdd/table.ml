@@ -42,6 +42,46 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
     let hash (a,b) = let a=hash a and b=hash b in min a b * 65599 + max a b
   end)
 
+  (* OR results are useful across successive AndExistsFlip calls. Keep only
+     numeric identities in the keys and weakly reference the result, so this
+     cache never keeps a BDD alive by itself. Two bounded generations give
+     recent results a chance to be reused without unbounded cache growth. *)
+  module Weak_or = Hashtbl.Make(struct
+    type root = int * int64
+    type t = root * root
+    let equal = (=)
+    let hash = Hashtbl.hash
+  end)
+  let weak_or_current = ref (Weak_or.create 32768)
+  let weak_or_previous = ref (Weak_or.create 32768)
+  let weak_or_size = ref 0
+  let weak_or_limit = 32768
+  let root_key = function
+    | Leaf bits -> 0,bits
+    | Edge (node,negated) -> node.id,(if negated then 1L else 0L)
+  let weak_or_key a b =
+    let a=root_key a and b=root_key b in
+    if Stdlib.compare a b<=0 then a,b else b,a
+  let weak_or_find table key =
+    match Weak_or.find_opt table key with
+    | None -> None
+    | Some weak -> Weak.get weak 0
+  let weak_or_add key value =
+    if !weak_or_size>=weak_or_limit then begin
+      weak_or_previous:= !weak_or_current;
+      weak_or_current:=Weak_or.create weak_or_limit;
+      weak_or_size:=0
+    end;
+    let weak=Weak.create 1 in
+    Weak.set weak 0 (Some value);
+    Weak_or.replace !weak_or_current key weak;
+    incr weak_or_size
+  let weak_or_get a b =
+    let key=weak_or_key a b in
+    match weak_or_find !weak_or_current key with
+    | Some value -> Some value
+    | None -> weak_or_find !weak_or_previous key
+
   let unique=Unique.create 512
   let next_id=ref 0
   let low_variables=Array.make 6 None
@@ -105,7 +145,12 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
   let (&&&) a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logand x y)
     | _ -> conjunction (Binary.create 16) a b
-  let union cache a b = not' (conjunction cache (not' a) (not' b))
+  let union cache a b = match weak_or_get a b with
+    | Some value -> value
+    | None ->
+      let value=not' (conjunction cache (not' a) (not' b)) in
+      (match value with Edge _ -> weak_or_add (weak_or_key a b) value | Leaf _ -> ());
+      value
   let (|||) a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logor x y)
     | _ -> union (Binary.create 16) a b

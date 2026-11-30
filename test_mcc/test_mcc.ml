@@ -1225,3 +1225,171 @@ let () =
       assert ((Array.length graph.states,deadlocks) = expected));
   let create = {pause with id="create";inputs=[];outputs=[arc 0 (tuple 7)]} in
   assert (Packed.detect ~check {model with events=[|pause;count;create|]} = None)
+
+let symmetry_place id n = {Petri.id;initial=Z.of_int n}
+let symmetry_transition id pre post =
+  let unit_arcs=List.map(fun p->p,Z.one) in
+  Petri.Arcs.transition id (unit_arcs pre) (unit_arcs post)
+
+let philosophers_population ?(packed=false) n =
+  let index role p=if packed then 3*p+role else role*n+p in
+  let places=Array.init (3*n+1)(fun i->
+    if i=3*n then symmetry_place "fork" 1 else
+    let role,p=if packed then i mod 3,i/3 else i/n,i mod n in
+    let name=[|"think_";"wait_";"eat_"|].(role) in
+    symmetry_place (name^string_of_int p) (if role=0 then 1 else 0)) in
+  let transitions=Array.init (2*n)(fun t->
+    let p=t mod n in
+    if t<n then symmetry_transition ("wait"^string_of_int p) [index 0 p] [index 1 p]
+    else symmetry_transition ("take"^string_of_int p) [index 1 p;3*n] [index 2 p]) in
+  {Petri.places;transitions;metadata=[]}
+
+let dekker_symmetry n =
+  let places=Array.init (2*n)(fun i->
+    symmetry_place (Printf.sprintf "flag_%d_%d" (i/n) (i mod n)) (if i<n then 1 else 0)) in
+  let transitions=Array.init (n*n)(fun t->
+    let i=t/n and j=t mod n in
+    if i=j then symmetry_transition ("raise"^string_of_int i) [i] [n+i]
+    else symmetry_transition (Printf.sprintf "withdraw_%d_%d" i j) [n+i;n+j] [i;n+j]) in
+  {Petri.places;transitions;metadata=[]}
+
+let with_symmetry_pnml (net:Petri.t) f =
+  let xml=Buffer.create 4096 in
+  let add format=Printf.bprintf xml format in
+  Array.iter(fun (p:Petri.place)->
+    add "<place id='%s'><initialMarking><text>%s</text></initialMarking></place>" p.id (Z.to_string p.initial)
+  )net.places;
+  Array.iteri(fun i (t:Petri.transition)->
+    add "<transition id='%s'/>" t.id;
+    let arcs input xs=List.iteri(fun j (p,n)->
+      let place=net.places.(p).id in
+      let source,target=if input then place,t.id else t.id,place in
+      add "<arc id='a%d_%b_%d' source='%s' target='%s'><inscription><text>%s</text></inscription></arc>"
+        i input j source target (Z.to_string n))xs in
+    arcs true t.pre;arcs false t.post
+  )net.transitions;
+  temp (wrap(Buffer.contents xml)) f
+
+let () =
+  let net=philosophers_population 4 in
+  let detect ?(observed=Array.make 13 false) net=Symmetry.detect ~check:ignore ~observed net in
+  let sizes families=List.map(fun f->Array.length f.Symmetry.members)families in
+  let families=detect net in
+  assert(sizes families=[4]);
+  let marked=Array.copy net.places in
+  marked.(0)<-{marked.(0) with initial=Z.of_int 2};
+  assert(sizes(detect {net with places=marked})=[3]);
+  let arcs=Array.copy net.transitions in
+  arcs.(4)<-Petri.Arcs.transition "take0" [4,Z.one;12,Z.of_int 2] [8,Z.one];
+  assert(sizes(detect {net with transitions=arcs})=[3]);
+  let formula=Property.And[Property.Le(Property.Tokens["think_0"],Property.Constant Z.one);
+                           Property.Fireable["take1"]] in
+  let observed=Property.observed_places ~check:ignore ~generic_formula:formula net "OneSafe" in
+  assert(sizes(detect ~observed net)=[2]);
+  let asymmetric=Array.mapi(fun i (t:Petri.transition)->
+    if i<4 then t else Petri.Arcs.transition t.id [i,Z.one;12,Z.of_int i] t.post)net.transitions in
+  assert(detect {net with transitions=asymmetric}=[]);
+  let coupled=dekker_symmetry 5 in
+  let coupled_families net=Symmetry.detect ~check:ignore ~observed:(Array.make 10 false) net in
+  let found=coupled_families coupled in
+  assert(sizes found=[5] && List.for_all(fun f->not f.Symmetry.local)found);
+  assert(Population.build ~check:ignore coupled found=None);
+  let partial={coupled with transitions=Array.of_list(List.filter(fun (t:Petri.transition)->
+    t.id<>"withdraw_0_1")(Array.to_list coupled.transitions))} in
+  assert(sizes(coupled_families partial)=[3]);
+  let cycle={Petri.places=Array.init 5(fun i->symmetry_place ("slot"^string_of_int i) 1);
+    transitions=Array.init 5(fun i->symmetry_transition ("step"^string_of_int i) [i] [(i+1) mod 5]);
+    metadata=[]} in
+  (* Refinement assigns the same color around the cycle, but no process
+     transposition preserves its directed arcs. *)
+  assert(Symmetry.detect ~check:ignore ~observed:(Array.make 5 false) cycle=[]);
+  let config={Config.defaults with auto_strat=true;workers=1;diagnostics=true;exam="ReachabilityDeadlock"} in
+  with_symmetry_pnml net (fun path->
+    let plain=Solver.run_pt path {config with auto_strat=false} in
+    let auto=Solver.run_pt path config in
+    let inspect=Solver.inspect_auto_strat path config in
+    let open Yojson.Safe.Util in
+    List.iter(fun field->assert(member field plain=member field auto))["states";"deadlocks";"verdicts"];
+    let report=auto |> member "auto_strategy" |> member "symmetry" in
+    assert(member "aggregation_reason" report=`String "within_native_capacity");
+    assert(List.length(to_list(member "families" report))=1);
+    assert(member "chosen_order" report=`String "symmetry");
+    let nodes name =
+      let sample=member name report in
+      to_int(member "preparation_nodes" sample)+to_int(member "sample_reached_nodes" sample) in
+    assert(nodes "candidate"<nodes "baseline");
+    let operations name=report |> member name |> member "preparation_operations" |> to_int in
+    assert(operations "candidate"<=operations "baseline");
+    assert(member "auto_strategy_history" inspect=member "auto_strategy_history" auto));
+  let ordered=Auto_strategy.select ~check:ignore (philosophers_population ~packed:true 4) config
+    |> Auto_strategy.describe_selection in
+  let open Yojson.Safe.Util in
+  assert(ordered |> member "symmetry" |> member "order_reason" = `String "same_order");
+  let quotient=Option.get(Population.build ~check:ignore net families) in
+  let model=S.compile quotient.net config in
+  let reached=S.explore model in
+  let deadlocks=S.deadlocks model reached in
+  let module Count=Population.Count(B) in
+  let coordinate place n=S.token_value model place (Z.of_int n) in
+  let count=Count.create ~check:ignore quotient ~coordinate
+    ~count:(fun set->Z.of_string(B.count_exact model.vars set)) in
+  let explicit=Explicit.explore ~bound:Z.one net in
+  assert(Z.equal (count reached) (Z.of_int(Array.length explicit.states)));
+  assert(Z.equal (count deadlocks) (Z.of_int(Array.fold_left(fun n edges->
+    if edges=[] then n+1 else n)0 explicit.edges)));
+  let events,_=Option.get(S.witness model ~reached ~target:deadlocks) in
+  let events,markings=Population.lift ~check:ignore quotient events in
+  let final=List.fold_left(fun marking id->Petri.fire(Petri.transition net id)marking)(Petri.initial net)events in
+  assert(final=List.hd(List.rev markings) && Petri.successors net final=[]);
+  print_endline "Exact incidence symmetry, partial groups, property observations and population lifting passed"
+
+let independent_population n =
+  let places=Array.init (2*n)(fun i->
+    symmetry_place ((if i<n then "start" else "done")^string_of_int(i mod n)) (if i<n then 1 else 0)) in
+  let transitions=Array.init n(fun i->symmetry_transition ("finish"^string_of_int i) [i] [i+n]) in
+  {Petri.places;transitions;metadata=[]}
+
+let () =
+  let config={Config.defaults with auto_strat=true;workers=1;diagnostics=true} in
+  let open Yojson.Safe.Util in
+  let describe net config=Auto_strategy.select ~check:ignore net config |> Auto_strategy.describe_selection in
+  let limit=Config.variable_capacity Config.C68mt in
+  let at=describe (independent_population limit) config |> member "symmetry" in
+  assert(member "variables_before" at=`Int limit && member "variables_after" at=`Int limit);
+  assert(member "aggregation_reason" at=`String "within_native_capacity");
+  let net=independent_population (limit+1) in
+  let unsupported=describe net {config with exam="UpperBounds"} |> member "symmetry" in
+  assert(member "aggregation_reason" unsupported=`String "unsupported_exam");
+  assert(member "variables_before" unsupported=member "variables_after" unsupported);
+  with_symmetry_pnml net (fun path->
+    List.iter(fun exam->
+      let result=Solver.run_pt path {config with exam} in
+      let choice=member "auto_strategy" result in
+      let report=member "symmetry" choice in
+      assert(member "aggregation_reason" report=`String "applied");
+      assert(to_int(member "variables_before" report)=limit+1);
+      assert(to_int(member "variables" result)<limit);
+      assert(member "implementation" result=`String "c68mt");
+      assert(member "states" result=`String(Z.to_string(Z.shift_left Z.one (limit+1))));
+      assert(member "deadlocks" result=`String "1");
+      if exam="OneSafe" then assert(result |> member "verdicts" |> member "OneSafe" = `Bool true)
+    )["StateSpace";"OneSafe"]);
+  with_symmetry_pnml (philosophers_population (limit+1)) (fun path->
+    let result=Solver.run_pt path {config with exam="ReachabilityDeadlock"} in
+    assert(result |> member "verdicts" |> member "deadlock" = `Bool true);
+    let expected=Z.mul (Z.of_int(limit+3)) (Z.shift_left Z.one limit) in
+    assert(member "states" result=`String(Z.to_string expected));
+    assert(member "deadlocks" result=`String(string_of_int(limit+1)));
+    let trace=member "trace" result in
+    let net=Pnml.parse path in
+    let rec check_trace = function
+      | [],[last]->assert(Petri.successors net last=[])
+      | event::events,source::(target::_ as rest)->
+        assert(Petri.fire (Petri.transition net event) source=target);
+        check_trace(events,rest)
+      | _->assert false in
+    let markings=to_list(member "markings" trace) |> List.map(fun m->
+      to_list m |> List.map(fun token->Z.of_string(to_string token)) |> Array.of_list) in
+    assert(List.hd markings=Petri.initial net);
+    check_trace(List.map to_string(to_list(member "transitions" trace)),markings));
+  print_endline "Population threshold, exact large counts, OneSafe and original deadlock traces passed"

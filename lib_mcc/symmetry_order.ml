@@ -1,0 +1,96 @@
+let ranks places families =
+  let rank=Array.make places (-1) and next=ref 0 in
+  let add place=
+    if rank.(place)<0 then begin
+      rank.(place)<- !next;
+      incr next
+    end in
+  List.iter(fun family->Array.iter(Array.iter add)family.Symmetry.members)families;
+  Array.iteri(fun p _->add p)rank;
+  rank
+
+let candidate net (config:Config.t) plan families =
+  let rank=ranks (Array.length net.Petri.places) families in
+  let by_rank places =
+    Array.fold_left(fun best p->min best rank.(p)) max_int places in
+  match plan with
+  | Symbolic.Legacy layout->
+    let groups=List.stable_sort(fun a b->Int.compare (by_rank a) (by_rank b))layout.groups in
+    if groups=layout.groups then None else Some(Symbolic.Legacy {layout with groups})
+  | Symbolic.Reduced(reduction,layout,timings)->
+    let groups=Array.init(Array.length reduction.groups)Fun.id in
+    let priorities=Array.map(fun g->by_rank g.Reduction.places)reduction.groups in
+    Array.stable_sort(fun a b->Int.compare priorities.(a) priorities.(b))groups;
+    let fields=Array.to_list groups
+      |> List.concat_map(fun g->List.init(Z.to_int layout.widths.(g))(fun b->g,b)) in
+    let baseline,positions=
+      if config.order="bit-interleaved" then
+        Layout.bit_order layout,List.stable_sort(fun (_,a) (_,b)->Int.compare a b)fields
+      else
+        (Array.to_list(Array.mapi(fun g width->List.init(Z.to_int width)(fun b->g,b))layout.widths)
+         |> List.concat),fields in
+    if positions=baseline then None
+    else Some(Symbolic.Reduced(reduction,{layout with positions=Some positions},timings))
+
+type measurement = { preparation_nodes : int; preparation_operations : int; reached_nodes : int }
+
+let improves ~baseline candidate =
+  candidate.preparation_operations<=baseline.preparation_operations &&
+  candidate.preparation_nodes+candidate.reached_nodes <
+    baseline.preparation_nodes+baseline.reached_nodes
+
+let to_json m =
+  `Assoc["preparation_nodes",`Int m.preparation_nodes;
+    "preparation_operations",`Int m.preparation_operations;"sample_reached_nodes",`Int m.reached_nodes]
+
+exception Probe_limit
+
+let measure ~check net config plan =
+  (* Use a fresh manager for each order so neither inherits the other's
+     unique table or cached operations. Bound speculative compilation. *)
+  let operations=ref 0 in
+  let limit=Unix.gettimeofday()+.0.5 in
+  let check () =
+    check();
+    if Unix.gettimeofday()>limit then raise Probe_limit in
+  let tick () =
+    incr operations;
+    if !operations land 255=0 then check();
+    if !operations>200_000 then raise Probe_limit in
+  let module Table=Robdds.Table.Make(Symbolic.V) in
+  let module B=struct
+    include Table
+    let asserttrue v=tick();asserttrue v
+    let assertfalse v=tick();assertfalse v
+    let assertvar v b=tick();assertvar v b
+    let (&&&) a b=tick();a &&& b
+    let (|||) a b=tick();a ||| b
+    let conj xs=tick();conj xs
+    let disj xs=tick();disj xs
+    let equal_var a b=tick();equal_var a b
+    let and_exists vs a b=tick();and_exists vs a b
+    let and_exists_flip vs map a b=tick();and_exists_flip vs map a b
+    let remove_variables vs a=tick();remove_variables vs a
+    let polarity_flip vs a=tick();polarity_flip vs a
+    let rename_variables map a=tick();rename_variables map a
+  end in
+  let module S=Symbolic.Make(B) in
+  let config={config with Config.diagnostics=false} in
+  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let preparation_operations= !operations in
+  let nodes=B.count_nodes in
+  let preparation_nodes=Array.fold_left(fun count (e:S.event)->
+    check();
+    let count=count+nodes e.guard+nodes e.overflow in
+    let count=match e.update with
+      | S.Simple u->count+nodes u.assigned
+      | S.Mixed u->count+nodes u.fixed_values
+      | S.Local_relation _->count in
+    if Lazy.is_val e.relation then count+nodes(Lazy.force e.relation) else count
+  )(nodes model.initial)model.events in
+  let rec sample rounds reached frontier =
+    check();
+    if rounds=0 || B.equals frontier B.f then nodes reached else
+    let next=B.(&&&) (S.post model frontier) (B.not' reached) in
+    sample (rounds-1) (B.(|||) reached next) next in
+  {preparation_nodes;preparation_operations;reached_nodes=sample 3 model.initial model.initial}

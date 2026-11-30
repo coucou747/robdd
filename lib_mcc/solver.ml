@@ -51,14 +51,14 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
    check();
    `Assoc["status",`String "PREPARED";"auto_strategy_history",`List[initial_unsafe_choice auto];
           "proof",initial_unsafe_proof witness] in
- let inspect ?(original=true) path =
+ let inspect ?(original=true) ?properties ?generic_formula path =
    let net=Pnml.parse path in
    match if original && look_for_initial then pt_initial_unsafe_place ~check net else None with
    | Some witness->inspect_initial witness
    | None->
    let select floors =
      check();
-     Auto_strategy.select ~check ?floor_bounds:floors net auto
+     Auto_strategy.select ~check ?floor_bounds:floors ?properties ?generic_formula net auto
      |> Auto_strategy.describe_selection in
    let first=select None in
    let floors=initial_floors net config in
@@ -73,7 +73,7 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
      select(Some floors)
    )bound_history in
    `Assoc["status",`String "PREPARED";"auto_strategy_history",`List(first::retries)] in
- try inspect path with
+ try inspect ?properties path with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
    match if look_for_initial then Colored_input.initial_unsafe_place ~check path else None with
    | Some witness->inspect_initial witness
@@ -91,7 +91,7 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
       match direct with
       | Some plan->`Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_input.choice auto plan];
                          "proof",Colored_input.proof plan]
-      | None->Import.with_pt ?native_unfolder path properties config (fun path _ _->inspect ~original:false path))
+      | None->Import.with_pt ?native_unfolder path properties config (fun path properties generic_formula->inspect ~original:false ?properties ?generic_formula path))
 
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
@@ -202,14 +202,15 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
      Some(fun step details->checkpoint ~details "prepare" (Some step))
      else None in
-   let solve (config:Config.t) ~selection
+   let solve (config:Config.t) ~selection ~population
        ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
+   let net=Option.fold ~none:net ~some:(fun p->p.Population.net)population in
    let proof_start=Unix.gettimeofday() in
    if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
      progress "properties" (Some "stable_marking_witnesses");
    let deadlock_proof=match plan with
      | Symbolic.Reduced(reduction,_,_) when config.exam="ReachabilityDeadlock"
-          && not config.diagnostics && config.bounds="certified" ->
+          && Option.is_none population && not config.diagnostics && config.bounds="certified" ->
        progress "properties" (Some "certified_deadlock_cover");
        Deadlock_proof.prove ~check net reduction
      | _ -> None in
@@ -239,7 +240,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
          "solve",`Float 0.;"properties",`Float(finished-.proof_start);"count_exact",`Float 0.]]))
    | None,None,Symbolic.Reduced(reduction,layout,stages)
-     when config.exam="OneSafe" && generic_formula=None && not config.diagnostics
+     when config.exam="OneSafe" && generic_formula=None && Option.is_none population && not config.diagnostics
           && Reduction.one_safe reduction ->
      progress "properties" (Some "certified_place_bounds");
      check();
@@ -261,6 +262,39 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    | _ ->
    let prepare_progress step=progress "prepare" (Some step) in
    let native=backend=Config.C68mt in
+   let check=if native then check else begin
+     (* OCaml has no hard heap-size limit. Keep its collector responsive to
+        the configured process budget, and fail before consuming the cgroup's
+        final headroom if the live Table graph itself no longer fits. *)
+     let budget=Config.memory_bytes config.memory in
+     let words=budget/(Sys.word_size/8) in
+     let control=Gc.get() in
+     Gc.set {control with
+       minor_heap_size=min (8*1024*1024/(Sys.word_size/8))
+         (max control.minor_heap_size (words/4096));
+       major_heap_increment=8*1024*1024;
+       space_overhead=60;
+       max_overhead=100};
+     let next_collection=ref 0. in
+     let table_check () =
+       check();
+       let now=Unix.gettimeofday() in
+       if now>= !next_collection then begin
+         next_collection:=now+.1.;
+         let stats=Gc.quick_stat() in
+         if stats.heap_words>=words-words/4 then begin
+           Gc.full_major();
+           let after=Gc.stat() in
+           if after.heap_words>=words-words/4 then Gc.compact();
+           let live=(Gc.stat()).live_words in
+           if live>=words-words/10 then fail Out_of_memory
+             (Printf.sprintf "Table live OCaml heap reached %.1f%% of the configured memory limit"
+               (100. *. float live /. float words))
+         end
+       end
+     in
+     table_check
+   end in
    let (module B : Bdd)=if native then begin
      if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
      let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
@@ -450,7 +484,11 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      let started=Unix.gettimeofday() in
      let deadlocks=Lazy.force deadlock_states in
      let witness=S.witness ~check model ~reached ~target:deadlocks in
-     trace:=(match witness with None->`Null | Some(transitions,markings)->`Assoc[
+     trace:=(match witness with None->`Null | Some(transitions,markings)->
+       let transitions,markings=match population with
+         | None->transitions,markings
+         | Some quotient->Population.lift ~check quotient transitions in
+       `Assoc[
        "transitions",`List(List.map(fun id->`String id)transitions);
        "markings",`List(List.map(fun m->`List(Array.to_list(Array.map(fun n->`String(Z.to_string n))m)))markings)]);
      diagnostics_seconds:=Unix.gettimeofday()-.started;
@@ -461,9 +499,10 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        Property.validate net formula;
        P.holds_initial ~check model reached formula
      | None->match exam with
-     | "OneSafe" -> Array.for_all(fun (p:Petri.place)->
+     | "OneSafe" -> Array.for_all Fun.id (Array.mapi(fun i (p:Petri.place)->
+       if Option.fold ~none:false ~some:(fun q->q.Population.population_places.(i))population then true else
        let f=Property.AG(Property.Le(Property.Tokens[p.id],Property.Constant Z.one)) in
-       P.holds_initial ~check model reached f) net.places
+       P.holds_initial ~check model reached f) net.places)
      | "StableMarking" ->Array.exists(fun (p:Petri.place)->
        let c=Property.Tokens[p.id] and k=Property.Constant p.initial in
        let r=P.evaluate ~check model reached (Property.AG(Property.And[Property.Le(c,k);Property.Le(k,c)])) in
@@ -491,17 +530,27 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        p.id,`Bool(P.holds_initial ~check model reached p.formula)) (Lazy.force reachability_properties)
    | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
    let count_start=Unix.gettimeofday() in
+   let weighted_count=Option.map(fun quotient->
+     let module Count=Population.Count(B) in
+     let coordinate place n=S.token_value model place (Z.of_int n) in
+     Count.create ~check quotient ~coordinate
+       ~count:(fun set->Z.of_string(B.count_exact model.vars set))
+   )population in
    let states,nodes,deadlocks,counting,counted=match reached with
      | None->`Null,`Null,`Null,`Null,count_start
      | Some reached->
        progress "count_exact"(Some "states_and_nodes");
-       let states,nodes=B.count_exact_with_nodes model.vars reached in
+       let states,nodes=match weighted_count with
+         | None->B.count_exact_with_nodes model.vars reached
+         | Some count->Z.to_string(count reached),B.count_nodes reached in
        check();let states_counted=Unix.gettimeofday() in
        progress "count_exact"(Some "deadlock_set");
        let deadlock_set=Lazy.force deadlock_states in
        check();let deadlock_prepared=Unix.gettimeofday() in
        progress "count_exact"(Some "deadlocks");
-       let deadlocks=B.count_exact model.vars deadlock_set in
+       let deadlocks=match weighted_count with
+         | None->B.count_exact model.vars deadlock_set
+         | Some count->Z.to_string(count deadlock_set) in
        check();let counted=Unix.gettimeofday() in
        `String states,`Int nodes,`String deadlocks,
        `Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)],
@@ -532,16 +581,17 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      "reduction",(match model.reduction with None->`Null | Some r->
        Reduction.to_json ~required:(Z.of_int model.required_variables) ~capacity:(Config.variable_capacity backend) net r);
      "nodes",nodes;
-     "nodes_source",(if Option.is_some reached then `String(if native then "count_exact" else "count_nodes") else `Null);
+     "nodes_source",(if Option.is_some reached then `String(if native && Option.is_none population then "count_exact" else "count_nodes") else `Null);
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]))
    in
-   let rec attempt floors =
+   let rec attempt ?(allow_population=true) floors =
      progress "prepare" None;
      let prepare_progress step=progress "prepare" (Some step) in
      if config.auto_strat then prepare_progress "auto_strategy";
-     let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors net config in
+     let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
+       ?properties ?generic_formula ~allow_population net config in
      let selection=if config.auto_strat then begin
          let choice=Auto_strategy.describe_selection selected in
          strategy_history:=choice::!strategy_history;
@@ -563,9 +613,17 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          "trace",`Null;"nodes",`Null;"variables",`Null;
          "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(counting-.parsed);
            "solve",`Float 0.;"properties",`Float 0.;"count_exact",`Float(Unix.gettimeofday()-.counting)]]))
-     | Auto_strategy.Symbolic_plan(profile,plan,_) ->
+     | (Auto_strategy.Symbolic_plan(profile,plan,_)
+       | Auto_strategy.Symmetric_plan(profile,plan,_,_,_,_)) ->
+       let population=match selected with
+         | Auto_strategy.Symmetric_plan(_,_,_,_,_,population)->population
+         | _->None in
        let backend=Config.backend (Symbolic.required_variables plan) in
-       try solve profile ~selection ~progress:report backend plan with Bound.Overflow witness->
+       try solve profile ~selection ~progress:report ~population backend plan with
+       | Bound.Overflow _ when Option.is_some population->
+         Gc.full_major();Robdds.C68MT.collect();
+         attempt ~allow_population:false floors
+       | Bound.Overflow witness->
          let next=expand_bounds profile (Option.value ~default:(initial_floors net config) floors) witness in
          Gc.full_major();Gc.full_major();
          if backend=Config.C68mt then Robdds.C68MT.collect();

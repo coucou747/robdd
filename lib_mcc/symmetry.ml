@@ -1,0 +1,242 @@
+type family = { members : int array array; local : bool }
+
+(* An edge records its direction and weight at both ends. Initial markings
+   and property observations color the place vertices before refinement. *)
+type graph = {
+  net : Petri.t;
+  observed : bool array;
+  edges : (bool * Z.t * int) list array;
+  colors : int array;
+}
+
+let intern table key =
+  match Hashtbl.find_opt table key with
+  | Some color -> color
+  | None ->
+    let color=Hashtbl.length table in
+    Hashtbl.add table key color;
+    color
+
+let graph ~check ~observed (net:Petri.t) =
+  let places=Array.length net.places in
+  let size=places+Array.length net.transitions in
+  let edges=Array.make size [] in
+  Array.iteri(fun t (tr:Petri.transition)->
+    check();
+    let vertex=places+t in
+    let add input (p,weight) =
+      edges.(p)<-(input,weight,vertex)::edges.(p);
+      edges.(vertex)<-(input,weight,p)::edges.(vertex) in
+    List.iter (add true) tr.pre;
+    List.iter (add false) tr.post
+  )net.transitions;
+  let initial=Hashtbl.create 16 in
+  let colors=Array.init size (fun i->
+    if i>=places then intern initial None
+    else intern initial (Some(net.places.(i).initial,if observed.(i) then i else -1))) in
+  let rec refine rounds previous colors =
+    if rounds=0 then colors else
+    let keys=Hashtbl.create previous in
+    let refined=Array.mapi(fun i adjacent->
+      check();
+      let signature=List.map(fun (dir,w,j)->dir,w,colors.(j))adjacent |> List.sort compare in
+      intern keys (colors.(i),signature)
+    )edges in
+    let count=Hashtbl.length keys in
+    if count=previous then refined else refine (rounds-1) count refined in
+  {net;observed;edges;colors=refine 6 (Hashtbl.length initial) colors}
+
+let incidence map (tr:Petri.transition) =
+  let arcs xs=List.map(fun (p,w)->map p,w)xs |> List.sort compare in
+  arcs tr.pre,arcs tr.post
+
+(* After removing fixed places, a transition can touch at most one component.
+   Matching normalized incidence multisets (including the fixed endpoints)
+   proves every component exchange, including parallel transitions. *)
+let local_families ~check g =
+  let places=Array.length g.net.places in
+  let counts=Array.make (Array.length g.colors) 0 in
+  Array.iter(fun c->counts.(c)<-counts.(c)+1)g.colors;
+  let seen=Array.mapi(fun i c->g.observed.(i) || counts.(c)=1)(Array.sub g.colors 0 places) in
+  let seen_transitions=Array.make (Array.length g.net.transitions) false in
+  let candidates=Hashtbl.create 16 in
+  for seed=0 to places-1 do
+    check();
+    if not seen.(seed) then begin
+      let pending=Queue.create() and members=ref [] and transitions=ref [] in
+      let visit p=if not seen.(p) then begin seen.(p)<-true;Queue.push p pending end in
+      visit seed;
+      while not(Queue.is_empty pending) do
+        check();
+        let p=Queue.pop pending in
+        members:=p::!members;
+        List.iter(fun (_,_,vertex)->
+          let t=vertex-places in
+          if not seen_transitions.(t) then begin
+            seen_transitions.(t)<-true;
+            transitions:=t::!transitions;
+            List.iter(fun (_,_,neighbor)->visit neighbor)g.edges.(vertex)
+          end)g.edges.(p)
+      done;
+      let members=Array.of_list !members in
+      Array.sort(fun a b->compare (g.colors.(a),a) (g.colors.(b),b))members;
+      let signature=Array.to_list(Array.map(fun p->g.colors.(p))members),List.length !transitions in
+      let copies=Option.value ~default:[](Hashtbl.find_opt candidates signature) in
+      Hashtbl.replace candidates signature ((members,!transitions)::copies)
+    end
+  done;
+  let roles=Array.make places (-1) and buckets=Hashtbl.create 16 in
+  Hashtbl.iter(fun (colors,_) components->
+    if List.length components>1 then
+      List.iter(fun (members,transitions)->
+        Array.iteri(fun role p->roles.(p)<-role)members;
+        let map p=if roles.(p)<0 then p else -1-roles.(p) in
+        let signature=colors,
+          List.map(fun t->check();incidence map g.net.transitions.(t)) transitions |> List.sort compare in
+        Array.iter(fun p->roles.(p)<- -1)members;
+        let copies=Option.value ~default:[](Hashtbl.find_opt buckets signature) in
+        Hashtbl.replace buckets signature (members::copies)
+      )components
+  )candidates;
+  Hashtbl.to_seq_values buckets |> Seq.filter_map(function
+    | _::_::_ as members->Some {members=Array.of_list members;local=true}
+    | _->None) |> List.of_seq
+  |> List.sort(fun a b->compare a.members.(0) b.members.(0))
+
+module Incidence_counts = Hashtbl.Make(struct
+  type t = Petri.Arcs.arcs * Petri.Arcs.arcs
+  let equal = (=)
+  let hash (pre,post) =
+    let add h (place,weight)=(h*65599+place)*31+Z.hash weight in
+    List.fold_left add (List.fold_left add 17 pre * 37) post
+end)
+
+let incidence_counts ~check (net:Petri.t) =
+  let table=Incidence_counts.create (Array.length net.transitions) in
+  Array.iter(fun tr->
+    check();
+    let key=tr.Petri.pre,tr.post in
+    let count=Option.value ~default:0(Incidence_counts.find_opt table key) in
+    Incidence_counts.replace table key (count+1)
+  )net.transitions;
+  table
+
+(* Checking affected transitions suffices: the place permutation induces a
+   bijection on incidence signatures, including signatures absent in the net. *)
+let verifies ~check g counts permutation =
+  let n=Array.length g.net.places in
+  let seen=Array.make n false in
+  let valid p q =
+    check();
+    if q<0 || q>=n || seen.(q) || g.colors.(p)<>g.colors.(q)
+       || (g.observed.(p) && p<>q) then false
+    else begin seen.(q)<-true;true end in
+  if Array.length permutation<>n || not(Seq.for_all (fun (p,q)->valid p q)
+      (Array.to_seqi permutation)) then false
+  else begin
+    let affected=Hashtbl.create 16 in
+    Array.iteri(fun p q->
+      if p<>q then List.iter(fun (_,_,v)->Hashtbl.replace affected (v-n) ())g.edges.(p)
+    )permutation;
+    Seq.for_all(fun t->
+      check();
+      let tr=g.net.transitions.(t) in
+      Incidence_counts.find_opt counts (tr.pre,tr.post)
+      = Incidence_counts.find_opt counts (incidence (Array.get permutation) tr)
+    )(Hashtbl.to_seq_keys affected)
+  end
+
+(* Parameterized PNML exporters often expose process indices in identifiers.
+   Use decimal columns only to propose generators for coupled processes.
+   Neither matching names nor color refinement establishes an automorphism. *)
+let identifier_parts id =
+  let digit c=c>='0' && c<='9' in
+  let n=String.length id in
+  let rec scan start i literals numbers =
+    if i=n then List.rev(String.sub id start (n-start)::literals),Array.of_list(List.rev numbers)
+    else if not(digit id.[i]) then scan start (i+1) literals numbers
+    else
+      let j=ref(i+1) in
+      while !j<n && digit id.[!j] do incr j done;
+      scan !j !j (String.sub id start (i-start)::literals)
+        (String.sub id i (!j-i)::numbers) in
+  scan 0 0 [] []
+
+let coupled_families ~check g =
+  let net=g.net in
+  let templates=Hashtbl.create 16 and place_ids=Hashtbl.create (Array.length net.places) in
+  let parts=Array.mapi(fun p (place:Petri.place)->
+    check();
+    Hashtbl.add place_ids place.id p;
+    let literals,numbers=identifier_parts place.id in
+    let columns=match Hashtbl.find_opt templates literals with
+      | Some columns->columns
+      | None->
+        let columns=Array.make (Array.length numbers) [] in
+        Hashtbl.add templates literals columns;
+        columns in
+    Array.iteri(fun i value->columns.(i)<-value::columns.(i))numbers;
+    literals,numbers
+  )net.places in
+  Hashtbl.iter(fun _ columns->Array.iteri(fun i labels->
+    columns.(i)<-List.sort_uniq String.compare labels)columns)templates;
+  let proposals=Hashtbl.to_seq_values templates |> Seq.flat_map Array.to_seq
+    |> Seq.filter(fun xs->List.length xs>=2)
+    |> List.of_seq
+    |> List.sort_uniq (fun a b->compare (List.length b,a) (List.length a,b)) in
+  let counts=lazy(incidence_counts ~check net) in
+  let proposal labels =
+    let roles=Array.map(fun (literals,_)->Array.map ((=) labels)(Hashtbl.find templates literals))parts in
+    let attempts=ref (2*List.length labels+16) in
+    let swap a b =
+      decr attempts;
+      let permute p (literals,values) =
+        let renamed=Array.mapi(fun i value->
+          if not roles.(p).(i) then value
+          else if value=a then b else if value=b then a else value)values in
+        if renamed=values then p else
+        let id=String.concat "" (List.concat_map (fun (literal,value)->[literal;value])
+          (List.mapi(fun i literal->literal,if i<Array.length renamed then renamed.(i) else "")literals)) in
+        Option.value ~default:(-1)(Hashtbl.find_opt place_ids id) in
+      let permutation=Array.mapi permute parts in
+      verifies ~check g (Lazy.force counts) permutation in
+    let by_label=Hashtbl.create (List.length labels) in
+    Array.iteri(fun p (_,values)->
+      let indices=Array.to_list(Array.mapi(fun i value->if roles.(p).(i) then Some value else None)values)
+        |> List.filter_map Fun.id |> List.sort_uniq String.compare in
+      match indices with
+      | [label]->
+        let places=Option.value ~default:[](Hashtbl.find_opt by_label label) in
+        Hashtbl.replace by_label label (p::places)
+      | _->())parts;
+    let members label =
+      Option.value ~default:[](Hashtbl.find_opt by_label label)
+      |> List.sort(fun p q->compare (g.colors.(p),net.places.(p).id) (g.colors.(q),net.places.(q).id))
+      |> Array.of_list in
+    let rec partition = function
+      | _ when !attempts<=0->[]
+      | [] | [_]->[]
+      | first::rest->
+        let copies,others=List.partition(fun label->
+          check();!attempts>0 && swap first label)rest in
+        if copies<>[] then begin
+          (* All star transpositions generate the full symmetric group. *)
+          let family={members=Array.of_list(List.map members (first::copies));local=false} in
+          family::partition others
+        end else partition others in
+    partition (List.filter(Hashtbl.mem by_label)labels) in
+  List.find_map(fun labels->match proposal labels with []->None | families->Some families)
+    (List.filteri(fun i _->i<3)proposals) |> Option.value ~default:[]
+
+let detect ~check ~observed net =
+  let g=graph ~check ~observed net in
+  match local_families ~check g with
+  | []->coupled_families ~check g
+  | families->families
+
+let to_json (net:Petri.t) families =
+  `List(List.map(fun family->
+    `Assoc["copies",`Int(Array.length family.members);"local",`Bool family.local;
+      "processes",`List(Array.to_list(Array.map(fun places->
+        `List(Array.to_list(Array.map(fun i->`String net.places.(i).id)places)))family.members))]
+    )families)
