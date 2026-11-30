@@ -1393,3 +1393,57 @@ let () =
     assert(List.hd markings=Petri.initial net);
     check_trace(List.map to_string(to_list(member "transitions" trace)),markings));
   print_endline "Population threshold, exact large counts, OneSafe and original deadlock traces passed"
+
+let () =
+  (* Each transition advances a train token one place and a clearance token
+     two places backwards, as in the large CircularTrains instance. *)
+  let size=6 in
+  let next i=(i+1) mod size and previous i=(i+size-1) mod size in
+  let tracks=Array.init (2*size)(fun p->
+    let i=p mod size in
+    if p<size then symmetry_place ("section"^string_of_int i) (if i mod 3=0 then 1 else 0)
+    else symmetry_place ("free"^string_of_int i) (if i mod 3=0 then 0 else 1)) in
+  let events=Array.init size(fun i->
+    symmetry_transition ("move"^string_of_int i) [i;size+next i] [next i;size+previous i]) in
+  let net={Petri.places=tracks;transitions=events;metadata=[]} in
+  let check=ignore in
+  let order=match Marked_graph_liveness.prove ~check net with
+    | Some(Marked_graph_liveness.Firing_order order)->order
+    | _->assert false in
+  assert(List.sort Int.compare order=List.init size Fun.id);
+  let final=List.fold_left(fun marking t->Petri.fire events.(t) marking)(Petri.initial net)order in
+  assert(final=Petri.initial net);
+  (* Leave the rest of the ring marked but starve an entire clearance cycle. *)
+  let blocked={net with places=Array.mapi(fun p (place:Petri.place)->
+    if p>=size && p mod 2=0 then {place with initial=Z.zero} else place)tracks} in
+  let cycle=match Marked_graph_liveness.prove ~check blocked with
+    | Some(Marked_graph_liveness.Unmarked_cycle cycle)->cycle
+    | _->assert false in
+  let producer,consumer=Option.get(Petri.unit_marked_graph ~check blocked) in
+  let following=List.tl cycle @ [List.hd cycle] in
+  List.iter2(fun p q->
+    assert(Z.equal blocked.places.(p).initial Z.zero && consumer.(p)=producer.(q)))cycle following;
+  let weighted=Array.copy events in
+  weighted.(0)<-Petri.Arcs.transition events.(0).id [0,Z.of_int 2;size+1,Z.one] events.(0).post;
+  assert(Marked_graph_liveness.prove ~check {net with transitions=weighted}=None);
+  let base={Config.defaults with workers=1;diagnostics=true} in
+  let open Yojson.Safe.Util in
+  List.iter(fun (net,expected)->
+    with_symmetry_pnml net (fun model_path->
+      List.iter(fun exam->
+        let config={base with exam} in
+        let ordinary=Solver.run_pt model_path config in
+        let automatic=Solver.run_pt model_path {config with auto_strat=true} in
+        let inspection=Solver.inspect_auto_strat model_path config in
+        assert(ordinary |> member "verdicts" |> member exam = `Bool expected);
+        assert(member "verdicts" ordinary=member "verdicts" automatic);
+        assert(member "variables" automatic=`Int 0);
+        assert(member "auto_strategy_history" automatic=member "auto_strategy_history" inspection)
+      )["Liveness";"QuasiLiveness"]
+    )
+  )[net,true;blocked,false];
+  assert(match Auto_strategy.select ~check ~generic_formula:Property.False net
+    {base with auto_strat=true;exam="Liveness"} with
+    | Auto_strategy.Marked_graph _->false
+    | _->true);
+  print_endline "Marked graph liveness certificates agree with symbolic verdicts"

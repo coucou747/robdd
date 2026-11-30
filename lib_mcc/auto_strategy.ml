@@ -104,6 +104,7 @@ type selection =
   | Symbolic_plan of Config.t * Symbolic.plan * string
   | Symmetric_plan of Config.t * Symbolic.plan * string * Petri.t * symmetry * Population.t option
   | Combinatorial of Config.t * Paired_transfer_ring.t
+  | Marked_graph of Config.t * Marked_graph_liveness.t
 
 let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
     ~allow_population net config profile plan reason =
@@ -183,13 +184,17 @@ let select ~check ?progress ?floor_bounds ?properties ?generic_formula
   if not config.auto_strat then
     Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds net config,"manual")
   else
-    let ring=
-      if config.exam="StateSpace" && config.bounds="certified" && not config.diagnostics
-         && Option.is_none floor_bounds then Paired_transfer_ring.detect ~check net
-      else None in
-    match ring with
-    | Some ring -> Combinatorial(config,ring)
-    | None ->
+    let structural =
+      if config.bounds<>"certified" || Option.is_some floor_bounds || Option.is_some generic_formula then None
+      else match config.exam with
+      | "Liveness" | "QuasiLiveness" ->
+        Option.map (fun proof->Marked_graph(config,proof)) (Marked_graph_liveness.prove ~check net)
+      | "StateSpace" when not config.diagnostics ->
+        Option.map (fun ring->Combinatorial(config,ring)) (Paired_transfer_ring.detect ~check net)
+      | _->None in
+    match structural with
+    | Some selected->selected
+    | None->
       let profile,plan,reason=prepare ~check ?progress ?floor_bounds net config in
       symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
         ~allow_population net config profile plan reason
@@ -210,3 +215,6 @@ let describe_selection = function
   | Combinatorial(config,_) ->
     `Assoc["reason",`String "paired_transfer_ring";"implementation",`String "combinatorial";
            "variables",`Null;"options",Config.to_json config]
+  | Marked_graph(config,_) ->
+    `Assoc["reason",`String "marked_graph_liveness";"implementation",`String "marked_graph";
+           "variables",`Int 0;"options",Config.to_json config]

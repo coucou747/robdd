@@ -601,6 +601,18 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      let report ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
      if config.auto_strat then report "prepare" (Some "strategy_selected");
      match selected with
+     | Auto_strategy.Marked_graph(_,certificate) ->
+       let started=Unix.gettimeofday() in
+       let proof=Marked_graph_liveness.to_json net certificate in
+       report ~details:["proof",proof] "properties" (Some "marked_graph_liveness");
+       check();
+       with_history (`Assoc(selection @ [
+         "implementation",`String "marked_graph";"states",`Null;"deadlocks",`Null;
+         "verdicts",`Assoc[config.exam,`Bool(Marked_graph_liveness.verdict certificate)];
+         "reachability_complete",`Bool false;"proof",proof;
+         "trace",`Null;"nodes",`Null;"variables",`Int 0;"state_variables",`Int 0;
+         "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(started-.parsed);
+           "solve",`Float 0.;"properties",`Float(Unix.gettimeofday()-.started);"count_exact",`Float 0.]]))
      | Auto_strategy.Combinatorial(_,ring) ->
        let counting=Unix.gettimeofday() in
        report "count_exact" (Some "paired_transfer_ring");
