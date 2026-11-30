@@ -8,6 +8,32 @@ let delta tr i=Arcs.weight i tr.delta
 let touches tr i=Z.sign(pre tr i)<>0 || Z.sign(Arcs.weight i tr.post)<>0
 let transition_of_arrays id pre post=Arcs.of_dense id pre post
 let enabled tr marking = List.for_all(fun (i,n)->Z.geq marking.(i) n)tr.pre
+
+let seed_repeated_firing_bounds ~check ~eligible net initial bounds =
+  (* Before the kth firing, p holds initial[p] + (k-1) * delta[p].
+     Merge the sorted input arcs and effects to find the tightest limit. *)
+  let rec repetitions limit inputs effects = match inputs,effects with
+    | (p,need)::rest,(q,change)::tail when p=q->
+      let limit=if Z.sign change>=0 then limit else
+        let count=Z.succ(Z.div (Z.sub initial.(p) need) (Z.neg change)) in
+        Some(match limit with None->count | Some previous->Z.min previous count) in
+      repetitions limit rest tail
+    | (p,_)::rest,(q,_)::_ when p<q->repetitions limit rest effects
+    | _::_,_::tail->repetitions limit inputs tail
+    | _->limit in
+  Array.iter(fun tr->
+    check();
+    if List.exists(fun (p,change)->Z.sign change>0 && eligible p)tr.delta
+       && enabled tr initial then
+      match repetitions None tr.pre tr.delta with
+      | Some count when Z.gt count Z.one->
+        List.iter(fun (p,change)->
+          if Z.sign change>0 && eligible p then
+            bounds.(p)<-Z.max bounds.(p) (Z.add initial.(p) (Z.mul count change))
+        )tr.delta
+      | _->()
+  )net.transitions
+
 let fire tr marking =
   if not (enabled tr marking) then invalid_arg "Petri.fire: disabled transition";
   let next=Array.copy marking in

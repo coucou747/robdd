@@ -7,7 +7,7 @@ def render(result,exam):
     if status!='SOLVED':return ['CANNOT_COMPUTE']
     values=result['result']
     config=values.get('auto_strategy',{}).get('options',result['config'])
-    symbolic=config['strategy']!='explicit'
+    symbolic=config['strategy']!='explicit' and values.get('implementation')!='initial_marking'
     parallel=symbolic and config['workers']>1 and values.get('implementation')!='table'
     tech=('DECISION_DIAGRAMS' if symbolic else 'EXPLICIT')+' '+('PARALLEL_PROCESSING' if parallel else 'SEQUENTIAL_PROCESSING')
     if exam=='StateSpace':

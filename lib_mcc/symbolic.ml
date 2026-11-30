@@ -28,6 +28,9 @@ let prepare_legacy ?check ?floor_bounds (net:Petri.t) (config:Config.t) =
   let bounds=Array.mapi(fun i (place:Petri.place)->
     if compressed || config.bounds="uniform" then config.bound
     else Z.max floor_bounds.(i) place.initial)net.places in
+  if not compressed && config.bounds="certified" && config.seed_repeated_bounds=Some true then
+    Petri.seed_repeated_firing_bounds ~check:(Option.value ~default:ignore check)
+      ~eligible:(fun _->true) net (Petri.initial net) bounds;
   let groups=if compressed then begin
       let groups=Nupn.groups ?check ~certificate:true net in
       if config.order="force" then Nupn.order_force ?check net groups else groups

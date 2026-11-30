@@ -5,6 +5,15 @@ module Packed = Colored_pnml.Packed
 
 let load ~check path = Parser.parse ~check (Xml.load path)
 
+let initial_unsafe_place ~check path =
+  try
+    let model=load ~check path in
+    Array.find_map(fun (place:Model.place)->
+        let tokens=Model.Int_map.fold(fun _ count total->check();Z.add count total)
+            place.initial Z.zero in
+        if Z.gt tokens Z.one then Some(place.id,tokens) else None)model.places
+  with Model.Unsupported _ | Status.Error((Invalid_input | Unsupported),_)->None
+
 type direct =
   | Functional of Model.t * (int * int) list
   | Stable of string * Z.t

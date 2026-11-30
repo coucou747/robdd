@@ -80,7 +80,7 @@ accepte les réglages suivants.
 
 | Valeurs | Options |
 | --- | --- |
-| Booléens JSON | `auto-strat`, `diagnostics` |
+| Booléens JSON | `auto-strat`, `diagnostics`, `seed-repeated-bounds` |
 | Entiers positifs | `group`, `batch-limit`, `relation-group-divisor` |
 | `"auto"`, entier positif ou nul, ou chaîne décimale équivalente | `bound` |
 | Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction` |
@@ -248,6 +248,10 @@ cette reprise.
 
 Ce mode pilote l’algorithme d’exploration, l’encodage, l’ordre des
 variables, la réduction, la relation et la disposition des temporaires.
+Avec `--bound auto`, il amorce aussi les compteurs sans certificat si des
+tirs répétés depuis le marquage initial révèlent un domaine plus grand.
+L’option `--seed-repeated-bounds true` l’active en mode manuel et
+`--seed-repeated-bounds false` permet de la désactiver en mode automatique.
 Il conserve l’examen, les bornes demandées, les propriétés et les
 limites d’exécution. `--analyze --auto-strat "$model"` donne une
 prévision du premier choix. La section `auto_strategy` indique le
@@ -703,6 +707,12 @@ préparation. Le résultat indique `proof.kind = certified_place_bounds`,
 `reachability_complete = false` et ne fournit pas de comptes d’états ou
 de blocages. `--diagnostics true` demande toujours l’exploration.
 
+Avec `--bound auto`, une place qui contient déjà plus d’un jeton au
+marquage initial suffit à conclure `OneSafe = false`. Pour un réseau
+coloré, les jetons de toutes les couleurs d’une même place sont
+additionnés. Le résultat `initial_unsafe_marking` indique la place et
+son nombre de jetons.
+
 Philosophers-10000 passe d’un timeout à 240 s à `OneSafe = true` en
 **6,23 s** avec un pic cgroup de **252 Mio**. Les **50 000 places** sont
 couvertes par les bornes certifiées. Le solveur n’a construit aucun ROBDD.
@@ -1137,6 +1147,15 @@ témoins prend le relais. Le moteur utilise l’exécutable indiqué par
 `MCC_Z3` s’il est défini, sinon `z3` dans le `PATH` ou, à défaut, la
 bibliothèque `libz3` sous Linux.
 Le rapport consigne les preuves dans `invariant_verdicts`.
+
+Pour les cibles qui demandent plusieurs tirs, le moteur peut chercher un
+témoin en priorité avant le BFS. Il classe les marquages selon les
+déficits de jetons et, lorsqu’une suite de places alimente la cible,
+selon l’avancement des jetons dans cette suite. La recherche réutilise
+les tirs colorés et le quotient par symétrie. Son budget est partagé
+entre les cibles et laisse l’essentiel du temps au BFS exact.
+`cardinality-witnesses.json` enregistre l’identifiant, le verdict, la
+méthode et la profondeur de chaque témoin trouvé.
 
 Cette stratégie conserve les marquages visités sans construire le
 graphe des arcs. Elle s’arrête quand tous les verdicts sont établis.

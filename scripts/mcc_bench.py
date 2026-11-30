@@ -51,7 +51,7 @@ ENUM_OPTIONS = {
     'reduction': 'none structural',
 }
 INT_OPTIONS = {'group', 'batch-limit', 'relation-group-divisor'}
-BOOL_OPTIONS = {'auto-strat', 'diagnostics'}
+BOOL_OPTIONS = {'auto-strat', 'diagnostics', 'seed-repeated-bounds'}
 LABELS = {'success': 'Réussi', 'timeout': 'Temps écoulé',
           'memory': 'Limite mémoire', 'internal-fail': 'Échec interne'}
 

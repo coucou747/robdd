@@ -6,6 +6,7 @@ type t = { groups:group array;
            equations:(int * Petri_reduction.Equations.affine) list;
            residual:Petri_reduction.Equations.affine list; constants:Z.t option array; bounds:Z.t array; counters:counter array;
            certified:bool array; invariant_bounds:bool array; initial_floor:bool array;
+           repeated_firing_floor:bool array;
            transition_representative:int array; disabled_transitions:bool array;
            invariant_rank:int; positive_invariant_search_complete:bool;
            before:Z.t; after:Z.t; tightened:int; certificates:int; searched:int; truncated:bool }
@@ -202,6 +203,12 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
      Some(match limit with None->bounds.(i) | Some b->Z.min b bounds.(i)))None ids in
    Option.iter(fun b->List.iter(fun i->certify_bound i b)ids)limit
  )alias_groups;
+ let repeated_firing_floor=
+   if config.bounds<>"certified" || config.seed_repeated_bounds<>Some true then Array.make n false else begin
+     let previous=Array.copy bounds in
+     Petri.seed_repeated_firing_bounds ~check ~eligible:(fun i->not known.(i)) net initial bounds;
+     Array.mapi(fun i bound->Z.gt bound previous.(i))bounds
+   end in
  let cost i=width config.encoding (counter_bound counters.(i) bounds.(i)) in
  let options=List.filter_map(fun (ids,total,exact)->
    let removed=Array.fold_left(fun n i->match constants.(i) with None->n | Some v->Z.add n v)Z.zero ids in
@@ -274,7 +281,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    match constants.(i),invariant_limits.(i) with
    | Some v, _ | None, Some v -> Z.leq v bound
    | None, None -> false)bounds in
- {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;transition_representative;disabled_transitions;
+ {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;repeated_firing_floor;transition_representative;disabled_transitions;
   invariant_rank=Array.length invariants.basis;
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
@@ -415,11 +422,13 @@ let to_json ?required ?(capacity=256) net r =
  "tightened_bounds",`Int r.tightened;
  "certified_place_bounds",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.certified);
  "initial_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.initial_floor);
+ "repeated_firing_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.repeated_firing_floor);
  "certificates",`Int r.certificates;"discovery_seeds",`Int r.searched;"discovery_truncated",`Bool r.truncated;
  "p_invariant_rank",`Int r.invariant_rank;"positive_p_invariant_search_complete",`Bool r.positive_invariant_search_complete;
  "bounds",`List(Array.to_list(Array.mapi(fun i b->
    `Assoc["place",place i;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i);
-          "initial_floor",`Bool r.initial_floor.(i);"step",`String(Z.to_string r.counters.(i).step);
+          "initial_floor",`Bool r.initial_floor.(i);"repeated_firing_floor",`Bool r.repeated_firing_floor.(i);
+          "step",`String(Z.to_string r.counters.(i).step);
           "residue",`String(Z.to_string r.counters.(i).residue)])r.bounds));
  "reconstructions",`List(List.map(fun(i,eq)->`Assoc(("place",place i)::expression eq))r.equations);
  "residual_equations",`List(List.map(fun eq->`Assoc(expression eq))r.residual);

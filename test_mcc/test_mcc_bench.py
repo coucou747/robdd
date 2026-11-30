@@ -91,7 +91,8 @@ class BenchTests(unittest.TestCase):
                 status, old = http(port, 'POST', '/api/v1/tests', {'instance': 'C', 'exam': 'StateSpace'})
                 self.assertEqual(status, 202)
                 status, new = http(port, 'POST', '/api/v1/tests', {
-                    'instance': 'D', 'exam': 'StateSpace', 'options': {'strategy': 'chaining'}})
+                    'instance': 'D', 'exam': 'StateSpace',
+                    'options': {'strategy': 'chaining', 'seed-repeated-bounds': True}})
                 self.assertEqual(status, 202)
                 self.assertEqual(http(port, 'GET', new['url'])[1]['state'], 'queued')
                 self.assertEqual(http(port, 'GET', '/')[0], 200)
@@ -104,7 +105,8 @@ class BenchTests(unittest.TestCase):
                 free_first.set()
                 next_job, free_next = started.get(timeout=5)
                 self.assertEqual(next_job['id'], new['id'])
-                self.assertEqual(next_job['options'], {'auto-strat': False, 'strategy': 'chaining'})
+                self.assertEqual(next_job['options'], {
+                    'auto-strat': False, 'strategy': 'chaining', 'seed-repeated-bounds': True})
                 self.assertEqual(self.store.get(second['id'])['state'], 'running')
                 free_second.set()
                 last_job, free_last = started.get(timeout=5)

@@ -466,6 +466,15 @@ module States = Hashtbl.Make(struct
 type graph={ markings:marking array; edges:(int * int) list array; rounds:int }
 type traversal={ stored:int; deadlocks:int; rounds:int; complete:bool }
 
+let each_marking_successor ~check ?symmetry plan marking emit =
+  let bindings=Option.map(fun s->Symmetry.bindings plan s marking)symmetry in
+  Array.iteri(fun event transition->
+      each_successor ~check ?symmetry:bindings plan transition marking (fun next->
+          let next=match symmetry with
+            | None->next
+            | Some s->Symmetry.normalize ~check plan s next in
+          emit event next))plan.events
+
 let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ~on_marking ~on_round plan =
   let visited=States.create 128 and queue=Queue.create() in
   let exception Finished in
@@ -492,17 +501,12 @@ let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ~on_mar
         for _=1 to Queue.length queue do
           check();
           let id,current=Queue.pop queue in
-          let binding_symmetry=Option.map(fun s->Symmetry.bindings plan s current)symmetry in
           let row=Option.map(fun _->Hashtbl.create 12)on_edges in
           let enabled=ref false in
-          Array.iteri(fun i event->
-              each_successor ~check ?symmetry:binding_symmetry plan event current (fun next->
-                  enabled:=true;
-                  let next=match symmetry with
-                    | None->next
-                    | Some s->Symmetry.normalize ~check plan s next in
-                  let target=push next in
-                  Option.iter(fun row->Hashtbl.replace row (i,target) ())row))plan.events;
+          each_marking_successor ~check ?symmetry plan current (fun event next->
+              enabled:=true;
+              let target=push next in
+              Option.iter(fun row->Hashtbl.replace row (event,target) ())row);
           if not !enabled then incr deadlocks;
           Option.iter(fun record->
               record id (Hashtbl.to_seq_keys (Option.get row) |> List.of_seq))on_edges

@@ -598,6 +598,55 @@ let () =
 
 let () =
  let z=Z.of_int in
+ let places=Array.map(fun (id,tokens)->Petri.{id;initial=z tokens})
+   [|"stock",256;"left",0;"right",0;"reserve",5;"weighted",0;"locked",0;"other",0|] in
+ let transition id pre post =
+   let arcs=List.map(fun (place,weight)->place,z weight) in
+   Petri.Arcs.transition id (arcs pre) (arcs post) in
+ let transitions=[|
+   transition "left" [0,1] [1,1];
+   transition "right" [0,1] [2,1];
+   transition "weighted" [3,3] [3,1;4,2];
+   transition "disabled" [0,1;5,1] [5,1;6,10];
+   transition "unlimited" [] [1,1;2,1;4,1;6,1]
+ |] in
+ let net=Petri.{places;transitions;metadata=[]} in
+ let manual=Reduction.analyze net Config.defaults in
+ assert(Z.equal manual.bounds.(1) Z.one);
+ let seeded={Config.defaults with seed_repeated_bounds=Some true} in
+ let reduction=Reduction.analyze net seeded in
+ List.iter(fun (i,expected)->
+   assert(Z.equal reduction.bounds.(i) (z expected));
+   assert(reduction.repeated_firing_floor.(i));
+   assert(not reduction.certified.(i))
+ )[1,256;2,256;4,4];
+ assert(Z.equal reduction.bounds.(6) Z.one);
+ assert(not reduction.repeated_firing_floor.(6));
+ let floors=Array.make (Array.length places) Z.one in
+ floors.(1)<-z 512;
+ let resumed=Reduction.analyze ~floor_bounds:floors net seeded in
+ assert(Z.equal resumed.bounds.(1) (z 512));
+ assert(Z.equal resumed.bounds.(2) (z 256));
+ let uniform=Reduction.analyze net {seeded with bounds="uniform";bound=z 8} in
+ assert(Z.equal uniform.bounds.(1) (z 8));
+ assert(Array.for_all not uniform.repeated_firing_floor);
+ let legacy=Symbolic.prepare_legacy net {seeded with reduction="none"} in
+ assert(Z.equal legacy.bounds.(1) (z 256));
+ assert(Z.equal legacy.bounds.(4) (z 4));
+ let config={Config.defaults with auto_strat=true;exam="CTLFireability"} in
+ let select ?floor_bounds config net =
+   match Auto_strategy.select ~check:ignore ?floor_bounds net config with
+   | Auto_strategy.Symbolic_plan(profile,Symbolic.Reduced(reduction,_,_),_)->
+     profile.seed_repeated_bounds,reduction.bounds
+   | _->assert false in
+ assert(select config net=(Some true,reduction.bounds));
+ assert(select {config with seed_repeated_bounds=Some false} net=(Some false,manual.bounds));
+ assert(fst(select config {net with transitions=[|transitions.(4)|]})=Some false);
+ assert(fst(select ~floor_bounds:resumed.bounds config net)=Some false);
+ assert(fst(select {config with bounds="uniform";bound=z 256} net)=Some false)
+
+let () =
+ let z=Z.of_int in
  let transition id pre post=Petri.transition_of_arrays id [|z pre|] [|z post|] in
  let net={Petri.places=[|{id="stock";initial=z 7}|];
    transitions=[|transition "drain" 4 1;transition "read" 2 2|];metadata=[]} in
@@ -919,6 +968,42 @@ let test_colored_slots () =
         ~expected:(expected @ ["nested",`Bool true]));
   temp (model (arc "unsafe" "pick" "packet" packet)) (fun path->
       assert(Colored_slots.compile ~check:ignore path=None));
+
+  let retire=place "retired" "A" ""^"<transition id='retire'/>"
+    ^arc "retire_in" "done" "retire" (bind "a")
+    ^arc "retire_out" "retire" "retired" (bind "a") in
+  temp (model ~residents:["r1";"r2";"r3"] retire) (fun model_path->
+      let plan=Option.get(Colored_slots.compile ~check:ignore model_path) in
+      let open Property in
+      let goal=Neg(Le(Tokens["retired"],Constant Z.one)) in
+      let score=Colored_witness.scores ~check:ignore plan in
+      let initial=Colored_slots.initial in
+      assert(score goal initial=Some(Z.of_int 4,Z.of_int 2));
+      assert(score (Or[False;goal]) initial=score goal initial);
+      assert(score (And[False;goal]) initial=None);
+      let file extra="<property-set><property><id>always-small</id><formula><all-paths><globally>"
+        ^"<integer-le><tokens-count><place>retired</place></tokens-count><integer-constant>1</integer-constant></integer-le>"
+        ^"</globally></all-paths></formula></property>"^extra^"</property-set>" in
+      let config={config with exam="ReachabilityCardinality";timeout=10.} in
+      let open Yojson.Safe.Util in
+      temp (file "") (fun properties->
+          let result=Solver.run ~properties model_path config in
+          assert(member "verdicts" result=`Assoc["always-small",`Bool false]);
+          assert(member "reachability_complete" result=`Bool false);
+          let exploration=member "exploration" result in
+          assert(member "rounds" exploration=`Int 0);
+          let evidence=List.hd(to_list(member "witnesses" exploration)) in
+          assert(member "id" evidence=`String "always-small");
+          assert(member "method" evidence=`String "greedy");
+          assert(to_int(member "depth" evidence)>=6));
+      let impossible="<property><id>too-many</id><formula><exists-path><finally><integer-le>"
+        ^"<integer-constant>10</integer-constant><integer-product>"
+        ^"<tokens-count><place>retired</place></tokens-count><tokens-count><place>retired</place></tokens-count>"
+        ^"</integer-product></integer-le></finally></exists-path></formula></property>" in
+      temp (file impossible) (fun properties->
+          let result=Solver.run ~properties model_path config in
+          assert(member "reachability_complete" result=`Bool true);
+          assert(member "verdicts" result=`Assoc["always-small",`Bool false;"too-many",`Bool false])));
 
   let blue_packet="<tuple>"^sub(bind "a")^sub "<useroperator declaration='blue'/>"^"</tuple>" in
   let guarded_loop name op =

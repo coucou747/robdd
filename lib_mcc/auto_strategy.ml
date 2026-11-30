@@ -28,7 +28,8 @@ let component_block_size ~check net (reduction:Reduction.t) (layout:Layout.t) =
 
 (* Profiles with measured results. The selector only runs numerical planning. *)
 let prepare ~check ?progress ?floor_bounds net config =
-  let binary={config with Config.auto_strat=false; encoding="binary"; order="pnml";
+  let binary={config with Config.auto_strat=false; seed_repeated_bounds=Some false;
+    encoding="binary"; order="pnml";
     relation="local"; representation="auto"; reduction="structural";
     strategy="bfs-frontier"; temporaries="shared"} in
   let nupn=
@@ -46,7 +47,16 @@ let prepare ~check ?progress ?floor_bounds net config =
   | None->
     let adaptive=Option.is_some floor_bounds in
     let binary=if adaptive then {binary with strategy="chaining";temporaries="auto"} else binary in
+    let probe=config.bounds="certified" && config.seed_repeated_bounds<>Some false in
+    let binary={binary with seed_repeated_bounds=Some probe} in
     let plan=Symbolic.prepare ~check ?progress ?floor_bounds net binary in
+    (* The reduction already has the certified limits and any floors supplied
+       by a retry. Report activation only if the probe grew a useful floor. *)
+    let raised=match plan with
+      | Symbolic.Reduced(reduction,_,_)->Array.exists Fun.id reduction.repeated_firing_floor
+      | Symbolic.Legacy _->false in
+    let enabled=probe && (raised || config.seed_repeated_bounds=Some true) in
+    let binary={binary with seed_repeated_bounds=Some enabled} in
     let expensive_guard=match plan with
       | Symbolic.Legacy _->false
       | Symbolic.Reduced(reduction,_,_)->

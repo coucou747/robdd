@@ -4,15 +4,61 @@ exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let initial_floors net (config:Config.t) =
  Array.map(fun (place:Petri.place)->Z.max config.bound place.initial)net.Petri.places
 
+let initial_onesafe_eligible (config:Config.t) =
+ config.exam="OneSafe" && config.bounds="certified" && not config.diagnostics
+ && (config.auto_strat || config.strategy<>"explicit")
+
+let pt_initial_unsafe_place ~check net =
+ Array.find_map(fun (place:Petri.place)->
+   check();
+   if Z.gt place.initial Z.one then Some(place.id,place.initial) else None)net.Petri.places
+
+let initial_unsafe_kind="initial_unsafe_marking"
+let initial_unsafe_proof (place,tokens) =
+ `Assoc["kind",`String initial_unsafe_kind;"place",`String place;"tokens",`String(Z.to_string tokens)]
+
+let initial_unsafe_choice config =
+ `Assoc["reason",`String initial_unsafe_kind;"implementation",`String "initial_marking";
+        "variables",`Null;"options",Config.to_json config]
+
+let initial_unsafe_result ~start ~parsed ~check
+    ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
+    (config:Config.t) witness =
+ check();
+ let proof=initial_unsafe_proof witness in
+ let automatic=if config.auto_strat then begin
+   let choice=initial_unsafe_choice config in
+   let history=`List[choice] in
+   Progress.write "auto-strategy-history.json" history;
+   ["auto_strategy",choice;"auto_strategy_history",history]
+ end else [] in
+ progress ~details:(("proof",proof)::automatic) "properties" (Some initial_unsafe_kind);
+ let finished=Unix.gettimeofday() in
+ `Assoc(automatic @ [
+   "implementation",`String "initial_marking";"states",`Null;"deadlocks",`Null;
+   "nodes",`Null;"variables",`Null;"trace",`Null;"bound_history",`List[];
+   "verdicts",`Assoc["OneSafe",`Bool false];"reachability_complete",`Bool false;"proof",proof;
+   "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float 0.;
+     "properties",`Float(finished-.parsed);"count_exact",`Float 0.]])
+
 let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path config =
  Config.validate config;
  let started=Unix.gettimeofday() in
  let check()=if Unix.gettimeofday()-.started>config.Config.timeout then fail Timeout "strategy inspection timeout" in
- let inspect path =
+ let auto={config with auto_strat=true} in
+ let look_for_initial=bound_history=[] && initial_onesafe_eligible auto in
+ let inspect_initial witness =
+   check();
+   `Assoc["status",`String "PREPARED";"auto_strategy_history",`List[initial_unsafe_choice auto];
+          "proof",initial_unsafe_proof witness] in
+ let inspect ?(original=true) path =
    let net=Pnml.parse path in
+   match if original && look_for_initial then pt_initial_unsafe_place ~check net else None with
+   | Some witness->inspect_initial witness
+   | None->
    let select floors =
      check();
-     Auto_strategy.select ~check ?floor_bounds:floors net {config with auto_strat=true}
+     Auto_strategy.select ~check ?floor_bounds:floors net auto
      |> Auto_strategy.describe_selection in
    let first=select None in
    let floors=initial_floors net config in
@@ -29,7 +75,9 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
    `Assoc["status",`String "PREPARED";"auto_strategy_history",`List(first::retries)] in
  try inspect path with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
-   let auto={config with auto_strat=true} in
+   match if look_for_initial then Colored_input.initial_unsafe_place ~check path else None with
+   | Some witness->inspect_initial witness
+   | None->
    let slots=if bound_history=[] && Colored_solve.eligible auto then Colored_slots.compile ~check path else None in
    (match slots with
     | Some plan->
@@ -43,7 +91,7 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
       match direct with
       | Some plan->`Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_input.choice auto plan];
                          "proof",Colored_input.proof plan]
-      | None->Import.with_pt ?native_unfolder path properties config (fun path _ _->inspect path))
+      | None->Import.with_pt ?native_unfolder path properties config (fun path _ _->inspect ~original:false path))
 
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
@@ -80,6 +128,9 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ match if generic_formula=None && initial_onesafe_eligible config then pt_initial_unsafe_place ~check net else None with
+ | Some witness->initial_unsafe_result ~start ~parsed ~check ~progress config witness
+ | None->
  let bound_history=ref [] in
  let strategy_history=ref [] in
  let history_json ()=`List(List.rev !bound_history) in
@@ -527,6 +578,12 @@ let run ?native_unfolder ?properties path config =
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
    let parsed=Unix.gettimeofday() in
    let check ()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
+   match if initial_onesafe_eligible config then Colored_input.initial_unsafe_place ~check path else None with
+   | Some witness->
+     let parsed=Unix.gettimeofday() in
+     let progress=Progress.create ~started:start () in
+     initial_unsafe_result ~start ~parsed ~check ~progress config witness
+   | None->
    let slots=if config.auto_strat && Colored_solve.eligible config then begin
        let progress=Progress.create ~started:start () in
        progress "prepare" (Some "colored_slot_projection");

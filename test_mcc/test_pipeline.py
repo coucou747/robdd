@@ -312,6 +312,46 @@ State: 1
    self.assertNotIn('proof',unsafe)
    capped=subprocess.run(args+['--bound','1'],capture_output=True,text=True)
    self.assertEqual(json.loads(capped.stdout)['status'],'BOUND_EXCEEDED')
+ def test_onesafe_initial_counterexample(self):
+  with tempfile.TemporaryDirectory() as directory:
+   model=pathlib.Path(directory,'initial.pnml')
+   ptnet=("<net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'>"
+          "<page id='page'><place id='stock'><initialMarking><text>10</text></initialMarking>"
+          "</place><transition id='drain'/><arc id='read' source='stock' target='drain'/></page></net>")
+   colored=("<net id='n' type='http://www.pnml.org/version-2009/grammar/symmetricnet'>"
+            "<declaration><structure><declarations><namedsort id='C'><finiteenumeration>"
+            "<feconstant id='red'/><feconstant id='blue'/></finiteenumeration></namedsort>"
+            "</declarations></structure></declaration><page id='page'><place id='stock'>"
+            "<type><structure><usersort declaration='C'/></structure></type>"
+            "<hlinitialMarking><structure><all><usersort declaration='C'/></all></structure>"
+            "</hlinitialMarking></place></page></net>")
+   for source,count in ((ptnet,'10'),(colored,'2')):
+    with self.subTest(tokens=count):
+     model.write_text('<pnml>'+source+'</pnml>')
+     args=[str(model),'--exam','OneSafe','--workers','1']
+     cwd=pathlib.Path(EXE).parents[1]
+     def run(*options):
+      return json.loads(subprocess.check_output([EXE,'--child',*args,*options],cwd=cwd))
+     result=run()
+     self.assertEqual(result['status'],'SOLVED')
+     value=result['result']
+     self.assertEqual(value['verdicts'],{'OneSafe':False})
+     self.assertEqual(value['proof'],{'kind':'initial_unsafe_marking','place':'stock','tokens':count})
+     self.assertIsNone(value['states'])
+     self.assertFalse(value['reachability_complete'])
+     self.assertEqual(bk.render(result,'OneSafe'),
+                      ['FORMULA OneSafe FALSE TECHNIQUES EXPLICIT SEQUENTIAL_PROCESSING'])
+     automatic=run('--auto-strat')['result']
+     report=json.loads(subprocess.check_output([EXE,'--inspect-auto-strat',*args]))
+     self.assertEqual(report['auto_strategy_history'],automatic['auto_strategy_history'])
+     self.assertEqual(report['proof'],value['proof'])
+     full=run('--diagnostics','true')['result']
+     self.assertTrue(full['reachability_complete'])
+     self.assertEqual(full['verdicts'],value['verdicts'])
+   model.write_text('<pnml>'+ptnet+'</pnml>')
+   capped=subprocess.run([EXE,'--child',str(model),'--exam','OneSafe','--bound','1'],
+                         capture_output=True,text=True)
+   self.assertEqual(json.loads(capped.stdout)['status'],'BOUND_EXCEEDED')
  def test_stable_marking_witnesses(self):
   args=[EXE,'--child',FIXTURE,'--exam','StableMarking','--auto-strat','--workers','1']
   early=json.loads(subprocess.check_output(args))['result']

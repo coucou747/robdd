@@ -21,7 +21,7 @@ from mcc_sweep import cgroup_root, configure_group, duration, remove_group
 
 ALLOWED_OPTIONS = {'strategy', 'relation', 'encoding', 'order', 'group', 'transition-repr',
                    'event-order', 'event-groups', 'batch-limit', 'diagnostics', 'reduction',
-                   'bound', 'workers', 'memory'}
+                   'bound', 'seed-repeated-bounds', 'workers', 'memory'}
 
 
 def signature(result):

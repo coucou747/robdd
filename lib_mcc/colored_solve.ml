@@ -26,7 +26,7 @@ let certificate (plan:Colored_slots.plan) =
          "optional_payload_slots",`String(Z.to_string plan.payload_slots);
          "dense_tuple_slots",`String(Z.to_string plan.dense_slots)]
 
-let cardinality_observer (plan:Colored_slots.plan) queries ~proved ~found =
+let cardinality_observer (plan:Colored_slots.plan) queries ~proved ~record =
   let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
   let seen=Array.make (Array.length plan.places) (-1) in
   let totals=Array.make (Array.length plan.places) Z.zero in
@@ -65,22 +65,56 @@ let cardinality_observer (plan:Colored_slots.plan) queries ~proved ~found =
       let fs=List.map predicate fs in (fun ()->List.exists (fun f->f())fs)
     | _->invalid_arg "expected a cardinality predicate" in
   let queries=List.map(fun (name,goal,answer)->
-      let pending=if List.mem_assoc name proved then None else Some(predicate goal,ref false) in
+      let pending=if List.mem_assoc name proved then None else Some(goal,predicate goal,ref false) in
       name,answer,pending)queries in
-  let pending=List.filter_map(fun (_,_,pending)->pending)queries in
+  let pending=List.filter_map(fun (name,answer,pending)->
+      Option.map(fun (goal,test,observed)->name,answer,goal,test,observed)pending)queries in
   let remaining=ref (List.length pending) in
-  let observe id marking =
+  let observe method_ depth marking =
     current:=marking;
-    index:=id;
-    List.iter(fun (goal,observed)->
-        if not !observed && goal() then begin
-          observed:=true;incr found;decr remaining
+    incr index;
+    List.iter(fun (name,answer,_,test,observed)->
+        if not !observed && test() then begin
+          observed:=true;decr remaining;
+          record name answer method_ depth
         end)pending;
     !remaining=0 in
   let verdicts ()=List.map(fun (name,answer,pending)->
-      let observed=Option.fold ~none:false ~some:(fun (_,observed)-> !observed)pending in
+      let observed=Option.fold ~none:false ~some:(fun (_,_,observed)-> !observed)pending in
       name,`Bool (if observed then answer else not answer))queries in
-  observe,verdicts
+  let open_targets ()=List.filter_map(fun (name,_,goal,_,observed)->
+      if !observed then None else Some(name,goal,fun ()->not !observed))pending in
+  observe,verdicts,open_targets
+
+let focus ~check ~deadline ~memory ?symmetry ~observe ~on_target targets plan =
+  if targets=[] || Unix.gettimeofday()>=deadline then 0 else
+  let exception Budget in
+  let ranked=try
+      let check_score () =
+        check();
+        if Unix.gettimeofday()>=deadline then raise Budget in
+      let score=Colored_witness.scores ~check:check_score plan in
+      List.filter_map(fun (name,goal,is_open)->
+          let score=score goal in
+          match score Colored_slots.initial with
+          | Some(lower,_) as initial when Z.gt lower Z.one->Some(initial,name,score,is_open)
+          | _->None)targets
+      |> List.stable_sort(fun (a,_,_,_) (b,_,_,_)->Colored_witness.compare_score b a)
+    with Budget->[] in
+  let rec visit remaining stored = function
+    | []->stored
+    | (_,name,score,is_open)::tail->
+      let now=Unix.gettimeofday() in
+      if now>=deadline then stored
+      else if not(is_open()) then visit (remaining-1) stored tail
+      else begin
+        on_target name stored;
+        let share=now+.(deadline-.now)/.float_of_int remaining in
+        let seen=Colored_witness.search ~check ~deadline:share ~memory ?symmetry ~score
+            ~observe:(fun depth marking->ignore(observe "greedy" depth marking)) ~is_open plan in
+        visit (remaining-1) (stored+seen) tail
+      end in
+  visit (List.length ranked) 0 ranked
 
 let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
   let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
@@ -122,10 +156,17 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
     | Some queries->
       progress ~details "prepare" (Some "cardinality_invariants");
       Colored_invariants.prove ~check ~timeout:config.timeout plan queries in
-  let found=ref 0 in
+  let found=ref 0 and evidence=ref [] and focused=ref 0 in
+  let record id answer method_ depth =
+    incr found;
+    evidence:=`Assoc["id",`String id;"verdict",`Bool answer;
+                     "method",`String method_;"depth",`Int depth]::!evidence;
+    Progress.write "cardinality-witnesses.json" (`List(List.rev !evidence)) in
+  let has_witnesses ()=`List(List.rev !evidence) in
   let witness_details ()=match witnesses with
     | None->[]
     | Some queries->["witnesses_found",`Int !found;"witness_targets",`Int(List.length queries);
+                     "focused_markings",`Int !focused;"witnesses",has_witnesses();
                      "invariant_verdicts",`Assoc(List.map(fun (id,value)->id,`Bool value)proved)] in
   let prepared=Unix.gettimeofday() in
   let current_round=ref 0 in
@@ -139,8 +180,20 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
   let memory=Config.memory_bytes config.memory in
   let traversal,evaluate=match witnesses with
     | Some queries->
-      let on_marking,evaluate=cardinality_observer plan queries ~proved ~found in
-      let traversal=Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover ~on_marking plan in
+      let observe,evaluate,open_targets=cardinality_observer plan queries ~proved ~record in
+      ignore(observe "initial" 0 Colored_slots.initial);
+      let now=Unix.gettimeofday() in
+      let deadline=now+.max 0. (start+.config.timeout-.now)*.0.10 in
+      let on_target name visited =
+        focused:=visited;
+        progress ~details:(("witness_goal",`String name)::details @ witness_details())
+          "solve" (Some "focused_witness") in
+      focused:=focus ~check ~deadline ~memory ?symmetry ~observe ~on_target (open_targets()) plan;
+      let traversal=if open_targets()=[] then
+          Colored_slots.{stored=0;deadlocks=0;rounds=0;complete=false}
+        else
+          let on_marking _ marking=observe "bfs" !current_round marking in
+          Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover ~on_marking plan in
       traversal,evaluate
     | None->
       let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover plan in
