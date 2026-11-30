@@ -134,8 +134,11 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val deadlocks : ?check:(unit -> unit) -> model -> B.t -> B.t
   val decode : model -> (int -> bool) -> Z.t array
   val marking : model -> Z.t array -> B.t
+
+  (** With [allow_incomplete], return [None] if the supplied set omits the
+      intermediate states needed to reconstruct a path. *)
   val witness :
-    ?check:(unit -> unit) -> model -> reached:B.t -> target:B.t ->
+    ?check:(unit -> unit) -> ?allow_incomplete:bool -> model -> reached:B.t -> target:B.t ->
     (string list * Z.t array list) option
 
   val check_overflow : ?on_bound_exceeded:(Bound.witness -> unit) -> model -> B.t -> unit

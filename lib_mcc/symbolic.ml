@@ -1074,7 +1074,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     {model with events;explore_events;image_events;event_groups;relation_partitions}
   let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ~backend plan net config =
     let filter_frontier=config.Config.strategy="bfs-frontier" && config.relation="local"
-        && Petri.is_unit_marked_graph ~check net in
+        && (config.exam="ReachabilityDeadlock" || Petri.is_unit_marked_graph ~check net) in
     let model=match plan with
       | Legacy layout->compile_legacy ~backend layout net config
       | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events
@@ -1363,8 +1363,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     all(Array.to_list(Array.mapi(fun b bit->if Z.testbit n b then bit else not' bit)bits))
   let marking model marking=
     domain model &&& all(Array.to_list(Array.mapi(token_value model)marking))
-  let witness ?(check=(fun()->())) model ~reached ~target =
-    if equals target f then None else begin
+  let witness ?(check=(fun()->())) ?(allow_incomplete=false) model ~reached ~target =
+    let exception Missing_path in
+    if equals target f then None else try
       let pick set =
         let exception Found of Z.t array in
         try iter(fun bindings->raise(Found(decode model(fun v->List.assoc v bindings)))) model.vars set;
@@ -1373,7 +1374,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let layers=ref[target] and frontier=ref target and seen=ref target in
       while equals f (!frontier &&& model.initial) do
         check();let next=pre model !frontier &&& reached &&& not' !seen in
-        if equals next f then Status.fail Internal_error "target has no reachable witness";
+        if equals next f then begin
+          if allow_incomplete then raise Missing_path;
+          Status.fail Internal_error "target has no reachable witness"
+        end;
         seen:= !seen ||| next;frontier:=next;layers:=next::!layers
       done;
       let current=ref(Petri.initial model.net) and trace=ref [] and markings=ref[Petri.initial model.net] in
@@ -1387,6 +1391,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         current:=next;trace:=event.id::!trace;markings:=next::!markings
       )(List.tl !layers);
       Some(List.rev !trace,List.rev !markings)
-    end
+    with Missing_path->None
 
 end

@@ -107,6 +107,37 @@ class Pipeline(unittest.TestCase):
    self.assertEqual(result['status'],'TIMEOUT')
    self.assertTrue(result.get('bound_history'))
    self.assertEqual(json.loads((run_dir/'bound-history.json').read_text()),result['bound_history'])
+ def test_adaptive_fireability_uses_verified_witnesses(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory)
+   model=root/'model.pnml'
+   model.write_text("""<pnml><net id="n" type="http://www.pnml.org/version-2009/grammar/ptnet">
+    <page id="page"><place id="p"/><transition id="add"/><transition id="ready"/>
+    <arc id="grow" source="add" target="p"/>
+    <arc id="need" source="p" target="ready"><inscription><text>2</text></inscription></arc>
+    <arc id="keep" source="ready" target="p"><inscription><text>2</text></inscription></arc>
+    </page></net></pnml>""")
+   properties=root/'properties.xml'
+   ready='<is-fireable><transition>ready</transition></is-fireable>'
+   add='<is-fireable><transition>add</transition></is-fireable>'
+   properties.write_text(f"""<property-set>
+    <property><id>can_add</id><formula><exists-path><finally>{add}</finally></exists-path></formula></property>
+    <property><id>can_get_ready</id><formula><exists-path><finally>{ready}</finally></exists-path></formula></property>
+    <property><id>never_ready</id><formula><all-paths><globally><negation>{ready}</negation></globally></all-paths></formula></property>
+    </property-set>""")
+   result=json.loads(subprocess.check_output([
+    EXE,'--child',str(model),'--exam','ReachabilityFireability',
+    '--properties',str(properties),'--auto-strat','--workers','1','--timeout','10'
+   ]))['result']
+   self.assertTrue(result['bound_history'])
+   self.assertFalse(result['reachability_complete'])
+   self.assertIsNone(result['states'])
+   self.assertEqual(result['verdicts'],{'can_add':True,'can_get_ready':True,'never_ready':False})
+   self.assertEqual(result['proof'],{'kind':'verified_fireability_witnesses','witnesses':[
+    {'id':'can_add','verdict':True,'transitions':[]},
+    {'id':'can_get_ready','verdict':True,'transitions':['add','add']},
+    {'id':'never_ready','verdict':False,'transitions':['add','add']}
+   ]})
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
@@ -397,8 +428,26 @@ State: 1
    result=json.loads(subprocess.check_output(args))['result']
    self.assertEqual(result['verdicts'],{'deadlock':True})
    self.assertNotIn('proof',result)
-   self.assertTrue(result['reachability_complete'])
+   self.assertFalse(result['reachability_complete'])
+   self.assertIsNone(result['states'])
+   self.assertIsNone(result['deadlocks'])
    self.assertEqual(result['trace']['transitions'],['go'])
+   self.assertEqual(result['trace']['markings'],[['1','0'],['0','1']])
+   full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
+   self.assertTrue(full['reachability_complete'])
+   self.assertEqual(full['deadlocks'],'1')
+   self.assertEqual(full['trace'],result['trace'])
+
+   # A path ending in a sink is outside the unit marked graph fast path.
+   chain=fixture.replace('id="q"/>', 'id="q"/><place id="sink"/>')
+   chain=chain.replace('id="d" source="back" target="p"', 'id="d" source="back" target="sink"')
+   model.write_text(chain)
+   result=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(result['verdicts'],{'deadlock':True})
+   self.assertFalse(result['reachability_complete'])
+   self.assertEqual(result['trace']['transitions'],['go','back'])
+   self.assertEqual(result['trace']['markings'],[['1','0','0'],['0','1','0'],['0','0','1']])
+   self.assertGreater(result['exploration']['symbolic_skipped_images'],0)
 
    # An explicit encoding cap still rejects a firing that exceeds it.
    model.write_text(weighted)

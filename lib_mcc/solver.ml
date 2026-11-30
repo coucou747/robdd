@@ -133,6 +133,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
  | None->
  let bound_history=ref [] in
  let strategy_history=ref [] in
+ let verified_fireability=Hashtbl.create 16 in
  let history_json ()=`List(List.rev !bound_history) in
  let strategy_history_json ()=`List(List.rev !strategy_history) in
  let persist=Progress.write in
@@ -323,6 +324,12 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        let validate=Property.validator net in
        List.iter(fun (p:Property.t)->validate p.formula)formulas;
        formulas) in
+   let fireability_queries=lazy(
+     let formulas=Lazy.force reachability_properties in
+     let queries=List.filter_map(fun (p:Property.t)->
+       Option.map(fun (goal,answer)->goal,(p.id,`Bool answer))
+         (Property.fireability_witness p.formula))formulas in
+     if List.length queries=List.length formulas then queries else []) in
    (* On layouts admitted by compression, stop when all verdicts have
       witnesses. Unresolved queries still use the ordinary fixed point. *)
    let witness_search=match S.reduction model with
@@ -330,24 +337,63 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        && Array.for_all Fun.id (Reduction.invariant_bounds reduction) ->
        (match config.exam,generic_formula with
        | "ReachabilityFireability",_ ->
-         let queries=List.map(fun (p:Property.t)->Option.map(fun (goal,answer)->
-           (p.id,`Bool answer),goal)(Property.fireability_witness p.formula))(Lazy.force reachability_properties) in
-         if List.exists Option.is_none queries then None else
-         let queries=List.map Option.get queries in
-         Some(List.map snd queries,List.map fst queries)
+         Some(List.split(Lazy.force fireability_queries))
        | "QuasiLiveness",None ->
          Some(Array.to_list(Array.map(fun (tr:Petri.transition)->Property.Fireable[tr.id])net.transitions),
               ["QuasiLiveness",`Bool true])
        | _->None)
      | _->None in
-   let exception Witnessed of (string * Yojson.Safe.t) list in
+   let exception Witnessed of (string * Yojson.Safe.t) list * Yojson.Safe.t option in
    let on_states=match witness_search with
      | Some (goals,verdicts) when goals<>[] ->
        let remaining=ref goals in
        fun states->
          remaining:=List.filter(fun goal->check();B.equals B.f (P.evaluate ~check model states goal)) !remaining;
-         if !remaining=[] then raise(Witnessed verdicts)
+         if !remaining=[] then raise(Witnessed(verdicts,None))
      | _->fun _->() in
+   let sample_fireability=match S.reduction model with
+     | Some reduction when config.exam="ReachabilityFireability" && not config.diagnostics
+         && config.bounds="certified"
+         && List.mem config.strategy ["bfs-frontier";"bfs-reached";"chaining"]
+         && Array.exists not (Reduction.invariant_bounds reduction) ->
+       (match Lazy.force fireability_queries with
+       | []->None
+       | queries->
+         let previous_round=ref 0 and next_sample=ref 0. in
+         let rec holds marking = function
+           | Property.Neg goal->not(holds marking goal)
+           | Property.And goals->List.for_all (holds marking) goals
+           | Property.Or goals->List.exists (holds marking) goals
+           | atom->Property.atom net marking atom in
+         Some(fun reached->
+           let now=Unix.gettimeofday() and round=S.rounds model in
+           if now>= !next_sample || (round<=4 && round<> !previous_round) then begin
+             previous_round:=round;
+             List.iter(fun (goal,_)->
+               if not(Hashtbl.mem verified_fireability goal) then begin
+                 check();
+                 let target=P.evaluate ~check model reached goal in
+                 match S.witness ~check ~allow_incomplete:true model ~reached ~target with
+                 | None->()
+                 | Some(transitions,markings)->
+                   if not(holds (List.hd(List.rev markings)) goal) then
+                     fail Internal_error "fireability witness does not satisfy its goal";
+                   Hashtbl.add verified_fireability goal transitions
+               end)queries;
+             next_sample:=Unix.gettimeofday()+.5.;
+             if List.for_all(fun (goal,_)->Hashtbl.mem verified_fireability goal)queries then begin
+               let witnesses=List.map(fun (goal,(id,verdict))->
+                 let transitions=Hashtbl.find verified_fireability goal in
+                 `Assoc["id",`String id;"verdict",verdict;
+                   "transitions",`List(List.map(fun id->`String id)transitions)])queries in
+               let proof=`Assoc["kind",`String "verified_fireability_witnesses";"witnesses",`List witnesses] in
+               raise(Witnessed(List.map snd queries,Some proof))
+             end
+           end))
+     | _->None in
+   let on_states=match sample_fireability with
+     | Some sample when config.strategy="chaining"->sample
+     | _->on_states in
    let relation_groups=match S.relation_partitions model with
      | None->[] | Some groups->["relation_groups",`Int(List.length groups)] in
    let fusion=["assignment_fusion",S.assignment_fusion_json model] in
@@ -383,8 +429,9 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
            checkpoint ~details "solve" None
          end)
      end else None in
+   let sample_round round=round<=4 || round mod 16=0 in
    let on_round round=
-     if round<=4 || round mod 16=0 then
+     if sample_round round then
        progress ~details:(
          ["symbolic_images",`Int (S.images model);
           "symbolic_skipped_images",`Int (S.skipped_images model)] @ fusion @ relation_groups)
@@ -401,7 +448,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          ("overflow_predicates",`Int (S.overflow_predicates model))::(details @ native_details) in
        checkpoint ~details "solve" None))
      else None in
-   let on_frontier=
+   let profile_frontier=
      if native && Sys.getenv_opt "MCC_PROFILE_LIVE_ROOTS"=Some "1" then begin
        let next=ref 0. and samples=ref [] in
        let memory_file=try
@@ -461,11 +508,31 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
            persist "bdd-roots-profile.json" (`List(List.rev !samples))
          end)
      end else None in
+   let exception Deadlock_found of string list * Z.t array list in
+   let on_frontier=
+     if config.exam="ReachabilityDeadlock" && not config.diagnostics then
+       Some(fun reached frontier->
+         Option.iter(fun sample->sample reached frontier)profile_frontier;
+         (* Limit the extra guard pass. The final check still covers all states. *)
+         if sample_round (S.rounds model) then begin
+           let target=S.deadlocks ~check model frontier in
+           match S.witness ~check ~allow_incomplete:true model ~reached ~target with
+           | None->()
+           | Some(transitions,markings)->raise(Deadlock_found(transitions,markings))
+         end)
+     else match sample_fireability with
+       | Some sample when config.strategy<>"chaining"->
+         Some(fun reached frontier->
+           Option.iter(fun profile->profile reached frontier)profile_frontier;
+           sample reached)
+       | _->profile_frontier in
    let and_exists_bounded=if native then Some B.and_exists_bounded else None in
-   let reached,witnessed=try
+   let reached,early=try
      Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded
-       ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),[]
-   with Witnessed verdicts->None,verdicts in
+       ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),None
+   with
+   | Witnessed(verdicts,proof)->None,Some (`Verdicts(verdicts,proof))
+   | Deadlock_found(transitions,markings)->None,Some (`Deadlock(transitions,markings)) in
    let solved=Unix.gettimeofday() in
    Option.iter(fun p->S.sample_bfs_profile p solved)profile;
    Option.iter(fun sample->sample ~force:true (S.rounds model))image_cache_profile;
@@ -475,24 +542,33 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let exploration=S.metrics_json model in
    let deadlock_states=lazy(S.deadlocks ~check model (Option.get reached)) in
    let ltl_diagnostics=ref `Null and trace=ref `Null and diagnostics_seconds=ref 0. in
-   progress "properties" None;
-   let verdicts=match reached with
-   | None->witnessed
-   | Some reached->match config.exam with
-   | "StateSpace"->[]
-   | "ReachabilityDeadlock"->
+   let deadlock_verdict get_witness =
      let started=Unix.gettimeofday() in
-     let deadlocks=Lazy.force deadlock_states in
-     let witness=S.witness ~check model ~reached ~target:deadlocks in
+     let witness=get_witness() in
      trace:=(match witness with None->`Null | Some(transitions,markings)->
-       let transitions,markings=match population with
-         | None->transitions,markings
-         | Some quotient->Population.lift ~check quotient transitions in
+       let original,transitions,markings=match population with
+         | None->net,transitions,markings
+         | Some quotient->
+           let transitions,markings=Population.lift ~check quotient transitions in
+           quotient.original,transitions,markings in
+       let final=List.hd(List.rev markings) in
+       if Array.exists(fun event->check();Petri.enabled event final)original.transitions then
+         fail Internal_error "deadlock witness has an enabled transition";
        `Assoc[
        "transitions",`List(List.map(fun id->`String id)transitions);
        "markings",`List(List.map(fun m->`List(Array.to_list(Array.map(fun n->`String(Z.to_string n))m)))markings)]);
      diagnostics_seconds:=Unix.gettimeofday()-.started;
-     ["deadlock",`Bool(not(B.equals B.f deadlocks))]
+     ["deadlock",`Bool(Option.is_some witness)] in
+   progress "properties" None;
+   let verdicts=match early with
+   | Some (`Verdicts(verdicts,_))->verdicts
+   | Some (`Deadlock witness)->deadlock_verdict (fun()->Some witness)
+   | None->
+     let reached=Option.get reached in
+     match config.exam with
+   | "StateSpace"->[]
+   | "ReachabilityDeadlock"->
+     deadlock_verdict (fun()->S.witness ~check model ~reached ~target:(Lazy.force deadlock_states))
    | "OneSafe" | "StableMarking" | "QuasiLiveness" | "Liveness" as exam->
      let verdict=match generic_formula with
      | Some formula->
@@ -569,7 +645,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])stats.worker_stats))],
      i64 stats.peak_bytes in
    check();let finished=Unix.gettimeofday() in
-   with_history (`Assoc(selection @ ["implementation",`String(Config.backend_name backend);"states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
+   let proof=match early with Some (`Verdicts(_,Some proof))->["proof",proof] | _->[] in
+   with_history (`Assoc(selection @ proof @ ["implementation",`String(Config.backend_name backend);"states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
      "reachability_complete",`Bool(Option.is_some reached);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
