@@ -67,7 +67,9 @@ let ()=
     let group_size,relation_seconds,raw_transition_seconds,transition_seconds,expansion_seconds,canonical_valid =
       if Options.strategy=Robdds.Quotient.Uncanonicalized then 1,0.,0.,0.,0.,count (G.values table E.White).valid else
       let group,ctx=G.context material in
-      List.length group,ctx.stats.relation_seconds,ctx.stats.raw_transition_seconds,ctx.stats.transition_seconds,ctx.stats.expansion_seconds,
+      let module Q=Robdds.Quotient.Make(B) in
+      let stats=Q.stats ctx in
+      List.length group,stats.relation_seconds,stats.raw_transition_seconds,stats.transition_seconds,stats.expansion_seconds,
       count (G.canonical_values table E.White).valid in
     let piece,piece_color=match List.filter (fun (_,p) -> p<>E.King) material with
       | [] -> "none","none" | [c,p] -> code p,color c | _ -> "multiple","mixed" in

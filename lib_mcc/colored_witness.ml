@@ -13,7 +13,7 @@ let compare_score a b =
 
 let scores ~check (plan:Colored_slots.plan) =
   let net=Colored_invariants.aggregate plan in
-  let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
+  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
   let lookup=Hashtbl.find places in
   let producers=Array.make (Array.length net.places) [] in
   Array.iter(fun (event:Petri.transition)->
@@ -29,7 +29,7 @@ let scores ~check (plan:Colored_slots.plan) =
       | [event] when Z.equal (Petri.delta event place) Z.one->
         (match List.filter_map(fun (p,delta)->
             if Z.equal delta Z.minus_one && Z.equal net.places.(p).initial Z.zero
-               && plan.places.(p).sorts=plan.places.(place).sorts && not(List.mem p seen)
+               && Colored_slots.same_place_sorts plan p place && not(List.mem p seen)
             then Some p else None)event.delta with
          | [p]->upstream (p::seen) p (p::weights)
          | _->weights)
@@ -37,8 +37,8 @@ let scores ~check (plan:Colored_slots.plan) =
     upstream [place] place [place]
     |> List.mapi(fun i p->p,Z.of_int(i+1)) in
   let current=ref Colored_slots.initial and generation=ref 0 in
-  let totals=Array.make (Array.length plan.places) Z.zero in
-  let seen=Array.make (Array.length plan.places) (-1) in
+  let totals=Array.make (Array.length (Colored_slots.places plan)) Z.zero in
+  let seen=Array.make (Array.length (Colored_slots.places plan)) (-1) in
   let total p =
     if seen.(p)<> !generation then begin
       seen.(p)<- !generation;

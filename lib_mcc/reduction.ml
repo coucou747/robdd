@@ -10,6 +10,22 @@ type t = { groups:group array;
            transition_representative:int array; disabled_transitions:bool array;
            invariant_rank:int; positive_invariant_search_complete:bool;
            before:Z.t; after:Z.t; tightened:int; certificates:int; searched:int; truncated:bool }
+let groups reduction = reduction.groups
+let equations reduction = reduction.equations
+let residual reduction = reduction.residual
+let constants reduction = reduction.constants
+let bounds reduction = reduction.bounds
+let counters reduction = reduction.counters
+let certified reduction = reduction.certified
+let invariant_bounds reduction = reduction.invariant_bounds
+let initial_floor reduction = reduction.initial_floor
+let repeated_firing_floor reduction = reduction.repeated_firing_floor
+let transition_representative reduction = reduction.transition_representative
+let disabled_transitions reduction = reduction.disabled_transitions
+let before reduction = reduction.before
+let after reduction = reduction.after
+let with_group_order reduction groups = { reduction with groups }
+
 let width encoding bound =
  if Z.equal bound Z.zero then Z.zero else
  if encoding="one-hot" then Z.succ bound else Z.of_int(Z.numbits bound)

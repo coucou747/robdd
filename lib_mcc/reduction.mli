@@ -1,0 +1,54 @@
+type kind = Counter | Exclusive
+
+type group = private {
+  places : int array;
+  coefficients : Z.t array;
+  kind : kind;
+  exact : bool;
+  total : Z.t;
+}
+
+type counter = private { step : Z.t; residue : Z.t }
+type t
+
+val groups : t -> group array
+
+(** Replace the group order while retaining the reduction's certificates. *)
+val with_group_order : t -> group array -> t
+
+val equations : t -> (int * Petri_reduction.Equations.affine) list
+val residual : t -> Petri_reduction.Equations.affine list
+val constants : t -> Z.t option array
+val bounds : t -> Z.t array
+val counters : t -> counter array
+val certified : t -> bool array
+val invariant_bounds : t -> bool array
+val initial_floor : t -> bool array
+val repeated_firing_floor : t -> bool array
+val transition_representative : t -> int array
+val disabled_transitions : t -> bool array
+val before : t -> Z.t
+val after : t -> Z.t
+
+val width : string -> Z.t -> Z.t
+val counter_at_most : counter -> Z.t -> Z.t
+val counter_bound : counter -> Z.t -> Z.t
+val counter_value : counter -> Z.t -> Z.t
+val counter_delta : counter -> Z.t -> Z.t
+val one_safe : t -> bool
+
+val analyze :
+  ?check:(unit -> unit) -> ?floor_bounds:Z.t array -> Petri.t -> Config.t -> t
+
+val guard_thresholds : Petri.t -> t -> Z.t list array
+val guard_work_limit : int
+
+val guard_estimator :
+  check:(unit -> unit) -> thresholds:Z.t list array -> Petri.t -> Config.t ->
+  t -> int -> Petri_reduction.Equations.affine -> int * int
+
+val optimize_guards :
+  check:(unit -> unit) -> accept:(t -> bool) -> thresholds:Z.t list array ->
+  Petri.t -> Config.t -> t -> t
+
+val to_json : ?required:Z.t -> ?capacity:int -> Petri.t -> t -> Yojson.Safe.t

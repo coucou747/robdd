@@ -6,8 +6,8 @@ let find ~check (net : Petri.t) (reduction : Reduction.t) =
   let transitions = net.transitions in
   let place_count = Array.length net.places in
   let controls = Array.mapi (fun i bound ->
-      reduction.invariant_bounds.(i) && Z.equal bound Z.one) reduction.bounds in
-  let enabled i = not reduction.disabled_transitions.(i) in
+      (Reduction.invariant_bounds reduction).(i) && Z.equal bound Z.one) (Reduction.bounds reduction) in
+  let enabled i = not (Reduction.disabled_transitions reduction).(i) in
   let readers = Array.make place_count [] in
   Array.iteri (fun i (transition : Petri.transition) ->
       if enabled i then List.iter (fun (place, _) ->
@@ -43,7 +43,7 @@ let find ~check (net : Petri.t) (reduction : Reduction.t) =
     if balanced && (!moves_control || List.length path = 1) then
       let repetitions = Hashtbl.fold (fun place delta limit ->
           if Z.equal delta Z.zero then limit else
-          let count = Z.div reduction.bounds.(place) (Z.abs delta) in
+          let count = Z.div (Reduction.bounds reduction).(place) (Z.abs delta) in
           Some (match limit with None -> count | Some old -> Z.min old count)) displacement None in
       match repetitions with
       | Some count when Z.geq count (Z.of_int 16) ->

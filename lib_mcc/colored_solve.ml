@@ -22,14 +22,14 @@ let choice ~witnesses config plan =
          "variables",`Null;"options",Config.to_json config]
 
 let certificate (plan:Colored_slots.plan) =
-  `Assoc["kind",`String "certified_colored_slots";"projection_states",`Int plan.projection_states;
-         "optional_payload_slots",`String(Z.to_string plan.payload_slots);
-         "dense_tuple_slots",`String(Z.to_string plan.dense_slots)]
+  `Assoc["kind",`String "certified_colored_slots";"projection_states",`Int (Colored_slots.projection_states plan);
+         "optional_payload_slots",`String(Z.to_string (Colored_slots.payload_slots plan));
+         "dense_tuple_slots",`String(Z.to_string (Colored_slots.dense_slots plan))]
 
 let cardinality_observer (plan:Colored_slots.plan) queries ~proved ~record =
-  let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
-  let seen=Array.make (Array.length plan.places) (-1) in
-  let totals=Array.make (Array.length plan.places) Z.zero in
+  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+  let seen=Array.make (Array.length (Colored_slots.places plan)) (-1) in
+  let totals=Array.make (Array.length (Colored_slots.places plan)) Z.zero in
   let current=ref Colored_slots.initial and index=ref (-1) in
   let total p =
     if seen.(p)<> !index then begin
@@ -117,8 +117,8 @@ let focus ~check ~deadline ~memory ?symmetry ~observe ~on_target targets plan =
   visit (List.length ranked) 0 ranked
 
 let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
-  let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
-  let events=Colored_slots.index (Array.to_list(Array.map(fun (e:Colored_slots.event)->e.id)plan.events)) in
+  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+  let events=Colored_slots.index (Array.to_list(Array.map Colored_slots.event_id (Colored_slots.events plan))) in
   let lookup kind table id=match Hashtbl.find_opt table id with
     | Some i->i | None->Status.fail Invalid_input ("unknown "^kind^" "^id) in
   let atom i = function
@@ -141,8 +141,8 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
       | Some path->Property.load path
       | None->Status.fail Invalid_input "--properties is required" in
   let identifiers=Petri.{
-      places=Array.map(fun (p:Colored_slots.place)->{id=p.id;initial=Z.zero})plan.places;
-      transitions=Array.map(fun (e:Colored_slots.event)->Arcs.transition e.id [] [])plan.events;
+      places=Array.map(fun (p:Colored_slots.place)->{id=Colored_slots.place_id p;initial=Z.zero})(Colored_slots.places plan);
+      transitions=Array.map(fun (e:Colored_slots.event)->Arcs.transition (Colored_slots.event_id e) [] [])(Colored_slots.events plan);
       metadata=[]} in
   let validate=Property.validator identifiers in
   List.iter(fun (p:Property.t)->validate p.formula)inputs;

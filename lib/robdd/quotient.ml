@@ -20,6 +20,12 @@ module Make (B : Intf.S) = struct
     stats:stats;
     expanded:(B.t,B.t) Hashtbl.t;
   }
+  let variables c = c.variables
+  let canonical c = c.canonical
+  let stats c = c.stats
+  let record_relation_time c ~started =
+    c.stats.relation_seconds <- c.stats.relation_seconds +. Unix.gettimeofday () -. started
+
   let renaming variables source target =
     VarsMap.from_list (List.combine (variables source) (variables target))
   let rename variables source target value =
@@ -73,7 +79,7 @@ module Make (B : Intf.S) = struct
       Hashtbl.add c.expanded states r;
       c.stats.expansion_seconds <- c.stats.expansion_seconds +. Unix.gettimeofday () -. started;
       r
-  type arc = { before:B.t->B.t; after:B.t->B.t; canonical_transition:B.t Lazy.t }
+  type arc = { before:B.t->B.t; after:B.t->B.t }
   let arc strategy ~source ~target ~relation:raw =
     let raw=lazy (
       let started=Unix.gettimeofday () in
@@ -109,5 +115,5 @@ module Make (B : Intf.S) = struct
       | Project | Filter ->
         let rb=project source 1 2 (eliminate source.variables 0) (relation source) states in
         finish target 1 (eliminate source.variables 2) (Lazy.force raw) rb in
-    {before;after;canonical_transition}
+    {before;after}
 end

@@ -64,11 +64,11 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   progress "ltl_automata";
   let compiled=compile ~check properties in
   let guarded_pre=
-   if model.S.config.relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
+   if (S.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
   let per_guard=guarded_pre=Some "1" and shared_guard=guarded_pre=Some "shared" in
-  let terminal_cycles=terminating ~check model.S.net in
+  let terminal_cycles=terminating ~check (S.net model) in
   let deadlocks=lazy(S.deadlocks ~check model reached) in
-  let validate=Property.validator model.S.net in
+  let validate=Property.validator (S.net model) in
   let atom_cache=Hashtbl.create 32 in
   let predicate formula =
    match Hashtbl.find_opt atom_cache formula with
@@ -90,7 +90,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    `Assoc["transition",(match firing with Some id->`String id | None->`Null);
           "automaton_source",`Int q;"automaton_target",`Int target] in
   let sampled_paths=lazy(
-   let net=model.S.net in
+   let net=(S.net model) in
    if Array.length net.transitions>256 || Array.length net.places>256 then Seq.empty else
    let random=Random.State.make [|1270|] in
    let events=Array.to_list net.transitions in
@@ -214,7 +214,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     !seen in
    (* Greatest fixed point of states that can reach an accepting state
       and then take another edge inside the approximation. *)
-   let has_initial region=intersects model.initial region.(start) in
+   let has_initial region=intersects (S.initial model) region.(start) in
    let rec winning ~admissible ~step region =
     if not(admissible region) then None else
     let ()=incr fixpoints in
@@ -248,7 +248,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        if Petri.enabled tr marking then begin
         enabled:=true;
         Option.map(fun step->Some tr.id,step)(choose(Petri.fire tr marking))
-       end else None)model.net.transitions in
+       end else None)(S.net model).transitions in
      match firing with
      | Some step->step
      | None when not !enabled ->
@@ -278,8 +278,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     done;
     `Assoc["loop_start",`Int(Option.get !loop);"steps",`List(List.rev !steps)] in
    let from_initial region approach repeat =
-    measure witness_cost (fun()->counterexample ~initial_state:start ~initial_point:model.initial
-      ~initial_marking:(Petri.initial model.net) ~prefix:[] region approach repeat) in
+    measure witness_cost (fun()->counterexample ~initial_state:start ~initial_point:(S.initial model)
+      ~initial_marking:(Petri.initial (S.net model)) ~prefix:[] region approach repeat) in
    let witness_on_path region (path,terminal,point) =
     (* Only keep automaton edges on this concrete path, working backwards
        from the Büchi states that accept at its terminal marking. *)
@@ -330,7 +330,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       method_used:="accepting_sink";
       let complete=Array.for_all2 (fun accepts sink->not accepts || sink)accepting sinks in
       let region=Array.map(fun sink->if sink then reached else f)sinks in
-      let initial=Array.mapi(fun q _->if q=start then model.initial else f)edges in
+      let initial=Array.mapi(fun q _->if q=start then (S.initial model) else f)edges in
       let deadline=Unix.gettimeofday()+.5. in
       let post source =
         if equals source f then f else
@@ -359,7 +359,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       search initial initial []
     end in
    let witness =
-    if not(List.exists(fun (guard,_)->intersects model.initial guard)edges.(start)) then begin
+    if not(List.exists(fun (guard,_)->intersects (S.initial model) guard)edges.(start)) then begin
       method_used:="no_initial_edge";None
     end else sink_witness () in
    Option.iter(fun emit->
@@ -373,7 +373,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
-    "required_variables",`Int model.required_variables;"converter",member "converter" compiled;
+    "required_variables",`Int (S.required_variables model);"converter",member "converter" compiled;
     "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
     "guarded_pre",`Bool(per_guard || shared_guard);
     "counterexamples",`Assoc witnesses]

@@ -20,7 +20,7 @@ module Make_with_encoding(Encoding:Encoding.S)(B:Robdds.Intf.S with type var=Cas
     let original=observations id in
     let c=Q.create ~variables ~domain ~observations:original
       ~images:(List.map observations transforms) ~prefer_true:(Array.make (Array.length original) false) in
-    c.stats.relation_seconds <- c.stats.relation_seconds +. Unix.gettimeofday () -. started;
+    Q.record_relation_time c ~started;
     List.length transforms,c
 end
 

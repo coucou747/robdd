@@ -14,6 +14,23 @@ type plan = {
   fixed_colors:Int_set.t array;
 }
 
+let place_id (place : place) = place.id
+let place_initial place = place.initial
+let place_strides place = place.strides
+let same_place_sorts plan a b = plan.places.(a).sorts = plan.places.(b).sorts
+let arc_place arc = arc.place
+let arc_weight arc = arc.weight
+let event_id event = event.id
+let inputs event = event.inputs
+let outputs event = event.outputs
+let places plan = plan.places
+let events plan = plan.events
+let coordinates plan = plan.coordinates
+let anchor_size plan = plan.sizes.(plan.anchor)
+let projection_states plan = plan.projection_states
+let dense_slots plan = plan.dense_slots
+let payload_slots plan = plan.payload_slots
+
 exception Unsupported_shape
 let require condition = if not condition then raise Unsupported_shape
 let element name node =
@@ -334,6 +351,8 @@ module Symmetry = struct
   let bindings plan symmetry marking =
     {symmetry;active=active plan symmetry marking;
      anchor_classes=anchor_classes plan symmetry marking}
+
+  let anchor_class_bindings bindings = Int_map.bindings bindings.anchor_classes
 
   (* Holding all other sorts fixed, a color's signature is its complete
      multiset of occurrences. This canonically renames one sort at a time.

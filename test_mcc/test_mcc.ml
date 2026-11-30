@@ -14,7 +14,7 @@ let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
   let config={Config.defaults with bounds="uniform";bound;encoding;order;strategy;relation;relation_group_divisor;representation;workers=1} in
   let model=S.compile net config in
   let reached=S.explore model in
-  if B.count_exact model.vars reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s %s %s: got %s expected %d" encoding representation relation strategy (B.count_exact model.vars reached) (Array.length graph.states));
+  if B.count_exact (S.vars model) reached<>string_of_int(Array.length graph.states) then failwith(Printf.sprintf "%s %s %s %s: got %s expected %d" encoding representation relation strategy (B.count_exact (S.vars model) reached) (Array.length graph.states));
   let oracle=S.any(Array.to_list(Array.map(S.marking model) graph.states)) in
   assert(B.equals reached oracle);
   if strategy="bfs-frontier" && relation="local" then begin
@@ -47,7 +47,7 @@ let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
     if strategy="bfs-frontier" then
       List.iter(fun source->
         assert(B.equals (S.pre ~source model state) (B.(&&&) source pred)))
-        [model.initial;B.(&&&) reached (B.not' model.initial);state]) graph.states
+        [(S.initial model);B.(&&&) reached (B.not' (S.initial model));state]) graph.states
  end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) relations) encodings) ["auto";"relation"]
 let test_loop_shortcuts padding =
   let reservoir=32768 in
@@ -79,21 +79,21 @@ let test_loop_shortcuts padding =
           if edges=[] then S.marking model explicit.states.(i) else B.f) explicit.edges)) in
       assert(B.equals reached expected);
       assert(B.equals (S.deadlocks model reached) deadlocks);
-      assert(model.metrics.shortcut_images>0);
+      assert((S.shortcut_images model)>0);
       let shortcut=List.find (fun (shortcut : S.loop_shortcut) ->
-          shortcut.transitions=["step";"back"]) model.metrics.loop_shortcuts in
+          shortcut.transitions=["step";"back"]) (S.loop_shortcuts model) in
       assert(shortcut.max_repetitions>=16);
-      let state_bits=List.length model.vars in
-      let writes=Array.to_list model.events
-        |> List.filter (fun (event : S.event) -> List.mem event.id shortcut.transitions)
-        |> List.concat_map (fun (event : S.event) -> event.write_set)
+      let state_bits=List.length (S.vars model) in
+      let writes=Array.to_list (S.events model)
+        |> List.filter (fun (event : S.event) -> List.mem (S.event_id event) shortcut.transitions)
+        |> List.concat_map (fun (event : S.event) -> S.event_write_set event)
         |> List.sort_uniq Int.compare in
       assert(shortcut.variables=state_bits+2*List.length writes);
       if padding>0 then begin
         assert(state_bits>85 && shortcut.variables<=256);
-        assert(Array.length model.fields.(reserve_start).current>0);
-        assert(Array.for_all (fun v -> not (List.mem v writes)) model.fields.(reserve_start).current);
-        let isolated={model with metrics=S.metrics ()} in
+        assert(Array.length (S.current_bits (S.fields model).(reserve_start))>0);
+        assert(Array.for_all (fun v -> not (List.mem v writes)) (S.current_bits (S.fields model).(reserve_start)));
+        let isolated=S.with_fresh_metrics model in
         let image,powers,_=
           match S.make_loop_shortcuts ~check:(fun () -> ())
                   ~and_exists_bounded:B.and_exists_bounded isolated with
@@ -120,7 +120,7 @@ let () =
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;
  let body="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><place id='d'/><transition id='ab'/><transition id='bc'/><transition id='cd'/><transition id='da'/><transition id='sink'/><arc id='a1' source='a' target='ab'/><arc id='a2' source='ab' target='b'/><arc id='a3' source='b' target='bc'/><arc id='a4' source='bc' target='c'/><arc id='a5' source='c' target='cd'/><arc id='a6' source='cd' target='d'/><arc id='a7' source='d' target='da'/><arc id='a8' source='da' target='a'/><arc id='a9' source='a' target='sink'/><toolspecific tool='nupn' version='1.1'><structure units='1' root='u' safe='true'><unit id='u'><places>a b c d</places><subunits/></unit></structure></toolspecific>" in
  temp (wrap body)(fun path->let net=Pnml.parse path in compare ~encodings:["binary";"one-hot";"nupn"] net Z.one;
-   List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact model.vars (S.explore model)="5"))["pnml";"interaction";"nupn";"leaf-6";"hybrid"];
+   List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact (S.vars model) (S.explore model)="5"))["pnml";"interaction";"nupn";"leaf-6";"hybrid"];
    let result=Solver.run_pt path {Config.defaults with auto_strat=true;workers=1} in
    let open Yojson.Safe.Util in
    let selected=member "auto_strategy" result in
@@ -144,33 +144,33 @@ let () =
    let config={Config.defaults with encoding="nupn";order="force";workers=1} in
    Config.validate config;
    let model=S.compile net config in
-   assert(Array.map(fun (f:S.field)->f.current.(0))model.fields=[|0;4;2;6;8;10;12;14|]);
+   assert(Array.map(fun (f:S.field)->(S.current_bits f).(0))(S.fields model)=[|0;4;2;6;8;10;12;14|]);
    List.iter(fun (relation,count)->
      let config={config with relation} in
      Config.validate config;
      let model=S.compile net config in
-     assert(List.length(Option.get model.relation_partitions)=count))
+     assert(List.length(Option.get (S.relation_partitions model))=count))
      ["groups-same-write",2;"groups",1];
    List.iter(fun relation_group_divisor->
      let config={config with relation="groups";relation_group_divisor} in
      Config.validate config;
      let model=S.compile net config in
-     assert(List.length(Option.get model.relation_partitions)=2);
-     assert(B.count_exact model.vars (S.explore model)="4"))[3;4];
+     assert(List.length(Option.get (S.relation_partitions model))=2);
+     assert(B.count_exact (S.vars model) (S.explore model)="4"))[3;4];
    expect_status Invalid_input(fun()->Config.validate {config with relation_group_divisor=0});
    compare ~encodings:["nupn"] ~order:"force"
      ~relations:["local";"global";"groups-same-write";"groups"] net Z.one;
    let fixed={config with relation="groups-fixed-mask";relation_group_divisor=4} in
    Config.validate fixed;
    let grouped=S.compile net fixed in
-   let masks=List.map(fun ((move:S.transfer),_)->B.VarsSet.elements move.source)
-     (Option.get grouped.relation_partitions) in
+   let masks=List.map(fun ((move:S.transfer),_)->B.VarsSet.elements (S.transfer_source move))
+     (Option.get (S.relation_partitions grouped)) in
    assert(masks=[[6;4;2;0];[6;4;2;0]]);
    let profile=S.create_bfs_profile ignore in
    let reached=S.explore ~profile grouped in
-   assert(B.count_exact grouped.vars reached="4");
-   assert(profile.rename.calls=grouped.metrics.rounds);
-   assert(grouped.metrics.images=2*profile.rename.calls);
+   assert(B.count_exact (S.vars grouped) reached="4");
+   assert(S.rename_calls profile=(S.rounds grouped));
+   assert((S.images grouped)=2*S.rename_calls profile);
    compare ~encodings:["nupn"] ~order:"force" ~relation_group_divisor:4
      ~relations:["groups";"groups-fixed-mask"] net Z.one);
  expect_status Unsupported(fun()->Config.validate {Config.defaults with order="force"});
@@ -202,7 +202,7 @@ let () =
  done;
  let oversized={net with places=Array.init 129(fun i->({Petri.id=string_of_int i;initial=Z.zero}:Petri.place));transitions=[||]} in
  expect_status Unsupported(fun()->S.compile oversized {Config.defaults with reduction="none"});
- let cm=S.compile oversized Config.defaults in assert(cm.vars=[]);assert(B.count_exact cm.vars(S.explore cm)="1");
+ let cm=S.compile oversized Config.defaults in assert((S.vars cm)=[]);assert(B.count_exact (S.vars cm)(S.explore cm)="1");
  let m=S.compile net {Config.defaults with workers=1} in let r=S.explore m in
  let check()=() in
  assert(B.equals r (P.evaluate ~check m r (Property.AG(Property.EF(Property.Fireable["go"])))));
@@ -285,7 +285,7 @@ let () =
  let graph=Explicit.explore ~bound:fixed net in
  List.iter(fun encoding->
    let model=S.compile net {Config.defaults with encoding;workers=1} in
-   let groups=(Option.get model.reduction).groups in
+   let groups=(Reduction.groups (Option.get (S.reduction model))) in
    assert(Array.exists(fun (g:Reduction.group)->g.kind=Exclusive && g.exact)groups);
    assert(Array.exists(fun (g:Reduction.group)->g.kind=Exclusive && not g.exact)groups);
    let reached=S.explore model in
@@ -311,10 +311,10 @@ let () =
    transition "move" [|1;0;5|] [|0;1;5|];transition "back" [|0;1;5|] [|1;0;5|]|] in
  compare pair (Z.of_int 15);
  let model=S.compile pair {Config.defaults with bound=Z.of_int 15;workers=1} in
- assert(List.length model.vars=2);
- let reduction=Option.get model.reduction in
- assert(reduction.constants.(2)=Some(Z.of_int 5));
- assert(Z.equal reduction.bounds.(0)(Z.of_int 3));
+ assert(List.length (S.vars model)=2);
+ let reduction=Option.get (S.reduction model) in
+ assert((Reduction.constants reduction).(2)=Some(Z.of_int 5));
+ assert(Z.equal (Reduction.bounds reduction).(0)(Z.of_int 3));
  let graph=Explicit.explore ~bound:(Z.of_int 15) pair and reached=S.explore model in
  B.iter(fun bindings->
    let marking=S.decode model(fun v->List.assoc v bindings) in
@@ -324,15 +324,15 @@ let () =
      let satisfied=P.evaluate ~check:(fun()->()) model reached formula in
      assert(not(B.equals B.f (B.(&&&) (S.marking model marking) satisfied)))
    )pair.places
- )model.vars reached;
+ )(S.vars model) reached;
  (* Four places with one token: exact conservation removes the empty code. *)
  let ring n=net (Array.init n(fun i->place i (if i=0 then 1 else 0)))
    (Array.init n(fun i->let pre=Array.make n 0 and post=Array.make n 0 in
     pre.(i)<-1;post.((i+1)mod n)<-1;transition(string_of_int i)pre post)) in
  let large=ring 130 in
  let model=S.compile large {Config.defaults with workers=1} in
- assert(model.required_variables=8);
- assert(B.count_exact model.vars(S.explore model)="130");
+ assert((S.required_variables model)=8);
+ assert(B.count_exact (S.vars model)(S.explore model)="130");
  expect_status Unsupported(fun()->S.compile large {Config.defaults with reduction="none"});
  (* A single transition changes two independent conserved pairs. The automatic
     discovery must prove exclusivity without relying on NUPN metadata. *)
@@ -340,11 +340,11 @@ let () =
   transition "go" [|1;0;1;0|] [|0;1;0;1|];transition "back" [|0;1;0;1|] [|1;0;1;0|]|] in
  compare coupled (Z.of_int 7);
  let r=Reduction.analyze coupled {Config.defaults with bound=Z.of_int 7} in
- assert(Z.equal r.after(Z.of_int 2));
+ assert(Z.equal (Reduction.after r)(Z.of_int 2));
  (* No conservation certificate for independent token producers. *)
  let sources=net(Array.init 257(fun i->place i 0))
    (Array.init 257(fun i->let post=Array.make 257 0 in post.(i)<-1;transition(string_of_int i)(Array.make 257 0)post)) in
- let r=Reduction.analyze sources Config.defaults in assert(Z.equal r.after(Z.of_int 514));
+ let r=Reduction.analyze sources Config.defaults in assert(Z.equal (Reduction.after r)(Z.of_int 514));
  expect_status Unsupported(fun()->S.compile sources Config.defaults);
  let fixed=net [|place 0 2|] [|transition "disabled" [|3|] [|3|];transition "noop" [|0|] [|0|]|] in
  compare fixed (Z.of_int 3);
@@ -352,11 +352,11 @@ let () =
  expect_status Bound_exceeded(fun()->S.compile too_high {Config.defaults with bounds="uniform"});
  let source_initial=net [|place 0 2|] [|transition "grow" [|0|] [|1|]|] in
  let growing=S.compile source_initial Config.defaults in
- assert((Option.get growing.reduction).bounds.(0)=Z.of_int 2);
+ assert((Reduction.bounds (Option.get (S.reduction growing))).(0)=Z.of_int 2);
  expect_status Bound_exceeded(fun()->S.explore growing);
  expect_status Bound_exceeded(fun()->S.compile source_initial {Config.defaults with bounds="uniform"});
  let constant_auto=S.compile too_high Config.defaults in
- assert(B.count_exact constant_auto.vars(S.explore constant_auto)="1");
+ assert(B.count_exact (S.vars constant_auto)(S.explore constant_auto)="1");
  assert(S.decode constant_auto(fun _->false)=[|Z.of_int 2|]);
  print_endline "Structural reductions: reconstruction, bounds, exclusivity, constants and capacity passed"
 
@@ -391,24 +391,24 @@ let () =
  List.iter(fun strategy->List.iter(fun event_order->List.iter(fun event_groups->
    let model=S.compile small {Config.defaults with strategy;event_order;event_groups;batch_limit=1;group=2;workers=1} in
    let reached=S.explore model in
-   assert(B.count_exact model.vars reached="8");
-   assert(model.metrics.queue_peak<=1);
-   if strategy="delta-worklist" then assert(model.metrics.merges>0)
+   assert(B.count_exact (S.vars model) reached="8");
+   assert((S.queue_peak model)<=1);
+   if strategy="delta-worklist" then assert((S.merges model)>0)
  ) ["size";"support";"component";"overlap"]) ["pnml";"reverse";"top";"support"])
  ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
  let interleaved={small with Petri.transitions=
    Array.map(fun i->small.transitions.(i))[|0;2;4;1;3;5|]} in
  let filtered=S.compile interleaved
    {Config.defaults with representation="relation";group=2;workers=1} in
- assert(filtered.filter_frontier);
- assert(Array.for_all(fun (event:S.event)->not(Lazy.is_val event.relation))filtered.events);
+ assert(S.filters_frontier filtered);
+ assert(Array.for_all(fun (event:S.event)->not(Lazy.is_val (S.event_relation event)))(S.events filtered));
  let initial=Petri.initial interleaved in
  let on_frontier _ frontier =
-   if filtered.metrics.rounds=2 then begin
-     assert(filtered.metrics.images=3 && filtered.metrics.skipped_images=3);
+   if (S.rounds filtered)=2 then begin
+     assert((S.images filtered)=3 && (S.skipped_images filtered)=3);
      assert(Array.for_all(fun (event:S.event)->
-       Lazy.is_val event.relation=Petri.enabled (Petri.transition interleaved event.id) initial)
-       filtered.events);
+       Lazy.is_val (S.event_relation event)=Petri.enabled (Petri.transition interleaved (S.event_id event)) initial)
+       (S.events filtered));
      let expected=Petri.successors interleaved initial
        |> List.map(fun (_,marking)->S.marking filtered marking) |> S.any in
      assert(B.equals frontier expected)
@@ -419,20 +419,20 @@ let () =
  let model=S.compile interleaved
    {Config.defaults with strategy="block-closure";event_groups="overlap";group=2;workers=1} in
  let ids groups=Array.to_list(Array.map(fun events->
-   Array.to_list(Array.map(fun (event:S.event)->event.id)events))groups) in
- assert(ids model.event_groups=[["flip0";"flip1"];["flip2";"flip3"];["flip4";"flip5"]]);
- assert(B.count_exact model.vars(S.explore model)="8");
+   Array.to_list(Array.map(fun (event:S.event)->(S.event_id event))events))groups) in
+ assert(ids (S.event_groups model)=[["flip0";"flip1"];["flip2";"flip3"];["flip4";"flip5"]]);
+ assert(B.count_exact (S.vars model)(S.explore model)="8");
  let events=Array.mapi(fun i (event:S.event)->
    let reads,writes=match i with
      | 0->[],[0] | 1->[1],[2] | 2->[0],[1] | _->[],[3] in
-   {event with read_support=reads;write_set=writes})(Array.sub model.events 0 4) in
+   S.with_event_supports event ~read_support:reads ~write_set:writes)(Array.sub (S.events model) 0 4) in
  assert(ids(S.overlap_groups ~check:ignore ~variables:4 ~limit:3 events)=
    [["flip0";"flip4";"flip2"];["flip1"]]);
  let large=independent pair_count in
  let model=S.compile large {Config.defaults with strategy="chaining";workers=1} in
- assert(model.required_variables=pair_count);
- assert(Array.for_all(fun(e:S.event)->match e.update with S.Simple _->true|_->false)model.events);
- assert(B.count_exact model.vars(S.explore model)=Z.to_string(Z.shift_left Z.one pair_count));
+ assert((S.required_variables model)=pair_count);
+ assert(Array.for_all(fun(e:S.event)->match S.event_update e with S.Simple _->true|_->false)(S.events model));
+ assert(B.count_exact (S.vars model)(S.explore model)=Z.to_string(Z.shift_left Z.one pair_count));
  expect_status Unsupported(fun()->S.compile large {Config.defaults with representation="relation";workers=1});
  let pre=[|Z.zero|] and post=[|Z.one|] in
  let unbounded={Petri.places=[|place 0 0|];transitions=[|Petri.transition_of_arrays "grow" pre post|];metadata=[]} in
@@ -453,17 +453,17 @@ let () =
  let graph=Explicit.explore ~bound:Z.one net in
  List.iter(fun strategy->
    let model=S.compile net {Config.defaults with strategy;workers=1} in
-   assert(Array.length model.events=5);
-   assert(Array.length model.explore_events=5);
-   assert(Array.length model.image_events=4);
-   assert(Array.exists(fun (e:S.event)->e.id="reset")model.image_events);
+   assert(Array.length (S.events model)=5);
+   assert(Array.length (S.explore_events model)=5);
+   assert(Array.length (S.image_events model)=4);
+   assert(Array.exists(fun (e:S.event)->S.event_id e="reset")(S.image_events model));
    let exact=S.any(Array.to_list(Array.map(S.marking model)graph.states)) in
    let reached=S.explore model in
    assert(B.equals reached exact);
    let after_drop_p=S.marking model (Petri.fire (Petri.transition net "drop-p") (Petri.initial net)) in
    assert(B.equals B.f (P.evaluate ~check:ignore model after_drop_p (Property.Fireable["via-p"])));
    assert(B.equals after_drop_p (P.evaluate ~check:ignore model after_drop_p (Property.Fireable["via-q"])));
-   let original=S.any(Array.to_list(Array.map(fun e->S.image model e after_drop_p)model.events)) in
+   let original=S.any(Array.to_list(Array.map(fun e->S.image model e after_drop_p)(S.events model))) in
    assert(B.equals original (S.post model after_drop_p))
  )["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
  print_endline "Fused assignments preserve original fireability and exact forward images"
@@ -482,9 +482,9 @@ let () =
  assert(reason="independent_components" && profile.strategy="block-closure");
  assert(profile.event_groups="component" && profile.group=3);
  let model=S.compile_prepared ~backend:Config.C68mt plan net profile in
- assert(Array.length model.event_groups=units);
+ assert(Array.length (S.event_groups model)=units);
  let reached=S.explore model in
- assert(B.count_exact model.vars reached="256");
+ assert(B.count_exact (S.vars model) reached="256");
  assert(P.upper_bounds ~check:ignore model reached ["same",["p0";"p1"];"different",["p0";"p2"]]
    =["same",Z.one;"different",Z.of_int 2]);
  let reads=List.init units(fun i->2*i,Z.one) in
@@ -506,7 +506,7 @@ let () =
  let at_limit=producers 64 in
  let layout=Layout.make at_limit config (Reduction.analyze at_limit config) in
  assert(layout.required=Z.of_int 256 && not layout.shared_temporaries);
- assert((S.compile at_limit config).required_variables=256);
+ assert(S.required_variables (S.compile at_limit config)=256);
  let net=producers 80 in
  let layout=Layout.make net config (Reduction.analyze net config) in
  assert(layout.shared_temporaries);
@@ -514,17 +514,17 @@ let () =
  expect_status Unsupported(fun()->S.compile net {config with relation="partitioned"});
  List.iter(fun order->
    let model=S.compile net {config with order} in
-   assert(List.length model.vars=160);
-   assert(model.required_variables=164);
-   if order="bit-interleaved" then assert(model.fields.(0).current=[|0;80|]);
-   let initial=model.initial in
+   assert(List.length (S.vars model)=160);
+   assert((S.required_variables model)=164);
+   if order="bit-interleaved" then assert(S.current_bits (S.fields model).(0)=[|0;80|]);
+   let initial=S.initial model in
    Array.iteri(fun i event->
      let target=Petri.fire net.transitions.(i) (Petri.initial net) in
      let encoded=S.marking model target in
      assert(B.equals encoded (S.image model event initial));
      assert(B.equals initial (S.preimage model event encoded))
-   )model.events;
-   assert(B.count_exact model.vars(S.post model initial)="81")
+   )(S.events model);
+   assert(B.count_exact (S.vars model)(S.post model initial)="81")
  )["pnml";"bit-interleaved"];
  print_endline "Local relations reuse scratch bits and preserve images and preimages across events"
 
@@ -540,7 +540,7 @@ let () =
  List.iter(fun order->
      let config={Config.defaults with order;temporaries="shared";workers=1} in
      let model=S.compile net config in
-     assert((match model.events.(0).update with S.Mixed _->true | _->false));
+     assert((match S.event_update (S.events model).(0) with S.Mixed _->true | _->false));
      let markings=Array.map(S.marking model)graph.states in
      let reached=S.any(Array.to_list markings) in
      assert(B.equals reached (S.explore model));
@@ -587,30 +587,30 @@ let () =
   transitions=[|Petri.transition_of_arrays "drain" [|Z.one;Z.zero|] [|Z.zero;Z.zero|];
                 Petri.transition_of_arrays "empty-drain" [|Z.zero;Z.one|] [|Z.zero;Z.zero|]|];metadata=[]} in
  let reduction=Reduction.analyze net Config.defaults in
- assert(reduction.bounds=[|Z.of_int 3;Z.zero|]);
- assert(reduction.certified=[|true;true|]);
- assert(reduction.initial_floor=[|false;false|]);
- let graph=Explicit.explore ~bounds:reduction.bounds ~bound:Z.one net in
+ assert((Reduction.bounds reduction)=[|Z.of_int 3;Z.zero|]);
+ assert((Reduction.certified reduction)=[|true;true|]);
+ assert((Reduction.initial_floor reduction)=[|false;false|]);
+ let graph=Explicit.explore ~bounds:(Reduction.bounds reduction) ~bound:Z.one net in
  assert(Array.length graph.states=4);
  List.iter(fun encoding->List.iter(fun representation->List.iter(fun strategy->
    let model=S.compile net {Config.defaults with encoding;representation;strategy;workers=1} in
    let reached=S.explore model in
    let expected=S.any(Array.to_list(Array.map(S.marking model)graph.states)) in
    assert(B.equals reached expected);
-   assert(B.count_exact model.vars reached="4");
-   assert(B.count_exact model.vars(S.deadlocks model reached)="1");
+   assert(B.count_exact (S.vars model) reached="4");
+   assert(B.count_exact (S.vars model)(S.deadlocks model reached)="1");
    (match S.witness model ~reached ~target:(S.deadlocks model reached) with
     | Some(steps,markings)->assert(steps=["drain";"drain";"drain"]);assert(List.hd markings=Petri.initial net)
     | None->assert false)
  ) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) ["auto";"relation"]) ["binary";"one-hot"];
  expect_status Bound_exceeded(fun()->S.compile net {Config.defaults with bounds="uniform";bound=Z.one});
  let explicit_limit=Reduction.analyze net {Config.defaults with bounds="uniform";bound=Z.one} in
- assert(explicit_limit.bounds=[|Z.one;Z.zero|]);assert(explicit_limit.initial_floor=[|false;false|]);
+ assert((Reduction.bounds explicit_limit)=[|Z.one;Z.zero|]);assert((Reduction.initial_floor explicit_limit)=[|false;false|]);
  let huge=Z.shift_left Z.one 128 in
  let large={net with places=[|{id="stock";initial=huge}|];
    transitions=[|Petri.transition_of_arrays "drain" [|Z.one|] [|Z.zero|]|]} in
  let planned=Reduction.analyze large Config.defaults in
- assert(Z.equal planned.bounds.(0)huge);assert(planned.certified.(0));
+ assert(Z.equal (Reduction.bounds planned).(0)huge);assert((Reduction.certified planned).(0));
  expect_status Unsupported(fun()->S.compile large Config.defaults);
  print_endline "Monotone bounds preserve initial markings, explicit caps and native capacity"
 
@@ -630,37 +630,37 @@ let () =
  |] in
  let net=Petri.{places;transitions;metadata=[]} in
  let manual=Reduction.analyze net Config.defaults in
- assert(Z.equal manual.bounds.(1) Z.one);
+ assert(Z.equal (Reduction.bounds manual).(1) Z.one);
  let seeded={Config.defaults with seed_repeated_bounds=Some true} in
  let reduction=Reduction.analyze net seeded in
  List.iter(fun (i,expected)->
-   assert(Z.equal reduction.bounds.(i) (z expected));
-   assert(reduction.repeated_firing_floor.(i));
-   assert(not reduction.certified.(i))
+   assert(Z.equal (Reduction.bounds reduction).(i) (z expected));
+   assert((Reduction.repeated_firing_floor reduction).(i));
+   assert(not (Reduction.certified reduction).(i))
  )[1,256;2,256;4,4];
- assert(Z.equal reduction.bounds.(6) Z.one);
- assert(not reduction.repeated_firing_floor.(6));
+ assert(Z.equal (Reduction.bounds reduction).(6) Z.one);
+ assert(not (Reduction.repeated_firing_floor reduction).(6));
  let floors=Array.make (Array.length places) Z.one in
  floors.(1)<-z 512;
  let resumed=Reduction.analyze ~floor_bounds:floors net seeded in
- assert(Z.equal resumed.bounds.(1) (z 512));
- assert(Z.equal resumed.bounds.(2) (z 256));
+ assert(Z.equal (Reduction.bounds resumed).(1) (z 512));
+ assert(Z.equal (Reduction.bounds resumed).(2) (z 256));
  let uniform=Reduction.analyze net {seeded with bounds="uniform";bound=z 8} in
- assert(Z.equal uniform.bounds.(1) (z 8));
- assert(Array.for_all not uniform.repeated_firing_floor);
+ assert(Z.equal (Reduction.bounds uniform).(1) (z 8));
+ assert(Array.for_all not (Reduction.repeated_firing_floor uniform));
  let legacy=Symbolic.prepare_legacy net {seeded with reduction="none"} in
- assert(Z.equal legacy.bounds.(1) (z 256));
- assert(Z.equal legacy.bounds.(4) (z 4));
+ assert(Z.equal (Symbolic.legacy_bounds legacy).(1) (z 256));
+ assert(Z.equal (Symbolic.legacy_bounds legacy).(4) (z 4));
  let config={Config.defaults with auto_strat=true;exam="CTLFireability"} in
  let select ?floor_bounds config net =
    match Auto_strategy.select ~check:ignore ?floor_bounds net config with
    | Auto_strategy.Symbolic_plan(profile,Symbolic.Reduced(reduction,_,_),_)->
-     profile.seed_repeated_bounds,reduction.bounds
+     profile.seed_repeated_bounds,(Reduction.bounds reduction)
    | _->assert false in
- assert(select config net=(Some true,reduction.bounds));
- assert(select {config with seed_repeated_bounds=Some false} net=(Some false,manual.bounds));
+ assert(select config net=(Some true,(Reduction.bounds reduction)));
+ assert(select {config with seed_repeated_bounds=Some false} net=(Some false,(Reduction.bounds manual)));
  assert(fst(select config {net with transitions=[|transitions.(4)|]})=Some false);
- assert(fst(select ~floor_bounds:resumed.bounds config net)=Some false);
+ assert(fst(select ~floor_bounds:(Reduction.bounds resumed) config net)=Some false);
  assert(fst(select {config with bounds="uniform";bound=z 256} net)=Some false)
 
 let () =
@@ -670,15 +670,15 @@ let () =
    transitions=[|transition "drain" 4 1;transition "read" 2 2|];metadata=[]} in
  compare net (z 7);
  let model=S.compile net {Config.defaults with workers=1} in
- let reduction=Option.get model.reduction in
- assert(reduction.bounds.(0)=z 7 && reduction.certified.(0));
- assert(reduction.counters.(0).step=z 3 && reduction.counters.(0).residue=Z.one);
- assert(List.length model.vars=2);
- assert(B.count_exact model.vars (S.domain model)="3");
+ let reduction=Option.get (S.reduction model) in
+ assert((Reduction.bounds reduction).(0)=z 7 && (Reduction.certified reduction).(0));
+ assert((Reduction.counters reduction).(0).step=z 3 && (Reduction.counters reduction).(0).residue=Z.one);
+ assert(List.length (S.vars model)=2);
+ assert(B.count_exact (S.vars model) (S.domain model)="3");
  assert(B.equals (S.marking model [|z 2|]) B.f);
  let grow={net with places=[|{id="stock";initial=Z.one}|];transitions=[|transition "grow" 0 6|]} in
  let model=S.compile grow {Config.defaults with bound=z 8;bounds="uniform";workers=1} in
- let successor=S.post model model.initial in
+ let successor=S.post model (S.initial model) in
  assert(B.equals successor (S.marking model [|z 7|]));
  let exception Witness of Bound.witness in
  (try S.check_overflow ~on_bound_exceeded:(fun witness->raise(Witness witness)) model successor;
@@ -698,18 +698,18 @@ let () =
  List.iter(fun (encoding,order)->List.iter(fun relation->
    let model=S.compile net {Config.defaults with encoding;order;relation;representation="relation";workers=1} in
    let markings=ref [] in
-   B.iter(fun bindings->markings:=S.decode model(fun v->List.assoc v bindings)::!markings)model.vars (S.domain model);
+   B.iter(fun bindings->markings:=S.decode model(fun v->List.assoc v bindings)::!markings)(S.vars model) (S.domain model);
    assert(List.length !markings=6);
    List.iter(fun marking->
      let source=S.marking model marking in
-     Array.iter(fun(event:S.event)->let transition=Petri.transition net event.id in
+     Array.iter(fun(event:S.event)->let transition=Petri.transition net (S.event_id event) in
        let expected=if Petri.enabled transition marking then S.marking model(Petri.fire transition marking) else B.f in
        assert(B.equals(S.image model event source)expected);
        List.iter(fun target->
          let actual=not(B.equals B.f(B.(&&&)source(S.preimage model event(S.marking model target)))) in
          assert(actual=(Petri.enabled transition marking && Petri.fire transition marking=target))
        )!markings
-     )model.events
+     )(S.events model)
    )!markings
  ) ["local";"partitioned";"global"]) ["binary","pnml";"one-hot","pnml";"binary","bit-interleaved"];
  print_endline "Conserved pivots: exact images and preimages on all valid, including unreachable, markings"
@@ -724,8 +724,8 @@ let () =
    let model=S.compile net {Config.defaults with encoding;relation;representation;workers=1} in
    let valid=S.any(Array.to_list(Array.map(S.marking model)expected)) in
    assert(B.equals (S.domain model) valid);
-   assert(B.count_exact model.vars valid="3");
-   assert(B.count_exact model.vars(S.explore model)="2");
+   assert(B.count_exact (S.vars model) valid="3");
+   assert(B.count_exact (S.vars model)(S.explore model)="2");
    assert(B.equals B.f(S.marking model [|Z.one;z 4|]));
    Array.iter(fun marking->
      let source=S.marking model marking in
@@ -746,8 +746,8 @@ let () =
    transitions=[|Petri.transition_of_arrays "step" [|large;Z.zero|] [|Z.zero;z 3|]|]} in
  compare large_net large;
  let model=S.compile large_net {Config.defaults with workers=1} in
- assert(B.count_exact model.vars (S.domain model)="2");
- assert(model.required_variables<=4);
+ assert(B.count_exact (S.vars model) (S.domain model)="2");
+ assert((S.required_variables model)<=4);
  print_endline "Rational reconstructions enforce divisibility and preserve large exact coefficients"
 
 let () =
@@ -760,17 +760,16 @@ let () =
  compare net (z 6);
  List.iter(fun encoding->
    let model=S.compile net {Config.defaults with encoding;workers=1} in
-   assert(List.mem_assoc 0 (Option.get model.reduction).equations);
+   assert(List.mem_assoc 0 (Reduction.equations (Option.get (S.reduction model))));
    let reached=S.explore model in
-   let reconstructed=(Option.get model.tokens).(0) in
-   assert(not(Lazy.is_val reconstructed));
+   assert(not(S.token_bits_cached model 0));
    let formula=Property.Le(Property.Tokens["p"],Property.Constant (z 2)) in
    let expected=Explicit.explore ~bound:(z 6) net in
    let count=Array.fold_left(fun count marking->
      if Property.atom net marking formula then count+1 else count)0 expected.states in
    let actual=P.evaluate ~check:(fun()->()) model reached formula in
-   assert(B.count_exact model.vars actual=string_of_int count);
-   assert(Lazy.is_val reconstructed)
+   assert(B.count_exact (S.vars model) actual=string_of_int count);
+   assert(S.token_bits_cached model 0)
  )["binary";"one-hot"];
  print_endline "Affine guards match the explicit explorer and defer reconstruction until token queries"
 
@@ -784,7 +783,7 @@ let () =
                 Petri.transition_of_arrays "read-other" [|Z.zero;Z.zero;Z.one|] [|Z.zero;Z.zero;Z.one|]|];metadata=[]} in
  List.iter(fun encoding->List.iter(fun relation->
   let model=S.compile net {Config.defaults with bounds="uniform";bound=Z.one;encoding;relation;workers=1} in
-  assert(List.mem_assoc 0 (Option.get model.reduction).equations);
+  assert(List.mem_assoc 0 (Reduction.equations (Option.get (S.reduction model))));
   expect_status Bound_exceeded(fun()->S.explore model)
  ) ["local";"partitioned";"global"]) ["binary";"one-hot"];
  print_endline "Conserved pivot overflow is still rejected under a smaller explicit bound"
@@ -1032,21 +1031,21 @@ let test_colored_slots () =
           (guarded_loop "equal" "equality"^guarded_loop "unequal" "inequality")) (fun path->
       let open Colored_slots in
       let plan=Option.get(compile ~check:ignore path) in
-      let names=Array.to_list(Array.map(fun (p:place)->p.id)plan.places) |> index in
+      let names=Array.to_list(Array.map place_id (places plan)) |> index in
       let update_place name rank delta m=update plan m (Hashtbl.find names name) rank delta in
       (* Two blue packets are interchangeable. The red packet distinguishes
          its owner and the remaining resident is still in the initial place. *)
-      let packet_place=plan.places.(Hashtbl.find names "packet") in
+      let packet_place=(places plan).(Hashtbl.find names "packet") in
       let state=initial
         |> update_place "start" 0 (-1) |> update_place "start" 1 (-1) |> update_place "start" 2 (-1)
         |> update_place "packet" 0 1 |> update_place "packet" 1 1
-        |> update_place "packet" (2+packet_place.strides.(1)) 1
+        |> update_place "packet" (2+(place_strides packet_place).(1)) 1
         |> update_place "permit" 0 3 in
       let symmetry=Option.get(Symmetry.create plan) in
       let bindings=Symmetry.bindings plan symmetry state in
-      assert(Int_map.bindings bindings.anchor_classes=[0,[0;1];1,[0;1]]);
+      assert(Symmetry.anchor_class_bindings bindings=[0,[0;1];1,[0;1]]);
       let count ?symmetry id =
-        let event=Option.get(Array.find_opt(fun (e:event)->e.id=id)plan.events) in
+        let event=Option.get(Array.find_opt(fun e->event_id e=id)(events plan)) in
         let count=ref 0 in
         each_successor ~check:ignore ?symmetry plan event state (fun _->incr count);
         !count in
@@ -1332,7 +1331,7 @@ let () =
   let module Count=Population.Count(B) in
   let coordinate place n=S.token_value model place (Z.of_int n) in
   let count=Count.create ~check:ignore quotient ~coordinate
-    ~count:(fun set->Z.of_string(B.count_exact model.vars set)) in
+    ~count:(fun set->Z.of_string(B.count_exact (S.vars model) set)) in
   let explicit=Explicit.explore ~bound:Z.one net in
   assert(Z.equal (count reached) (Z.of_int(Array.length explicit.states)));
   assert(Z.equal (count deadlocks) (Z.of_int(Array.fold_left(fun n edges->

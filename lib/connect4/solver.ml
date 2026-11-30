@@ -278,10 +278,11 @@ module Make_with_symbolic_method (Encoding:Encoding.S) (Backend : Robdds.Intf.S 
   finish_phase "normalisation";
   let profile_report=if measured then {phases=List.rev !measured_phases} else profile_report in
   let canonical_stats=Option.map(fun c->
-    {relation_seconds=c.Q.stats.relation_seconds;raw_transition_seconds=c.stats.raw_transition_seconds;
-     transition_seconds=c.stats.transition_seconds;expansion_seconds=c.stats.expansion_seconds;
-     canonical_domain_positions=count_solutions c.canonical;
-     canonical_domain_nodes=count_nodes c.canonical;group_size}) context in
+    let stats=Q.stats c in
+    {relation_seconds=stats.relation_seconds;raw_transition_seconds=stats.raw_transition_seconds;
+     transition_seconds=stats.transition_seconds;expansion_seconds=stats.expansion_seconds;
+     canonical_domain_positions=count_solutions (Q.canonical c);
+     canonical_domain_nodes=count_nodes (Q.canonical c);group_size}) context in
   debug, allvars, li, outcomes,
   { setup_seconds; expansion_seconds; layers = perft_layers }, profile_report,canonical_stats
 

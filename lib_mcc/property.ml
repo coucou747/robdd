@@ -157,7 +157,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   minimum,{maximum;bits}
 
  let place_summand model place weight =
-  let bound=model.S.bounds.(place) in
+  let bound=(S.bounds model).(place) in
   let coefficient=Z.abs weight and negative=Z.sign weight<0 in
   let minimum=if negative then Z.mul bound weight else Z.zero in
   let maximum=Z.mul bound coefficient in
@@ -180,7 +180,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     if Z.sign term.maximum>0 then summands:=term::!summands in
   let grouped=Hashtbl.create 8 in
   List.iter(fun (place,weight)->
-    let constant=Option.bind reduction (fun r->r.Reduction.constants.(place)) in
+    let constant=Option.bind reduction (fun r->(Reduction.constants r).(place)) in
     match constant with
     | Some value->total:=Z.add !total (Z.mul value weight)
     | None->
@@ -190,7 +190,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         let values=Option.value ~default:[] (Hashtbl.find_opt grouped gi) in
         Hashtbl.replace grouped gi ((place,weight)::values))terms;
   Hashtbl.to_seq grouped |> List.of_seq |> List.sort compare |> List.iter(fun (gi,weights)->
-    let group=(Option.get reduction).Reduction.groups.(gi) in
+    let group=(Reduction.groups (Option.get reduction)).(gi) in
     push(group_summand model group (List.rev weights)));
   let maximum=List.fold_left(fun n term->Z.add n term.maximum)Z.zero !summands in
   let bits=lazy(match List.rev !summands with
@@ -202,18 +202,18 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   !total,{maximum;bits}
 
  let sum_compiler model =
-  let reduction=model.S.reduction in
+  let reduction=S.reduction model in
   let exclusive=lazy(
-    let groups=Array.make (Array.length model.net.places) None in
+    let groups=Array.make (Array.length (S.net model).places) None in
     Option.iter(fun r->Array.iteri(fun gi (g:Reduction.group)->
       if g.kind=Reduction.Exclusive then
         Array.iter(fun place->groups.(place)<-Some gi)g.places
-    )r.Reduction.groups)reduction;
+    )(Reduction.groups r))reduction;
     groups) in
   compile_linear model exclusive reduction
 
  let upper_bounds ~check model reached queries =
-  let lookup=place_lookup model.S.net in
+  let lookup=place_lookup (S.net model) in
   let compile=sum_compiler model in
   let empty=equals f reached in
   List.map(fun (id,places)->
@@ -245,15 +245,15 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let ax states=neg(pre(neg states)) in
   let strong_ax states=neg(Lazy.force dead) &&& ax states in
   let fix init step=let rec loop old=check();let next=step old in if equals old next then next else loop next in loop init in
-  let lookup=place_lookup model.S.net in
+  let lookup=place_lookup (S.net model) in
   let compile=sum_compiler model in
   let atom formula=match formula with
    | True->reached | False->f | Deadlock->Lazy.force dead
    | Fireable ids->
      let guards=List.map(fun id->
-       ignore(Petri.transition model.net id);
-       match Array.find_opt(fun (e:S.event)->e.id=id)model.events with
-       | Some e->e.guard | None->Status.fail Internal_error "missing transition event")ids in
+       ignore(Petri.transition (S.net model) id);
+       match Array.find_opt(fun (e:S.event)->S.event_id e=id)(S.events model) with
+       | Some e->S.event_guard e | None->Status.fail Internal_error "missing transition event")ids in
      reached &&& S.any guards
    | Le(left,right)->begin
      match linear ~check lookup left right with
@@ -266,7 +266,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | None->
        let nodes=ref [] in
        iter(fun bindings->check();let marking=S.decode model (fun v->List.assoc v bindings) in
-         if atom model.S.net marking formula then nodes:=S.marking model marking::!nodes) model.vars reached;
+         if atom (S.net model) marking formula then nodes:=S.marking model marking::!nodes) (S.vars model) reached;
        S.any !nodes
      end
    | _->invalid_arg "expected atomic formula" in
@@ -290,7 +290,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    match formula with
    | EF target->not(equals f (evaluate ~check model reached target))
    | AG condition->equals reached (evaluate ~check model reached condition)
-   | _->intersects model.S.initial (evaluate ~check model reached formula)
+   | _->intersects (S.initial model) (evaluate ~check model reached formula)
 end
 
 let validator net =

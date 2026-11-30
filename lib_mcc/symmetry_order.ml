@@ -15,11 +15,12 @@ let candidate net (config:Config.t) plan families =
     Array.fold_left(fun best p->min best rank.(p)) max_int places in
   match plan with
   | Symbolic.Legacy layout->
-    let groups=List.stable_sort(fun a b->Int.compare (by_rank a) (by_rank b))layout.groups in
-    if groups=layout.groups then None else Some(Symbolic.Legacy {layout with groups})
+    let baseline=Symbolic.legacy_groups layout in
+    let groups=List.stable_sort(fun a b->Int.compare (by_rank a) (by_rank b))baseline in
+    if groups=baseline then None else Some(Symbolic.Legacy (Symbolic.with_legacy_group_order layout groups))
   | Symbolic.Reduced(reduction,layout,timings)->
-    let groups=Array.init(Array.length reduction.groups)Fun.id in
-    let priorities=Array.map(fun g->by_rank g.Reduction.places)reduction.groups in
+    let groups=Array.init(Array.length (Reduction.groups reduction))Fun.id in
+    let priorities=Array.map(fun g->by_rank g.Reduction.places)(Reduction.groups reduction) in
     Array.stable_sort(fun a b->Int.compare priorities.(a) priorities.(b))groups;
     let fields=Array.to_list groups
       |> List.concat_map(fun g->List.init(Z.to_int layout.widths.(g))(fun b->g,b)) in
@@ -81,16 +82,16 @@ let measure ~check net config plan =
   let nodes=B.count_nodes in
   let preparation_nodes=Array.fold_left(fun count (e:S.event)->
     check();
-    let count=count+nodes e.guard+nodes e.overflow in
-    let count=match e.update with
+    let count=count+nodes (S.event_guard e)+nodes (S.event_overflow e) in
+    let count=match S.event_update e with
       | S.Simple u->count+nodes u.assigned
-      | S.Mixed u->count+nodes u.fixed_values
+      | S.Mixed u->count+nodes (S.fixed_values u)
       | S.Local_relation _->count in
-    if Lazy.is_val e.relation then count+nodes(Lazy.force e.relation) else count
-  )(nodes model.initial)model.events in
+    if Lazy.is_val (S.event_relation e) then count+nodes(Lazy.force (S.event_relation e)) else count
+  )(nodes (S.initial model))(S.events model) in
   let rec sample rounds reached frontier =
     check();
     if rounds=0 || B.equals frontier B.f then nodes reached else
     let next=B.(&&&) (S.post model frontier) (B.not' reached) in
     sample (rounds-1) (B.(|||) reached next) next in
-  {preparation_nodes;preparation_operations;reached_nodes=sample 3 model.initial model.initial}
+  {preparation_nodes;preparation_operations;reached_nodes=sample 3 (S.initial model) (S.initial model)}

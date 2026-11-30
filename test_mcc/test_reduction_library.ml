@@ -32,13 +32,13 @@ let () =
   let config={Config.defaults with workers=1;representation="relation"} in
   let original=Reduction.analyze guarded config in
   let result=Layout.reduce guarded config in
-  assert(List.mem_assoc 0 original.equations);
-  assert(not(List.mem_assoc 0 result.equations));
+  assert(List.mem_assoc 0 (Reduction.equations original));
+  assert(not(List.mem_assoc 0 (Reduction.equations result)));
   assert(Z.equal (Layout.make guarded config original).required
     (Layout.make guarded config result).required);
   let model=S.compile guarded config in
   let reached=S.explore model in
-  assert(B.count_exact model.vars reached="2");
+  assert(B.count_exact (S.vars model) reached="2");
   assert(not(B.equals B.f (B.(&&&) reached (S.marking model [|Z.of_int 127;Z.of_int 128;Z.zero|]))))
 
 let () =
@@ -100,18 +100,18 @@ let () =
       Petri_reduction.Properties.Constant(Z.of_int 2));
     Petri_reduction.Properties.Fireable["forward"]]);
   let model=S.compile duplicates {Config.defaults with workers=1} in
-  assert(model.required_variables=1);
-  assert(Array.length model.events=2);
-  assert(Array.length model.explore_events=1);
+  assert((S.required_variables model)=1);
+  assert(Array.length (S.events model)=2);
+  assert(Array.length (S.explore_events model)=1);
   let reached=S.explore model in
-  assert(B.count_exact model.vars reached="2");
+  assert(B.count_exact (S.vars model) reached="2");
   List.iter(fun id->
     let formula=Property.Fireable[id] in
     let actual=P.evaluate ~check:(fun()->()) model reached formula in
     let expected=S.marking model [|Z.one;Z.one|] in
     assert(B.equals actual expected)
   )["forward";"forward-copy"];
-  assert(B.count_exact model.vars (S.deadlocks model reached)="1");
+  assert(B.count_exact (S.vars model) (S.deadlocks model reached)="1");
   assert(B.equals (S.marking model [|Z.one;Z.one|])
     (P.evaluate ~check:(fun()->()) model reached (Property.EX Property.Deadlock)));
 
@@ -119,9 +119,9 @@ let () =
     [|transition "guarded" [|1;1|] [|1;0|];
       transition "unguarded" [|0;1|] [|0;0|]|] in
   let guarded_model=S.compile guarded {Config.defaults with workers=1} in
-  assert(Array.length guarded_model.events=2);
-  assert(Array.length guarded_model.explore_events=1);
-  assert(B.count_exact guarded_model.vars (S.explore guarded_model)="2");
+  assert(Array.length (S.events guarded_model)=2);
+  assert(Array.length (S.explore_events guarded_model)=1);
+  assert(B.count_exact (S.vars guarded_model) (S.explore guarded_model)="2");
   assert(B.equals (S.marking guarded_model [|Z.one;Z.one|])
     (P.evaluate ~check:(fun()->()) guarded_model (S.explore guarded_model)
       (Property.Fireable["guarded";"unguarded"])));
@@ -129,9 +129,9 @@ let () =
   let disabled=net [|place "fixed" 1;place "vacant" 0|]
     [|transition "impossible" [|2;0|] [|2;0|]|] in
   let disabled_model=S.compile disabled {Config.defaults with workers=1} in
-  assert(Array.length disabled_model.explore_events=0);
+  assert(Array.length (S.explore_events disabled_model)=0);
   let disabled_reached=S.explore disabled_model in
-  assert(B.count_exact disabled_model.vars disabled_reached="1");
+  assert(B.count_exact (S.vars disabled_model) disabled_reached="1");
   assert(B.equals disabled_reached (S.deadlocks disabled_model disabled_reached));
   assert(B.equals B.f (P.evaluate ~check:(fun()->()) disabled_model disabled_reached
     (Property.Fireable["impossible"])));
@@ -151,8 +151,8 @@ let () =
     [|transition "split" [|0;2|] [|1;0|];transition "join" [|1;0|] [|0;2|]|] in
   let weighted_model=S.compile weighted_pet {Config.defaults with workers=1} in
   let weighted_reached=S.explore weighted_model in
-  assert(B.count_exact weighted_model.vars weighted_reached="2");
-  assert(weighted_model.required_variables<=1);
+  assert(B.count_exact (S.vars weighted_model) weighted_reached="2");
+  assert((S.required_variables weighted_model)<=1);
   List.iter(fun marking->
     assert(not(B.equals B.f(B.(&&&) weighted_reached(S.marking weighted_model marking))))
   )[[|Z.zero;Z.of_int 2|];[|Z.one;Z.zero|]];

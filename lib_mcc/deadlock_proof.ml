@@ -11,14 +11,14 @@ type t =
     }
 
 let prove ~check (net : Petri.t) (reduction : Reduction.t) =
-  let numbers = reduction.constants in
+  let numbers = Reduction.constants reduction in
   let upper = Array.mapi (fun place bound ->
       let known = match numbers.(place) with
         | Some value -> Some value
-        | None when reduction.invariant_bounds.(place) -> Some bound
+        | None when (Reduction.invariant_bounds reduction).(place) -> Some bound
         | None -> None in
       Option.map (fun tokens -> {tokens; transition=None}) known)
-      reduction.bounds in
+      (Reduction.bounds reduction) in
   let exception Unconditional of string in
   (* A guard with one variable prerequisite gives an upper bound on that
      place in every deadlock. Constant prerequisites can be discharged here. *)
@@ -69,12 +69,12 @@ let prove ~check (net : Petri.t) (reduction : Reduction.t) =
             group.places group.coefficients) in
         certify (Z.neg group.total) terms
       else None in
-    match Array.find_map conserved_group reduction.groups with
+    match Array.find_map conserved_group (Reduction.groups reduction) with
     | Some _ as proof -> proof
     | None ->
-      match List.find_map (fun (place, eq) -> affine (Some place) eq) reduction.equations with
+      match List.find_map (fun (place, eq) -> affine (Some place) eq) (Reduction.equations reduction) with
       | Some _ as proof -> proof
-      | None -> List.find_map (affine None) reduction.residual
+      | None -> List.find_map (affine None) (Reduction.residual reduction)
   with Unconditional transition -> Some (Always_enabled transition)
 
 let to_json net proof =

@@ -201,7 +201,7 @@ module Make_with_options (B : Robdds.Intf.S with type var = int*int)
   module Common = Endgames.Solver(B)(Game)
   let quotient_options () = if O.strategy=Robdds.Quotient.Uncanonicalized then None else
     let context,arcs=Lazy.force quotient in
-    Some Common.{domain=context.canonical;expand=Q.expand context;
+    Some Common.{domain=Q.canonical context;expand=Q.expand context;
       preimage=(fun color states->arcs.(if color=Endgames.White then 0 else 1).before states)}
   let before = Common.before
   type layer_count = { turn : turn; plies : int; positions : int }

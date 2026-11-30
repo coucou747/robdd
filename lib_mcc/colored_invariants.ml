@@ -1,11 +1,11 @@
 let aggregate (plan:Colored_slots.plan) =
   let places=Array.mapi(fun i (p:Colored_slots.place)->
-      Petri_reduction.Net.{id=p.id;initial=Colored_slots.token_total plan Colored_slots.initial i})plan.places in
-  let arcs=List.map(fun (a:Colored_slots.arc)->a.place,Z.of_int a.weight) in
+      Petri_reduction.Net.{id=Colored_slots.place_id p;initial=Colored_slots.token_total plan Colored_slots.initial i})(Colored_slots.places plan) in
+  let arcs=List.map(fun (a:Colored_slots.arc)->Colored_slots.arc_place a,Z.of_int (Colored_slots.arc_weight a)) in
   (* Every binding has the same effect on total tokens per place. Erasing
      colors and guards therefore preserves these conservation equations. *)
   let transitions=Array.map(fun (e:Colored_slots.event)->
-      Petri_reduction.Net.transition e.id (arcs e.inputs) (arcs e.outputs))plan.events in
+      Petri_reduction.Net.transition (Colored_slots.event_id e) (arcs (Colored_slots.inputs e)) (arcs (Colored_slots.outputs e)))(Colored_slots.events plan) in
   Petri_reduction.Net.{places;transitions}
 
 let application operator args = "("^operator^" "^String.concat " " args^")"
@@ -49,7 +49,7 @@ let script ~check ~query_ms (plan:Colored_slots.plan) queries =
   let net=aggregate plan in
   let incidence=Petri_reduction.Incidence.make net in
   let invariants=Petri_reduction.Invariants.basis ~check incidence in
-  let places=Colored_slots.index (Array.to_list(Array.map(fun (p:Colored_slots.place)->p.id)plan.places)) in
+  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
   let buffer=Buffer.create 4096 in
   let line text=Buffer.add_string buffer text;Buffer.add_char buffer '\n' in
   let assert_ operator left right=line(application "assert" [application operator [left;right]]) in
@@ -60,7 +60,7 @@ let script ~check ~query_ms (plan:Colored_slots.plan) queries =
       let name=place_name p in
       line ("(declare-const "^name^" Real)");
       assert_ ">=" name "0";
-      if field>=0 then assert_ "<=" name (string_of_int plan.sizes.(plan.anchor)))plan.coordinates;
+      if field>=0 then assert_ "<=" name (string_of_int (Colored_slots.anchor_size plan)))(Colored_slots.coordinates plan);
   Array.iter(fun weights->
       check();
       let initial=Array.fold_left Z.add Z.zero
@@ -109,8 +109,8 @@ let run ~check input =
           | _->[]))
 
 let prove ~check ~timeout (plan:Colored_slots.plan) queries =
-  let dimension=Array.length plan.places in
-  if dimension=0 || dimension>256 || Array.length plan.events>100_000/dimension then []
+  let dimension=Array.length (Colored_slots.places plan) in
+  if dimension=0 || dimension>256 || Array.length (Colored_slots.events plan)>100_000/dimension then []
   else
     let budget=min 5. (timeout *. 0.1) in
     let deadline=Unix.gettimeofday()+.budget in

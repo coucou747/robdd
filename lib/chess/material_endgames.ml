@@ -371,7 +371,7 @@ module Make_with_options (B : Robdds.Intf.S with type var = int * int) (C : Conf
     let sg,sc=context source and tg,tc=context target in
     (* An empty descendant has no orbit to preserve. Its conservative identity
        group must not reject an otherwise valid capture/promotion family. *)
-    if not (equals tc.canonical f) && not (List.for_all (fun g->List.mem g tg) sg) then
+    if not (equals (Q.canonical tc) f) && not (List.for_all (fun g->List.mem g tg) sg) then
       invalid_arg "groupes incompatibles pour une capture/promotion";
     let arcs=Array.init 2 (fun i->Q.arc O.strategy ~source:sc ~target:tc
       ~relation:(lazy (T.relation (if i=0 then White else Black)))) in

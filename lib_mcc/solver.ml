@@ -172,8 +172,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
     let reduction=if config.bounds="certified" then Some(Reduction.analyze ~check ?floor_bounds:floors net config) else None in
     progress "solve" None;
     try
-     let graph=Explicit.explore ~check ?bounds:(Option.map(fun r->r.Reduction.bounds)reduction)
-       ?certified_bounds:(Option.map(fun r->r.Reduction.certified)reduction)
+     let graph=Explicit.explore ~check ?bounds:(Option.map(fun r->(Reduction.bounds r))reduction)
+       ?certified_bounds:(Option.map(fun r->(Reduction.certified r))reduction)
        ?on_bound_exceeded:(if config.bounds="certified" then Some(fun witness->raise(Bound.Overflow witness)) else None)
        ~bound:config.bound net in
      let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
@@ -252,7 +252,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        "implementation",`Null;"states",`Null;"deadlocks",`Null;"nodes",`Null;
        "verdicts",`Assoc["OneSafe",`Bool true];"reachability_complete",`Bool false;
        "proof",`Assoc["kind",`String "certified_place_bounds";
-         "places",`Int(Array.length reduction.bounds)];
+         "places",`Int(Array.length (Reduction.bounds reduction))];
        "trace",`Null;"variables",`Int(Z.to_int layout.required);
        "state_variables",`Int(Z.to_int layout.state);
        "preparation",`Assoc(List.rev_map(fun (name,seconds)->name,`Float seconds)stages);
@@ -325,9 +325,9 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        formulas) in
    (* On layouts admitted by compression, stop when all verdicts have
       witnesses. Unresolved queries still use the ordinary fixed point. *)
-   let witness_search=match model.reduction with
-     | Some reduction when not config.diagnostics && Z.gt reduction.before (Z.of_int 256)
-       && Array.for_all Fun.id reduction.invariant_bounds ->
+   let witness_search=match S.reduction model with
+     | Some reduction when not config.diagnostics && Z.gt (Reduction.before reduction) (Z.of_int 256)
+       && Array.for_all Fun.id (Reduction.invariant_bounds reduction) ->
        (match config.exam,generic_formula with
        | "ReachabilityFireability",_ ->
          let queries=List.map(fun (p:Property.t)->Option.map(fun (goal,answer)->
@@ -348,7 +348,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          remaining:=List.filter(fun goal->check();B.equals B.f (P.evaluate ~check model states goal)) !remaining;
          if !remaining=[] then raise(Witnessed verdicts)
      | _->fun _->() in
-   let relation_groups=match model.relation_partitions with
+   let relation_groups=match S.relation_partitions model with
      | None->[] | Some groups->["relation_groups",`Int(List.length groups)] in
    let fusion=["assignment_fusion",S.assignment_fusion_json model] in
    progress ~details:(fusion @ relation_groups) "solve" None;
@@ -358,16 +358,16 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        let relation=if config.relation="global" then begin
          checkpoint "solve" (Some "build_global_relation");
          let started=Unix.gettimeofday() in
-         let relation=Lazy.force model.global in
+         let relation=Lazy.force (S.global model) in
          let built=Unix.gettimeofday() in
          let details=["global_build_seconds",`Float(built-.started)] in
          checkpoint ~details "solve" (Some "count_global_nodes");
          let nodes=B.count_nodes relation in
          ("global_nodes",`Int nodes)::("global_count_seconds",`Float(Unix.gettimeofday()-.built))::details
-       end else match model.relation_partitions with
+       end else match S.relation_partitions model with
        | None->relation_groups
        | Some groups->
-         let masks=List.map(fun ((movement:S.transfer),_)->B.VarsSet.elements movement.source)groups
+         let masks=List.map(fun ((movement:S.transfer),_)->B.VarsSet.elements (S.transfer_source movement))groups
            |> List.sort_uniq compare in
          ("quantification_masks",`Int(List.length masks))::relation_groups in
        let before=Robdds.C68MT.stats() in
@@ -377,7 +377,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          let now=Unix.gettimeofday() in
          if force || now >= !next_sample then begin
            next_sample:=now+.10.;
-           let details=["round",`Int round;"symbolic_images",`Int model.metrics.images;
+           let details=["round",`Int round;"symbolic_images",`Int (S.images model);
              "profiled_seconds",`Float(now-.started);
              "native",native_phase before (Robdds.C68MT.stats())] @ relation in
            checkpoint ~details "solve" None
@@ -386,8 +386,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let on_round round=
      if round<=4 || round mod 16=0 then
        progress ~details:(
-         ["symbolic_images",`Int model.metrics.images;
-          "symbolic_skipped_images",`Int model.metrics.skipped_images] @ fusion @ relation_groups)
+         ["symbolic_images",`Int (S.images model);
+          "symbolic_skipped_images",`Int (S.skipped_images model)] @ fusion @ relation_groups)
          "solve" (Some ("round "^string_of_int round));
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
    let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" then
@@ -396,9 +396,9 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        let native_details=match native_start with
          | None->[]
          | Some before->["native",native_phase before (Robdds.C68MT.stats())] in
-       let details=("round",`Int model.metrics.rounds)::("symbolic_images",`Int model.metrics.images)::
-         ("symbolic_skipped_images",`Int model.metrics.skipped_images)::
-         ("overflow_predicates",`Int model.metrics.overflow_predicates)::(details @ native_details) in
+       let details=("round",`Int (S.rounds model))::("symbolic_images",`Int (S.images model))::
+         ("symbolic_skipped_images",`Int (S.skipped_images model))::
+         ("overflow_predicates",`Int (S.overflow_predicates model))::(details @ native_details) in
        checkpoint ~details "solve" None))
      else None in
    let on_frontier=
@@ -449,7 +449,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
                "native_bytes_before",i64 after.memory_bytes;"native_bytes_after",i64 collected.memory_bytes;
                "cgroup_bytes_after",cgroup_bytes ()]
            end else `Null in
-           let sample=`Assoc["round",`Int model.metrics.rounds;"elapsed_seconds",`Float(now-.start);
+           let sample=`Assoc["round",`Int (S.rounds model);"elapsed_seconds",`Float(now-.start);
              "reached_nodes",reached_nodes;"frontier_nodes",frontier_nodes;
              "cgroup_bytes",memory;"native_bytes",i64 stats.memory_bytes;
              "native_limit",i64 stats.memory_limit;
@@ -468,7 +468,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    with Witnessed verdicts->None,verdicts in
    let solved=Unix.gettimeofday() in
    Option.iter(fun p->S.sample_bfs_profile p solved)profile;
-   Option.iter(fun sample->sample ~force:true model.metrics.rounds)image_cache_profile;
+   Option.iter(fun sample->sample ~force:true (S.rounds model))image_cache_profile;
    let native_solve=match native_start with
      | Some before->native_phase before (Robdds.C68MT.stats())
      | None->`Null in
@@ -506,7 +506,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      | "StableMarking" ->Array.exists(fun (p:Petri.place)->
        let c=Property.Tokens[p.id] and k=Property.Constant p.initial in
        let r=P.evaluate ~check model reached (Property.AG(Property.And[Property.Le(c,k);Property.Le(k,c)])) in
-       not(B.equals B.f (B.(&&&) model.initial r))) net.places
+       not(B.equals B.f (B.(&&&) (S.initial model) r))) net.places
      | _ ->Array.for_all(fun (tr:Petri.transition)->
        let f=Property.EF(Property.Fireable[tr.id]) in
        let f=if exam="Liveness" then Property.AG f else f in
@@ -534,14 +534,14 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      let module Count=Population.Count(B) in
      let coordinate place n=S.token_value model place (Z.of_int n) in
      Count.create ~check quotient ~coordinate
-       ~count:(fun set->Z.of_string(B.count_exact model.vars set))
+       ~count:(fun set->Z.of_string(B.count_exact (S.vars model) set))
    )population in
    let states,nodes,deadlocks,counting,counted=match reached with
      | None->`Null,`Null,`Null,`Null,count_start
      | Some reached->
        progress "count_exact"(Some "states_and_nodes");
        let states,nodes=match weighted_count with
-         | None->B.count_exact_with_nodes model.vars reached
+         | None->B.count_exact_with_nodes (S.vars model) reached
          | Some count->Z.to_string(count reached),B.count_nodes reached in
        check();let states_counted=Unix.gettimeofday() in
        progress "count_exact"(Some "deadlock_set");
@@ -549,7 +549,7 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
        check();let deadlock_prepared=Unix.gettimeofday() in
        progress "count_exact"(Some "deadlocks");
        let deadlocks=match weighted_count with
-         | None->B.count_exact model.vars deadlock_set
+         | None->B.count_exact (S.vars model) deadlock_set
          | Some count->Z.to_string(count deadlock_set) in
        check();let counted=Unix.gettimeofday() in
        `String states,`Int nodes,`String deadlocks,
@@ -574,17 +574,17 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      "trace",!trace;
      "ltl",!ltl_diagnostics;
      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
-     "variables",`Int model.required_variables;"state_variables",`Int(List.length model.vars);
+     "variables",`Int (S.required_variables model);"state_variables",`Int(List.length (S.vars model));
      "counting",counting;
-     "preparation",`Assoc(List.map(fun(name,seconds)->name,`Float seconds)model.preparation_timings);
+     "preparation",`Assoc(List.map(fun(name,seconds)->name,`Float seconds)(S.preparation_timings model));
      "exploration",exploration;"symbolic_total",S.metrics_json model;
-     "reduction",(match model.reduction with None->`Null | Some r->
-       Reduction.to_json ~required:(Z.of_int model.required_variables) ~capacity:(Config.variable_capacity backend) net r);
+     "reduction",(match S.reduction model with None->`Null | Some r->
+       Reduction.to_json ~required:(Z.of_int (S.required_variables model)) ~capacity:(Config.variable_capacity backend) net r);
      "nodes",nodes;
      "nodes_source",(if Option.is_some reached then `String(if native && Option.is_none population then "count_exact" else "count_nodes") else `Null);
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.model.metrics.node_seconds));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.model.metrics.node_seconds+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]))
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.node_seconds model)+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]))
    in
    let rec attempt ?(allow_population=true) floors =
      progress "prepare" None;

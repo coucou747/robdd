@@ -31,6 +31,6 @@ module Make (B:Robdds.Intf.S) (E:Encoding with type bdd=B.t and type var=B.var) 
     let original=observations Identity in
     let prefer_true=Array.init (Array.length original) (fun i->i < List.length pieces*List.length squares) in
     let context=Q.create ~variables ~domain ~observations:original ~images:(List.map observations group) ~prefer_true in
-    context.stats.relation_seconds <- context.stats.relation_seconds +. Unix.gettimeofday () -. started;
+    Q.record_relation_time context ~started;
     group,context
 end

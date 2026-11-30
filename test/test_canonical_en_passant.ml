@@ -17,7 +17,7 @@ module Check(O:sig val strategy:Robdds.Quotient.strategy end)=struct
     assert(G.is_valid start && G.is_valid dest);
     assert(List.mem dest (G.successors start));
     let _,source=G.context start.material and _,target=G.context dest.material in
-    let canonical=Q.canonicalize target (Q.rename target.variables 0 1 (point dest)) in
+    let canonical=Q.canonicalize target (Q.rename (Q.variables target) 0 1 (point dest)) in
     let physical=Q.expand target canonical in
     let expected=(G.transition start.material dest.material).before E.White physical in
     let actual=Q.expand source (G.canonical_before start.material dest.material E.White canonical) in

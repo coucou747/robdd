@@ -11,7 +11,7 @@ let group_width config (reduction:Reduction.t) g =
  | Reduction.Exclusive->Z.of_int(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0))))
  | Reduction.Counter->
    let i=g.places.(0) in
-   Reduction.width config.Config.encoding (Reduction.counter_bound reduction.counters.(i) reduction.bounds.(i))
+   Reduction.width config.Config.encoding (Reduction.counter_bound (Reduction.counters reduction).(i) (Reduction.bounds reduction).(i))
 
 let assignment reduction tr g =
  match g.Reduction.kind with
@@ -21,9 +21,9 @@ let assignment reduction tr g =
     | None->Some(Code Z.zero))
  | Reduction.Counter->
    let i=g.places.(0) in
-   let counter=reduction.Reduction.counters.(i) in
+   let counter=(Reduction.counters reduction).(i) in
    let delta=Reduction.counter_delta counter (Petri.delta tr i) in
-   let bound=Reduction.counter_bound counter reduction.bounds.(i) in
+   let bound=Reduction.counter_bound counter (Reduction.bounds reduction).(i) in
    let lower=Z.max Z.zero (Z.cdiv (Z.sub (Petri.pre tr i) counter.residue) counter.step) in
    let upper=Z.min bound (Z.sub bound delta) in
    if Z.geq lower upper then Some(Values[i,Z.max Z.zero(Z.add lower delta)]) else None
@@ -37,14 +37,14 @@ let relational_groups assignments =
  List.filter_map(fun (group,value)->if Option.is_none value then Some group else None)assignments
 
 let make ?(check=(fun()->())) net config reduction =
- let groups=reduction.Reduction.groups in
+ let groups=Reduction.groups reduction in
  let compact=config.Config.representation="auto" && config.relation="local" in
  let group_of_place=groups_by_place (Array.length net.Petri.places) groups in
  let affected=Array.map(fun (tr:Petri.transition)->check();
    List.filter_map(fun (i,_)->let g=group_of_place.(i) in if g<0 then None else Some g)tr.delta
    |> List.sort_uniq Int.compare)net.transitions in
  let assignments=Array.mapi(fun t changed->
-   if compact && not reduction.disabled_transitions.(t) then
+   if compact && not (Reduction.disabled_transitions reduction).(t) then
      List.map(fun gi->gi,assignment reduction net.transitions.(t) groups.(gi))changed
    else [])affected in
  let widths_z=Array.map(group_width config reduction)groups in

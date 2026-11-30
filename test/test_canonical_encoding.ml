@@ -29,9 +29,9 @@ module Check(O:sig val order:M.variable_order end)=struct
     let canonical=List.filter canonical_flag orbit |> List.sort_uniq compare in
     assert(List.length canonical=1);
     let representative=List.hd canonical in
-    let raw=Q.rename c.variables 0 1 (point p) in
+    let raw=Q.rename (Q.variables c) 0 1 (point p) in
     assert(B.equals(Q.canonicalize c raw)(point representative));
-    assert(B.count(c.variables 0)(Q.expand c (point representative))=4);
+    assert(B.count(Q.variables c 0)(Q.expand c (point representative))=4);
     orbit
 
 end
@@ -63,8 +63,8 @@ module EP=struct
     let variables copy=List.map(fun (bit,_)->bit,copy)(S.variables E.Current) in
     let group,c=Y.create ~variables ~domain:(B.disj[point ep;point mirror]) in
     assert(List.length group=2);
-    let one=Q.canonicalize c (Q.rename c.variables 0 1 (point ep))
-    and two=Q.canonicalize c (Q.rename c.variables 0 1 (point mirror)) in
+    let one=Q.canonicalize c (Q.rename (Q.variables c) 0 1 (point ep))
+    and two=Q.canonicalize c (Q.rename (Q.variables c) 0 1 (point mirror)) in
     assert(B.equals one two);
     let module Castling=struct include Encoding let castle_right _ _=B.t end in
     let module Z=Chess.Symetries.Make(B)(Castling) in

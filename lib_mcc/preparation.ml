@@ -29,7 +29,8 @@ let layouts ?(check=(fun()->())) net config =
     Config.validate config;
     if encoding="nupn" || config.reduction="none" then begin
       let plan=Symbolic.prepare_legacy ~check net config in
-      `Assoc(("variables_after",`String(Z.to_string plan.legacy_required))::backend_fields plan.legacy_required)
+      let required=Symbolic.legacy_required plan in
+      `Assoc(("variables_after",`String(Z.to_string required))::backend_fields required)
     end else inspect ~check net config
    with Status.Error(status,message)->
      let fields=["status",`String(Status.to_string status);"message",`String message] in

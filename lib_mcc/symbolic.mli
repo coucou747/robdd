@@ -1,0 +1,148 @@
+module V : Robdds.Intf.IndexedVariable with type t = int
+
+type legacy_layout
+type plan =
+  | Legacy of legacy_layout
+  | Reduced of Reduction.t * Layout.t * (string * float) list
+
+val required_variables : plan -> Z.t
+val legacy_required : legacy_layout -> Z.t
+val legacy_bounds : legacy_layout -> Z.t array
+val legacy_groups : legacy_layout -> int array list
+
+(** Replace the order of the same legacy groups. *)
+val with_legacy_group_order : legacy_layout -> int array list -> legacy_layout
+
+val prepare_legacy :
+  ?check:(unit -> unit) -> ?floor_bounds:Z.t array ->
+  Petri.t -> Config.t -> legacy_layout
+
+val prepare :
+  ?check:(unit -> unit) -> ?progress:(string -> unit) ->
+  ?floor_bounds:Z.t array -> Petri.t -> Config.t -> plan
+
+module Make (B : Robdds.Intf.S with type var = int) : sig
+  type field
+  type transfer
+  type mixed_update
+  type event
+  type model
+  type bfs_profile
+
+  type simple_update = {
+    condition : B.t;
+    overwritten : int list;
+    assigned : B.t;
+  }
+
+  type local_update =
+    | Simple of simple_update
+    | Local_relation of transfer
+    | Mixed of mixed_update
+
+  type loop_shortcut = private {
+    transitions : string list;
+    max_repetitions : int;
+    variables : int;
+  }
+
+  val current_bits : field -> int array
+  val field_pairs : field -> (int * int) list
+  val transfer_source : transfer -> B.VarsSet.t
+  val fixed_values : mixed_update -> B.t
+
+  val event_id : event -> string
+  val event_update : event -> local_update
+  val event_relation : event -> B.t Lazy.t
+  val event_guard : event -> B.t
+  val event_overflow : event -> B.t
+  val event_write_set : event -> int list
+  val with_event_supports : event -> read_support:int list -> write_set:int list -> event
+
+  val preparation_timings : model -> (string * float) list
+  val event_groups : model -> event array array
+  val filters_frontier : model -> bool
+  val relation_partitions : model -> (transfer * B.t) list option
+  val explore_events : model -> event array
+  val image_events : model -> event array
+  val required_variables : model -> int
+  val net : model -> Petri.t
+  val config : model -> Config.t
+  val fields : model -> field array
+  val reduction : model -> Reduction.t option
+  val bounds : model -> Z.t array
+  val vars : model -> int list
+  val initial : model -> B.t
+  val events : model -> event array
+  val global : model -> B.t Lazy.t
+
+  val with_fresh_metrics : model -> model
+  val images : model -> int
+  val rounds : model -> int
+  val queue_peak : model -> int
+  val merges : model -> int
+  val node_seconds : model -> float
+  val overflow_predicates : model -> int
+  val skipped_images : model -> int
+  val loop_shortcuts : model -> loop_shortcut list
+  val shortcut_images : model -> int
+
+  val compile_prepared :
+    ?check:(unit -> unit) -> ?progress:(string -> unit) ->
+    ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
+    backend:Config.backend -> plan -> Petri.t -> Config.t -> model
+
+  val compile :
+    ?check:(unit -> unit) -> ?progress:(string -> unit) ->
+    ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
+    ?floor_bounds:Z.t array -> Petri.t -> Config.t -> model
+
+  val explore :
+    ?check:(unit -> unit) -> ?on_round:(int -> unit) ->
+    ?on_states:(B.t -> unit) -> ?on_frontier:(B.t -> B.t -> unit) ->
+    ?on_bound_exceeded:(Bound.witness -> unit) -> ?profile:bfs_profile ->
+    ?and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->
+    model -> B.t
+
+  val make_loop_shortcuts :
+    check:(unit -> unit) ->
+    and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->
+    model -> ((B.t -> B.t -> B.t option) * B.t list * bool ref) list
+
+  val overlap_groups :
+    check:(unit -> unit) -> variables:int -> limit:int -> event array -> event array array
+
+  val all : B.t list -> B.t
+  val any : B.t list -> B.t
+  val domain : model -> B.t
+  val token_bits : model -> int -> B.t array
+  val token_bits_cached : model -> int -> bool
+  val token_value : model -> int -> Z.t -> B.t
+  val constant_bits : int -> Z.t -> B.t array
+  val bits_le : B.t array -> Z.t -> B.t
+  val add_bits : int -> B.t array -> B.t array -> B.t -> B.t array
+  val multiply_bits : int -> B.t array -> Z.t -> B.t array
+
+  val full_relation : model -> event -> B.t
+  val full_image : model -> B.t -> B.t -> B.t
+  val post_simple : B.t -> simple_update -> B.t
+  val pre_simple : B.t -> simple_update -> B.t
+  val image : ?guarded:bool -> model -> event -> B.t -> B.t
+  val preimage : ?source:B.t -> model -> event -> B.t -> B.t
+  val post : ?profile:bfs_profile -> ?group_guards:B.t Lazy.t array -> model -> B.t -> B.t
+  val pre : ?source:B.t -> model -> B.t -> B.t
+  val deadlocks : ?check:(unit -> unit) -> model -> B.t -> B.t
+  val decode : model -> (int -> bool) -> Z.t array
+  val marking : model -> Z.t array -> B.t
+  val witness :
+    ?check:(unit -> unit) -> model -> reached:B.t -> target:B.t ->
+    (string list * Z.t array list) option
+
+  val check_overflow : ?on_bound_exceeded:(Bound.witness -> unit) -> model -> B.t -> unit
+
+  val create_bfs_profile : ((string * Yojson.Safe.t) list -> unit) -> bfs_profile
+  val sample_bfs_profile : ?active:string -> bfs_profile -> float -> unit
+  val rename_calls : bfs_profile -> int
+  val assignment_fusion_json : model -> Yojson.Safe.t
+  val metrics_json : model -> Yojson.Safe.t
+end
