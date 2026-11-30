@@ -561,9 +561,8 @@ Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BO
 ```sh
 dune runtest test_mcc
 
-# Chemins des convertisseurs figés présents dans l’environnement de travail.
+# Chemin de Spot dans l’environnement de travail.
 export MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba
-export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
 python3 test_mcc/test_converters.py
 
 # Import de références depuis l’archive CSV officielle déjà téléchargée.
@@ -571,7 +570,7 @@ python3 scripts/mcc_reference.py \
   --instances Sudoku-PT-AN01 ShieldRVt-PT-001A Eratosthenes-PT-010 Referendum-COL-0010
 ```
 
-Les versions et digests sont dans [converters.json](data_mcc/converters.json) ; les modalités de reconstruction sont dans le rapport MCC. Une absence de convertisseur ou une correspondance d’identifiants non fiable donne un statut explicite.
+La version et les empreintes de Spot figurent dans le [manifeste](data_mcc/converters.json). Le dépliage natif des réseaux colorés conserve les correspondances d’identifiants utilisées pour réécrire les propriétés.
 
 Les quatre examens génériques colorés sont désormais installés : ils conservent les regroupements de places et de transitions d’origine, avec sommes de jetons et activation d’au moins une liaison. Exemple :
 
@@ -602,7 +601,6 @@ mcc_group=$(awk -F: '$1=="0" {print $3}' /proc/self/cgroup)
 export MCC_CGROUP_ROOT="/sys/fs/cgroup${mcc_group%/supervisor}"
 printf '+memory\n' > "$MCC_CGROUP_ROOT/cgroup.subtree_control"
 export MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba
-export MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold
 
 # Préparer les modèles avant de lancer les mesures.
 _build/default/bin/mcc.exe prepare --edition 2026 --timeout 1 \

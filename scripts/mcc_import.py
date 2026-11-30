@@ -175,40 +175,18 @@ def convert(path,properties,exam,out,native=None):
                 save_artifacts(directory,run_dir,dict(source_sha256=digest(source),conversion=conversion))
             return dict(status='SOLVED',model=str(model),properties=str(prop_output),conversion=conversion)
     model=directory/'model.pnml'
-    provenance=None
-    native_failure=None
-    if native is not None:
-        executable,memory,timeout=native
-        file_budget=min(int(memory),shutil.disk_usage(directory).free)
-        command=[executable,'--unfold-colored',str(source),str(file_budget),timeout]
-        progress('native_colored_unfolding')
-        with open(model,'w') as output:
-            proc=subprocess.run(command,stdout=output,stderr=subprocess.PIPE,text=True)
-        if proc.returncode==0:
-            provenance=dict(kind='native_colored_pnml',binary_sha256=digest(executable))
-        elif proc.returncode==3:
-            native_failure=proc.stderr.strip()
-        elif proc.returncode==4:
-            raise UnfoldingLimit(proc.stderr.strip())
-        elif proc.returncode==5:
-            raise TimeoutError(proc.stderr.strip())
-        else:
-            raise ValueError('native unfolding failed: '+proc.stderr)
-    if provenance is None:
-        lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['unfolder']
-        resolved=shutil.which(os.environ.get('MCC_UNFOLDER','mcc-unfold'))
-        if not resolved:
-            detail=(native_failure+'; ') if native_failure else ''
-            raise Unsupported(detail+'pinned dalzilio/mcc 2.0.0 converter unavailable')
-        binary_sha256=digest(resolved)
-        if not lock.get('binary_sha256') or binary_sha256!=lock['binary_sha256']:
-            raise Unsupported('unfolder binary digest mismatch')
-        command=[resolved,'pnml','--properties','-i',str(source),'-o','-']
-        progress('colored_unfolding')
-        with open(model,'w') as output:
-            proc=subprocess.run(command,stdout=output,stderr=subprocess.PIPE,text=True)
-        if proc.returncode:raise Unsupported('unfolding failed: '+proc.stderr)
-        provenance=dict(kind='dalzilio/mcc',version='2.0.0',binary_sha256=binary_sha256)
+    executable,memory,timeout=native or ('_build/default/bin/mcc.exe',str(16 * 1024**3),'30')
+    file_budget=min(int(memory),shutil.disk_usage(directory).free)
+    command=[executable,'--unfold-colored',str(source),str(file_budget),timeout]
+    progress('native_colored_unfolding')
+    with open(model,'w') as output:
+        proc=subprocess.run(command,stdout=output,stderr=subprocess.PIPE,text=True)
+    failures={3:Unsupported,4:UnfoldingLimit,5:TimeoutError}
+    if proc.returncode in failures:
+        raise failures[proc.returncode](proc.stderr.strip())
+    if proc.returncode:
+        raise ValueError('native unfolding failed: '+proc.stderr)
+    provenance=dict(kind='native_colored_pnml',binary_sha256=digest(executable))
     progress('colored_mapping')
     unfolded=unfolding_declarations(model);ptnet=next(x for x in unfolded if tag(x)=='net')
     tools=[x for x in ptnet.iter() if tag(x)=='toolspecific' and x.get('tool')=='mcc-unfolder']

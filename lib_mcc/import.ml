@@ -1,4 +1,4 @@
-let with_pt ?native_unfolder path properties (config:Config.t) fn =
+let with_pt ?(native_unfolder="_build/default/bin/mcc.exe") path properties (config:Config.t) fn =
  let exam=config.exam in
  let temp=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "mcc-import" "" in
  Sys.remove temp;Unix.mkdir temp 0o700;
@@ -6,9 +6,7 @@ let with_pt ?native_unfolder path properties (config:Config.t) fn =
  Fun.protect ~finally:cleanup (fun()->
   let output=Filename.concat temp "conversion.json" in
   let fd=Unix.openfile output [Unix.O_CREAT;Unix.O_WRONLY] 0o600 in
-  let native=match native_unfolder with
-    | None->[]
-    | Some executable->[executable;string_of_int(Config.memory_bytes config.memory);string_of_float config.timeout] in
+  let native=[native_unfolder;string_of_int(Config.memory_bytes config.memory);string_of_float config.timeout] in
   let args=Array.of_list(["python3";"scripts/mcc_import.py";path;Option.value ~default:"-" properties;exam;temp] @ native) in
   let pid=Unix.create_process "python3" args Unix.stdin fd Unix.stderr in
   Unix.close fd;let _,status=Unix.waitpid [] pid in

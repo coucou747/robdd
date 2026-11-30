@@ -18,7 +18,8 @@ let write ~check ~max_bytes model channel =
      keeps its initial multiset. Join against that multiset before trying
      other colors, and omit its permanently empty places. *)
   let static=Array.mapi(fun place _->check();constant_marking model place)model.places in
-  let initial=Simulation.initial model and plans=Simulation.prepare model in
+  let initial=Simulation.initial model and plans=Simulation.prepare ~check model in
+  let counts=Array.mapi(fun p bag->if static.(p) then Int_map.cardinal bag else 0)initial.bags in
   let written=ref 0 in
   let output ch text =
     let length=String.length text in
@@ -51,8 +52,10 @@ let write ~check ~max_bytes model channel =
           Array.iteri(fun index event->
               map "<transition id=\"%s\">\n" (escape event.id);
               let binding=ref 0 in
-              let required=List.filter(fun (p,_,_)->static.(p))plans.(index).required in
-              Simulation.each_binding ~check model event required initial (fun env->
+              let plan=plans.(index) in
+              let required=List.filter(fun (p,_,_)->static.(p))plan.required
+                |> List.stable_sort(fun (p,_,_) (q,_,_)->Int.compare counts.(p) counts.(q)) in
+              Simulation.each_binding ~check model {plan with required} initial (fun env->
                   let pre=Bindings.bags ~check env event.inputs in
                   let static_pre=Int_map.filter(fun p _->static.(p))pre in
                   if Simulation.enabled initial static_pre then begin

@@ -18,12 +18,11 @@ dune build bin/mcc.exe
 ```
 
 L’installateur télécharge le corpus 2026 si le reçu local manque, vérifie et
-copie les convertisseurs épinglés dans le répertoire d’état, puis active et
+copie Spot dans le répertoire d’état, puis active et
 démarre `mcc-bench.service`. Il active aussi le maintien du gestionnaire
 systemd utilisateur après la déconnexion. Pour indiquer une autre installation
-des convertisseurs, passer `MCC_SPOT` et, si disponible, `MCC_UNFOLDER` avec
-les chemins vers les binaires épinglés. Par défaut, l’installateur les cherche
-sous `/tmp/mcc-deps`, puis dans le `PATH`. La page et l’API sont accessibles
+de Spot, passer son chemin dans `MCC_SPOT`. Par défaut, l’installateur le
+cherche sous `/tmp/mcc-deps`, puis dans le `PATH`. La page et l’API sont accessibles
 sur la machine qui héberge le service. [Page d’accueil](http://127.0.0.1:8765)
 
 ### Campagne de fond et tableau de bord
@@ -131,15 +130,13 @@ ouverts.
 | Outil | Quand le moteur l’utilise |
 |---|---|
 | **Spot 2.14.4** (`ltl2tgba`) | Pour les examens LTL, il traduit la négation de chaque formule en automate de Büchi. Le moteur construit ensuite le produit symbolique. |
-| **`mcc-unfold` 2.0.0** | Ce secours facultatif déplie les fichiers PNML dont le compilateur intégré rejette la syntaxe. |
 | **Z3** (`z3` ou `libz3`) | Pour `ReachabilityCardinality` sur les réseaux colorés pris en charge, il cherche une contradiction entre les invariants et la cible d’une propriété. Cette étape est facultative. La recherche de témoins traite les cibles encore indécises. |
 | **Apron/Polka 0.9.15** | Cette bibliothèque liée au moteur sert à découvrir des invariants non négatifs pour les réductions P/T. |
 
-Les versions et les empreintes de Spot et de `mcc-unfold` sont
-épinglées. `MCC_SPOT` et `MCC_UNFOLDER` permettent d’indiquer leurs
-chemins. `MCC_Z3` désigne un exécutable Z3, avec recherche dans le
+La version et les empreintes de Spot sont épinglées. `MCC_SPOT` permet
+d’indiquer le chemin de `ltl2tgba`. `MCC_Z3` désigne un exécutable Z3, avec recherche dans le
 `PATH` puis chargement de `libz3` sous Linux quand la variable est
-absente. [Manifeste des convertisseurs](converters.json) · [Preuves de cardinalité](#recherche-de-témoins-pour-reachabilitycardinality)
+absente. [Manifeste de Spot](converters.json) · [Preuves de cardinalité](#recherche-de-témoins-pour-reachabilitycardinality)
 
 Python 3 exécute les scripts d’import et supervise les essais. Le
 service `mcc-bench` s’appuie sur systemd et les cgroups v2 pour
@@ -164,6 +161,9 @@ P/T en flux. Il conserve la correspondance des places et des transitions
 pour adapter les propriétés des 13 examens. Lorsque les inscriptions
 prouvent qu’une place conserve son multiset initial, le déplieur s’en sert
 pour éliminer les liaisons impossibles et omettre les couleurs absentes.
+Le parseur accepte aussi la multiplicité implicite de 1 et les tuples dans
+les gardes. L’énumération applique les égalités et les bornes obligatoires
+aux domaines des variables avant de parcourir leurs couleurs.
 Cette règle ramène `StateSpace` sur BART-COL-002 à 1,46 s pour
 17 424 marquages et aucun blocage, contre 7,05 s avec le déplieur Go
 dans la comparaison à une capacité de 16 Gio et un délai de 12 s.
@@ -1273,7 +1273,6 @@ dune build bin/mcc.exe
 dune runtest test_mcc
 
 MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba \
-MCC_UNFOLDER=/tmp/mcc-deps/mcc-unfold \
 python3 test_mcc/test_converters.py
 ```
 

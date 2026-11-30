@@ -135,9 +135,10 @@ module Make (X : Xml) = struct
         | ("successor" | "predecessor") as op->
           let arg=expression ?expected (only node) in
           (match arg.sort.domain with
-           | Enumeration true->{sort=arg.sort;value=Shift(arg,if op="successor" then 1 else -1)}
-           | _->unsupported "a color shift requires a cyclic domain")
+           | Enumeration _ | Range _->{sort=arg.sort;value=Shift(arg,if op="successor" then 1 else -1)}
+           | _->unsupported "a color shift requires an enumeration or a finite integer range")
         | "all"->{sort=sort_ref (only node);value=All}
+        | "usersort"->{sort=sort_ref node;value=All}
         | "add"->
           let sort=match expected with Some sort->sort | None->unsupported "untyped color alternatives" in
           {sort;value=Alternatives(List.map(expression ~expected:sort)(X.elements node))}
@@ -155,6 +156,11 @@ module Make (X : Xml) = struct
                 if List.length args<>Array.length fields then unsupported "tuple arity mismatch";
                 {sort;value=Tuple (Array.of_list(List.mapi(fun i arg->expression ~expected:fields.(i) arg)args))})
            | _,[arg]->expression ?expected arg
+           | None,(_::_::_)->
+             let terms=Array.of_list(List.map (fun arg->expression arg) args) in
+             let fields=Array.map(fun (term:expression)->term.sort)terms in
+             let size=product(Array.map(fun sort->sort.size)fields) in
+             {sort={name="tuple";size;domain=Product fields};value=Tuple terms}
            | _->unsupported "tuple without a product domain")
         | kind->unsupported ("unsupported colored term "^kind) in
       Option.iter(fun s->require_same s expr.sort)expected;
@@ -168,11 +174,19 @@ module Make (X : Xml) = struct
         let n=integer "value" weight in
         if Z.sign n<0 then unsupported "negative token multiplicity";
         Number(n,expression ~expected value)
+      | "numberof",[value]->Number(Z.one,expression ~expected value)
       | "add",terms->Add(List.map(multiset expected)terms)
       | "subtract",first::rest->Subtract(multiset expected first,List.map(multiset expected)rest)
-      | ("variable" | "useroperator" | "dotconstant" | "tuple" | "all" | "successor" | "predecessor"),_->
+      | ("variable" | "useroperator" | "dotconstant" | "finiteintrangeconstant"
+        | "tuple" | "all" | "usersort" | "successor" | "predecessor"),_->
         Number(Z.one,expression ~expected node)
       | tag,_->unsupported ("unsupported multiset inscription "^tag) in
+    let rec compare op a b =
+      match op,a.value,b.value with
+      | (Eq | Ne),Tuple left,Tuple right->
+        let fields=Array.map2(compare op)left right |> Array.to_list in
+        if op=Eq then And fields else Or fields
+      | _->Compare(op,a,b) in
     let rec guard node =
       let node=unwrap node in
       let kind=X.tag node and terms=X.elements node in
@@ -185,12 +199,19 @@ module Make (X : Xml) = struct
           | "lessthan"->Lt | "lessthanorequal"->Le
           | "greaterthan"->Gt | "greaterthanorequal"->Ge
           | _->unsupported ("unsupported guard "^kind) in
-        let a=expression a and b=expression b in
+        let against (other:expression) node =
+          match other.sort.domain with
+          | Product _->expression ~expected:other.sort node
+          | _->expression node in
+        let a,b=match X.tag (unwrap a),X.tag (unwrap b) with
+          | "tuple",tag when tag<>"tuple"->let b=expression b in against b a,b
+          | tag,"tuple" when tag<>"tuple"->let a=expression a in a,against a b
+          | _->expression a,expression b in
         if not(singleton a && singleton b) then unsupported "guard operand denotes multiple colors";
         (match a.sort.domain,b.sort.domain with
          | Range _,Range _->()
          | _->require_same a.sort b.sort);
-        Compare(comparison,a,b)
+        compare comparison a b
       | _->unsupported ("unsupported guard "^kind) in
     let rec pages parent =
       List.concat_map(fun p->

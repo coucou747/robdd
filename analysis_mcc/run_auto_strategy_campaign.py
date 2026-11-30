@@ -178,23 +178,20 @@ def physical_cpu_slot():
 
 def pinned_converters(lock, env, *, local_paths=None):
     local_paths = local_paths or {}
-    commands = {}
-    for kind, variable, default in (('spot', 'MCC_SPOT', 'ltl2tgba'), ('unfolder', 'MCC_UNFOLDER', 'mcc-unfold')):
-        names = [env[variable]] if env.get(variable) else [local_paths.get(variable), default]
-        for name in filter(None, names):
-            path = shutil.which(name, path=env.get('PATH'))
-            if path is not None and sha(Path(path)) == lock[kind]['binary_sha256']:
-                commands[variable] = str(Path(path).resolve())
-                break
-        else:
-            if kind == 'spot':
-                raise ValueError(f'Missing pinned MCC converter: {variable}')
-    spot_lib = Path(commands['MCC_SPOT']).parent.parent / 'lib'
+    names = [env['MCC_SPOT']] if env.get('MCC_SPOT') else [local_paths.get('MCC_SPOT'), 'ltl2tgba']
+    for name in filter(None, names):
+        path = shutil.which(name, path=env.get('PATH'))
+        if path is not None and sha(Path(path)) == lock['spot']['binary_sha256']:
+            spot = Path(path).resolve()
+            break
+    else:
+        raise ValueError('Missing pinned MCC converter: MCC_SPOT')
+    spot_lib = spot.parent.parent / 'lib'
     for name, digest in lock['spot'].get('libraries', {}).items():
         library = spot_lib / name
         if not library.is_file() or sha(library) != digest:
             raise ValueError(f'Spot library differs from converter lock: {name}')
-    return commands
+    return {'MCC_SPOT': str(spot)}
 
 
 def init(directory, binary, budget, trial_timeout, *, single_slot=False, prioritize_failures=False):

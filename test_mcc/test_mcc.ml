@@ -956,6 +956,83 @@ let test_colored_slots () =
 let () = test_colored_slots ()
 
 let () =
+  let source domain first second = Printf.sprintf {|
+<pnml>
+  <net id="n" type="http://www.pnml.org/version-2009/grammar/symmetricnet">
+    <declaration><structure><declarations>
+      <namedsort id="C">%s</namedsort>
+      <namedsort id="P"><productsort><usersort declaration="C"/><usersort declaration="C"/></productsort></namedsort>
+      <variabledecl id="x"><usersort declaration="C"/></variabledecl>
+    </declarations></structure></declaration>
+    <page id="page">
+      <place id="source">
+        <type><structure><usersort declaration="P"/></structure></type>
+        <hlinitialMarking><structure><numberof><subterm><tuple>
+          <subterm>%s</subterm><subterm>%s</subterm>
+        </tuple></subterm></numberof></structure></hlinitialMarking>
+      </place>
+      <place id="target"><type><structure><usersort declaration="P"/></structure></type></place>
+      <transition id="move"><condition><structure><equality>
+        <subterm><tuple><subterm><variable refvariable="x"/></subterm><subterm>%s</subterm></tuple></subterm>
+        <subterm><tuple><subterm>%s</subterm><subterm>%s</subterm></tuple></subterm>
+      </equality></structure></condition></transition>
+      <arc id="in" source="source" target="move"><hlinscription><structure><numberof><subterm><tuple>
+        <subterm><variable refvariable="x"/></subterm><subterm>%s</subterm>
+      </tuple></subterm></numberof></structure></hlinscription></arc>
+      <arc id="out" source="move" target="target"><hlinscription><structure><tuple>
+        <subterm><predecessor><subterm><variable refvariable="x"/></subterm></predecessor></subterm>
+        <subterm>%s</subterm>
+      </tuple></structure></hlinscription></arc>
+    </page>
+  </net>
+</pnml>|} domain first second second first second second second in
+  let check domain first second =
+    temp (source domain first second) (fun path->
+      let model=Colored_input.load ~check:ignore path in
+      let open Colored_pnml in
+      let initial=Simulation.initial model in
+      let next=ref [] in
+      Simulation.each_successor ~check:ignore model (Simulation.prepare model).(0) initial
+        (fun marking->next:=marking.Simulation.bags::!next);
+      assert(!next=[ [|Model.Int_map.empty; Model.Int_map.singleton 3 Z.one|] ]);
+      temp "" (fun unfolded->
+          Out_channel.with_open_bin unfolded (Unfold.write ~check:ignore ~max_bytes:65536 model);
+          let net=Pnml.parse unfolded in
+          assert(Array.length net.transitions=1);
+          let graph=Explicit.explore ~bound:Z.one net in
+          assert(Array.length graph.states=2))) in
+  check {|<finiteenumeration><feconstant id="a"/><feconstant id="b"/></finiteenumeration>|}
+    {|<useroperator declaration="a"/>|} {|<useroperator declaration="b"/>|};
+  let range={|<finiteintrange start="8" end="9"/>|} in
+  let literal value=
+    Printf.sprintf {|<finiteintrangeconstant value="%d">%s</finiteintrangeconstant>|} value range in
+  check range (literal 8) (literal 9)
+
+let () =
+  let open Colored_pnml in
+  let open Model in
+  let ranged name low high =
+    {name; size=high-low+1; domain=Range(Z.of_int low,Z.of_int high)} in
+  let large=ranged "large" (-4) 4091 and other=ranged "other" 97 4192 in
+  let x={sort=large;value=Variable 0} and y={sort=other;value=Variable 1} in
+  let constant n={sort=other;value=Constant(n-97)} in
+  let guard=And [Compare(Eq,x,y); Compare(Le,constant 100,y); Compare(Lt,y,constant 102)] in
+  let event={id="equal_in_window";inputs=[];outputs=[];guard;variables=[0;1]} in
+  let model={places=[||];events=[|event|];variables=[|large;other|]} in
+  let enumerate guard =
+    let env=[|-1;-1|] and choices=ref [] and visits=ref 0 in
+    let search=Bindings.prepare ~check:ignore model {event with guard} in
+    Bindings.complete ~check:(fun()->incr visits) search env
+      (fun env->choices:=(env.(0),env.(1))::!choices);
+    assert(env=[|-1;-1|]);
+    List.sort Stdlib.compare !choices,!visits in
+  let choices,visits=enumerate guard in
+  assert(choices=[104,3;105,4] && visits=4);
+  let choices,_=enumerate (And [Compare(Eq,y,constant 100);
+    Or [Compare(Eq,x,constant 100);Compare(Eq,x,constant 102)]]) in
+  assert(choices=[104,3;106,3])
+
+let () =
   let open Colored_pnml in
   let open Model in
   let bit = {name="bit";size=2;domain=Enumeration true} in

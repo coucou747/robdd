@@ -9,7 +9,7 @@ class Converters(unittest.TestCase):
   result=json.loads(proc.stdout);self.assertEqual(result['status'],'SOLVED',result);return result['result']
  def test_colored(self):
   r=self.run_model('data_mcc/fixtures/colored.pnml','--exam','ReachabilityFireability','--properties','data_mcc/fixtures/colored-properties.xml')
-  self.assertEqual(r['states'],'10');self.assertEqual(r['deadlocks'],'4');self.assertEqual(r['verdicts'],{'can-vote':True,'always-vote':False});self.assertEqual(r['conversion']['kind'],'dalzilio/mcc')
+  self.assertEqual(r['states'],'10');self.assertEqual(r['deadlocks'],'4');self.assertEqual(r['verdicts'],{'can-vote':True,'always-vote':False});self.assertEqual(r['conversion']['kind'],'native_colored_pnml')
  def test_colored_generic_exams(self):
   expectations={
    'colored':{'OneSafe':False,'StableMarking':False,'QuasiLiveness':True,'Liveness':False},
@@ -117,5 +117,5 @@ class Converters(unittest.TestCase):
    fallback=json.loads(subprocess.check_output(args,env=env))['result']
    self.assertEqual(fallback['verdicts'],result['verdicts'])
 if __name__=='__main__':
- if not all(os.environ.get(k) for k in ['MCC_SPOT','MCC_UNFOLDER']):raise SystemExit('set MCC_SPOT and MCC_UNFOLDER to the pinned binaries')
+ if not os.environ.get('MCC_SPOT'):raise SystemExit('set MCC_SPOT to the pinned binary')
  unittest.main()

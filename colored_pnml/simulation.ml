@@ -39,14 +39,19 @@ let interval ~check env expression =
       prefix 0 0 expression.sort.size
     | _->0,expression.sort.size
 
-type event_plan = { event:event; required:(int * Z.t * expression) list }
+type event_plan = {
+  event:event;
+  required:(int * Z.t * expression) list;
+  search:Bindings.search;
+}
 
-let prepare model =
+let prepare ?(check=ignore) model =
   Array.map(fun event->
+      check();
       let required=List.concat_map(fun arc->
           List.rev_map(fun (weight,expression)->arc.place,weight,expression)
             (required_atoms [] arc.inscription))event.inputs in
-      {event;required})model.events
+      {event;required;search=Bindings.prepare ~check model event})model.events
 
 let token_hash place rank count =
   if Z.sign count=0 then 0 else Hashtbl.hash (place,rank,Z.hash count)
@@ -77,10 +82,10 @@ let successor marking pre post =
     Int_map.iter(fun p->Int_map.iter(adjust p))post;
     Some {bags;hash= !hash}
 
-let each_binding ~check model event required marking emit =
+let each_binding ~check model plan marking emit =
   let env=Array.make (Array.length model.variables) (-1) in
   let rec join = function
-    | []->Bindings.complete ~check model event env emit
+    | []->Bindings.complete ~check plan.search env emit
     | (p,weight,expression)::rest->
       let first,last=interval ~check env expression in
       let rec scan seq=match seq() with
@@ -88,14 +93,14 @@ let each_binding ~check model event required marking emit =
         | Seq.Cons((rank,n),next) when rank<last->
           check();
           if Z.geq n weight then
-            match_value env expression rank (fun()->if Bindings.possible ~check env event.guard then join rest);
+            match_value env expression rank (fun()->if Bindings.possible ~check env plan.event.guard then join rest);
           scan next
         | Seq.Cons _->() in
       scan(Int_map.to_seq_from first marking.bags.(p)) in
-  join required
+  join plan.required
 
 let each_successor ~check model plan marking emit =
-  each_binding ~check model plan.event plan.required marking (fun env->
+  each_binding ~check model plan marking (fun env->
       let pre=Bindings.bags ~check env plan.event.inputs in
       let post=Bindings.bags ~check env plan.event.outputs in
       Option.iter emit (successor marking pre post))
@@ -147,7 +152,7 @@ module States = Hashtbl.Make(struct
   end)
 
 let explore ~check ~memory ~progress ~pack ~unpack ~add_new model =
-  let plans=prepare model in
+  let plans=prepare ~check model in
   let pending=Queue.create() and count=ref 0 in
   let limit=memory / (Sys.word_size/8) / 4 * 3 in
   let add marking =

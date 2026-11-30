@@ -32,10 +32,7 @@ from run_auto_strategy_campaign import panel, pinned_converters, read
 
 TESTS_URL = '/api/v1/tests'
 PAGE = Path(__file__).with_name('mcc_bench.html')
-CONVERTERS = {
-    'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba',
-    'MCC_UNFOLDER': '/tmp/mcc-deps/mcc-unfold',
-}
+SPOT_DEFAULT = {'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba'}
 DIAGNOSTICS = (
     'MCC_PROFILE_BFS', 'MCC_PROFILE_EVENTS', 'MCC_PROFILE_IMAGE_CACHE',
     'MCC_PROFILE_LTL', 'MCC_PROFILE_LIVE_ROOTS', 'MCC_LTL_ACCEPTING_SINK',
@@ -261,33 +258,38 @@ def converter_environment(state, *, prepare=False):
     lock = read(lock_path)
     parent = state / 'converters'
     destination = parent / sha(lock_path)
-    frozen = {'MCC_SPOT': destination / 'spot/bin/ltl2tgba',
-              'MCC_UNFOLDER': destination / 'mcc-unfold'}
+    spot_path = Path('spot/bin/ltl2tgba')
     env = {key: value for key, value in os.environ.items()
-           if key not in (*DIAGNOSTICS, *frozen)}
+           if key not in (*DIAGNOSTICS, 'MCC_SPOT')}
+    # Older installations pinned Spot and the Go unfolder together.
+    if not destination.exists():
+        for candidate in sorted(parent.glob(f'*/{spot_path}')):
+            try:
+                pinned_converters(lock, {**env, 'MCC_SPOT': str(candidate)})
+            except ValueError:
+                continue
+            destination = candidate.parents[2]
+            break
     if prepare and not destination.exists():
-        sources = pinned_converters(lock, os.environ, local_paths=CONVERTERS)
+        sources = pinned_converters(lock, os.environ, local_paths=SPOT_DEFAULT)
         parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='install-', dir=parent) as temporary:
             staging = Path(temporary) / 'runtime'
             spot = Path(sources['MCC_SPOT'])
-            (staging / 'spot/bin').mkdir(parents=True)
+            (staging / spot_path.parent).mkdir(parents=True)
             library_dir = staging / 'spot/lib'
             library_dir.mkdir()
-            shutil.copy2(spot, staging / 'spot/bin/ltl2tgba')
+            shutil.copy2(spot, staging / spot_path)
             for name in lock['spot']['libraries']:
                 shutil.copy2(spot.parent.parent / 'lib' / name, library_dir / name)
                 (library_dir / name.rsplit('.', 2)[0]).symlink_to(name)
-            if 'MCC_UNFOLDER' in sources:
-                shutil.copy2(sources['MCC_UNFOLDER'], staging / 'mcc-unfold')
-            pinned_converters(lock, env, local_paths={
-                key: staging / path.relative_to(destination) for key, path in frozen.items()
-            })
+            pinned_converters(lock, {**env, 'MCC_SPOT': str(staging / spot_path)})
             staging.rename(destination)
-    if not frozen['MCC_SPOT'].is_file():
+    frozen_spot = destination / spot_path
+    if not frozen_spot.is_file():
         raise ValueError('Missing installed Spot converter. Run scripts/install_mcc_bench.sh')
-    env.update(pinned_converters(lock, {**env, **{key: str(path) for key, path in frozen.items()}}))
-    spot_lib = str(frozen['MCC_SPOT'].parent.parent / 'lib')
+    env.update(pinned_converters(lock, {**env, 'MCC_SPOT': str(frozen_spot)}))
+    spot_lib = str(frozen_spot.parent.parent / 'lib')
     env['LD_LIBRARY_PATH'] = os.pathsep.join(filter(None, (spot_lib, env.get('LD_LIBRARY_PATH'))))
     return env
 

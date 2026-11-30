@@ -218,8 +218,9 @@ class Pipeline(unittest.TestCase):
             '<integer-constant>6</integer-constant></integer-le></globally></all-paths></formula>'
             '</property></property-set>')
    properties.write_text(formula)
-   with contextlib.chdir(source.parents[2]), mock.patch.object(importer.shutil,'which',return_value=None):
-    result=importer.convert(model,properties,'LTLCardinality',output)
+   native=(EXE,str(16*1024**3),'30')
+   with contextlib.chdir(source.parents[2]):
+    result=importer.convert(model,properties,'LTLCardinality',output,native)
     self.assertEqual(result['conversion']['kind'],'shared_memory_quotient')
     self.assertEqual(result['conversion']['processors'],5)
     rewritten=ET.parse(result['properties']).findall('.//tokens-count/place')
@@ -229,18 +230,23 @@ class Pipeline(unittest.TestCase):
     self.assertEqual((quotient['states'],quotient['deadlocks']),('51','0'))
     # The quotient is for observations by sums. Full-state counting and
     # fireability atoms must use the regular importer.
-    with self.assertRaisesRegex(importer.Unsupported,'converter unavailable'):
-     importer.convert(model,None,'StateSpace',output)
-    properties.write_text('<property-set><property><formula><is-fireable><transition>t</transition>'
+    result=importer.convert(model,None,'StateSpace',output,native)
+    self.assertEqual(result['conversion']['kind'],'native_colored_pnml')
+    transition=tree.find('.//{*}transition').get('id')
+    properties.write_text('<property-set><property><formula><is-fireable>'
+                          f'<transition>{transition}</transition>'
                           '</is-fireable></formula></property></property-set>')
-    with self.assertRaisesRegex(importer.Unsupported,'converter unavailable'):
-     importer.convert(model,properties,'LTLCardinality',output)
+    result=importer.convert(model,properties,'LTLCardinality',output,native)
+    self.assertEqual(result['conversion']['kind'],'native_colored_pnml')
+    expected=json.loads((output/'mapping.json').read_text())['transitions'][transition]
+    rewritten=ET.parse(result['properties']).findall('.//is-fireable/transition')
+    self.assertEqual([t.text for t in rewritten],expected)
     properties.write_text(formula)
     different_guard=tree.find('.//{*}inequality')
     different_guard.tag=different_guard.tag.replace('inequality','equality')
     tree.write(model,encoding='utf-8')
-    with self.assertRaisesRegex(importer.Unsupported,'converter unavailable'):
-     importer.convert(model,properties,'LTLCardinality',output)
+    result=importer.convert(model,properties,'LTLCardinality',output,native)
+    self.assertEqual(result['conversion']['kind'],'native_colored_pnml')
  def test_hoa(self):
   aut=ltl.hoa('''HOA: v1
 States: 2
