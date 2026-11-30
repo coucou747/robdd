@@ -31,8 +31,8 @@ end
 
 module Plain = Make (Robdds.Plain.Make (Connect4.Case))
 module Complemented = Make (Robdds.Complemented.Make (Connect4.Case))
-module Table = Make (Robdds.Table.Make (Connect4.Case))
 module Indexed_case = Connect4.Case.Indexed (struct let width = 2 let height = 2 end)
+module Table = Make (Robdds.Table.Make (Indexed_case))
 module C_simple = Make (Robdds.C_simple.Make (Indexed_case))
 module C64 = Make (Robdds.C64.Make (Indexed_case))
 module C65 = Make (Robdds.C65.Make (Indexed_case))

@@ -172,8 +172,19 @@ let () =
 
 end
 
-module Morton = Tests(Robdds.Table.Make(Case))
-module Columns = Tests(Robdds.Table.Make(Encoding.Bock_columns.Variable))
+module Test_index (Order:Robdds.Intf.Variable with type t=Case.t) = struct
+  include Order
+  let indices =
+    let variants=List.concat_map (fun copy -> Encoding.Classic.variables 10 8 copy) [0;1;2]
+      |> List.sort compare in
+    let total=List.length variants and indices=Hashtbl.create (List.length variants) in
+    List.iteri (fun i v -> Hashtbl.add indices v (total-i-1)) variants;
+    indices
+  let index v=Hashtbl.find indices v
+end
+module Morton_index = Test_index(Case)
+module Morton = Tests(Robdds.Table.Make(Morton_index))
+module Columns = Tests(Robdds.Table.Make(Test_index(Encoding.Bock_columns.Variable)))
 
 let () =
   (* Test the actual variable order, not merely its decoded solutions. *)
@@ -194,7 +205,7 @@ let () =
 (* Quantify each column separately: prevent a premature union of relations
    from silently turning the option back into one monolithic AndExistsFlip. *)
 module Spy = struct
-  include Robdds.Table.Make(Case)
+  include Robdds.Table.Make(Morton_index)
   let calls=ref 0
   let and_exists_flip vars map a b = incr calls; and_exists_flip vars map a b
 end

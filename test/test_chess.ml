@@ -112,8 +112,8 @@ end
 
 module Plain = Make (Robdds.Plain.Make (Square))
 module Complemented = Make (Robdds.Complemented.Make (Square))
-module Table = Make (Robdds.Table.Make (Square))
 module Indexed_square = Square.Indexed (struct let size = 8 end)
+module Table = Make (Robdds.Table.Make (Indexed_square))
 module C_simple = Make (Robdds.C_simple.Make (Indexed_square))
 module C64 = Make (Robdds.C64.Make (Indexed_square))
 module C65 = Make (Robdds.C65.Make (Indexed_square))

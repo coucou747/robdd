@@ -44,7 +44,15 @@ let () =
   List.iter (fun run->run()) [Plain.run;Complemented.run;Table.run;C.run;C64.run;
     C65.run;C66.run;C67.run;C68.run;C68_noalloc.run;C68MT.run];
   let module Compact=Robdds.Table.Make(Var) in
-  assert(Compact.count_nodes (Compact.asserttrue 0)=0);
+  assert(Compact.count_nodes (Compact.asserttrue 63)=0);
+  assert(Compact.count_nodes (Compact.asserttrue 58)=0);
+  assert(Compact.count_nodes (Compact.asserttrue 57)=1);
+  let high=Compact.asserttrue 57 and low=Compact.asserttrue 58 in
+  let both=Compact.(&&&) high low in
+  let projected=Compact.remove_variables (Compact.VarsSet.singleton 57) both in
+  assert(Compact.equals projected low && Compact.count_nodes projected=0);
+  let moved=Compact.rename_variables (Compact.VarsMap.singleton 58 57) low in
+  assert(Compact.equals moved high && Compact.count_nodes moved=1);
   (* A shared synthetic DAG makes exponential traversal immediately visible.
      It also checks that the visited cache is recreated for every call. *)
   let visits=ref 0 in

@@ -74,7 +74,11 @@ module Test (B : Robdds.Intf.S with type var = int) = struct
 end
 module Plain=Test(Robdds.Plain.Make(V))
 module Complemented=Test(Robdds.Complemented.Make(V))
-module Table=Test(Robdds.Table.Make(V))
+module Wide_index=struct
+  include V
+  let index i=511-i
+end
+module Table=Test(Robdds.Table.Make(Wide_index))
 module C=Test(Robdds.C_simple.Make(V))
 module C64=Test(Robdds.C64.Make(V))
 module C65=Test(Robdds.C65.Make(V))

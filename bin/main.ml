@@ -73,10 +73,10 @@ let () =
   let module Backend = (val (match !implementation with
     | "plain" -> (module Robdds.Plain.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
     | "complemented" -> (module Robdds.Complemented.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
-    | "table" -> (module Robdds.Table.Make (Encoding.Variable) : Robdds.Intf.S with type var = Connect4.Case.t)
-    | ("c" | "c64" | "c65" | "c66" | "c67" | "c68" | "c68-noalloc" | "c68mt") as name ->
+    | ("table" | "c" | "c64" | "c65" | "c66" | "c67" | "c68" | "c68-noalloc" | "c68mt") as name ->
         let module Indexed = Encoding.Indexed_with_copies (struct let width = !width let height = !height end)(Options) in
         (match name with
+        | "table" -> (module Robdds.Table.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c" -> (module Robdds.C_simple.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c64" -> (module Robdds.C64.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
         | "c65" -> (module Robdds.C65.Make (Indexed) : Robdds.Intf.S with type var = Connect4.Case.t)
