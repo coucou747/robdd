@@ -1,31 +1,124 @@
 # MCC : état, résultats et prochaines étapes
 
-Depuis la racine du dépôt, lancer une campagne sur l’état actuel du projet.
+## Service `mcc-bench`
+
+### Installation et démarrage
+
+Le service tourne sous le compte utilisateur. Il lui faut Linux avec cgroup v2,
+systemd 254 ou plus récent pour `DelegateSubgroup=`, huit cœurs physiques et
+Spot épinglé. Les [commandes de compilation](#installer-compiler-et-lancer-les-tests-mcc)
+et les [dépendances du moteur](#outils-externes) sont détaillées plus bas.
+
+Depuis la racine du dépôt, compiler le moteur dans l’environnement opam puis
+installer le service.
 
 ```sh
-MCC_TRIAL_TIMEOUT=4m python3 scripts/run_mcc_campaign.py --hours 16
+dune build bin/mcc.exe
+./scripts/install_mcc_bench.sh
 ```
 
-Le lanceur compile le solveur et planifie **tous les examens de tous
-les modèles P/T et colorés du catalogue**, soit 25 389 couples
-modèle–examen pour le corpus 2026. Les 13 types couvrent les six catégories
-du MCC. La file commence par les couples dont le dernier essai
-comparable a échoué, puis passe aux couples inédits et enfin aux
-couples déjà réussis. Les résultats locaux sous `data_mcc/runs/`
-alimentent cette priorité.
+L’installateur télécharge le corpus 2026 si le reçu local manque, vérifie et
+copie les convertisseurs épinglés dans le répertoire d’état, puis active et
+démarre `mcc-bench.service`. Il active aussi le maintien du gestionnaire
+systemd utilisateur après la déconnexion. Pour indiquer une autre installation
+des convertisseurs, passer `MCC_SPOT` et, si disponible, `MCC_UNFOLDER` avec
+les chemins vers les binaires épinglés. Par défaut, l’installateur les cherche
+sous `/tmp/mcc-deps`, puis dans le `PATH`. La page et l’API sont accessibles
+sur la machine qui héberge le service. [Page d’accueil](http://127.0.0.1:8765)
 
-Le solveur utilise `--auto-strat`, un essai à la fois, sur quatre cœurs
-physiques et avec 16 Gio en cgroup v2, sans swap. `--hours 16` fixe le
-budget mural de la campagne à 16 h. `MCC_TRIAL_TIMEOUT=4m` fixe la
-durée maximale de chaque essai à 4 minutes, la valeur par défaut.
-Pour modifier cette limite, utiliser une durée avec le suffixe `s`,
-`m` ou `h`, par exemple `MCC_TRIAL_TIMEOUT=10m`.
+### Campagne de fond et tableau de bord
+
+Deux créneaux parcourent les 25 389 couples modèle–examen du
+[catalogue 2026](catalogue.json), puis rejouent les couples dont le dernier
+essai de fond a échoué, en commençant par les plus anciens. Chaque créneau
+dispose de quatre cœurs physiques distincts et de 16 Gio sans swap. Le
+délai couvre la préparation et la résolution. Il est de 30 minutes pour
+`ReachabilityDeadlock`, `OneSafe`, `StableMarking`, `QuasiLiveness` et
+`Liveness` (`GlobalProperties`), et de 60 minutes pour les autres examens.
 [Conditions du MCC 2026](https://mcc.lip6.fr/2026/pdf/rules.pdf)
 
-Le chemin du rapport `summary.json` est affiché au lancement. Le
-dossier sous `data_mcc/runs/` inclut la date UTC et le hash Git
-complet. Le suffixe `-dirty` signale un état de travail avec des
-modifications locales.
+La barre compte chaque couple une fois, selon son dernier résultat terminé,
+essais API compris. Les catégories sont `success` (réussi), `timeout` (délai
+atteint), `memory` (mémoire épuisée), `internal-fail` (autre échec, dont un
+désaccord avec une référence) et `not-tested` (aucun résultat terminé).
+Les mêmes compteurs sont disponibles en JSON.
+
+```sh
+curl -fsS http://127.0.0.1:8765/api/v1/summary
+```
+
+### Soumettre un essai et consulter le résultat
+
+Envoyer une requête JSON à `POST /api/v1/tests` avec l’identifiant
+`instance` du catalogue et le nom de l’examen `exam`.
+
+```sh
+curl -fsS -i http://127.0.0.1:8765/api/v1/tests \
+  -H 'Content-Type: application/json' \
+  -d '{"instance":"Parking-PT-208","exam":"StateSpace"}'
+```
+
+Le service renvoie immédiatement `202 Accepted` avec `id`, `url` et
+`state`. La demande prend le prochain créneau libre, sans interrompre les
+essais en cours. La demande API la plus récente passe en tête des demandes
+en attente. Conserver l’identifiant et reprendre le suivi à la notification
+GNOME. Si la session GNOME est indisponible, la notification reste en attente.
+
+```sh
+curl -fsS http://127.0.0.1:8765/api/v1/tests/IDENTIFIANT | python3 -m json.tool
+```
+
+Remplacer `IDENTIFIANT` par le champ `id` reçu. Le champ `state` vaut
+`queued`, `running` ou `finished`. À la fin, `result.outcome` donne la
+catégorie du tableau de bord et `result.solver` contient le statut précis
+ainsi que le verdict ou le diagnostic du moteur. Les mesures disponibles,
+les informations de build et le chemin des journaux figurent également sous
+`result`. Une requête invalide renvoie `400 Bad Request` et un identifiant
+inconnu renvoie `404 Not Found`.
+
+Le profil automatique est utilisé par défaut. Le champ facultatif `options`
+accepte les réglages suivants.
+
+| Valeurs | Options |
+| --- | --- |
+| Booléens JSON | `auto-strat`, `diagnostics` |
+| Entiers positifs | `group`, `batch-limit`, `relation-group-divisor` |
+| `"auto"`, entier positif ou nul, ou chaîne décimale équivalente | `bound` |
+| Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction` |
+
+Un réglage de stratégie ou de représentation sélectionne le profil manuel,
+sauf si `auto-strat` est explicitement activé. Les limites de temps, de
+mémoire et de cœurs sont fixées par le service. Pour essayer chaining avec
+des bornes automatiques, envoyer par exemple cette requête.
+
+```sh
+curl -fsS -i http://127.0.0.1:8765/api/v1/tests \
+  -H 'Content-Type: application/json' \
+  -d '{"instance":"Parking-PT-208","exam":"StateSpace","options":{"strategy":"chaining","bound":"auto"}}'
+```
+
+### Mettre à jour le moteur et administrer le service
+
+Pour tester une modification du moteur, relancer `dune build bin/mcc.exe`
+avant de soumettre la demande. Chaque essai fige le binaire disponible
+dans `_build/default/bin/mcc.exe` au démarrage. Le résultat et le journal
+consignent le MD5 du binaire exécuté, sa date de modification en UTC, le
+commit Git complet et l’indicateur de modifications locales observés dans
+le dépôt au même moment.
+
+La file et les résultats sont conservés dans `queue.sqlite3` sous
+`${XDG_STATE_HOME:-$HOME/.local/state}/mcc-bench`. Les fichiers
+`stdout.log`, `stderr.log`, `build.json` et, une fois l’essai terminé,
+`result.json` se trouvent sous `runs/<id>/attempt-<numéro>/` dans ce
+même répertoire. Au redémarrage, les essais interrompus reprennent depuis
+la file avec leur identifiant d’origine et une nouvelle tentative.
+
+```sh
+systemctl --user status mcc-bench.service
+journalctl --user -u mcc-bench.service -f
+systemctl --user stop mcc-bench.service
+systemctl --user start mcc-bench.service
+```
 
 Pour utiliser le moteur actuel, voir [le choix du profil](#quel-profil-lancer-)
 et les [procédures actuelles](#procédures-actuelles). Les
@@ -49,10 +142,10 @@ chemins. `MCC_Z3` désigne un exécutable Z3, avec recherche dans le
 absente. [Manifeste des convertisseurs](converters.json) · [Preuves de cardinalité](#recherche-de-témoins-pour-reachabilitycardinality)
 
 Python 3 exécute les scripts d’import et supervise les essais. Le
-lanceur de campagnes s’appuie sur systemd et les cgroups v2 pour
+service `mcc-bench` s’appuie sur systemd et les cgroups v2 pour
 appliquer les limites de ressources. **tedd** sert de référence pour
 certains comptages. Les moteurs ROBDD **C68MT** et **Table** sont
-implémentés dans le dépôt. [Procédures de campagne](#procédures-actuelles)
+implémentés dans le dépôt.
 
 ### Couverture des réseaux colorés
 
@@ -1192,35 +1285,25 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
   --memory 16GiB --timeout 30
 ```
 
-### Lancer une nouvelle campagne automatique
-
-La commande en tête du document utilise une session utilisateur systemd
-avec délégation cgroup v2, quatre cœurs physiques disponibles et Spot
-épinglé. Le lanceur cherche Spot dans `/tmp/mcc-deps/spot/bin/ltl2tgba`
-puis dans le `PATH`. Il accepte aussi le déplieur Go épinglé s’il le
-trouve dans `/tmp/mcc-deps/mcc-unfold` ou dans le `PATH`. Les variables
-d’environnement `MCC_SPOT` et `MCC_UNFOLDER` permettent d’indiquer une
-autre installation des mêmes binaires. Le corpus épinglé est téléchargé
-si le reçu local manque.
-
-La durée totale se règle avec `--hours`. La limite par essai se règle
-dans l’environnement avec `MCC_TRIAL_TIMEOUT` et accepte les suffixes
-`s`, `m` et `h`. Le plan local fixe le binaire, les entrées et l’ordre
-des essais, avec le dernier résultat comparable quand il existe. Le
-fichier `summary.json` enregistre les résultats et la stratégie
-choisie par essai.
-
 ### Rejouer le profil NUPN à masque fixe
 
-Commande de résolution directe pour un modèle du panel.
+Soumettre un essai du panel au service avec le profil NUPN à masque fixe.
 
 ```sh
-_build/default/bin/mcc.exe \
-  data_mcc/corpus/2026/HealthRecord-PT-15/HealthRecord-PT-15/model.pnml \
-  --exam StateSpace --bound auto \
-  --encoding nupn --order force --strategy bfs-frontier \
-  --relation groups-fixed-mask --relation-group-divisor 4 \
-  --workers 4 --memory 16GiB --timeout 900
+curl -fsS -i http://127.0.0.1:8765/api/v1/tests \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "instance": "HealthRecord-PT-15",
+    "exam": "StateSpace",
+    "options": {
+      "bound": "auto",
+      "encoding": "nupn",
+      "order": "force",
+      "strategy": "bfs-frontier",
+      "relation": "groups-fixed-mask",
+      "relation-group-divisor": 4
+    }
+  }'
 ```
 
 Le [lanceur de la campagne ciblée](runs/nupn-fixed-mask-campaign-v1/benchmark.py)
@@ -1231,7 +1314,7 @@ est accessible via son `result_path`.
 
 ### Analyser un sweep terminé
 
-Le lanceur de campagnes automatiques produit directement `summary.json`.
+Les rapports des campagnes automatiques archivées sont dans `summary.json`.
 Pour un sweep doté d’un `campaign.json`, l’analyseur produit
 `report.json`, `next_trials.json` et `trials.csv`.
 

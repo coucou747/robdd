@@ -1,0 +1,165 @@
+"""Persistent MCC queue and coverage, shared by the dispatcher and HTTP API."""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import json
+import sqlite3
+from time import time_ns
+from uuid import uuid4
+
+
+OUTCOMES = ('success', 'timeout', 'memory', 'internal-fail', 'not-tested')
+
+
+def utcnow():
+    return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+
+
+class Store:
+    def __init__(self, path, cases):
+        self.path = path
+        with self.connect() as db:
+            db.execute('PRAGMA journal_mode = WAL')
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS cases (
+                    instance TEXT NOT NULL, exam TEXT NOT NULL, position INTEGER NOT NULL,
+                    available INTEGER NOT NULL DEFAULT 1, outcome TEXT,
+                    background_outcome TEXT, background_last_run INTEGER,
+                    PRIMARY KEY (instance, exam)
+                );
+                CREATE TABLE IF NOT EXISTS jobs (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+                    instance TEXT NOT NULL, exam TEXT NOT NULL, options TEXT NOT NULL,
+                    source TEXT NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+                    queued_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT
+                );
+                CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(state, source, seq);
+                CREATE INDEX IF NOT EXISTS cases_background_queue
+                    ON cases(available, background_last_run, position);
+                CREATE UNIQUE INDEX IF NOT EXISTS background_active ON jobs(instance, exam)
+                    WHERE source = 'background' AND state IN ('queued', 'running');
+                CREATE TABLE IF NOT EXISTS notifications (
+                    job_id TEXT PRIMARY KEY REFERENCES jobs(id)
+                );
+            """)
+            db.execute('UPDATE cases SET available = 0')
+            db.executemany("""
+                INSERT INTO cases (instance, exam, position) VALUES (?, ?, ?)
+                ON CONFLICT(instance, exam) DO UPDATE
+                SET position = excluded.position, available = 1
+            """, ((c['instance'], c['exam'], i) for i, c in enumerate(cases)))
+            # Previously terminal attempts may have committed just before the service stopped.
+            db.execute("UPDATE jobs SET state = 'queued', started_at = NULL WHERE state = 'running'")
+
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys = ON')
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    @staticmethod
+    def insert(db, instance, exam, options, source):
+        job_id = str(uuid4())
+        db.execute("""
+            INSERT INTO jobs (id, instance, exam, options, source, state, queued_at)
+            VALUES (?, ?, ?, ?, ?, 'queued', ?)
+        """, (job_id, instance, exam, json.dumps(options), source, utcnow()))
+        return job_id
+
+    def submit(self, instance, exam, options):
+        with self.connect() as db:
+            return self.insert(db, instance, exam, options, 'api')
+
+    def claim(self):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            job = db.execute("""
+                SELECT id FROM jobs WHERE state = 'queued'
+                ORDER BY (source = 'api') DESC,
+                    CASE WHEN source = 'api' THEN -seq ELSE seq END LIMIT 1
+            """).fetchone()
+            if job:
+                job_id = job['id']
+            else:
+                first_pass = db.execute("""
+                    SELECT 1 FROM cases WHERE available = 1 AND background_outcome IS NULL LIMIT 1
+                """).fetchone()
+                case = db.execute("""
+                    SELECT instance, exam FROM cases
+                    WHERE available = 1 AND
+                        ((? AND background_outcome IS NULL) OR
+                         (NOT ? AND background_outcome <> 'success'))
+                    AND NOT EXISTS (
+                        SELECT 1 FROM jobs WHERE jobs.instance = cases.instance
+                        AND jobs.exam = cases.exam AND source = 'background'
+                        AND state IN ('queued', 'running')
+                    )
+                    ORDER BY background_last_run, position LIMIT 1
+                """, (bool(first_pass), bool(first_pass))).fetchone()
+                if not case:
+                    return None
+                job_id = self.insert(db, case['instance'], case['exam'], {'auto-strat': True}, 'background')
+            job = db.execute("""
+                UPDATE jobs SET state = 'running', started_at = ?, attempts = attempts + 1
+                WHERE id = ? RETURNING *
+            """, (utcnow(), job_id)).fetchone()
+            return {**job, 'options': json.loads(job['options'])}
+
+    def requeue(self, job_id, *, staged=False):
+        with self.connect() as db:
+            db.execute("""
+                UPDATE jobs SET state = 'queued', started_at = NULL, attempts = attempts - ?
+                WHERE id = ? AND state = 'running'
+            """, (not staged, job_id))
+
+    def finish(self, job, result):
+        with self.connect() as db:
+            db.execute("""
+                UPDATE jobs SET state = 'finished', finished_at = ?, result = ? WHERE id = ?
+            """, (utcnow(), json.dumps(result), job['id']))
+            case = job['instance'], job['exam']
+            db.execute("UPDATE cases SET outcome = ? WHERE instance = ? AND exam = ?",
+                       (result['outcome'], *case))
+            if job['source'] == 'background':
+                db.execute("""
+                    UPDATE cases SET background_outcome = ?, background_last_run = ?
+                    WHERE instance = ? AND exam = ?
+                """, (result['outcome'], time_ns(), *case))
+            else:
+                db.execute("INSERT INTO notifications (job_id) VALUES (?)", (job['id'],))
+
+    def get(self, job_id):
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if not row:
+                return None
+            job = dict(row)
+            del job['seq']
+            job['options'] = json.loads(job['options'])
+            job['result'] = json.loads(job['result']) if job['result'] else None
+            return job
+
+    def summary(self):
+        counts = dict.fromkeys(OUTCOMES, 0)
+        with self.connect() as db:
+            counts.update(db.execute("""
+                SELECT coalesce(outcome, 'not-tested'), count(*) FROM cases
+                WHERE available = 1 GROUP BY outcome
+            """).fetchall())
+        return {'edition': 2026, 'total': sum(counts.values()), 'counts': counts}
+
+    def pending_notifications(self):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT id, instance, exam, result FROM notifications
+                JOIN jobs ON jobs.id = notifications.job_id ORDER BY seq
+            """).fetchall()
+
+    def notification_sent(self, job_id):
+        with self.connect() as db:
+            db.execute("DELETE FROM notifications WHERE job_id = ?", (job_id,))

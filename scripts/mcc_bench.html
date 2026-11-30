@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mcc-bench</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px system-ui, sans-serif;
+      background: #12161b;
+      color: #f0f3f5;
+      --muted: #aeb8c2;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(68rem, 100%); margin: 0 auto; padding: clamp(1.25rem, 6vw, 4rem); }
+    header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; }
+    header p { color: var(--muted); margin: 0; }
+    h1 { font-size: clamp(2rem, 6vw, 3.25rem); letter-spacing: -.055em; margin: 0; }
+    h2 { font-size: 1rem; margin: 0 0 .25rem; font-weight: 600; }
+    section {
+      margin-top: 2rem; padding: clamp(1rem, 4vw, 2rem);
+      background: #1b2229; border: 1px solid #34404b; border-radius: .85rem;
+    }
+    #total { color: var(--muted); margin: 0; font-size: .9rem; }
+    #bar {
+      display: flex; height: 1.75rem; overflow: hidden; margin: 1.5rem 0;
+      border-radius: .35rem; background: #12161b;
+    }
+    .segment { background: var(--status); flex: 0 0 0%; }
+    .success { --status: #51cd97; }
+    .timeout { --status: #ff8b83; }
+    .memory { --status: #e65356; }
+    .internal-fail { --status: #a9355a; }
+    .not-tested { --status: #91a2b2; }
+    dl {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+      align-items: end; gap: 1rem .75rem; margin: 0;
+    }
+    dt { color: var(--muted); font-size: .875rem; }
+    dt::before {
+      content: ""; display: inline-block; width: .55rem; height: .55rem;
+      border-radius: .12rem; background: var(--status); margin-right: .45rem;
+    }
+    dd {
+      margin: .25rem 0 0; white-space: nowrap; font-weight: 600;
+      font-size: 1.5rem; font-variant-numeric: tabular-nums;
+    }
+    .not-tested dd { font-size: 2rem; line-height: 1.1; }
+    #error { margin: 1rem 0 0; color: #ffaaa4; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>mcc-bench</h1>
+      <p>Model Checking Contest 2026</p>
+    </header>
+    <section aria-labelledby="coverage">
+      <h2 id="coverage">Couverture du catalogue</h2>
+      <p id="total">Chargement…</p>
+      <div id="bar" aria-hidden="true">
+        <div class="segment success"></div>
+        <div class="segment timeout"></div>
+        <div class="segment memory"></div>
+        <div class="segment internal-fail"></div>
+        <div class="segment not-tested"></div>
+      </div>
+      <dl>
+        <div class="success"><dt>Réussis</dt><dd>–</dd></div>
+        <div class="timeout"><dt>Timeout</dt><dd>–</dd></div>
+        <div class="memory"><dt>Mémoire</dt><dd>–</dd></div>
+        <div class="internal-fail"><dt>Échec interne</dt><dd>–</dd></div>
+        <div class="not-tested"><dt>Non testés</dt><dd>–</dd></div>
+      </dl>
+      <p id="error" role="status" hidden>Actualisation indisponible. Nouvelle tentative dans quelques secondes.</p>
+    </section>
+  </main>
+  <script>
+    const format = new Intl.NumberFormat('fr-FR');
+    const totals = document.querySelector('#total');
+    const error = document.querySelector('#error');
+    const statuses = ['success', 'timeout', 'memory', 'internal-fail', 'not-tested'];
+
+    async function refresh() {
+      try {
+        const response = await fetch('/api/v1/summary', {signal: AbortSignal.timeout(5000)});
+        if (!response.ok) throw new Error(response.status);
+        const {total, counts} = await response.json();
+        totals.textContent = `${format.format(total)} couples modèle–examen`;
+        for (const key of statuses) {
+          document.querySelector(`.${key} dd`).textContent = format.format(counts[key]);
+          document.querySelector(`.segment.${key}`).style.flexBasis =
+            total ? `${100 * counts[key] / total}%` : '0%';
+        }
+        error.hidden = true;
+      } catch {
+        error.hidden = false;
+      } finally {
+        setTimeout(refresh, 5000);
+      }
+    }
+    refresh();
+  </script>
+</body>
+</html>

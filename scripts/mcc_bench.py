@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Serve the MCC 2026 dashboard and dispatch benchmarks from a persistent queue."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from mcc_bench_store import Store
+from mcc_bench_worker import (
+    BINARY, DATA, LOG, PROJECT, BuildUnavailable, Interrupted, cpu_slots,
+    delegated_root, run_attempt,
+)
+from mcc_data import sha
+
+sys.path.insert(0, str(PROJECT / 'analysis_mcc'))
+from run_auto_strategy_campaign import panel, pinned_converters, read
+
+
+TESTS_URL = '/api/v1/tests'
+PAGE = Path(__file__).with_name('mcc_bench.html')
+CONVERTERS = {
+    'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba',
+    'MCC_UNFOLDER': '/tmp/mcc-deps/mcc-unfold',
+}
+DIAGNOSTICS = (
+    'MCC_PROFILE_BFS', 'MCC_PROFILE_EVENTS', 'MCC_PROFILE_IMAGE_CACHE',
+    'MCC_PROFILE_LTL', 'MCC_PROFILE_LIVE_ROOTS', 'MCC_LTL_ACCEPTING_SINK',
+    'MCC_LTL_GUARDED_PRE', 'MCC_C68MT_EARLY_GC', 'MCC_C68MT_OCAML_GC',
+    'MCC_C68MT_NATIVE_LIMIT', 'ROBDD_C68MT_METRICS',
+)
+ENUM_OPTIONS = {
+    'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure hierarchical-closure explicit',
+    'encoding': 'binary one-hot nupn',
+    'order': 'pnml interaction nupn leaf-6 hybrid force bit-interleaved',
+    'relation': 'local partitioned global groups-same-write groups groups-fixed-mask',
+    'transition-repr': 'auto relation',
+    'temporaries': 'auto shared',
+    'event-order': 'pnml reverse top support',
+    'event-groups': 'size support component nupn overlap',
+    'reduction': 'none structural',
+}
+INT_OPTIONS = {'group', 'batch-limit', 'relation-group-divisor'}
+BOOL_OPTIONS = {'auto-strat', 'diagnostics'}
+LABELS = {'success': 'Réussi', 'timeout': 'Temps écoulé',
+          'memory': 'Limite mémoire', 'internal-fail': 'Échec interne'}
+
+
+def submission(payload, cases):
+    if not isinstance(payload, dict) or not {'instance', 'exam'} <= payload.keys() <= {
+            'instance', 'exam', 'options'}:
+        raise ValueError('Expected instance, exam and optional options')
+    instance, exam, options = payload['instance'], payload['exam'], payload.get('options', {})
+    if not isinstance(instance, str) or not isinstance(exam, str) or (instance, exam) not in cases:
+        raise ValueError('Unknown MCC 2026 instance and examination pair')
+    if not isinstance(options, dict):
+        raise ValueError('options must be an object')
+    for key, value in options.items():
+        if key in ENUM_OPTIONS:
+            valid = isinstance(value, str) and value in ENUM_OPTIONS[key].split()
+        elif key in BOOL_OPTIONS:
+            valid = type(value) is bool
+        elif key in INT_OPTIONS:
+            valid = type(value) is int and 0 < value < 2**62
+        elif key == 'bound':
+            valid = (type(value) is int and value >= 0) or (
+                isinstance(value, str) and (value == 'auto' or (value.isascii() and value.isdecimal())))
+        else:
+            valid = False
+        if not valid:
+            raise ValueError(f'Unknown option or invalid value for {key}')
+    automatic = not (options.keys() & (ENUM_OPTIONS.keys() | INT_OPTIONS))
+    return instance, exam, {'auto-strat': automatic, **options}
+
+
+class HttpServer(ThreadingHTTPServer):
+    def __init__(self, port, store, cases, wakeup):
+        self.store = store
+        self.cases = cases
+        self.wakeup = wakeup
+        self.page = PAGE.read_bytes()
+        super().__init__(('127.0.0.1', port), Handler)
+        self.allowed_hosts = {
+            f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}',
+        }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(5)
+        super().setup()
+
+    def log_message(self, message, *args):
+        LOG.debug('http %s', message % args)
+
+    def send_body(self, status, body, content_type, location=None):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        if location:
+            self.send_header('Location', location)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def respond(self, status, payload, location=None):
+        self.send_body(status, json.dumps(payload).encode(), 'application/json', location)
+
+    def valid_host(self):
+        if self.headers.get('Host') in self.server.allowed_hosts:
+            return True
+        self.respond(400, {'error': 'Expected a local Host header'})
+        return False
+
+    def do_GET(self):
+        if not self.valid_host():
+            return
+        path = urlsplit(self.path).path
+        if path == '/':
+            self.send_body(200, self.server.page, 'text/html; charset=utf-8')
+            return
+        if path == '/api/v1/summary':
+            self.respond(200, self.server.store.summary())
+            return
+        if path.startswith(f'{TESTS_URL}/'):
+            job_id = path[len(TESTS_URL) + 1:]
+            try:
+                job = self.server.store.get(str(UUID(job_id)))
+            except ValueError:
+                job = None
+            if job:
+                self.respond(200, job)
+                return
+        self.respond(404, {'error': 'Not found'})
+
+    def do_POST(self):
+        if not self.valid_host():
+            return
+        if urlsplit(self.path).path != TESTS_URL:
+            self.respond(404, {'error': 'Not found'})
+            return
+        if self.headers.get_content_type() != 'application/json':
+            self.respond(415, {'error': 'Expected application/json'})
+            return
+        sizes = self.headers.get_all('Content-Length', [])
+        if (self.headers.get('Transfer-Encoding') or len(sizes) != 1
+                or not sizes[0].isascii() or not sizes[0].isdecimal() or len(sizes[0]) > 10):
+            self.respond(400, {'error': 'Expected a valid Content-Length'})
+            return
+        size = int(sizes[0])
+        if size > 8192:
+            self.respond(413, {'error': 'Maximum request size is 8192 bytes'})
+            return
+        try:
+            payload = json.loads(self.rfile.read(size))
+            instance, exam, options = submission(payload, self.server.cases)
+        except (ValueError, RecursionError) as error:
+            self.respond(400, {'error': str(error)})
+            return
+        job_id = self.server.store.submit(instance, exam, options)
+        location = f'{TESTS_URL}/{job_id}'
+        self.server.wakeup.set()
+        self.respond(202, {'id': job_id, 'url': location, 'state': 'queued'}, location)
+
+
+def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, notify_wakeup,
+             runner=run_attempt):
+    active = {}
+    retry_at = 0
+    with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+        try:
+            while not stopping.is_set():
+                wakeup.clear()
+                for slot, (job, future) in list(active.items()):
+                    if not future.done():
+                        continue
+                    try:
+                        result = future.result()
+                    except BuildUnavailable as error:
+                        store.requeue(job['id'])
+                        retry_at = time.monotonic() + 10
+                        LOG.warning('%s. Dispatch will retry in 10 s', error)
+                    except Interrupted:
+                        store.requeue(job['id'], staged=True)
+                    else:
+                        store.finish(job, result)
+                        LOG.info('finished id=%s attempt=%s outcome=%s status=%s',
+                                 job['id'], job['attempts'], result['outcome'], result['solver']['status'])
+                        if job['source'] == 'api':
+                            notify_wakeup.set()
+                    del active[slot]
+                if time.monotonic() >= retry_at:
+                    for slot, cpus in enumerate(slots):
+                        if slot in active or stopping.is_set():
+                            continue
+                        job = store.claim()
+                        if job is None:
+                            break
+                        case = cases.get((job['instance'], job['exam']))
+                        future = pool.submit(runner, job, case, root, cpus, state, environment, stopping)
+                        active[slot] = job, future
+                        future.add_done_callback(lambda _: wakeup.set())
+                wakeup.wait(max(0, retry_at - time.monotonic()) if retry_at > time.monotonic() else 30)
+        finally:
+            stopping.set()
+            # Completions racing a clean stop still belong to this attempt.
+            for job, future in active.values():
+                try:
+                    result = future.result()
+                except BuildUnavailable:
+                    store.requeue(job['id'])
+                except Interrupted:
+                    store.requeue(job['id'], staged=True)
+                except Exception:
+                    LOG.exception('attempt stopped with an error id=%s', job['id'])
+                    store.requeue(job['id'], staged=True)
+                else:
+                    store.finish(job, result)
+
+
+def notify(store, base_url, stopping, wakeup):
+    while not stopping.is_set():
+        wakeup.clear()
+        for row in store.pending_notifications():
+            if stopping.is_set():
+                return
+            outcome = json.loads(row['result'])['outcome']
+            body = (f"{row['instance']} · {row['exam']} · {LABELS[outcome]}\n"
+                    f"{base_url}{TESTS_URL}/{row['id']}\nVous pouvez prévenir Codex.")
+            try:
+                subprocess.run([
+                    'busctl', '--user', '--timeout=3s', '--auto-start=no', 'call',
+                    'org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                    'org.freedesktop.Notifications', 'Notify', 'susssasa{sv}i',
+                    'mcc-bench', '0', '', 'Essai MCC terminé', body, '0', '0', '-1',
+                ], capture_output=True, text=True, check=True, timeout=4)
+            except (OSError, subprocess.SubprocessError) as error:
+                LOG.debug('GNOME notification pending for %s: %s', row['id'], error)
+                break
+            store.notification_sent(row['id'])
+        if not stopping.is_set():
+            wakeup.wait(60)
+
+
+def converter_environment(state, *, prepare=False):
+    lock_path = DATA / 'converters.json'
+    lock = read(lock_path)
+    parent = state / 'converters'
+    destination = parent / sha(lock_path)
+    frozen = {'MCC_SPOT': destination / 'spot/bin/ltl2tgba',
+              'MCC_UNFOLDER': destination / 'mcc-unfold'}
+    env = {key: value for key, value in os.environ.items()
+           if key not in (*DIAGNOSTICS, *frozen)}
+    if prepare and not destination.exists():
+        sources = pinned_converters(lock, os.environ, local_paths=CONVERTERS)
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='install-', dir=parent) as temporary:
+            staging = Path(temporary) / 'runtime'
+            spot = Path(sources['MCC_SPOT'])
+            (staging / 'spot/bin').mkdir(parents=True)
+            library_dir = staging / 'spot/lib'
+            library_dir.mkdir()
+            shutil.copy2(spot, staging / 'spot/bin/ltl2tgba')
+            for name in lock['spot']['libraries']:
+                shutil.copy2(spot.parent.parent / 'lib' / name, library_dir / name)
+                (library_dir / name.rsplit('.', 2)[0]).symlink_to(name)
+            if 'MCC_UNFOLDER' in sources:
+                shutil.copy2(sources['MCC_UNFOLDER'], staging / 'mcc-unfold')
+            pinned_converters(lock, env, local_paths={
+                key: staging / path.relative_to(destination) for key, path in frozen.items()
+            })
+            staging.rename(destination)
+    if not frozen['MCC_SPOT'].is_file():
+        raise ValueError('Missing installed Spot converter. Run scripts/install_mcc_bench.sh')
+    env.update(pinned_converters(lock, {**env, **{key: str(path) for key, path in frozen.items()}}))
+    spot_lib = str(frozen['MCC_SPOT'].parent.parent / 'lib')
+    env['LD_LIBRARY_PATH'] = os.pathsep.join(filter(None, (spot_lib, env.get('LD_LIBRARY_PATH'))))
+    return env
+
+
+def serve(state, port):
+    with (state / 'service.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        cpus = cpu_slots()
+        root = delegated_root()
+        environment = converter_environment(state)
+        catalogue = read(DATA / 'catalogue.json')
+        if catalogue['edition'] != 2026:
+            raise ValueError('mcc-bench requires the 2026 MCC catalogue')
+        cases = {(case['instance'], case['exam']): case for case in panel(catalogue)}
+        store = Store(state / 'queue.sqlite3', cases.values())
+        shutil.rmtree(state / 'scratch', ignore_errors=True)
+        (state / 'scratch').mkdir()
+        stopping, wakeup, notify_wakeup = threading.Event(), threading.Event(), threading.Event()
+
+        def stop(_signal, _frame):
+            stopping.set()
+            wakeup.set()
+            notify_wakeup.set()
+
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+        with HttpServer(port, store, cases, wakeup) as server:
+            address = f'http://127.0.0.1:{server.server_port}'
+            web = threading.Thread(target=server.serve_forever, name='http')
+            notifications = threading.Thread(
+                target=notify, args=(store, address, stopping, notify_wakeup), name='gnome')
+            web.start()
+            notifications.start()
+            LOG.info('listening at %s for %d MCC 2026 cases with CPU slots %s', address, len(cases), cpus)
+            try:
+                dispatch(store, cases, state, root, cpus, environment, stopping, wakeup, notify_wakeup)
+            finally:
+                stop(None, None)
+                server.shutdown()
+                web.join()
+                notifications.join()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    default_state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'mcc-bench'
+    parser.add_argument('--state', type=Path, default=default_state)
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--prepare', action='store_true', help='validate inputs and install pinned converters')
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
+    state = args.state.resolve()
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if args.prepare:
+        cpu_slots()
+        if not BINARY.is_file() or not os.access(BINARY, os.X_OK):
+            parser.error(f'Build the depot executable first: {BINARY}')
+        receipt = DATA / 'corpus/2026/receipt.json'
+        if not receipt.is_file():
+            parser.error('MCC 2026 corpus is missing')
+        environment = converter_environment(state, prepare=True)
+        subprocess.run([str(BINARY), '--inspect-config', 'model.pnml'], cwd=PROJECT,
+                       env=environment, check=True, stdout=subprocess.DEVNULL, timeout=10)
+        subprocess.run([environment['MCC_SPOT'], '--version'], env=environment,
+                       check=True, stdout=subprocess.DEVNULL, timeout=10)
+    else:
+        serve(state, args.port)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+        raise SystemExit(f'mcc-bench: {error}') from error
