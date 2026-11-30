@@ -633,6 +633,37 @@ CAMLprim value caml_robdd_and_exists_bounded(value va,value vb,value vvars,value
   CAMLreturn(some);
 }
 
+CAMLprim value caml_robdd_and_exists_flip(value va,value vb,value vvars,value vmoves) {
+  CAMLparam4(va,vb,vvars,vmoves); CAMLlocal1(out);
+  COUNT_EXTERNAL_CALL();
+  mlsize_t n=Wosize_val(vvars), moves=Wosize_val(vmoves);
+  if(Handle(va)->version!=7 || Handle(vb)->version!=7 || n>256 || moves>256)
+    caml_invalid_argument("C68MT AndExistsFlip operands");
+  int indices[256];
+  unsigned char quantified[256]={0};
+  uint64_t flip[4]={0};
+  for(mlsize_t i=0;i<n;i++) {
+    intnat index=Long_val(Field(vvars,i));
+    if(index<0 || index>255 || (i && indices[i-1]>=index))
+      caml_invalid_argument("C68MT AndExistsFlip indices");
+    indices[i]=(int)index; quantified[index]=1;
+  }
+  for(mlsize_t i=0;i<moves;i++) {
+    intnat index=Long_val(Field(vmoves,i));
+    if(index<0 || index>255 || !quantified[index^1])
+      caml_invalid_argument("C68MT AndExistsFlip moves");
+    flip[index/64]|=UINT64_C(1)<<(index%64);
+  }
+  out=empty_handle(7);
+  const void *a=Handle(va)->node,*b=Handle(vb)->node;
+  caml_enter_blocking_section();
+  void *result=backend_68mt_exists_flip(a,b,indices,n,flip);
+  caml_leave_blocking_section();
+  if(!result) caml_raise_out_of_memory();
+  Handle(out)->node=result; ++live_handles;
+  CAMLreturn(out);
+}
+
 CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) {
   CAMLparam4(vv, va, vb, vvars); CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();

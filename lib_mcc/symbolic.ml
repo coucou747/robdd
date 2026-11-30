@@ -610,8 +610,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let full_relation model e=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
-    let pairs=Array.to_list model.fields |> List.concat_map(fun fld->List.combine (Array.to_list fld.next) (Array.to_list fld.current)) in
-    rename_variables (VarsMap.from_list pairs) (and_exists (VarsSet.from_list model.vars) states relation)
+    let pairs=Array.to_list model.fields |> List.concat_map field_pairs in
+    let _,leave_target=renamings pairs in
+    and_exists_flip (VarsSet.from_list model.vars) leave_target states relation
   let full_preimage model relation states =
     let pairs=Array.to_list model.fields |> List.concat_map(fun fld->List.combine (Array.to_list fld.current) (Array.to_list fld.next)) in
     and_exists (VarsSet.from_list(List.map snd pairs)) relation (rename_variables (VarsMap.from_list pairs) states)
@@ -628,16 +629,15 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       (* Guards read old values. Project every written source bit before
          installing the constant outputs in the stable frame. *)
       let framed=remap update.movement.enter_source (without_overflow ()) in
-      let projected=and_exists update.project_source framed (Lazy.force event.relation) in
-      update.fixed_values &&& remap update.movement.leave_target projected
+      update.fixed_values &&& and_exists_flip update.project_source update.movement.leave_target
+        framed (Lazy.force event.relation)
     | Local_relation movement->
     if model.config.relation="partitioned" then full_image model (full_relation model event) states else
     let states=match model.reduction with
       | None->states
       | Some _->without_overflow () in
     let states=remap movement.enter_source states in
-    let out=and_exists movement.source states (Lazy.force event.relation) in
-    remap movement.leave_target out
+    and_exists_flip movement.source movement.leave_target states (Lazy.force event.relation)
   let preimage ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
     match source,event.update with
@@ -649,7 +649,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let target=and_exists update.project_target states update.fixed_values in
       let target=remap update.movement.enter_target target in
       let filtered=target &&& remap update.movement.enter_source guard in
-      remap update.movement.leave_source (and_exists update.movement.target (Lazy.force event.relation) filtered)
+      and_exists_flip update.movement.target update.movement.leave_source (Lazy.force event.relation) filtered
     | Some source,Simple update->
       let condition=source &&& update.condition in
       if equals condition f then f else
@@ -659,12 +659,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if equals guard f then f else
       let target=remap movement.enter_target states in
       let filtered=target &&& remap movement.enter_source guard in
-      remap movement.leave_source (and_exists movement.target (Lazy.force event.relation) filtered)
+      and_exists_flip movement.target movement.leave_source (Lazy.force event.relation) filtered
     | _,Simple update->pre_simple states update
     | _,Local_relation movement->
     if model.config.relation="partitioned" then full_preimage model (full_relation model event) states else
-    let in_frame=and_exists movement.target (Lazy.force event.relation) (remap movement.enter_target states) in
-    let predecessors=remap movement.leave_source in_frame in
+    let predecessors=and_exists_flip movement.target movement.leave_source (Lazy.force event.relation)
+      (remap movement.enter_target states) in
     match model.reduction with
     | None->predecessors
     | Some _->predecessors &&& event.guard &&& not' event.overflow
@@ -741,8 +741,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         measure_bfs profile (fun p->p.rename) (fun()->remap movement.leave_target states) in
       let successors=grouped ~combine model.config.group (fun (movement,relation)->
         model.metrics.images<-model.metrics.images+1;
-        let image=measure_bfs profile (fun p->p.and_exists) (fun()->and_exists movement.source states relation) in
-        let out=if shared_frame then image else rename movement image in
+        let out=measure_bfs profile (fun p->p.and_exists) (fun()->
+          if shared_frame then and_exists movement.source states relation
+          else and_exists_flip movement.source movement.leave_target states relation) in
         observe model out;out) partitions in
       (* A common target frame makes renaming distribute over the union. *)
       (match partitions with

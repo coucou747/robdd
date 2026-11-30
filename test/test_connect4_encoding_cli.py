@@ -56,5 +56,5 @@ assert '(état courant vers suivant)' not in partitioned
 assert len(re.findall(r'^Nœuds du pli \d+ :', partitioned, re.M)) == 7
 assert 'Nœuds NEGAMAX' in partitioned
 assert 'Temps par opération ROBDD' in partitioned
-for operation in ('AND', 'OR', 'AndExists', 'count', 'count_nodes'):
+for operation in ('AND', 'OR', 'AndExistsFlip', 'count', 'count_nodes'):
     assert re.search(r'^\s*'+operation+r'\s+\d+\s+\d+\.\d+\s+\d+\.\d+%', partitioned, re.M)

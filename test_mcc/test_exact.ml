@@ -17,6 +17,30 @@ module Test(B:Robdds.Intf.S with type var=int)=struct
   let total=ref 0 in B.iter(fun _->incr total) vars f;
   assert(B.count_exact vars f=string_of_int !total)
 end
+module Flip(B:Robdds.Intf.S with type var=int)=struct
+ let () =
+   let open B in
+   let check quantified moves left right =
+     let vars=VarsSet.from_list quantified and map=VarsMap.from_list moves in
+     let expected=rename_variables map (and_exists vars left right) in
+     assert(equals expected (and_exists_flip vars map left right));
+     assert(equals expected (and_exists_flip vars map right left)) in
+   let input=not' ((asserttrue 1 &&& assertfalse 3) ||| asserttrue 4) in
+   let guard=asserttrue 0 ||| asserttrue 3 in
+   check [0;2;5] [1,0;3,2;4,5] input guard;
+   check [1;3] [0,1;2,3] guard input;
+   let left=conj (List.init 16 (fun i -> equal_var (2*i) (2*i+1))) in
+   let right=disj (List.init 16 (fun i -> asserttrue (2*i))) in
+   let evens=List.init 16 (fun i -> 2*i) in
+   let moves=List.map (fun even -> even+1,even) evens in
+   check evens moves left right;
+   check evens (List.tl moves) left right;
+   check evens moves left (not' right);
+   check [0;2] [1,0;3,2;4,5] input guard;
+   check [6] [4,2] (asserttrue 4 &&& equal_var 6 2) t;
+   check [] [1,0;3,2] input t;
+   check [2] [] left right
+end
 module A=Test(Robdds.Plain.Make(V))
 module C=Test(Robdds.Complemented.Make(V))
 module T=Test(Robdds.Table.Make(V))
@@ -26,6 +50,8 @@ module C66=Test(Robdds.C66.Make(V))
 module C67=Test(Robdds.C67.Make(V))
 module C68=Test(Robdds.C68.Make(V))
 module MT=Test(Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(V))
+module Table_flip=Flip(Robdds.Table.Make(V))
+module Native_flip=Flip(Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(V))
 let ()=print_endline "Exact counts across OCaml and native backends passed"
 
 module Native=Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(V)

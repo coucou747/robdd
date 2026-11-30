@@ -56,12 +56,15 @@ type statistics = {
 let stats () =
   let a = C_native.c68mt_stats () in
   let segment_count=Int64.to_int a.(14) and worker_count=Int64.to_int a.(13) in
-  let details=16+segment_count*43+worker_count*2+6 in
-  assert(a.(details)=3L);
+  let cache_count=4 in
+  let segment_width=16+cache_count*9 and lock_width=(cache_count+1)*3 in
+  let tail=16+segment_count*segment_width+worker_count*2 in
+  let details=tail+6 in
+  assert(a.(details)=4L);
   let locks=details+2 in
-  let activities=locks+segment_count*12 in
+  let activities=locks+segment_count*lock_width in
   let contexts=activities+(worker_count+1)*13 in
-  let placement=contexts+8 in
+  let placement=contexts+(cache_count-1)*4 in
   let activity lane =
     let p=activities+lane*13 in
     { work={and_calls=a.(p); and_exists_calls=a.(p+1); make_calls=a.(p+2);
@@ -73,22 +76,21 @@ let stats () =
     let p = 16 + i * 16 in
     { make_calls=a.(p); unique_hits=a.(p+1); insertions=a.(p+2); live_nodes=a.(p+3);
       probes=a.(p+4); max_probe=a.(p+5); lock_wait_ns=a.(p+6);
-      unique_lock_wait_ns=a.(locks+i*12); unique_lock_contentions=a.(locks+i*12+1);
-      unique_max_lock_wait_ns=a.(locks+i*12+2);
+      unique_lock_wait_ns=a.(locks+i*lock_width); unique_lock_contentions=a.(locks+i*lock_width+1);
+      unique_max_lock_wait_ns=a.(locks+i*lock_width+2);
       hits_new=a.(p+7); hits_old=a.(p+8); misses=a.(p+9); promotions=a.(p+10);
       rotations=a.(p+11); evictions=a.(p+12); new_entries=a.(p+13);
       old_entries=a.(p+14); cache_bytes=a.(p+15);
-      caches=Array.init 3 (fun c ->
-        let p=16 + Int64.to_int a.(14)*16 + Int64.to_int a.(13)*2 + (i*3+c)*9 in
-        let lock=locks+i*12+(c+1)*3 in
+      caches=Array.init cache_count (fun c ->
+        let p=16+segment_count*16+worker_count*2+(i*cache_count+c)*9 in
+        let lock=locks+i*lock_width+(c+1)*3 in
         { lock_wait_ns=a.(lock); lock_contentions=a.(lock+1); max_lock_wait_ns=a.(lock+2);
           hits_new=a.(p); hits_old=a.(p+1); misses=a.(p+2); promotions=a.(p+3);
           rotations=a.(p+4); evictions=a.(p+5); new_entries=a.(p+6); old_entries=a.(p+7); bytes=a.(p+8) }) }) in
-  let tail=16 + Array.length segments*43 + Int64.to_int a.(13)*2 in
   { socket_id=Int64.to_int a.(placement); socket_physical_cores=Int64.to_int a.(placement+1);
     socket_logical_cpus=Int64.to_int a.(placement+2);
     metrics_enabled=a.(details+1)<>0L; caller_activity=activity 0;
-    context_stats=Array.init 2 (fun i -> let p=contexts+i*4 in
+    context_stats=Array.init (cache_count-1) (fun i -> let p=contexts+i*4 in
       { comparisons=a.(p); changes=a.(p+1); cleared_entries=a.(p+2); clear_ns=a.(p+3) });
     slabs=a.(tail); free_slots=a.(tail+1); free_slot_bytes=a.(tail+2); node_bytes=a.(tail+3);
     recovery_pause_ns=a.(tail+4); recovery_wait_ns=a.(tail+5);

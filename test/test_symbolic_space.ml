@@ -78,4 +78,5 @@ end
 module Plain=Test(Robdds.Plain.Make)
 module Table=Test(Robdds.Table.Make)
 module C68=Test(Robdds.C68.Make)
-let ()=Plain.run ();Table.run ();C68.run ()
+module C68MT=Test(Robdds.C68MT.Make(struct let workers=1 let segments=16 end))
+let ()=Plain.run ();Table.run ();C68.run ();C68MT.run ()

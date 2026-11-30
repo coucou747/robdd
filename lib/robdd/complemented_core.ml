@@ -347,13 +347,28 @@ module Make (Var : Intf.Variable) = struct
           end
     in iter t.not [] vars t.t
 
-  let and_exists vars a b =
-    if VarsSet.is_empty vars then a &&& b
+  exception Flip_order
+
+  let project_conjunction vars map a b =
+    if VarsSet.is_empty vars && VarsMap.is_empty map then a &&& b
     else begin
-      let last = VarsSet.max_elt vars in
+      let last = match VarsSet.max_elt_opt vars, VarsMap.max_binding_opt map with
+        | Some v, Some (w, _) -> if Var.compare v w > 0 then v else w
+        | Some v, None | None, Some (v, _) -> v
+        | None, None -> assert false in
       let projected = Hashtbl.create hashtbl_size in
       let boolean = Hashtbl.create hashtbl_size in
       let reduce_or a b = not' (op boolean (not a.not) (not b.not) a.t b.t) in
+      let link =
+        if VarsMap.is_empty map then linkt else
+        fun va yes no ->
+          let target=Option.value ~default:va (VarsMap.find_opt va map) in
+          let ordered child = match child.t with
+            | True -> true
+            | Tree(_,v,_,_,_) -> Var.compare target v < 0 in
+          if equals yes no then yes
+          else if ordered yes && ordered no then linkt target yes no
+          else raise Flip_order in
       let rec visit na nb a b =
         match a,b with
         | True, _ when na -> f
@@ -383,7 +398,7 @@ module Make (Var : Intf.Variable) = struct
                 if quantified && equals yes t then t
                 else
                   let no=visit nan nbn an bn in
-                  if quantified then reduce_or yes no else linkt va yes no in
+                  if quantified then reduce_or yes no else link va yes no in
               Hashtbl.add projected key result;
               result
       in
@@ -391,6 +406,14 @@ module Make (Var : Intf.Variable) = struct
          the key because existential quantification does not commute with NOT. *)
       visit a.not b.not a.t b.t
     end
+
+  let and_exists vars a b = project_conjunction vars VarsMap.empty a b
+
+  let and_exists_flip vars map a b =
+    try project_conjunction vars map a b with Flip_order ->
+      (* An intermediate branch can still contain a variable that disappears
+         when quantification merges the branches. Rename the final support. *)
+      rename_variables map (and_exists vars a b)
 
 end
 

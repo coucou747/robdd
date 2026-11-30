@@ -41,7 +41,7 @@ let test () =
   assert(count [2;3;250;255] renamed = count vars root);
   let before=Robdds.C68MT.stats () in
   assert(before.node_bytes=32L);
-  assert(Array.for_all (fun (s:Robdds.C68MT.segment_stats) -> Array.length s.caches=3) before.segments);
+  assert(Array.for_all (fun (s:Robdds.C68MT.segment_stats) -> Array.length s.caches=4) before.segments);
   Robdds.C68MT.collect(); check root reference;
   for i=0 to 29 do
     let selected=if i mod 2=0 then [0;250] else [1;255] in
@@ -86,8 +86,32 @@ let bounded_and_exists () =
   assert(equals bounded expected);
   assert(equals (and_exists middle left right) expected)
 
+let fused_and_exists () =
+  let open B in
+  let pairs=List.init 24 (fun i -> 2*i,2*i+1) in
+  let left=conj (List.map (fun (a,b) -> equal_var a b) pairs) in
+  let right=disj (List.map (fun (a,_) -> asserttrue a) pairs) in
+  let vars=VarsSet.from_list (List.map fst pairs) in
+  let map=VarsMap.from_list (List.map (fun (a,b) -> b,a) pairs) in
+  let expected=rename_variables map (and_exists vars left right) in
+  let operations=Robdds.C_stats.external_calls () in
+  let actual=and_exists_flip vars map left right in
+  assert(Robdds.C_stats.external_calls ()-operations=1);
+  assert(equals actual expected);
+  let context ()=(Robdds.C68MT.stats ()).context_stats.(2) in
+  let before=context () in
+  ignore(and_exists vars left right);
+  assert(equals actual (and_exists_flip vars map right left));
+  let after=context () in
+  assert(after.comparisons=Int64.succ before.comparisons && after.changes=before.changes);
+  let reduced_map=VarsMap.remove 1 map in
+  let expected=rename_variables reduced_map (and_exists vars left right) in
+  assert(equals expected (and_exists_flip vars reduced_map left right));
+  assert((context ()).changes=Int64.succ after.changes)
+
 let () =
   bounded_and_exists ();
+  fused_and_exists ();
   native_transforms ();
   test ();
   let worker=Domain.spawn test in test (); Domain.join worker;

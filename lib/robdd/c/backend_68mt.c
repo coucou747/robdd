@@ -88,14 +88,16 @@ static mt_bdd mt_run(struct mt_task *t) {
   mt_run_tasks(t,1); atomic_fetch_add(&mt.operations,1); return t->result;
 }
 struct mt_job { struct mt_context ctx; struct mt_task task; };
-static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t n,int op,unsigned work) {
+static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t n,
+                              int op,unsigned work,const uint64_t *flip) {
   mt_enter();
   mt_bdd left=*(const mt_bdd *)a,right=*(const mt_bdd *)b;
   if(op==2) { left=mt_not(left); right=mt_not(right); }
   unsigned va=left.i==binary ? robdd_var(left.r.binary) : 5, vb=right.i==binary ? robdd_var(right.r.binary) : 5;
   struct mt_context ctx; mt_context_init(&ctx,vars,n);
+  mt_context_flip(&ctx,flip);
   ctx.limited=work!=0; atomic_store(&ctx.remaining,work);
-  if(op==1) mt_cache_context_prepare(1,&ctx);
+  if(op==MT_CACHE_EXISTS || op==MT_CACHE_EXISTS_FLIP) mt_cache_context_prepare(op,&ctx);
   unsigned actual_op=op==2 ? 0 : (unsigned)op;
   struct mt_key key; mt_bdd out; int failed;
   if(mt_apply_ready(left,right,&actual_op,&ctx,&key,&out)) {
@@ -107,6 +109,7 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
     struct mt_job *job=mt_alloc(sizeof(*job));
     if(!job) { mt_leave(); return NULL; }
     mt_context_init(&job->ctx,vars,n);
+    mt_context_flip(&job->ctx,flip);
     job->ctx.limited=work!=0; atomic_store(&job->ctx.remaining,work);
     job->task=(struct mt_task){.a=left,.b=right,.op=actual_op,.ctx=&job->ctx};
     out=mt_run(&job->task); failed=atomic_load(&job->ctx.failed); mt_free(job);
@@ -116,15 +119,22 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
   if(!failed) boxed=mt_box(out); else mt_unpin(out);
   mt_leave(); return boxed;
 }
-static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0,0); }
-static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2,0); }
+static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0,0,NULL); }
+static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2,0,NULL); }
 void *backend_68mt_bounded_exists(const void *a,const void *b,const int *vars,size_t n,unsigned work) {
-  if(work && !n) return mt_binary_native(a,b,NULL,0,0,work);
+  if(work && !n) return mt_binary_native(a,b,NULL,0,0,work,NULL);
   /* One external AndExists at a time; its workers never take this lock.
      Waiting outside mt_enter also keeps blocked callers out of the GC world. */
   pthread_mutex_lock(&mt.cache_context[0].entry_lock);
-  void *out=mt_binary_native(a,b,vars,n,1,work);
+  void *out=mt_binary_native(a,b,vars,n,MT_CACHE_EXISTS,work,NULL);
   pthread_mutex_unlock(&mt.cache_context[0].entry_lock); return out;
+}
+void *backend_68mt_exists_flip(const void *a,const void *b,const int *vars,size_t n,
+                               const uint64_t *flip) {
+  struct mt_cache_context *context=&mt.cache_context[MT_CACHE_EXISTS_FLIP-1];
+  pthread_mutex_lock(&context->entry_lock);
+  void *out=mt_binary_native(a,b,vars,n,MT_CACHE_EXISTS_FLIP,0,flip);
+  pthread_mutex_unlock(&context->entry_lock); return out;
 }
 static void *mt_exists_native(const void *a,const void *b,const int *vars,size_t n) {
   return backend_68mt_bounded_exists(a,b,vars,n,0);
@@ -667,8 +677,9 @@ void backend_68mt_collect(void) {
 /* Stable snapshot layout: header followed by 16 counters per segment. */
 size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
   pthread_mutex_lock(&mt.init_lock);
-  size_t n=16+(size_t)mt.segments*16+(size_t)mt.workers*2+(size_t)mt.segments*3*9+6
-    +2+(size_t)mt.segments*12+((size_t)mt.workers+1)*(MT_METRIC_COUNT+2)+8+3+2*mt.workers;
+  size_t n=16+(size_t)mt.segments*16+(size_t)mt.workers*2+(size_t)mt.segments*MT_CACHE_COUNT*9+6
+    +2+(size_t)mt.segments*(1+MT_CACHE_COUNT)*3+((size_t)mt.workers+1)*(MT_METRIC_COUNT+2)
+    +4*(MT_CACHE_COUNT-1)+3+2*mt.workers;
   if(!out || capacity<n) { pthread_mutex_unlock(&mt.init_lock); return n; }
   mt_enter(); pthread_mutex_lock(&mt.world_lock);
   /* Snapshot is a short stop-the-world pause, without purging caches. */
@@ -686,7 +697,7 @@ size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
     p[0]=s->make_calls; p[1]=s->unique_hits; p[2]=s->inserts; p[3]=s->unique.count;
     p[4]=s->probes; p[5]=s->max_probe; p[6]=s->wait_ns;
     for(unsigned k=7;k<16;k++) p[k]=0;
-    for(unsigned c=0;c<3;c++) {
+    for(unsigned c=0;c<MT_CACHE_COUNT;c++) {
       struct mt_cache *cache=&s->cache[c];
       p[6]+=cache->wait_ns; p[7]+=cache->hits_new; p[8]+=cache->hits_old;
       p[9]+=cache->misses; p[10]+=cache->promotions; p[11]+=cache->rotations; p[12]+=cache->evictions;
@@ -700,14 +711,14 @@ size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
     out[16+mt.segments*16+i*2+1]=mt.worker_stats[i].cpu_ns;
   }
   size_t base=16+(size_t)mt.segments*16+(size_t)mt.workers*2;
-  for(unsigned i=0;i<mt.segments;i++) for(unsigned c=0;c<3;c++) {
-    struct mt_cache *cache=&mt.shards[i].cache[c]; uint64_t *p=out+base+(i*3+c)*9;
+  for(unsigned i=0;i<mt.segments;i++) for(unsigned c=0;c<MT_CACHE_COUNT;c++) {
+    struct mt_cache *cache=&mt.shards[i].cache[c]; uint64_t *p=out+base+(i*MT_CACHE_COUNT+c)*9;
     p[0]=cache->hits_new; p[1]=cache->hits_old; p[2]=cache->misses;
     p[3]=cache->promotions; p[4]=cache->rotations; p[5]=cache->evictions;
     p[6]=cache->recent.count; p[7]=cache->old.count;
     p[8]=(cache->recent.cap+cache->old.cap)*sizeof(struct mt_entry);
   }
-  base+=(size_t)mt.segments*3*9;
+  base+=(size_t)mt.segments*MT_CACHE_COUNT*9;
   out[base]=out[base+1]=0;
   for(struct mt_slab *slab=mt.slabs;slab;slab=slab->next) {
     ++out[base];
@@ -715,11 +726,11 @@ size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
   }
   out[base+2]=out[base+1]*sizeof(struct robdd_s); out[base+3]=sizeof(struct robdd_s);
   out[base+4]=mt.recovery_pause_ns; out[base+5]=mt.recovery_wait_ns;
-  base+=6; out[base++]=3; out[base++]=mt.metrics_enabled;
+  base+=6; out[base++]=4; out[base++]=mt.metrics_enabled;
   for(unsigned i=0;i<mt.segments;i++) {
     struct mt_shard *shard=&mt.shards[i];
     out[base++]=shard->wait_ns; out[base++]=shard->lock_contentions; out[base++]=shard->max_wait_ns;
-    for(unsigned op=0;op<3;op++) {
+    for(unsigned op=0;op<MT_CACHE_COUNT;op++) {
       struct mt_cache *cache=&shard->cache[op];
       out[base++]=cache->wait_ns; out[base++]=cache->lock_contentions; out[base++]=cache->max_wait_ns;
     }
@@ -735,7 +746,7 @@ size_t backend_68mt_stats(uint64_t *out,size_t capacity) {
     out[base++]=activity ? activity->pool_wait_ns+(activity->pool_wait_started ? snapshot_now-activity->pool_wait_started : 0) : 0;
   }
   pthread_mutex_unlock(&mt.pool_lock);
-  for(unsigned op=0;op<2;op++) {
+  for(unsigned op=0;op<MT_CACHE_COUNT-1;op++) {
     struct mt_cache_context *context=&mt.cache_context[op];
     out[base++]=context->comparisons; out[base++]=context->changes;
     out[base++]=context->cleared_entries; out[base++]=context->clear_ns;

@@ -250,7 +250,7 @@ static void profile_tick68(int multi,int hit) { (void)multi; (void)hit; }
 static int findInCacheAnd(robdd *out,const struct mt_key *key,uint64_t hash) { return mt_cache_find_hashed(key,hash,out); }
 static void and_insert68(const struct mt_key *key,uint64_t hash,robdd out) { mt_cache_insert_hashed(key,hash,out); }
 static inline robdd and_(robdd,robdd);
-static robdd and_exists_rec68(robdd,robdd);
+static robdd and_exists_rec68(robdd,robdd,unsigned);
 static void mt_pair(robdd ta,robdd tb,robdd fa,robdd fb,unsigned var,unsigned op,robdd *t,robdd *f);
 /* Count expanded cache misses, including ANDs performed by abstraction.
    All workers in an operation share the same remaining work. */
@@ -378,30 +378,34 @@ static robdd or(robdd a, robdd b){
   return not(and(not(a), not(b)));
 }
 
-static int and_exists_quantified68(int var) { return mt_selected(mt_current_context,var); }
 /* Quantify table bits by ORing co-factors, then repeating the merged half. */
-static uint64_t and_exists_table68(uint64_t value) {
+static uint64_t and_exists_table68(uint64_t value,struct mt_context *ctx,unsigned op) {
   for (int var = 0; var < 6; ++var) {
-    if (and_exists_quantified68(var)) {
+    if (mt_selected(ctx,var)) {
       unsigned shift = 1u << var;
       uint64_t mask = UINT64_MAX / ((UINT64_C(1) << shift) + 1);
       uint64_t merged = (value | (value >> shift)) & mask;
       value = merged | (merged << shift);
     }
   }
+  if(op==MT_CACHE_EXISTS_FLIP) {
+    unsigned moves=(unsigned)ctx->flip[0]&63u;
+    value=mt_swap_table_pairs(value,(moves|(moves>>1))&0x15u);
+  }
   return value;
 }
-static robdd and_exists_body68(robdd a, robdd b) {
+static robdd and_exists_body68(robdd a,robdd b,unsigned op) {
   mt_metric_add(MT_AE_CALLS,1);
   if (allocation_failed68) return false;
   if ((a.i == table && !a.r.table) || (b.i == table && !b.r.table)) return false;
-  if (a.i == table && b.i == table) return robdd_of_table(and_exists_table68(a.r.table & b.r.table));
+  struct mt_context *ctx=mt_current_context;
+  if (a.i == table && b.i == table) return robdd_of_table(and_exists_table68(a.r.table & b.r.table,ctx,op));
   if (a.i == binary && b.i == binary && a.r.binary == b.r.binary && a.not != b.not) return false;
   int va = a.i == table ? 5 : robdd_var(a.r.binary);
   int vb = b.i == table ? 5 : robdd_var(b.r.binary);
   int var = va > vb ? va : vb;
-  if (!mt_current_context->below[var]) return and_(a, b);
-  struct mt_key key=mt_key_make(a,b,1); uint64_t hash=mt_key_hash(&key);
+  if (!ctx->below[var]) return and_(a, b);
+  struct mt_key key=mt_key_make(a,b,op); uint64_t hash=mt_key_hash(&key);
   robdd out;
   if (mt_cache_find_hashed(&key,hash,&out)) return out;
   if (!mt_binary_step(mt_current_context)) return false;
@@ -415,14 +419,15 @@ static robdd and_exists_body68(robdd a, robdd b) {
     tb = robdd_high(b.r.binary); fb = robdd_low(b.r.binary);
     if (b.not) { tb = not(tb); fb = not(fb); }
   }
-  robdd t,f; mt_pair(ta,tb,fa,fb,var,1,&t,&f);
-  out = and_exists_quantified68(var) ? or(t, f) : make(var, t, f);
+  robdd t,f; mt_pair(ta,tb,fa,fb,var,op,&t,&f);
+  out = mt_selected(ctx,var) ? or(t,f)
+    : make(var^(op==MT_CACHE_EXISTS_FLIP && mt_flip_selected(ctx,var)),t,f);
   release(t); release(f);
   mt_cache_insert_hashed(&key,hash,out);
   return out;
 }
-static robdd and_exists_rec68(robdd a,robdd b) {
-  ++mt_current_depth; robdd out=and_exists_body68(a,b); --mt_current_depth; return out;
+static robdd and_exists_rec68(robdd a,robdd b,unsigned op) {
+  ++mt_current_depth; robdd out=and_exists_body68(a,b,op); --mt_current_depth; return out;
 }
 /* Resolve inexpensive cases before paying for a task. This is shared by the
    public entry point and recursion, including the preflight of a forked child. */
@@ -432,17 +437,14 @@ static int mt_apply_ready(mt_bdd a,mt_bdd b,unsigned *op,struct mt_context *ctx,
   if(atomic_load(&ctx->failed)) { *out=mt_table(0); return 1; }
   if(a.i==table && b.i==table) {
     uint64_t bits=a.r.table&b.r.table;
-    if(*op==1) for(unsigned v=0;v<6;v++) if(mt_selected(ctx,v)) {
-      unsigned shift=1u<<v; uint64_t mask=UINT64_MAX/((UINT64_C(1)<<shift)+1);
-      uint64_t merged=(bits|(bits>>shift))&mask; bits=merged|(merged<<shift);
-    }
+    if(*op) bits=and_exists_table68(bits,ctx,*op);
     *out=mt_table(bits); return 1;
   }
   if((a.i==table && !a.r.table)||(b.i==table && !b.r.table) ||
       (a.i==binary && b.i==binary && a.r.binary==b.r.binary && a.not!=b.not)) { *out=mt_table(0); return 1; }
   unsigned va=a.i==binary ? robdd_var(a.r.binary) : 5, vb=b.i==binary ? robdd_var(b.r.binary) : 5;
   unsigned var=va>vb ? va : vb;
-  if(*op==1 && !ctx->below[var]) *op=0;
+  if(*op && !ctx->below[var]) *op=0;
   if(!*op) {
     if(a.i==table && a.r.table==UINT64_MAX) { *out=mt_copy(b); return 1; }
     if(b.i==table && b.r.table==UINT64_MAX) { *out=mt_copy(a); return 1; }
@@ -456,7 +458,7 @@ static int mt_apply_ready(mt_bdd a,mt_bdd b,unsigned *op,struct mt_context *ctx,
 static mt_bdd mt_apply(mt_bdd a,mt_bdd b,unsigned op,struct mt_context *ctx,unsigned depth) {
   struct mt_context *saved=mt_current_context; unsigned saved_depth=mt_current_depth;
   mt_current_context=ctx; mt_current_depth=depth;
-  mt_bdd out=op==1 ? and_exists_rec68(a,b) : and_(a,b);
+  mt_bdd out=op ? and_exists_rec68(a,b,op) : and_(a,b);
   mt_current_context=saved; mt_current_depth=saved_depth; return out;
 }
 static void mt_pair(robdd ta,robdd tb,robdd fa,robdd fb,unsigned var,unsigned op,robdd *t,robdd *f) {
@@ -466,8 +468,8 @@ static void mt_pair(robdd ta,robdd tb,robdd fa,robdd fb,unsigned var,unsigned op
 #else
   if(var<=MT_PARALLEL_THRESHOLD || mt.workers==1 || mt_current_depth>mt.split_depth) {
 #endif
-    *t=op ? and_exists_rec68(ta,tb) : and_(ta,tb);
-    *f=op ? and_exists_rec68(fa,fb) : and_(fa,fb);
+    *t=op ? and_exists_rec68(ta,tb,op) : and_(ta,tb);
+    *f=op ? and_exists_rec68(fa,fb,op) : and_(fa,fb);
     return;
   }
   struct mt_context *ctx=mt_current_context;
@@ -475,13 +477,13 @@ static void mt_pair(robdd ta,robdd tb,robdd fa,robdd fb,unsigned var,unsigned op
   atomic_init(&task.done,0);
   struct mt_key key; unsigned child_op=op;
   if(mt_apply_ready(ta,tb,&child_op,ctx,&key,t)) {
-    *f=op ? and_exists_rec68(fa,fb) : and_(fa,fb);
+    *f=op ? and_exists_rec68(fa,fb,op) : and_(fa,fb);
   } else if(mt_submit(&task)) {
-    *f=op ? and_exists_rec68(fa,fb) : and_(fa,fb);
+    *f=op ? and_exists_rec68(fa,fb,op) : and_(fa,fb);
     mt_join(&task); *t=task.result;
   } else {
-    *t=op ? and_exists_rec68(ta,tb) : and_(ta,tb);
-    *f=op ? and_exists_rec68(fa,fb) : and_(fa,fb);
+    *t=op ? and_exists_rec68(ta,tb,op) : and_(ta,tb);
+    *f=op ? and_exists_rec68(fa,fb,op) : and_(fa,fb);
   }
 }
 static mt_bdd mt_multi(const void *const *values,size_t n,struct mt_context *ctx,unsigned depth) {

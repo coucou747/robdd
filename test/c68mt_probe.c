@@ -1624,15 +1624,16 @@ static void test_c68mt(unsigned workers) {
   void *again=mt_and_native(&a,&b); assert(again && mt_eq(expected,*(mt_bdd *)again)); mt_destroy(again);
   size_t length=backend_68mt_stats(NULL,0); uint64_t *stats=calloc(length,sizeof(*stats)); assert(stats);
   backend_68mt_stats(stats,length);
-  size_t tail=16+mt.segments*43+mt.workers*2;
+  const unsigned lock_width=(MT_CACHE_COUNT+1)*3;
+  size_t tail=16+mt.segments*(16+MT_CACHE_COUNT*9)+mt.workers*2;
   assert(stats[tail+4]>=stats[7] && stats[tail+5]<=stats[tail+4]);
   assert(stats[0]<=stats[2] && stats[1]<=stats[2] && stats[4]>0 && stats[9]>0);
-  size_t details=tail+6,locks=details+2,activities=locks+mt.segments*12;
-  assert(stats[details]==3 && stats[details+1]==mt.metrics_enabled);
+  size_t details=tail+6,locks=details+2,activities=locks+mt.segments*lock_width;
+  assert(stats[details]==4 && stats[details+1]==mt.metrics_enabled);
   for(unsigned i=0;i<mt.segments;i++) {
     uint64_t total=0;
-    for(unsigned table=0;table<4;table++) {
-      size_t p=locks+i*12+table*3; total+=stats[p];
+    for(unsigned table=0;table<=MT_CACHE_COUNT;table++) {
+      size_t p=locks+i*lock_width+table*3; total+=stats[p];
       assert(stats[p+2]<=stats[p]);
       if(!stats[p+1]) assert(!stats[p] && !stats[p+2]);
     }
@@ -1649,8 +1650,8 @@ static void test_c68mt(unsigned workers) {
   }
   if(mt.metrics_enabled) assert(work>0 && stats[activities+MT_MAKE_CALLS]>0);
   size_t contexts=activities+(mt.workers+1)*(MT_METRIC_COUNT+2);
-  for(unsigned op=0;op<2;op++) assert(stats[contexts+op*4]>=stats[contexts+op*4+1]);
-  size_t placement=contexts+8;
+  for(unsigned op=0;op<MT_CACHE_COUNT-1;op++) assert(stats[contexts+op*4]>=stats[contexts+op*4+1]);
+  size_t placement=contexts+4*(MT_CACHE_COUNT-1);
   assert(stats[placement]==(uint64_t)mt.socket_id && stats[placement+1]==mt.socket_cores && stats[placement+2]==mt.socket_cpus);
   for(unsigned w=0;w<mt.workers;w++) assert(stats[placement+3+w]==(uint64_t)mt.worker_cpus[w]);
 

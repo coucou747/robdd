@@ -20,9 +20,11 @@ module Make (B : Intf.S) = struct
     stats:stats;
     expanded:(B.t,B.t) Hashtbl.t;
   }
+  let renaming variables source target =
+    VarsMap.from_list (List.combine (variables source) (variables target))
   let rename variables source target value =
     if source=target then value else
-    rename_variables (VarsMap.from_list (List.combine (variables source) (variables target))) value
+    rename_variables (renaming variables source target) value
   let eliminate variables copy = VarsSet.from_list (variables copy)
   let create ~variables ~domain ~observations ~images ~prefer_true =
     if images=[] || List.exists (fun im->Array.length im<>Array.length observations) images ||
@@ -66,7 +68,8 @@ module Make (B : Intf.S) = struct
     | None ->
       ignore(relation c);
       let started=Unix.gettimeofday () in
-      let r=rename c.variables 1 0 (expand_copy1 c states) in
+      let r=and_exists_flip (eliminate c.variables 0) (renaming c.variables 1 0)
+        (relation c) states in
       Hashtbl.add c.expanded states r;
       c.stats.expansion_seconds <- c.stats.expansion_seconds +. Unix.gettimeofday () -. started;
       r
@@ -85,24 +88,26 @@ module Make (B : Intf.S) = struct
         (raw_value &&& is_canonical source 2) c in
       source.stats.transition_seconds <- source.stats.transition_seconds +. Unix.gettimeofday () -. started;
       r) in
-    let finish c copy value = match strategy with
-      | Project -> canonicalize c (rename c.variables copy 1 value)
-      | Filter -> rename c.variables copy 0 value &&& c.canonical
+    let project c from into vars relation states =
+      if from=into then and_exists vars relation states
+      else and_exists_flip vars (renaming c.variables from into) relation states in
+    let finish c copy vars relation states = match strategy with
+      | Project -> canonicalize c (project c copy 1 vars relation states)
+      | Filter -> project c copy 0 vars relation states &&& c.canonical
       | _ -> assert false in
     let before states = match strategy with
       | Uncanonicalized -> invalid_arg "arc quotient sans canonisation"
       | Transition ->
-        rename source.variables 2 0
-          (and_exists (eliminate target.variables 0) (Lazy.force canonical_transition) states)
+        project source 2 0 (eliminate target.variables 0) (Lazy.force canonical_transition) states
       | Project | Filter ->
         let rb=expand_copy1 target states in
-        finish source 2 (and_exists (eliminate target.variables 1) (Lazy.force raw) rb) in
+        finish source 2 (eliminate target.variables 1) (Lazy.force raw) rb in
     let after states = match strategy with
       | Uncanonicalized -> invalid_arg "arc quotient sans canonisation"
       | Transition -> and_exists (eliminate source.variables 2) (Lazy.force canonical_transition)
           (rename source.variables 0 2 states)
       | Project | Filter ->
-        let rb=rename source.variables 1 2 (expand_copy1 source states) in
-        finish target 1 (and_exists (eliminate source.variables 2) (Lazy.force raw) rb) in
+        let rb=project source 1 2 (eliminate source.variables 0) (relation source) states in
+        finish target 1 (eliminate source.variables 2) (Lazy.force raw) rb in
     {before;after;canonical_transition}
 end

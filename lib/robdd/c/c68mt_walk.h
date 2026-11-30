@@ -388,17 +388,6 @@ static int mt_walk_normalize(mt_bdd *value) {
   if(value->r.table>~value->r.table) { value->r.table=~value->r.table; return 1; }
   return 0;
 }
-/* Permute the assignment bits inside each compact truth table. */
-static uint64_t mt_swap_table(uint64_t bits) {
-  const uint64_t masks[3]={UINT64_C(0x2222222222222222),
-    UINT64_C(0x00f000f000f000f0),UINT64_C(0x00000000ffff0000)};
-  const unsigned shifts[3]={1,4,16};
-  for(unsigned i=0;i<3;i++) {
-    uint64_t m=masks[i]; unsigned d=shifts[i];
-    bits=(bits&~(m|(m<<d)))|((bits&m)<<d)|((bits>>d)&m);
-  }
-  return bits;
-}
 static int mt_walk_ready(struct mt_walk_job *job,mt_bdd value,mt_bdd *out) {
   uint64_t data; unsigned tags; unsigned key_tags; uint64_t identity;
   if(atomic_load(&job->ctx->failed)) { *out=mt_table(0); return 1; }
@@ -412,7 +401,7 @@ static int mt_walk_ready(struct mt_walk_job *job,mt_bdd value,mt_bdd *out) {
     return 0;
   }
   if(job->mode==MT_WALK_SWAP && value.i==table) {
-    *out=mt_table(mt_swap_table(value.r.table)); return 1;
+    *out=mt_table(mt_swap_table_pairs(value.r.table,0x15u)); return 1;
   }
   int negate=0;
   if(job->mode==MT_WALK_RENAME || job->mode==MT_WALK_SWAP) {

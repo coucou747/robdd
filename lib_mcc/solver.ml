@@ -106,13 +106,13 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
    let sum get stats=segments(fun (segment:Robdds.C68MT.segment_stats)->get segment.caches.(index))stats in
    name,`Assoc["hits",difference(sum(fun(c:Robdds.C68MT.cache_stats)->Int64.add c.hits_new c.hits_old));
     "misses",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.misses));
-    "evictions",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.evictions))]) [|"and";"and_exists";"polarity_flip"|]) in
+    "evictions",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.evictions))]) [|"and";"and_exists";"polarity_flip";"and_exists_flip"|]) in
  let contexts=Array.to_list(Array.mapi(fun i name->
    let context stats=stats.Robdds.C68MT.context_stats.(i) in
    let measure get=difference(fun stats->get (context stats)) in
    name,`Assoc["comparisons",measure(fun c->c.comparisons);
     "changes",measure(fun c->c.changes);"cleared_entries",measure(fun c->c.cleared_entries);
-    "clear_ns",measure(fun c->c.clear_ns)]) [|"and_exists";"polarity_flip"|]) in
+    "clear_ns",measure(fun c->c.clear_ns)]) [|"and_exists";"polarity_flip";"and_exists_flip"|]) in
  let work get stats=Array.fold_left(fun n (w:Robdds.C68MT.worker_stats)->Int64.add n(get w.activity.work))(get stats.Robdds.C68MT.caller_activity.work)stats.worker_stats in
  `Assoc["operations",difference(fun s->s.Robdds.C68MT.operations);
   "nodes_created",difference(segments(fun(s:Robdds.C68MT.segment_stats)->s.insertions));

@@ -80,10 +80,7 @@ module Make_with_symbolic_method (Encoding:Encoding.S) (Backend : Robdds.Intf.S 
   let vars_toremove board=VarsSet.from_list (board_vars board) in
   let vars_rename_map from to_=VarsMap.from_list (Encoding.renaming sx sy from to_) in
   let vars_rename_map1to0 = vars_rename_map 1 0 in
-  let vars_rename_map0to1 = vars_rename_map 0 1 in
   let swap_map=VarsMap.from_list (Encoding.renaming sx sy 0 1 @ Encoding.renaming sx sy 1 0) in
-  let transfer map state=if O.symbolic_method="swap" then swap_adjacent swap_map state
-    else rename_variables map state in
   let terminal0=won_whites,won_blacks,draw,ended in
   let terminal1=if alternating then
     let _,_,w,l,d,e,_=R.create_with_tables ~board:1 ~col_tables:O.col_tables gravity sx sy aligned in
@@ -91,9 +88,6 @@ module Make_with_symbolic_method (Encoding:Encoding.S) (Backend : Robdds.Intf.S 
   let terminals=[|terminal0;terminal1|] in
   let vars_toremove0 = vars_toremove 0 in
   let vars_toremove1 = vars_toremove 1 in
-  (* Préimage d'un ensemble de positions : joindre l'état courant à la
-     transition, éliminer ses variables, puis renommer l'état suivant en état
-     courant. [ended] empêche de jouer après une victoire ou un nul. *)
   let union_images image = function
     | [] -> f
     | [relation] -> image relation
@@ -102,17 +96,22 @@ module Make_with_symbolic_method (Encoding:Encoding.S) (Backend : Robdds.Intf.S 
            backends disj uses De Morgan and a single multi_and call. *)
         let images=List.map image relations in
         disj images in
+  let project_to_current state relations =
+    union_images (and_exists_flip vars_toremove0 vars_rename_map1to0 state) relations in
+  (* [ended] empêche de jouer après une victoire ou un nul. *)
   let raw_before relations state =
-    not' ended &&&
-    transfer vars_rename_map1to0
-      (union_images (and_exists vars_toremove0 state) relations) in
-  (* Image directe : renommer l'état courant en état suivant, joindre la
-     transition, puis éliminer l'ancien état. *)
-  let raw_after relations state =
-    let state=transfer vars_rename_map0to1 state in
-    union_images (and_exists vars_toremove1 state) relations in
+    let predecessors=if O.symbolic_method="swap" then
+      swap_adjacent swap_map (union_images (and_exists vars_toremove0 state) relations)
+      else project_to_current state relations in
+    not' ended &&& predecessors in
   let transitions=[|transition_between 0 1 true; transition_between 0 1 false|] in
   let reverse_transitions=if alternating then Array.map (List.map (swap_adjacent swap_map)) transitions else transitions in
+  (* Les relations orientées de 0 vers 1 laissent la projection produire
+     directement la prochaine couche dans la copie courante. *)
+  let forward_transitions=
+    if O.symbolic_method="rename" && O.strategy=Robdds.Quotient.Uncanonicalized then
+      [|transition_between 1 0 true; transition_between 1 0 false|]
+    else [||] in
   let oriented source player=if source=0 then reverse_transitions.(player) else transitions.(player) in
   (* Layers retain the player index internally; no merged transition is built
      for progress counts, canonical arcs, or the returned partitioned layers. *)
@@ -144,7 +143,10 @@ module Make_with_symbolic_method (Encoding:Encoding.S) (Backend : Robdds.Intf.S 
     | None->if alternating then
         let source=transition mod 2 in
         union_images (and_exists (vars_toremove source) state) (oriented source transition)
-      else raw_after transitions.(transition) state
+      else if O.symbolic_method="swap" then
+        let state=swap_adjacent swap_map state in
+        union_images (and_exists vars_toremove1 state) transitions.(transition)
+      else project_to_current state forward_transitions.(transition)
     | Some _->union_images (fun arc -> arc.Q.after state) (arcs_for transition) in
   if report_progress then begin
     if O.col_tables then begin

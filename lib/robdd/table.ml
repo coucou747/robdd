@@ -137,4 +137,11 @@ module Make (Var : Intf.Variable) : Intf.S with type var = Var.t = struct
     | _, Int64 (_, tb) when tb = 0L -> f
     | _ -> of_core (Core.and_exists vars (to_core a) (to_core b))
 
+  let and_exists_flip vars map a b =
+    if VarsMap.is_empty map then and_exists vars a b
+    else match a,b with
+    | Int64 (_, ta), _ when ta = 0L -> f
+    | _, Int64 (_, tb) when tb = 0L -> f
+    | _ -> of_core (Core.and_exists_flip vars map (to_core a) (to_core b))
+
 end

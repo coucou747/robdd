@@ -192,11 +192,11 @@ let () =
   assert (Encoding.Bock_columns.Variable.compare (Case.make 0 false 0 4) (Case.make 0 false 1 0)<0)
 
 (* Quantify each column separately: prevent a premature union of relations
-   from silently turning the option back into one monolithic AndExists. *)
+   from silently turning the option back into one monolithic AndExistsFlip. *)
 module Spy = struct
   include Robdds.Table.Make(Case)
   let calls=ref 0
-  let and_exists vars a b = incr calls; and_exists vars a b
+  let and_exists_flip vars map a b = incr calls; and_exists_flip vars map a b
 end
 let () =
   let calls col_tables =

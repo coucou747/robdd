@@ -30,14 +30,18 @@ for encoding in ('classic', 'bock', 'bock-columns'):
                     assert calls('construction', 'swap_adjacent') == 2*(width if columns else 1)
                     for phase in ('exploration', 'negamax'):
                         assert calls(phase, 'swap_adjacent') == calls(phase, 'rename_variables') == 0
+                if method == 'rename':
+                    for phase in ('exploration', 'negamax'):
+                        assert calls(phase, 'AndExistsFlip') > 0 and calls(phase, 'rename_variables') == 0
+                projection = 'AndExistsFlip' if method == 'rename' else 'AndExists'
                 for phase in ('exploration', 'negamax'):
                     if columns:
-                        assert calls(phase, 'AndExists') == width*mono_calls[method, phase]
+                        assert calls(phase, projection) == width*mono_calls[method, phase]
                         # One grouped disjunction for each batch of quantified images.
                         expected_unions = mono_calls[method, phase] if width>1 else 0
                         assert calls(phase, 'disj') == mono_disj[method, phase]+expected_unions
                     else:
-                        mono_calls[method, phase] = calls(phase, 'AndExists')
+                        mono_calls[method, phase] = calls(phase, projection)
                         mono_disj[method, phase] = calls(phase, 'disj')
 for extra in (['--implementation', 'c68'], ['--copies', '3'], ['--canonicalization', 'filter']):
     p = subprocess.run([binary, '--implementation', 'c68mt', '--canonicalization', 'none',

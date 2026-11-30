@@ -162,37 +162,43 @@ def decode_metrics(raw):
         return dict(engine='c68',work=dict(zip(WORK,raw['work'][:8])),insertions=raw['work'][8],
                     memory_bytes=raw['memory_bytes'],memory_limit=raw['memory_limit'],resident_nodes=raw['resident_nodes'],
                     context_changes=raw['context_changes'],caches=raw['caches'])
-    a=raw['raw'];w,s=a[13:15];tail=16+s*43+w*2;details=tail+6
-    version=a[details];assert version in (1,2,3)
-    assert len(a)==details+2+s*12+(w+1)*13+8+(3+w if version>=2 else 0)+(w if version>=3 else 0)
+    a=raw['raw'];w,s=a[13:15]
+    legacy_length=16+s*43+w*2+6+2+s*12+(w+1)*13+8+3+2*w
+    cache_count=4 if len(a)>legacy_length else 3
+    table_names=TABLES+(['and_exists_flip'] if cache_count==4 else [])
+    lock_width=3*(cache_count+1)
+    tail=16+s*(16+9*cache_count)+w*2;details=tail+6
+    version=a[details];assert version==4 if cache_count==4 else version in (1,2,3)
+    context_width=4*(cache_count-1)
+    assert len(a)==details+2+s*lock_width+(w+1)*13+context_width+(3+w if version>=2 else 0)+(w if version>=3 else 0)
     m=dict(engine='c68mt',enabled=bool(a[details+1]),memory_bytes=a[0],peak_bytes=a[1],memory_limit=a[2],
            refused=a[3],collections=a[4],old_purges=a[5],gc_seconds=a[7]*1e-9,reclaimed_bytes=a[8],
            tasks=a[9],helped=a[10],duplicate_creations=a[11],operations=a[12],resident_nodes=a[15],
            slabs=a[tail],free_slots=a[tail+1],node_bytes=a[tail+3],
            pause_seconds=a[tail+4]*1e-9,rendezvous_seconds=a[tail+5]*1e-9,
-           tables={k:dict(wait_ns=0,contentions=0,max_wait_ns=0) for k in TABLES},caches=[],workers=[])
+           tables={k:dict(wait_ns=0,contentions=0,max_wait_ns=0) for k in table_names},caches=[],workers=[])
     m['intern_attempts']=sum(a[16+i*16] for i in range(s));m['insertions']=sum(a[16+i*16+2] for i in range(s))
     m['intern_hits']=sum(a[16+i*16+1] for i in range(s));m['probes']=sum(a[16+i*16+4] for i in range(s))
     m['max_probe']=max(a[16+i*16+5] for i in range(s))
     for i in range(s):
-        p=details+2+i*12
-        for t,name in enumerate(TABLES):
+        p=details+2+i*lock_width
+        for t,name in enumerate(table_names):
             d=m['tables'][name];d['wait_ns']+=a[p+t*3];d['contentions']+=a[p+t*3+1]
             d['max_wait_ns']=max(d['max_wait_ns'],a[p+t*3+2])
-    for op in range(3):
+    for op in range(cache_count):
         names=['hits_new','hits_old','misses','promotions','rotations','evictions','new_entries','old_entries','bytes']
-        sums=[sum(a[16+s*16+w*2+(i*3+op)*9+j] for i in range(s)) for j in range(9)]
+        sums=[sum(a[16+s*16+w*2+(i*cache_count+op)*9+j] for i in range(s)) for j in range(9)]
         m['caches'].append(dict(zip(names,sums)))
-    p=details+2+s*12;total=Counter()
+    p=details+2+s*lock_width;total=Counter()
     for lane in range(w+1):
         q=p+lane*13;work=dict(zip(WORK,a[q:q+8]));total.update(work)
         d=dict(id=lane,work=work,join_calls=a[q+8],join_parks=a[q+9],join_wait_ns=a[q+10],pool_waits=a[q+11],pool_wait_ns=a[q+12])
         if lane:d.update(tasks=a[16+s*16+(lane-1)*2],cpu_seconds=a[16+s*16+(lane-1)*2+1]*1e-9);m['workers'].append(d)
         else:m['caller']=d
     m['work']=dict(total);p+=(w+1)*13
-    m['contexts']=[dict(zip(['comparisons','changes','cleared_entries','clear_ns'],a[p+i*4:p+i*4+4])) for i in range(2)]
+    m['contexts']=[dict(zip(['comparisons','changes','cleared_entries','clear_ns'],a[p+i*4:p+i*4+4])) for i in range(cache_count-1)]
     if version>=2:
-        p+=8;m['placement']=dict(socket_id=a[p],physical_cores=a[p+1],logical_cpus=a[p+2],worker_cpus=a[p+3:p+3+w])
+        p+=context_width;m['placement']=dict(socket_id=a[p],physical_cores=a[p+1],logical_cpus=a[p+2],worker_cpus=a[p+3:p+3+w])
     if version>=3:
         for i,worker in enumerate(m['workers']):worker['local_interned']=a[p+3+w+i]
         m['local_interned']=sum(worker['local_interned'] for worker in m['workers'])

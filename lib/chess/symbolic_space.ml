@@ -24,8 +24,7 @@ module Make (B : Robdds.Intf.S) = struct
   let after_any ?(target=t) space relations source =
     let target=rename_variables space.to_next target in
     let domain = source &&& target in
-    let states=any (List.map (fun relation ->
-      and_exists space.remove_source relation domain) relations) in
-    rename_variables space.to_current states
+    any (List.map (fun relation ->
+      and_exists_flip space.remove_source space.to_current relation domain) relations)
   let after ?target space relation source = after_any ?target space [relation] source
 end

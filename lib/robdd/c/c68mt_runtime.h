@@ -61,13 +61,14 @@ struct mt_cache {
 };
 /* Compared once at the external call boundary, never in a cache entry. */
 struct mt_cache_context {
-  pthread_mutex_t entry_lock; uint64_t vars[4]; unsigned valid;
+  pthread_mutex_t entry_lock; uint64_t vars[4],flip[4]; unsigned valid;
   uint64_t comparisons,changes,cleared_entries,clear_ns;
 };
+enum { MT_CACHE_AND, MT_CACHE_EXISTS, MT_CACHE_POLARITY, MT_CACHE_EXISTS_FLIP, MT_CACHE_COUNT };
 struct mt_shard {
   pthread_mutex_t lock;
   struct mt_unique unique;
-  struct mt_cache cache[3];
+  struct mt_cache cache[MT_CACHE_COUNT];
   uint64_t make_calls, unique_hits, inserts, probes, max_probe, wait_ns,lock_contentions,max_wait_ns;
 };
 _Static_assert(_Alignof(struct mt_cache)==MT_CACHE_LINE && sizeof(struct mt_cache)%MT_CACHE_LINE==0,"separate cache lines");
@@ -77,7 +78,7 @@ _Static_assert(offsetof(struct mt_shard,cache)%MT_CACHE_LINE==0,"aligned cache a
    slot on claim. Suspended parent frames live on the separately bounded stack.
    Legacy comparison: tasks counts all in-flight recursive tasks. */
 struct mt_context {
-  uint64_t vars[4]; unsigned below[256]; _Atomic unsigned tasks; _Atomic int failed;
+  uint64_t vars[4],flip[4]; unsigned below[256]; _Atomic unsigned tasks; _Atomic int failed;
   unsigned limited; _Atomic unsigned remaining;
 };
 static _Thread_local struct mt_context *mt_current_context;
@@ -132,7 +133,7 @@ static struct {
   _Atomic unsigned collecting, seeking;
   struct mt_shard *shards;
   void *shards_storage;
-  struct mt_cache_context cache_context[2];
+  struct mt_cache_context cache_context[MT_CACHE_COUNT-1];
   pthread_t *threads;
   struct mt_worker_stats *worker_stats;
   struct mt_worker_wake *worker_wakes;
@@ -158,7 +159,8 @@ static struct {
      mandatory allocations or net cache growth, not on every cache miss. */
   _Atomic uint64_t recovery_progress_bytes, cache_gc_retry_after;
 } mt = {
-  .cache_context={{.entry_lock=PTHREAD_MUTEX_INITIALIZER},{.entry_lock=PTHREAD_MUTEX_INITIALIZER}},
+  .cache_context={{.entry_lock=PTHREAD_MUTEX_INITIALIZER},{.entry_lock=PTHREAD_MUTEX_INITIALIZER},
+                  {.entry_lock=PTHREAD_MUTEX_INITIALIZER}},
   .init_lock=PTHREAD_MUTEX_INITIALIZER, .memory_lock=PTHREAD_MUTEX_INITIALIZER,
   .world_lock=PTHREAD_MUTEX_INITIALIZER, .pool_lock=PTHREAD_MUTEX_INITIALIZER,
   .slab_lock=PTHREAD_MUTEX_INITIALIZER, .world_cond=PTHREAD_COND_INITIALIZER,
@@ -177,6 +179,17 @@ static inline void mt_metric_add(enum mt_metric metric,uint64_t amount) {
   else atomic_fetch_add_explicit(&mt.caller_metrics[metric],amount,memory_order_relaxed);
 }
 static mt_bdd mt_table(uint64_t bits) { return robdd_of_table(bits); }
+/* Bits 0, 2 and 4 select the adjacent pairs within the six-variable table. */
+static uint64_t mt_swap_table_pairs(uint64_t bits,unsigned pairs) {
+  const uint64_t masks[3]={UINT64_C(0x2222222222222222),
+    UINT64_C(0x00f000f000f000f0),UINT64_C(0x00000000ffff0000)};
+  const unsigned shifts[3]={1,4,16};
+  for(unsigned i=0;i<3;i++) if(pairs&(1u<<(2*i))) {
+    uint64_t m=masks[i]; unsigned d=shifts[i];
+    bits=(bits&~(m|(m<<d)))|((bits&m)<<d)|((bits>>d)&m);
+  }
+  return bits;
+}
 static mt_bdd mt_not(mt_bdd a) { return not(a); }
 static int mt_eq(mt_bdd a,mt_bdd b) { return robdd_eq(a,b); }
 static void mt_pin(mt_bdd a) { retain(a); }
@@ -308,7 +321,7 @@ static void mt_mark(struct robdd_s *n) {
 static void mt_collect_world(int full) {
   uint64_t started=mt_now(); size_t before;
   pthread_mutex_lock(&mt.memory_lock); before=mt.used; pthread_mutex_unlock(&mt.memory_lock);
-  for(unsigned s=0;s<mt.segments;s++) for(unsigned c=0;c<3;c++) {
+  for(unsigned s=0;s<mt.segments;s++) for(unsigned c=0;c<MT_CACHE_COUNT;c++) {
     struct mt_cache *cache=&mt.shards[s].cache[c];
     struct mt_generation old=cache->old;
     cache->evictions+=old.count;
@@ -668,10 +681,11 @@ static void mt_cache_insert(const struct mt_key *key,mt_bdd result) {
 /* The external caller holds this operation's entry_lock until all its
    native tasks have joined. Other caches and the unique table keep running. */
 static void mt_cache_context_prepare(unsigned op,const struct mt_context *ctx) {
-  assert(op==1 || op==2);
+  assert(op>MT_CACHE_AND && op<MT_CACHE_COUNT);
   struct mt_cache_context *previous=&mt.cache_context[op-1];
   ++previous->comparisons;
-  if(previous->valid && !memcmp(previous->vars,ctx->vars,sizeof(previous->vars))) return;
+  if(previous->valid && !memcmp(previous->vars,ctx->vars,sizeof(previous->vars))
+     && (op!=MT_CACHE_EXISTS_FLIP || !memcmp(previous->flip,ctx->flip,sizeof(previous->flip)))) return;
   uint64_t started=mt_now(),cleared=0;
   for(unsigned i=0;i<mt.segments;i++) {
     mt_safe(); struct mt_cache *cache=&mt.shards[i].cache[op]; mt_cache_lock(cache);
@@ -681,15 +695,23 @@ static void mt_cache_context_prepare(unsigned op,const struct mt_context *ctx) {
     pthread_mutex_unlock(&cache->lock);
     mt_drop_generation(&recent); mt_drop_generation(&old);
   }
-  memcpy(previous->vars,ctx->vars,sizeof(previous->vars)); previous->valid=1;
+  memcpy(previous->vars,ctx->vars,sizeof(previous->vars));
+  if(op==MT_CACHE_EXISTS_FLIP) memcpy(previous->flip,ctx->flip,sizeof(previous->flip));
+  previous->valid=1;
   ++previous->changes; previous->cleared_entries+=cleared; previous->clear_ns+=mt_now()-started;
 }
 static int mt_selected(struct mt_context *c,unsigned var) { return (c->vars[var/64]>>(var%64))&1; }
+static int mt_flip_selected(const struct mt_context *c,unsigned var) { return (c->flip[var/64]>>(var%64))&1; }
 static void mt_context_init(struct mt_context *c,const int *vars,size_t n) {
   memset(c,0,sizeof(*c)); atomic_init(&c->tasks,0); atomic_init(&c->failed,0);
   atomic_init(&c->remaining,0);
   for(size_t i=0;i<n;i++) if(vars[i]>=0 && vars[i]<=255) c->vars[vars[i]/64]|=UINT64_C(1)<<(vars[i]%64);
   unsigned any=0; for(unsigned i=0;i<256;i++) { any|=mt_selected(c,i); c->below[i]=any; }
+}
+static void mt_context_flip(struct mt_context *c,const uint64_t *flip) {
+  if(!flip) return;
+  memcpy(c->flip,flip,sizeof(c->flip));
+  unsigned any=0; for(unsigned i=0;i<256;i++) { any|=mt_flip_selected(c,i); c->below[i]|=any; }
 }
 static mt_bdd mt_apply(mt_bdd,mt_bdd,unsigned,struct mt_context *,unsigned);
 static mt_bdd mt_multi(const void *const *,size_t,struct mt_context *,unsigned);
@@ -1162,8 +1184,9 @@ static int mt_affinity_prepare(struct mt_affinity_plan *plan) {
 }
 #endif
 static pthread_mutex_t *mt_segment_lock(unsigned index) {
-  struct mt_shard *shard=&mt.shards[index/4];
-  return index%4 ? &shard->cache[index%4-1].lock : &shard->lock;
+  unsigned stride=MT_CACHE_COUNT+1, slot=index%stride;
+  struct mt_shard *shard=&mt.shards[index/stride];
+  return slot ? &shard->cache[slot-1].lock : &shard->lock;
 }
 /* 0 success, 1 invalid configuration, 2 memory/thread failure, 3 affinity/topology failure. */
 int backend_68mt_init(unsigned workers,unsigned segments) {
@@ -1210,7 +1233,7 @@ int backend_68mt_init(unsigned workers,unsigned segments) {
   if(!mt.shards || !mt.threads || !mt.worker_stats || !mt.worker_wakes || (mt.metrics_enabled && !mt.worker_metrics)) goto failure;
   for(;mt.worker_wakes_ready<workers;mt.worker_wakes_ready++)
     if(pthread_cond_init(&mt.worker_wakes[mt.worker_wakes_ready].condition,NULL)) goto failure;
-  for(;locks<4*segments;locks++) if(pthread_mutex_init(mt_segment_lock(locks),NULL)) goto failure;
+  for(;locks<(MT_CACHE_COUNT+1)*segments;locks++) if(pthread_mutex_init(mt_segment_lock(locks),NULL)) goto failure;
   if(pthread_attr_init(&attr)) goto failure;
   int error=pthread_attr_setstacksize(&attr,MT_STACK);
   if(!error) error=pthread_attr_setguardsize(&attr,(size_t)sysconf(_SC_PAGESIZE));

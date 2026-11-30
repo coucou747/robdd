@@ -256,6 +256,25 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       { vars; root = C_native.and_exists version a.root b.root indices }
     end else remove_variables set (a &&& b)
 
+  let and_exists_flip set map a b =
+    if VarsMap.is_empty map then and_exists set a b
+    else if version=7 && VarsMap.for_all (fun from into ->
+      let source=index from in
+      source<=255 && index into = (source lxor 1) && VarsSet.mem into set) map then begin
+      (* Each destination is eliminated before renaming. Adjacent moves
+         therefore preserve order and cannot merge surviving variables. *)
+      let indices=VarsSet.elements set |> List.map index |> List.filter (fun i -> i<=255)
+        |> List.sort Int.compare |> Array.of_list in
+      let moves=VarsMap.bindings map |> List.map (fun (from,_) -> index from) |> Array.of_list in
+      let vars=vars_union a.vars b.vars in
+      let vars=VarsSet.fold (fun v vars -> IntMap.remove (index v) vars) set vars in
+      let vars=VarsMap.fold (fun from into vars ->
+        let source=index from in
+        if IntMap.mem source vars then add_var (index into) into (IntMap.remove source vars)
+        else vars) map vars in
+      {vars;root=C_native.and_exists_flip a.root b.root indices moves}
+    end else rename_variables map (and_exists set a b)
+
   let and_exists_bounded ~work set a b =
     let indices = VarsSet.elements set |> List.map index
       |> List.sort_uniq Int.compare |> Array.of_list in

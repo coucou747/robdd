@@ -80,6 +80,11 @@ module type S = sig
   (** [and_exists vars a b] vaut [remove_variables vars (a &&& b)].
       Les variables absentes sont sans effet ; l'ensemble vide donne AND. *)
   val and_exists : VarsSet.t -> t -> t -> t
+
+  (** [and_exists_flip vars map a b] vaut
+      [rename_variables map (and_exists vars a b)]. Le renommage doit
+      préserver strictement l'ordre du support après quantification. *)
+  val and_exists_flip : VarsSet.t -> var VarsMap.t -> t -> t -> t
 end
 
 module type Implementation = functor (Var : Variable) -> S with type var = Var.t

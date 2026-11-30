@@ -414,10 +414,8 @@ module Make_with_options (B : Robdds.Intf.S with type var = int * int) (C : Conf
       ep Current value &&& D.ep Next (if value=0 then 0 else 9-value))) else relation in
     let target_variables=List.map (fun (bit,_) -> (bit,1),(bit,0)) (D.variables Current) in
     let rename=B.VarsMap.from_list target_variables in
-    let map states =
-      let joined=and_exists (VarsSet.from_list (S.variables Current)) states relation in
-      rename_variables rename joined in
-    map
+    let remove=VarsSet.from_list (S.variables Current) in
+    fun states -> and_exists_flip remove rename states relation
   (* Résoudre les descendants avant le point fixe courant. Chaque arc externe
      transporte leurs ensembles W/L/D dans les variables de la source grâce
      à sa préimage ; seuls les coups internes participent encore à l'itération. *)
