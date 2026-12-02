@@ -8,11 +8,11 @@ let component_block_size ~check net (reduction:Reduction.t) (layout:Layout.t) =
   List.iter(fun (place,(expression:Petri_reduction.Equations.affine))->
     support.(place)<-List.concat_map(fun (stored,_)->support.(stored))expression.terms
   )(Reduction.equations reduction);
-  let supports=Array.mapi(fun t (tr:Petri.transition)->
+  let dependency=Dependency.make ~net ~place_support:support ~place_variables:support in
+  let supports=Array.mapi(fun t (_tr:Petri.transition)->
     check();
     if (Reduction.disabled_transitions reduction).(t) || (Reduction.transition_representative reduction).(t)<>t then []
-    else List.concat_map(fun place->support.(place))(Petri.Arcs.touched tr)
-      |> List.sort_uniq Int.compare
+    else (Dependency.transition dependency t).support
   )net.transitions in
   let labels=Event_components.labels ~check ~vertices supports in
   let sizes=Array.make vertices 0 in

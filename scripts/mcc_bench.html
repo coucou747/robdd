@@ -52,6 +52,8 @@
     .jobs { margin: .75rem 0 0; padding-inline-start: 1.5rem; }
     .jobs li + li { margin-top: .5rem; }
     .jobs a { color: #a5d2ff; overflow-wrap: anywhere; }
+    .job-button { border: 0; padding: 0; background: transparent; color: #a5d2ff; text-align: left; }
+    .job-button:hover { text-decoration: underline; }
     .jobs span, .empty { color: var(--muted); }
     .empty { margin: .75rem 0 0; }
     #error { margin: 1rem 0 0; color: #ffaaa4; font-size: .9rem; }
@@ -557,6 +559,13 @@
         const response = await fetch(`/api/v1/tests/${encodeURIComponent(entry.latest_job_id)}`, {signal: AbortSignal.timeout(10000)});
         if (!response.ok) throw new Error(response.status);
         const job = await response.json();
+        let liveProgress = null;
+        if (job.state === 'running') {
+          try {
+            const progressResponse = await fetch(`/api/v1/tests/${encodeURIComponent(job.id)}/artifacts/progress.json?attempt=${encodeURIComponent(job.attempts || 1)}`, {signal: AbortSignal.timeout(3000)});
+            if (progressResponse.ok) liveProgress = await progressResponse.json();
+          } catch { /* The progress file may not exist during early setup. */ }
+        }
         document.querySelector('#case-summary').replaceChildren();
         addSummary('Examen', job.exam);
         addSummary('État', job.state);
@@ -564,7 +573,16 @@
         addSummary('Source', job.source === 'api' ? 'Essai forcé' : 'Campagne de fond');
         addSummary('Tentatives', job.attempts);
         addSummary('Début', job.started_at);
+        if (job.state === 'running' && job.started_at) {
+          const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(job.started_at)) / 1000));
+          addSummary('Calcul en cours depuis', `${format.format(elapsed)} s`);
+        }
         addSummary('Fin', job.finished_at);
+        addSummary('Variables nécessaires', job.result?.variables ?? liveProgress?.variables ?? job.result?.last_progress?.variables);
+        if (liveProgress) {
+          addSummary('Étape actuelle', [liveProgress.phase, liveProgress.step].filter(Boolean).join(' · '));
+          addJsonSection('Progression en direct', liveProgress, true);
+        }
         if (job.result) {
           addSummary('Durée (s)', job.result.elapsed_seconds);
           addSummary('Mémoire maximale', job.result.cgroup_peak_bytes === undefined ? null : `${format.format(Math.round(job.result.cgroup_peak_bytes / 1048576))} Mio`);
@@ -597,27 +615,24 @@
 
     async function renderJobs(listId, jobs) {
       const list = document.getElementById(listId);
-      const items = await Promise.all(jobs.map(async job => {
-        let startedAt = job.started_at;
-        if (listId === 'running' && !startedAt) {
-          try {
-            const response = await fetch(`/api/v1/tests/${encodeURIComponent(job.id)}`, {signal: AbortSignal.timeout(3000)});
-            if (response.ok) startedAt = (await response.json()).started_at;
-          } catch { /* The running row remains useful if its detail request fails. */ }
-        }
+      const items = jobs.map(job => {
         const item = document.createElement('li');
-        const link = document.createElement('a');
-        link.href = `/api/v1/tests/${encodeURIComponent(job.id)}`;
-        link.textContent = `${job.instance} · ${job.exam}`;
-        item.append(link);
+        const button = document.createElement('button');
+        button.className = 'job-button';
+        button.type = 'button';
+        button.textContent = `${job.instance} · ${job.exam}`;
+        button.addEventListener('click', () => openCase({
+          instance: job.instance, exam: job.exam, outcome: 'not-tested', latest_job_id: job.id
+        }));
+        item.append(button);
         if (listId === 'running') {
           const source = document.createElement('span');
-          const launched = startedAt ? new Date(startedAt).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'medium'}) : 'heure inconnue';
+          const launched = job.started_at ? new Date(job.started_at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'medium'}) : 'heure inconnue';
           source.textContent = `${job.source === 'api' ? ' · Forcé' : ' · Campagne de fond'} · lancé le ${launched}`;
           item.append(source);
         }
         return item;
-      }));
+      });
       list.replaceChildren(...items);
       list.hidden = items.length === 0;
       document.getElementById(`${listId}-empty`).hidden = items.length !== 0;

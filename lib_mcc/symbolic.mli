@@ -63,6 +63,8 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val event_groups : model -> event array array
   val filters_frontier : model -> bool
   val relation_partitions : model -> (transfer * B.t) list option
+  val relation_partition_count : model -> int
+  val relation_quantification_masks : model -> int list list
   val explore_events : model -> event array
   val image_events : model -> event array
   val required_variables : model -> int

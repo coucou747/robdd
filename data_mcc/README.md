@@ -10,28 +10,36 @@ flowchart TD
   C -->|oui| D["Modèle coloré associé<br/>+ propriétés colorées"]
   D --> E["Projection des couleurs<br/>et symétries certifiées"]
   E --> F["Exploration colorée explicite<br/>et évaluation des propriétés"]
-  C -->|non| G["Parseur PNML en flux<br/>→ Petri.t"]
+  C -->|non| G["Parseur PNML en flux<br/>→ Petri.t + IR de dépendances"]
   G --> H{"Preuve directe<br/>applicable ?"}
   H -->|oui| I["Verdict ou comptage direct<br/>OneSafe, graphe marqué, anneau"]
-  H -->|non| J["Réduction structurelle<br/>→ Reduction.t + Layout.t"]
+  H -->|non| J["Réductions structurelles certifiées<br/>→ Reduction.t + reconstruction"]
   J --> K["Ordre et encodage<br/>NUPN, binaire ou one-hot"]
   K --> L{"Symétrie exploitable<br/>et propriétés préservées ?"}
   L -->|oui| M["Quotient de population<br/>après validation exacte"]
-  L -->|non ou inapplicable| N["Réseau et layout réduits"]
-  M --> O["Plan des variables et transitions symboliques<br/>fusion d’affectations, groupes de relations"]
+  L -->|non ou inapplicable| N["Réseau réduit"]
+  M --> O["Layout et IR de dépendances<br/>supports de places et transitions"]
   N --> O
-  O --> P{"Plus de 10 000 variables ?"}
-  P -->|oui| Q["Arrêt contrôlé<br/>too many variables"]
-  P -->|non| R["Choix du backend<br/>C68MT ≤ 256 variables, sinon Table"]
-  R --> S["ROBDD des domaines,<br/>gardes et relations de transition"]
-  S --> T["Images et préimages pour l’exploration<br/>puis comptage, CTL ou produit de Büchi LTL"]
+  O --> P["Planificateur symbolique<br/>familles de transitions factorisées,<br/>partitions et quantification anticipée"]
+  P --> Q{"Plus de 10 000 variables ?"}
+  Q -->|oui| R["Arrêt contrôlé<br/>too many variables"]
+  Q -->|non| S["Choix du backend<br/>C68MT ≤ 256 variables, sinon Table"]
+  S --> T["Compilation paresseuse des domaines,<br/>gardes et relations ROBDD"]
+  T --> U{"Examen de propriétés<br/>et bornes certifiées ?"}
+  U -->|EF sur prédicat d’état| V["Sondes POR par ensembles amples<br/>puis COI/CEGAR arrière sur transitions"]
+  V -->|témoin trouvé| Z["Verdict positif exact<br/>chemin composé de tirs originaux"]
+  V -->|cône fermé| Y["Verdict exact après point fixe arrière"]
+  U -->|4 examens ciblés,<br/>autre formule| W["Points fixes arrière sur le domaine valide<br/>sans fermeture avant préalable"]
+  W --> Y
+  U -->|StateSpace, deadlock, LTL,<br/>bornes incertaines ou diagnostics| X["µ Reach avant : BFS, chaining,<br/>fermeture par groupes/composantes"]
+  X --> AA["Comptage exact, propriétés CTL<br/>ou produit de Büchi LTL"]
 
-  B -->|coloré| U{"Solveur coloré<br/>compatible avec l’examen ?"}
-  U -->|projection certifiée| E
-  U -->|sinon| W{"Un solveur coloré direct<br/>reconnaît-il le cas ?"}
-  W -->|oui| X["Calcul coloré direct"]
-  W -->|non| V["Conversion vérifiée en P/T<br/>puis chemin P/T"]
-  V --> G
+  B -->|coloré| Cc{"Solveur coloré<br/>compatible avec l’examen ?"}
+  Cc -->|projection certifiée| E
+  Cc -->|sinon| Wc{"Un solveur coloré direct<br/>reconnaît-il le cas ?"}
+  Wc -->|oui| Xc["Calcul coloré direct"]
+  Wc -->|non| Vc["Conversion vérifiée en P/T<br/>puis chemin P/T"]
+  Vc --> G
 ```
 
 Les réductions ne s’appliquent que si leurs preuves ou leurs conditions
@@ -48,14 +56,44 @@ doivent être vérifiés exactement et les propriétés de franchissabilité doi
 pour `StateSpace`, avec borne 1 et unités NUPN certifiées.
 
 Dans la branche ROBDD, le layout attribue les variables aux marquages courant et
-suivant et construit les gardes et relations des transitions. L’exploration
-calcule des images/préimages par lots d’événements (BFS frontière, chaining ou
-fermeture par groupes/composantes selon le profil). `StateSpace` compte ensuite
-les états atteignables ; CTL utilise les mêmes relations pour ses points fixes ;
-LTL construit un produit symbolique avec l’automate de Büchi de Spot. C68MT est
+suivant. L’IR de dépendances décrit, pour chaque transition, ses places lues,
+écrites et nécessaires aux gardes et aux contrôles de débordement. Le
+planificateur regroupe les transitions compatibles, ordonne les facteurs selon
+leurs supports et quantifie les variables dès leur dernière utilisation. Les
+relations restent paresseuses jusqu’à leur première image ou préimage.
+
+Pour `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality` et
+`CTLFireability`, le moteur peut éviter le calcul préalable de `Reach` quand les
+bornes de toutes les places sont certifiées. Il évalue alors les points fixes
+sur le domaine valide complet ; comme l’ensemble atteignable est fermé par
+successeurs et contient le marquage initial, les verdicts à l’initial sont
+préservés. Pour un `EF` dont la cible est un prédicat d’état, il essaie d’abord
+des ensembles amples de transitions concrètes, puis un cône d’influence arrière
+(COI). Le CEGAR élargit ce cône si la première recherche ne trouve pas de
+témoin. Un positif provient toujours de transitions originales ; un négatif
+n’est rendu qu’après fermeture du cône. Si les bornes ne sont pas certifiées,
+ou si l’examen demande l’espace complet, le moteur conserve l’exploration avant
+habituelle (BFS frontière, chaining ou fermeture par groupes/composantes).
+
+Le POR actuel est une sonde conservatrice de recherche de témoins pour ce
+fragment `EF`. Il ne réduit pas le graphe utilisé pour `StateSpace`, les
+deadlocks, CTL général ou LTL ; ces cas gardent leurs conditions sémantiques
+propres. `StateSpace` compte exactement après convergence avant. C68MT est
 choisi jusqu’à 256 variables requises, puis Table au-delà. Les certificats
 directs et la projection colorée explorée explicitement sont des sorties
 anticipées : ils évitent de construire des ROBDD.
+
+Les détails du plan de relations figurent dans `assignment_fusion.plans` :
+expression symbolique, supports des facteurs, ordre de jointure, variables
+quantifiées tôt et clé de plan liée à la version des dépendances. Les preuves
+de propriétés ajoutent la stratégie choisie ; une sonde POR positive indique le
+nombre d’ensembles essayés et la taille de l’ensemble retenu, tandis que le COI
+rapporte le nombre de couches, places et transitions retenues ainsi que la
+fermeture du cône.
+Le CEGAR actuel affine en deux étapes (cône direct, puis fermeture complète) ;
+les transitions omises par un cône fermé ne changent aucune place observée ou
+nécessaire à l’activation d’un tir conservé. Il ne prétend pas effectuer un
+raffinement général de prédicats.
 
 ## Service `mcc-bench`
 

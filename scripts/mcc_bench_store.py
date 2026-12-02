@@ -191,8 +191,8 @@ class Store:
                 WHERE available = 1 GROUP BY outcome
             """).fetchall())
             running = [dict(row) for row in db.execute("""
-                SELECT id, instance, exam, source FROM jobs
-                WHERE state = 'running' ORDER BY started_at, seq
+                SELECT id, instance, exam, source, started_at, attempts FROM jobs
+                WHERE state = 'running' ORDER BY started_at DESC, seq DESC
             """)]
             queued = [dict(row) for row in db.execute("""
                 SELECT id, instance, exam, source FROM jobs
@@ -220,7 +220,10 @@ class Store:
                         ORDER BY j.seq DESC LIMIT 1) AS latest_job_state,
                        (SELECT j.source FROM jobs j WHERE j.instance = c.instance AND j.exam = c.exam
                         ORDER BY j.seq DESC LIMIT 1) AS latest_job_source
-                FROM cases c {where} ORDER BY c.position LIMIT ? OFFSET ?
+                FROM cases c {where}
+                ORDER BY (SELECT j.seq FROM jobs j WHERE j.instance = c.instance AND j.exam = c.exam
+                          ORDER BY j.seq DESC LIMIT 1) DESC, c.position
+                LIMIT ? OFFSET ?
             """, [*values, limit, offset]).fetchall()
         return {'total': total, 'limit': limit, 'offset': offset,
                 'cases': [dict(row) for row in rows]}

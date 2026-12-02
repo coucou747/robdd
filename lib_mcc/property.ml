@@ -236,11 +236,13 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     end in
     id,maximum)queries
 
- let evaluate ~check model reached formula =
+ let evaluate ?events ~check model reached formula =
   let dead=lazy(S.deadlocks ~check model reached) in
   (* EX has no successor at a deadlock; AX is vacuously true.
      Strong eventuality/until still require progress before their target. *)
-  let pre states=S.pre model states &&& reached in
+  let pre states=(match events with
+    | None->S.pre model states
+    | Some events->S.any(Array.to_list(Array.map(fun event->S.preimage model event states)events))) &&& reached in
   let neg states=reached &&& not' states in
   let ax states=neg(pre(neg states)) in
   let strong_ax states=neg(Lazy.force dead) &&& ax states in
@@ -291,6 +293,102 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    | EF target->not(equals f (evaluate ~check model reached target))
    | AG condition->equals reached (evaluate ~check model reached condition)
    | _->intersects (S.initial model) (evaluate ~check model reached formula)
+
+ (* The reachable set is transition-closed and contains the initial states.
+    Evaluating CTL over the complete valid domain therefore gives the same
+    truth value at the initial states, while allowing backward fixed points
+    to avoid constructing the forward reachability closure. *)
+ let holds_initial_from_domain ~check model formula =
+   let universe=S.domain model in
+   let satisfying=evaluate ~check model universe formula in
+   not(equals f (S.initial model &&& satisfying))
+
+ let state_predicate =
+   let rec formula = function
+     | True|False|Fireable _|Le _->true
+     | Neg f->formula f
+     | And fs|Or fs->List.for_all formula fs
+     | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->false in
+   formula
+
+ let rec places_in_integer = function
+   | Constant _->[] | Tokens ids->ids | Sum xs|Product xs->List.concat_map places_in_integer xs
+   | Difference(a,b)->places_in_integer a @ places_in_integer b
+
+ let rec atoms_in_state_formula = function
+   | True|False->[],[] | Fireable ids->[],ids | Le(a,b)->places_in_integer a @ places_in_integer b,[]
+   | Neg f->atoms_in_state_formula f
+   | And fs|Or fs->List.fold_left(fun(places,transitions) f->
+       let p,t=atoms_in_state_formula f in p@places,t@transitions)([],[])fs
+   | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->invalid_arg "not a state predicate"
+
+ (* CEGAR over an under-approximation made only of concrete transitions.
+    Positive answers are therefore witnessed by real executions. A negative
+    answer is returned only after the backwards dependency cone is closed. *)
+ let holds_initial_coi ~check model = function
+   | EF target when state_predicate target ->
+     let net=S.net model in
+     let lookup=place_lookup net in
+     let place_ids,transition_ids=atoms_in_state_formula target in
+     let seed_places=List.map(fun id->check();lookup id)place_ids in
+     let seed_transitions=List.map(fun id->check();
+       let _=Petri.transition net id in
+       let found=ref None in Array.iteri(fun i (tr:Petri.transition)->if tr.id=id then found:=Some i)net.transitions;
+       Option.get !found)transition_ids in
+     let support=Array.init(Array.length net.places)(fun i->[i]) in
+     let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support in
+     let events=S.events model in
+     let universe=S.domain model in
+     let selected_events indices=
+       let ids=Hashtbl.create(List.length indices) in
+       List.iter(fun i->Hashtbl.replace ids (Dependency.transition dependencies i).id ())indices;
+       Array.of_list(Array.to_list events |> List.filter(fun (event:S.event)->Hashtbl.mem ids(S.event_id event))) in
+     let try_indices indices=
+       let selected=selected_events indices in
+       let satisfying=evaluate ~events:selected ~check model universe (EF target) in
+       not(equals f (S.initial model &&& satisfying)) in
+     (* POR probes close a seed under static read/write conflicts. They are
+        used only to discover concrete positive paths; failure always refines. *)
+     let writers=Array.to_list(Array.mapi(fun i (transition:Dependency.transition)->
+       if List.exists(fun place->List.mem place seed_places)transition.write_places then Some i else None)
+       (Array.init(Array.length net.transitions)(Dependency.transition dependencies))) |> List.filter_map Fun.id in
+     let por_seeds=List.sort_uniq Int.compare(seed_transitions @ writers) |> fun xs->
+       List.filteri(fun i _->i<8)xs in
+     let por_probes=ref 0 in
+     let por_probe=List.find_map(fun seed->
+       check();
+       let ample=Dependency.ample_set dependencies seed in
+       if List.length ample>=Array.length net.transitions then None
+       else begin incr por_probes; if try_indices ample then Some ample else None end)por_seeds in
+     let max_layers=Array.length net.places+1 in
+     let result=match por_probe with
+       | Some indices->Some(true,`Assoc["strategy",`String "por-ample-concrete-witness";
+           "por_probes",`Int !por_probes;"selected_transitions",`Int(List.length indices);
+           "positive_path_is_concrete",`Bool true])
+       | None->
+         let direct=Dependency.cone_prefix ~check ~layers:1 ~seed_places ~seed_transitions dependencies in
+         let direct_holds=try_indices(Dependency.cone_transitions direct) in
+         if direct_holds then Some(true,`Assoc["strategy",`String "coi-cegar-direct-witness";
+           "layers",`Int(Dependency.cone_layers direct);
+           "cone_transitions",`Int(List.length(Dependency.cone_transitions direct));
+           "positive_path_is_concrete",`Bool true])
+         else if Dependency.cone_complete direct then Some(false,`Assoc["strategy",`String "coi-closed-cone";
+           "layers",`Int(Dependency.cone_layers direct);"cone_places",`Int(List.length(Dependency.cone_places direct));
+           "cone_transitions",`Int(List.length(Dependency.cone_transitions direct));"cone_complete",`Bool true])
+         else begin
+           check();
+           let cone=Dependency.cone_prefix ~check ~layers:max_layers ~seed_places ~seed_transitions dependencies in
+           let holds=try_indices(Dependency.cone_transitions cone) in
+           if holds then Some(true,`Assoc["strategy",`String "coi-cegar-refined-witness";
+             "layers",`Int(Dependency.cone_layers cone);"cone_places",`Int(List.length(Dependency.cone_places cone));
+             "cone_transitions",`Int(List.length(Dependency.cone_transitions cone));"positive_path_is_concrete",`Bool true])
+           else if Dependency.cone_complete cone then Some(false,`Assoc["strategy",`String "coi-cegar-closed-cone";
+             "layers",`Int(Dependency.cone_layers cone);"cone_places",`Int(List.length(Dependency.cone_places cone));
+             "cone_transitions",`Int(List.length(Dependency.cone_transitions cone));"cone_complete",`Bool true])
+           else None
+         end in
+     result
+   | _->None
 end
 
 let validator net =

@@ -122,29 +122,35 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float;
                 mutable overflow_predicates:int;mutable skipped_images:int;
                 mutable factored_families:int;mutable factored_transitions:int;mutable factored_factors:int;
+                mutable planning_seconds:float;mutable planning_budget_seconds:float;mutable planning_budget_exhausted:bool;
+                mutable transform_certificates:Transform_contract.t list;
                 mutable loop_shortcuts:loop_shortcut list;mutable shortcut_images:int}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;
                   overflow_predicates=0;skipped_images=0;factored_families=0;factored_transitions=0;factored_factors=0;
+                  planning_seconds=0.;planning_budget_seconds=0.;planning_budget_exhausted=false;transform_certificates=[];
                   loop_shortcuts=[];shortcut_images=0}
   type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t Lazy.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:(transfer * B.t) list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
+  type relation_partition={movement:transfer;factors:(B.t Lazy.t * VarsSet.t) array;written:VarsSet.t;relation:B.t Lazy.t;schedule:Symbolic_plan.schedule;expression:Symbolic_plan.relation;state_plan:Symbolic_plan.states;cache_key:string}
+  type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:relation_partition list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;place_support:int list array;dependency:Dependency.t option;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
 
   let current_bits field = field.current
   let transfer_source transfer = transfer.source
   let fixed_values update = update.fixed_values
 
-  let event_id event = event.id
-  let event_update event = event.update
-  let event_relation event = event.relation
-  let event_guard event = event.guard
-  let event_overflow event = event.overflow
-  let event_write_set event = event.write_set
-  let with_event_supports event ~read_support ~write_set = { event with read_support; write_set }
+  let event_id (event:event) = event.id
+  let event_update (event:event) = event.update
+  let event_relation (event:event) = event.relation
+  let event_guard (event:event) = event.guard
+  let event_overflow (event:event) = event.overflow
+  let event_write_set (event:event) = event.write_set
+  let with_event_supports (event:event) ~read_support ~write_set = { event with read_support; write_set }
 
   let preparation_timings model = model.preparation_timings
   let event_groups model = model.event_groups
   let filters_frontier model = model.filter_frontier
-  let relation_partitions model = model.relation_partitions
+  let relation_partition_count model = Option.fold ~none:0 ~some:List.length model.relation_partitions
+  let relation_quantification_masks model = Option.fold ~none:[] ~some:(List.map(fun partition->VarsSet.elements partition.movement.source)) model.relation_partitions
+  let relation_partitions model = Option.map(List.map(fun partition->partition.movement,Lazy.force partition.relation))model.relation_partitions
   let explore_events model = model.explore_events
   let image_events model = model.image_events
   let required_variables model = model.required_variables
@@ -286,10 +292,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let relation=guard &&& not' overflow &&& all !updates in
       {update;assignment_key=None;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=Lazy.from_val relation;affected= !affected;level= !level}
     ) net.transitions in
-    let full_relation e=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+    let full_relation (e:event)=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
-    {preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
+    let place_support=Array.map(fun field->Array.to_list field.current)fields in
+    {preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;place_support;dependency=None;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
   (* Logical token bits keep the original places visible after elimination. *)
   let domain model=Lazy.force model.domain
   let token_bits_cached model i =
@@ -662,10 +669,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       end
     )net.transitions in
     mark "events";
-    let global=lazy(any(Array.to_list(Array.map(fun e->Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+    let global=lazy(any(Array.to_list(Array.map(fun (e:event)->Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
-    {preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;tokens=Some now;reduction=Some reduction;bounds;certified=Reduction.certified reduction;vars;domain;initial;events;global}
-  let full_relation model e=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
+    let place_support=Array.map(List.sort_uniq Int.compare)token_support in
+    {preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;place_support;dependency=None;tokens=Some now;reduction=Some reduction;bounds;certified=Reduction.certified reduction;vars;domain;initial;events;global}
+  let full_relation model (e:event)=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
     let pairs=Array.to_list model.fields |> List.concat_map field_pairs in
@@ -773,6 +781,29 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.node_seconds<-model.metrics.node_seconds+.Unix.gettimeofday()-.started;
     model.metrics.peak_nodes<-max nodes model.metrics.peak_nodes
   end
+  let planned_and_exists ?profile profile_select variables left right =
+    measure_bfs profile profile_select (fun()->and_exists variables left right)
+  let forward_partition ?(flip=true) ?profile states partition =
+    let active=ref states in
+    Array.iteri(fun step factor_index->
+      let factor,_=partition.factors.(factor_index) in
+      active:=planned_and_exists ?profile (fun p->p.and_exists)
+        (VarsSet.from_list(Symbolic_plan.Int_set.elements partition.schedule.quantify_after.(step))) !active (Lazy.force factor)
+    )partition.schedule.order;
+    measure_bfs profile (fun p->p.and_exists) (fun()->
+      let quantified=VarsSet.from_list(Symbolic_plan.Int_set.elements partition.schedule.final_quantify) in
+      if flip then and_exists_flip quantified partition.movement.leave_target !active t
+      else and_exists quantified !active t)
+  let backward_partition states partition =
+    let factors=Array.mapi(fun i (_,support)->{Symbolic_plan.label="pre-"^string_of_int i;
+      support=VarsSet.elements support})partition.factors in
+    let schedule=Symbolic_plan.order_factors ~quantify:(VarsSet.elements partition.movement.target) factors in
+    let active=ref states in
+    Array.iteri(fun step factor_index->
+      let factor,_=partition.factors.(factor_index) in
+      active:=and_exists (VarsSet.from_list(Symbolic_plan.Int_set.elements schedule.quantify_after.(step))) !active (Lazy.force factor)
+    )schedule.order;
+    and_exists (VarsSet.from_list(Symbolic_plan.Int_set.elements schedule.final_quantify)) !active t
   let post_valid ?profile ?group_guards model states=
     let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
     let skip count=
@@ -799,15 +830,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let shared_frame=model.config.relation="groups-fixed-mask" in
       let rename movement states=
         measure_bfs profile (fun p->p.rename) (fun()->remap movement.leave_target states) in
-      let successors=grouped ~combine model.config.group (fun (movement,relation)->
+      let successors=grouped ~combine model.config.group (fun partition->
         model.metrics.images<-model.metrics.images+1;
-        let out=measure_bfs profile (fun p->p.and_exists) (fun()->
-          if shared_frame then and_exists movement.source states relation
-          else and_exists_flip movement.source movement.leave_target states relation) in
+        let out=forward_partition ~flip:(not shared_frame) ?profile states partition in
         observe model out;out) partitions in
       (* A common target frame makes renaming distribute over the union. *)
       (match partitions with
-       | (movement,_)::_ when shared_frame->rename movement successors
+       | partition::_ when shared_frame->rename partition.movement successors
        | _->successors)
     | None when model.config.relation="global"->begin
       model.metrics.images<-model.metrics.images+1;
@@ -821,9 +850,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let pre ?source model states=
     let states=states &&& domain model in
     let predecessors=domain model &&& (match model.relation_partitions with
-    | Some partitions->grouped model.config.group (fun (movement,relation)->
+    | Some partitions->grouped model.config.group (fun partition->
         model.metrics.preimages<-model.metrics.preimages+1;
-        and_exists movement.target relation (remap movement.enter_target states)) partitions
+        let target=remap partition.movement.enter_target states in
+        backward_partition target partition) partitions
     | None when model.config.relation="global"->begin
       model.metrics.preimages<-model.metrics.preimages+1;full_preimage model (Lazy.force model.global) states
     end
@@ -930,10 +960,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let groups=ref [] in
     Array.iteri(fun i _->if not used.(i) then groups:=group i::!groups)events;
     Array.of_list(List.rev !groups)
-  type transition_family={members:int array;place_groups:int array array;options:int array array}
+  type transition_family={members:int array;place_groups:int array array;options:int array array;contract:Transform_contract.t}
   let transition_families ~check model events =
     let transition_by_id=Hashtbl.create(Array.length model.net.transitions) in
-    Array.iter(fun (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr)model.net.transitions;
+    let transition_index=Hashtbl.create(Array.length model.net.transitions) in
+    Array.iteri(fun i (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr;Hashtbl.replace transition_index tr.id i)model.net.transitions;
     let arc_key arcs=List.sort compare arcs |> List.map(fun(i,n)->string_of_int i^":"^Z.to_string n)
       |> String.concat ";" in
     let by_post=Hashtbl.create 32 and post_order=ref [] in
@@ -1010,14 +1041,19 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           if Array.length groups>=2 && !product=row_count then begin
             let option_events=Array.map(fun choices->Array.map(fun row_index->members.(fst unique_rows.(row_index)))choices)option_indices in
             let members=Array.to_list members |> List.sort_uniq Int.compare |> Array.of_list in
-            families:={members;place_groups=Array.map(fun group->Array.map(fun i->places.(i))group)groups;options=option_events}::!families
+            let transition_ids=Array.to_list members |> List.map(fun i->events.(i).id) in
+            let contract=Transform_contract.make ~name:"cartesian-transition-family"
+              ~guarantee:Transform_contract.Exact_transition_relation ~provenance:transition_ids
+              ~before:["transitions",Array.length members]
+              ~after:["factors",Array.length groups] () in
+            families:={members;place_groups=Array.map(fun group->Array.map(fun i->places.(i))group)groups;
+              options=option_events;contract}::!families
           end
         end
       end
     )(List.rev !post_order);
     List.rev !families
 
-  type relation_block={support:VarsSet.t;written:VarsSet.t;branches:(VarsSet.t * B.t) list}
   let build_relation_partitions ~check model events =
     let target=Array.fold_left(fun map field->
       List.fold_left(fun map (v,w)->VarsMap.add v w map)map(field_pairs field))
@@ -1025,143 +1061,176 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let pairs vars=List.map(fun v->v,VarsMap.find v target)(VarsSet.elements vars) in
     let identity vars=all(List.map(fun (v,w)->equal_var v w)(pairs vars)) in
     let place_mask places=Array.fold_left(fun mask place->
-      let field=model.fields.(place) in
-      VarsSet.union mask (VarsSet.from_list(Array.to_list field.current @ Array.to_list field.next)))
+      let source=model.place_support.(place) in
+      let target=List.map(fun v->Option.value ~default:v (VarsMap.find_opt v target))source in
+      VarsSet.union mask (VarsSet.from_list(source @ target)))
       VarsSet.empty places in
     let transition_by_id=Hashtbl.create(Array.length model.net.transitions) in
-    Array.iter(fun (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr)model.net.transitions;
-    let by_write=Hashtbl.create 16 and keys=ref [] in
-    Array.iter(fun event->
-      let key=event.write_set in
-      if not(Hashtbl.mem by_write key) then keys:=key::!keys;
-      let peers=Option.value ~default:[](Hashtbl.find_opt by_write key) in
-      Hashtbl.replace by_write key (event::peers))events;
-    let make_block written peers=
-      let support=List.fold_left(fun support event->
-        List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
-      {support;written;branches=[written,any(List.map(fun event->Lazy.force event.relation)peers)]} in
-    let greedy=Config.greedy_groups model.config in
-    let size block=VarsSet.cardinal block.support in
-    let limit=List.length model.vars / model.config.relation_group_divisor in
-    let blocks=if model.config.relation="partitioned" then begin
-      (* Cap the number of image operations, not the number of transitions in
-         each operation. Each chunk is one disjunction of transition branches;
-         branches preserve fields not written by that event, even when write
-         sets differ. *)
-      let family peers =
-        let peers=Array.to_list peers in
-        let written=List.fold_left(fun set event->
-          List.fold_left(fun set v->VarsSet.add v set)set event.write_set)
-          VarsSet.empty peers in
-        let support=List.fold_left(fun support event->
-          List.fold_left(fun support v->VarsSet.add v support)support event.read_support)
-          written peers in
-        let peer_array=Array.of_list peers in
-        let used=Array.make(Array.length peer_array)false in
-        let factors=transition_families ~check model peer_array |> List.filter_map(fun family->
-          check();
-          let varying=Array.to_list family.place_groups |> List.concat_map Array.to_list in
-          let variable_set=List.fold_left(fun set place->place::set)[] varying |> List.sort_uniq Int.compare in
-          let all_places=Array.to_list family.members |> List.concat_map(fun i->
-            let tr=Hashtbl.find transition_by_id peer_array.(i).id in
-            List.map fst tr.pre @ List.map fst tr.post) |> List.sort_uniq Int.compare in
-          let common=List.filter(fun place->not(List.mem place variable_set))all_places |> Array.of_list in
-          let masks=Array.map place_mask family.place_groups in
-          let participating=Array.to_list family.place_groups |> List.concat_map Array.to_list
-            |> fun xs->xs @ Array.to_list common |> List.sort_uniq Int.compare |> Array.of_list in
-          let masks_per_place=Array.map(fun place->place,place_mask [|place|])participating in
-          let represented=match model.reduction with
-            | None->false
-            | Some reduction->Array.for_all(fun(place,_)->
-              let field=model.fields.(place) in
-              Array.length field.current>0 && Array.length field.next>0 &&
-              Option.is_none(Reduction.constants reduction).(place) &&
-              not(List.exists(fun(i,_)->i=place)(Reduction.equations reduction))
-            )masks_per_place in
-          let pairwise_disjoint=ref represented in
-          for i=0 to Array.length masks_per_place-1 do
-            for j=0 to i-1 do
-              let left=snd masks_per_place.(i) and right=snd masks_per_place.(j) in
-              if VarsSet.cardinal(VarsSet.union left right)<VarsSet.cardinal left+VarsSet.cardinal right
-              then pairwise_disjoint:=false
-            done
-          done;
-          let family_written=Array.fold_left(fun written i->
-            List.fold_left(fun written v->VarsSet.add v written)written peer_array.(i).write_set)
-            VarsSet.empty family.members in
-          let disjoint= !pairwise_disjoint && Array.for_all(fun i->match peer_array.(i).update with
-            | Simple _->false | Local_relation _ | Mixed _->true)family.members in
-          if not disjoint then None else begin
-            let relation=Array.mapi(fun group options->
-              let projected=Array.to_list options |> List.map(fun event_index->
-                check();
-                let event=peer_array.(event_index) in
-                let branch=Lazy.force event.relation &&& identity(VarsSet.diff family_written (VarsSet.from_list event.write_set)) in
-                let quantify=Array.fold_left(fun mask (i,vars)->
-                  if i=group then mask else VarsSet.union mask vars)VarsSet.empty(Array.mapi(fun i mask->i,mask)masks) in
-                and_exists quantify t branch) in
-              any projected)family.options |> Array.to_list |> all in
-            Array.iter(fun i->used.(i)<-true)family.members;
-            model.metrics.factored_families<-model.metrics.factored_families+1;
-            model.metrics.factored_transitions<-model.metrics.factored_transitions+Array.length family.members;
-            model.metrics.factored_factors<-model.metrics.factored_factors+Array.length family.place_groups;
-            Some(family_written,relation)
-          end) in
-        let residual=Array.to_list(Array.mapi(fun i event->
-          if used.(i) then None else Some(VarsSet.from_list event.write_set,Lazy.force event.relation))peer_array)
-          |> List.filter_map Fun.id in
-        let branches=factors @ residual in
-        {support;written;branches} in
-      (* The partitioned experiment uses one disjunctive relation for the
-         whole transition set, hence one and-exists image per exploration
-         round. *)
-      let max_partitions = 1 in
-      let chunk_size = max 1 ((Array.length events + max_partitions - 1) / max_partitions) in
-      chunks chunk_size events |> Array.to_list |> List.map family
-    end else
-      List.concat_map(fun key->
+    let transition_index=Hashtbl.create(Array.length model.net.transitions) in
+    Array.iteri(fun i (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr;
+      Hashtbl.replace transition_index tr.id i)model.net.transitions;
+    let support_with_targets source =
+      let source=VarsSet.from_list source in
+      VarsSet.union source (VarsSet.from_list(List.filter_map(fun v->VarsMap.find_opt v target)(VarsSet.elements source))) in
+    let budget=Planner_budget.create ~timeout:model.config.timeout in
+    let cache_key expression=Digest.to_hex(Digest.string(Dependency.version (Option.get model.dependency)^":"^
+      model.config.relation^":"^Yojson.Safe.to_string(Symbolic_plan.relation_to_json expression))) in
+    let families=if model.config.relation="partitioned" then
+      try
+        let within_budget ()=check();Planner_budget.check budget in
+        within_budget();
+        let found=transition_families ~check:within_budget model events
+          |> List.sort(fun left right->Int.compare(Array.length right.members)(Array.length left.members)) in
+        within_budget();List.filteri(fun i _->i<32)found
+      with Planner_budget.Exhausted->model.metrics.planning_budget_exhausted<-true;[]
+    else [] in
+    model.metrics.planning_budget_seconds<-Planner_budget.limit budget;
+    let build_family family =
+      check();
+      let peer_array=events in
+      let varying=Array.to_list family.place_groups |> List.concat_map Array.to_list in
+      let variable_set=List.sort_uniq Int.compare varying in
+      let all_places=Array.to_list family.members |> List.concat_map(fun i->
+        let tr=Hashtbl.find transition_by_id peer_array.(i).id in
+        List.map fst tr.pre @ List.map fst tr.post) |> List.sort_uniq Int.compare in
+      let common=List.filter(fun place->not(List.mem place variable_set))all_places |> Array.of_list in
+      let masks=Array.map place_mask family.place_groups in
+      let choice_places=Array.to_list family.place_groups |> List.concat_map Array.to_list
+        |> List.sort_uniq Int.compare |> Array.of_list in
+      let choice_masks=Array.map(fun place->place_mask [|place|])choice_places in
+      let common_mask=place_mask common in
+      let represented=Array.for_all(fun group->Array.for_all(fun place->
+        model.place_support.(place)<>[])group)family.place_groups in
+      let independent=ref represented in
+      for i=0 to Array.length choice_masks-1 do
+        let mask=choice_masks.(i) in
+        if VarsSet.cardinal(VarsSet.union mask common_mask)<
+           VarsSet.cardinal mask+VarsSet.cardinal common_mask then independent:=false;
+        for j=0 to i-1 do
+          let left=choice_masks.(i) and right=choice_masks.(j) in
+          if VarsSet.cardinal(VarsSet.union left right)<VarsSet.cardinal left+VarsSet.cardinal right
+          then independent:=false
+        done
+      done;
+      let written=Array.fold_left(fun written i->
+        List.fold_left(fun written v->VarsSet.add v written)written peer_array.(i).write_set)
+        VarsSet.empty family.members in
+      let independent= !independent && Array.for_all(fun i->match peer_array.(i).update with
+        | Simple _->false | Local_relation _ | Mixed _->true)family.members in
+      if not independent then None else begin
+        let factors=Array.mapi(fun group options->
+          let quantified=Array.fold_left(fun mask (i,vars)->
+            if i=group then mask else VarsSet.union mask vars)
+            VarsSet.empty (Array.mapi(fun i mask->i,mask)masks) in
+          let support=VarsSet.union common_mask masks.(group) in
+          let root=lazy(any(Array.to_list options |> List.map(fun event_index->
+            check();
+            let event=peer_array.(event_index) in
+            let branch=Lazy.force event.relation &&& identity(VarsSet.diff written (VarsSet.from_list event.write_set)) in
+            and_exists quantified t branch))) in
+          root,support)family.options in
+        model.metrics.factored_families<-model.metrics.factored_families+1;
+        model.metrics.factored_transitions<-model.metrics.factored_transitions+Array.length family.members;
+        model.metrics.factored_factors<-model.metrics.factored_factors+Array.length family.place_groups;
+        model.metrics.transform_certificates<-family.contract::model.metrics.transform_certificates;
+        let schedule=Symbolic_plan.order_factors
+          ~quantify:(VarsSet.elements written) (Array.map(fun (_,support)->
+            {Symbolic_plan.label="family";support=VarsSet.elements support})factors) in
+        let expression=Symbolic_plan.Product(Array.to_list(Array.map(fun options->
+          Symbolic_plan.Union(Array.to_list(Array.map(fun event_index->Symbolic_plan.Event(peer_array.(event_index).id))options)))family.options)) in
+        Some({movement=paired_transfer(pairs written);factors;written;
+          relation=lazy(all(Array.to_list(Array.map(fun(root,_)->Lazy.force root)factors)));schedule;
+          expression;state_plan=Symbolic_plan.Apply(expression,Symbolic_plan.Initial);cache_key=cache_key expression},schedule)
+      end in
+    let timing_start=Unix.gettimeofday() in
+    let factored,used=if model.config.relation="partitioned" then begin
+      let used=Array.make(Array.length events)false and plans=ref [] in
+      List.iter(fun family->match build_family family with
+        | None->()
+        | Some(plan,schedule)->
+          Array.iter(fun i->used.(i)<-true)family.members;
+          plans:=(plan,schedule)::!plans)families;
+      List.rev !plans,used
+    end else [],Array.make(Array.length events)false in
+    let make_union_partition peers =
+      let peers=Array.of_list peers in
+      let written=Array.fold_left(fun written (event:event)->
+        List.fold_left(fun written v->VarsSet.add v written)written event.write_set)VarsSet.empty peers in
+      let root=lazy(any(Array.to_list peers |> List.map(fun (event:event)->
+        check();Lazy.force event.relation &&& identity(VarsSet.diff written (VarsSet.from_list event.write_set))))) in
+      let support=Array.fold_left(fun support (event:event)->
+        VarsSet.union support (VarsSet.from_list event.read_support))written peers
+        |> fun support->VarsSet.union support (support_with_targets (VarsSet.elements written)) in
+      let factors=[|root,support|] in
+      let schedule=Symbolic_plan.order_factors ~quantify:(VarsSet.elements written)
+        [|{Symbolic_plan.label="transition-union";support=VarsSet.elements support}|] in
+      let expression=Symbolic_plan.Union(Array.to_list(Array.map(fun event->Symbolic_plan.Event event.id)peers)) in
+      {movement=paired_transfer(pairs written);factors;written;relation=root;schedule;
+        expression;state_plan=Symbolic_plan.Apply(expression,Symbolic_plan.Initial);cache_key=cache_key expression} in
+    let residual=Array.to_list(Array.mapi(fun i event->if used.(i) then None else Some event)events)
+      |> List.filter_map Fun.id in
+    let partitions=if model.config.relation="partitioned" then begin
+      let available=max 1 (64-List.length factored) in
+      let chunk_size=max 1 ((List.length residual+available-1)/available) in
+      let dependency_support event=match model.dependency with
+        | None->List.sort_uniq Int.compare(event.read_support@event.write_set)
+        | Some dependencies->(Dependency.transition dependencies (Hashtbl.find transition_index event.id)).support in
+      let ordered=List.sort(fun a b->
+        let sa=List.length(dependency_support a) and sb=List.length(dependency_support b) in
+        let c=Int.compare sb sa in if c=0 then String.compare a.id b.id else c)residual in
+      let groups=Array.make available [] and supports=Array.make available VarsSet.empty
+        and sizes=Array.make available 0 in
+      List.iter(fun event->
         check();
+        let candidates=List.init available Fun.id |> List.filter(fun i->sizes.(i)<chunk_size) in
+        let best=List.fold_left(fun best i->match best with
+          | None->Some i
+          | Some previous->
+            let support=VarsSet.from_list(dependency_support event) in
+            let score i=VarsSet.cardinal(VarsSet.diff support supports.(i)),sizes.(i),i in
+            if score i<score previous then Some i else best)None candidates |> Option.get in
+        let support=VarsSet.from_list(dependency_support event) in
+        groups.(best)<-event::groups.(best);supports.(best)<-VarsSet.union supports.(best)support; sizes.(best)<-sizes.(best)+1
+      )ordered;
+      let residual_plans=Array.to_list(Array.mapi(fun i peers->i,peers)groups)
+        |> List.filter_map(fun(_,peers)->if peers=[] then None else Some(make_union_partition(List.rev peers))) in
+      (List.map fst factored)@residual_plans
+    end else begin
+      let by_write=Hashtbl.create 16 and keys=ref [] in
+      Array.iter(fun event->
+        let key=event.write_set in
+        if not(Hashtbl.mem by_write key)then keys:=key::!keys;
+        Hashtbl.replace by_write key(event::Option.value ~default:[](Hashtbl.find_opt by_write key)))events;
+      let blocks=List.rev !keys |> List.map(fun key->
         let peers=Hashtbl.find by_write key in
         let written=VarsSet.from_list key in
-        let support=List.fold_left(fun support event->
-          List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
-        if greedy && VarsSet.cardinal support>limit then
-          List.map(fun event->make_block written [event])peers
-        else [make_block written peers])(List.rev !keys) in
-    let blocks=if not greedy then blocks else begin
-      let compare_size a b=Int.compare (size a) (size b) in
-      let rec merge output = function
-        | []->List.rev output
-        | [a]->List.rev (a::output)
-        | a::(first::others as rest)->
-          check();
-          let score b=VarsSet.cardinal(VarsSet.diff b.support a.support),
-            -VarsSet.cardinal(VarsSet.inter b.support a.support) in
-          let best, (added, _)=List.fold_left(fun (best, best_score) b->
-            let candidate=score b in
-            if candidate<best_score then b,candidate else best,best_score)
-            (first,score first) others in
-          if size a+added>limit then merge (a::output) rest
-          else
-            let joined={support=VarsSet.union a.support best.support;written=VarsSet.union a.written best.written;
-                        branches=List.rev_append a.branches best.branches} in
-            merge output (List.merge compare_size [joined] (List.filter(fun b->b!=best)rest))
-      in merge [] (List.stable_sort compare_size blocks)
+        make_union_partition peers,written) in
+      let blocks=if Config.greedy_groups model.config then begin
+        let limit=List.length model.vars/model.config.relation_group_divisor in
+        (* Keep the existing support cap for grouped relation modes. *)
+        List.filter(fun(plan,_)->
+          let support=Array.fold_left(fun s (_,vars)->VarsSet.union s vars)VarsSet.empty plan.factors in
+          VarsSet.cardinal support<=limit)blocks
+      end else blocks in
+      let common=if model.config.relation="groups-fixed-mask" then
+        Some (List.fold_left(fun bits((plan:relation_partition),_)->VarsSet.union bits plan.written)VarsSet.empty blocks)
+        else None in
+      List.map(fun((plan:relation_partition),_)->match common with
+        | None->plan
+        | Some written->
+          let missing=VarsSet.diff written plan.written in
+          let identity_factor=lazy(identity missing) in
+          let factors=Array.append plan.factors [|identity_factor,support_with_targets(VarsSet.elements missing)|] in
+          let schedule=Symbolic_plan.order_factors ~quantify:(VarsSet.elements written)
+            (Array.mapi(fun i (_,support)->{Symbolic_plan.label="fixed-mask-"^string_of_int i;
+              support=VarsSet.elements support})factors) in
+          let expression=Symbolic_plan.Product[plan.expression;Symbolic_plan.Identity] in
+          {movement=paired_transfer(pairs written);factors;
+            written;relation=lazy(all(Array.to_list(Array.map(fun(root,_)->Lazy.force root)factors)));schedule;
+            expression;state_plan=Symbolic_plan.Apply(expression,Symbolic_plan.Initial);cache_key=cache_key expression})blocks
     end in
-    let common=if model.config.relation="groups-fixed-mask" then
-      let written=List.fold_left(fun bits block->VarsSet.union bits block.written)VarsSet.empty blocks in
-      Some(written,paired_transfer(pairs written))
-      else None in
-    List.map(fun block->
-      check();
-      let relation=any(List.map(fun (written,relation)->
-        (* Each alternative leaves unchanged the additional bits in the frame. *)
-        relation &&& identity (VarsSet.diff block.written written))block.branches) in
-      match common with
-      | None->paired_transfer(pairs block.written),relation
-      | Some(written,movement)->
-        (* Complete each relation independently in the common quantification frame. *)
-        movement,relation &&& identity (VarsSet.diff written block.written))blocks
+    model.metrics.planning_seconds<-Unix.gettimeofday()-.timing_start;
+    partitions
 
   (* Projection over the written bits distributes over a union of enabling
      conditions. Only the forward images use these events. Named transitions,
@@ -1242,9 +1311,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     end in
     (* The generic partitioned mode keeps one union relation for exploration;
        original events and guards remain available to property evaluation. *)
+    let dependency=Dependency.make ~net:model.net ~place_support:model.place_support
+      ~place_variables:(Array.map(fun field->Array.to_list field.current)model.fields) in
+    let planning_model={model with dependency=Some dependency;events} in
     let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
-      Some(build_relation_partitions ~check model explore_events) else None in
-    {model with events;explore_events;image_events;event_groups;relation_partitions}
+      Some(build_relation_partitions ~check planning_model explore_events) else None in
+    {model with events;explore_events;image_events;event_groups;relation_partitions;dependency=Some dependency}
   let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ~backend plan net config =
     let planned_variables=match plan with
       | Legacy layout->layout.legacy_required
@@ -1273,9 +1345,22 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let assignment_fusion_json model =
     let before=Array.length model.explore_events and after=Array.length model.image_events in
     let partitions=Option.fold ~none:0 ~some:List.length model.relation_partitions in
+    let plans=Option.fold ~none:[] ~some:(fun plans->List.map(fun plan->
+      let factors=Array.mapi(fun i (_,support)->{Symbolic_plan.label="factor-"^string_of_int i;
+        support=VarsSet.elements support})plan.factors in
+      `Assoc["cache_key",`String plan.cache_key;
+        "relation",Symbolic_plan.relation_to_json plan.expression;
+        "states",Symbolic_plan.states_to_json plan.state_plan;
+        "schedule",Symbolic_plan.support_stats plan.schedule factors])plans)model.relation_partitions in
     `Assoc["events_before",`Int before;"events_after",`Int after;"merged_events",`Int(before-after);
       "relation_partitions",`Int partitions;"factored_families",`Int model.metrics.factored_families;
-      "factored_transitions",`Int model.metrics.factored_transitions;"factored_factors",`Int model.metrics.factored_factors]
+      "factored_transitions",`Int model.metrics.factored_transitions;"factored_factors",`Int model.metrics.factored_factors;
+      "planning_seconds",`Float model.metrics.planning_seconds;
+      "planning_budget_seconds",`Float model.metrics.planning_budget_seconds;
+      "planning_budget_exhausted",`Bool model.metrics.planning_budget_exhausted;
+      "dependency_version",(match model.dependency with None->`Null | Some dependency->`String(Dependency.version dependency));
+      "plans",`List plans;
+      "transformations",`List(List.rev_map Transform_contract.to_json model.metrics.transform_certificates)]
 
   let shortcut_node_limit=100_000
   let shortcut_work_limit=100_000

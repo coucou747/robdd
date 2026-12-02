@@ -421,8 +421,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let on_states=match sample_fireability with
      | Some sample when config.strategy="chaining"->sample
      | _->on_states in
-   let relation_groups=match S.relation_partitions model with
-     | None->[] | Some groups->["relation_groups",`Int(List.length groups)] in
+   let relation_groups=if S.relation_partition_count model=0 then [] else
+     ["relation_groups",`Int(S.relation_partition_count model)] in
    let fusion=["assignment_fusion",S.assignment_fusion_json model] in
    progress ~details:(fusion @ relation_groups) "solve" None;
    let image_cache_profile=
@@ -437,11 +437,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          checkpoint ~details "solve" (Some "count_global_nodes");
          let nodes=B.count_nodes relation in
          ("global_nodes",`Int nodes)::("global_count_seconds",`Float(Unix.gettimeofday()-.built))::details
-       end else match S.relation_partitions model with
-       | None->relation_groups
-       | Some groups->
-         let masks=List.map(fun ((movement:S.transfer),_)->B.VarsSet.elements (S.transfer_source movement))groups
-           |> List.sort_uniq compare in
+       end else if S.relation_partition_count model=0 then relation_groups else
+         let masks=S.relation_quantification_masks model |> List.sort_uniq compare in
          ("quantification_masks",`Int(List.length masks))::relation_groups in
        let before=Robdds.C68MT.stats() in
        let started=Unix.gettimeofday() in
@@ -554,12 +551,30 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
            sample reached)
        | _->profile_frontier in
    let and_exists_bounded=if native then Some B.and_exists_bounded else None in
-   let reached,early=try
-     Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded
-       ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),None
-   with
-   | Witnessed(verdicts,proof)->None,Some (`Verdicts(verdicts,proof))
-   | Deadlock_found(transitions,markings)->None,Some (`Deadlock(transitions,markings)) in
+   let backward_verdicts=match config.exam,S.reduction model with
+     | ("ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability"),Some reduction
+       when not config.diagnostics &&
+         Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction) ->
+       let strategies=ref [] in
+       let verdicts=Lazy.force reachability_properties |> List.map(fun (property:Property.t)->
+         match P.holds_initial_coi ~check model property.formula with
+         | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
+           property.id,`Bool answer
+         | None->strategies:=`Assoc["property",`String property.id;
+             "strategy",`String "certified-domain-backward-fixpoint"]::!strategies;
+           property.id,`Bool(P.holds_initial_from_domain ~check model property.formula)) in
+       Some (verdicts,`List(List.rev !strategies))
+     | _->None in
+   let reached,early=match backward_verdicts with
+   | Some (verdicts,strategies)->None,Some (`Verdicts(verdicts,Some(`Assoc[
+       "kind",`String "property-directed-backward-fixpoints";
+       "properties",`Int(List.length verdicts);"strategies",strategies])))
+   | None->try
+       Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded
+         ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),None
+     with
+     | Witnessed(verdicts,proof)->None,Some (`Verdicts(verdicts,proof))
+     | Deadlock_found(transitions,markings)->None,Some (`Deadlock(transitions,markings)) in
    let solved=Unix.gettimeofday() in
    Option.iter(fun p->S.sample_bfs_profile p solved)profile;
    Option.iter(fun sample->sample ~force:true (S.rounds model))image_cache_profile;
@@ -631,7 +646,8 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    | "CTLCardinality" | "CTLFireability" | "ReachabilityCardinality" | "ReachabilityFireability" ->
      List.map(fun (p:Property.t)->
        p.id,`Bool(P.holds_initial ~check model reached p.formula)) (Lazy.force reachability_properties)
-   | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
+     | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
+   let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
    let count_start=Unix.gettimeofday() in
    let weighted_count=Option.map(fun quotient->
      let module Count=Population.Count(B) in
@@ -708,7 +724,9 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
          persist "auto-strategy-history.json" (strategy_history_json());
          ["auto_strategy",choice]
        end else [] in
-     let report ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
+     let live_variables=if Z.sign selected_variables>0 then
+       ["variables",`Int(Z.to_int selected_variables)] else [] in
+     let report ?(details=[]) phase step=progress ~details:(selection @ live_variables @ details) phase step in
      if config.auto_strat then report "prepare" (Some "strategy_selected");
      match selected with
      | Auto_strategy.Marked_graph(_,certificate) ->
