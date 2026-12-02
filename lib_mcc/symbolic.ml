@@ -121,9 +121,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type loop_shortcut={transitions:string list;max_repetitions:int;variables:int}
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float;
                 mutable overflow_predicates:int;mutable skipped_images:int;
+                mutable factored_families:int;mutable factored_transitions:int;mutable factored_factors:int;
                 mutable loop_shortcuts:loop_shortcut list;mutable shortcut_images:int}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;
-                  overflow_predicates=0;skipped_images=0;loop_shortcuts=[];shortcut_images=0}
+                  overflow_predicates=0;skipped_images=0;factored_families=0;factored_transitions=0;factored_factors=0;
+                  loop_shortcuts=[];shortcut_images=0}
   type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t Lazy.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
   type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:(transfer * B.t) list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
 
@@ -928,8 +930,106 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let groups=ref [] in
     Array.iteri(fun i _->if not used.(i) then groups:=group i::!groups)events;
     Array.of_list(List.rev !groups)
+  type transition_family={members:int array;place_groups:int array array;options:int array array}
+  let transition_families ~check model events =
+    let transition_by_id=Hashtbl.create(Array.length model.net.transitions) in
+    Array.iter(fun (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr)model.net.transitions;
+    let arc_key arcs=List.sort compare arcs |> List.map(fun(i,n)->string_of_int i^":"^Z.to_string n)
+      |> String.concat ";" in
+    let by_post=Hashtbl.create 32 and post_order=ref [] in
+    Array.iteri(fun event_index event->
+      check();
+      match Hashtbl.find_opt transition_by_id event.id with
+      | None->()
+      | Some tr->
+        let key=arc_key tr.post in
+        if not(Hashtbl.mem by_post key) then post_order:=key::!post_order;
+        Hashtbl.replace by_post key (event_index::Option.value ~default:[](Hashtbl.find_opt by_post key))
+    )events;
+    let families=ref [] in
+    List.iter(fun post->
+      let members=Array.of_list(Hashtbl.find by_post post) in
+      (* Small groups do not amortize the cost of detecting a product. *)
+      if Array.length members>=16 then begin
+        let transitions=Array.map(fun i->Hashtbl.find transition_by_id events.(i).id)members in
+        let places=Array.to_list(Array.map(fun (tr:Petri.transition)->List.map fst tr.pre)transitions)
+          |> List.concat |> List.sort_uniq Int.compare |> Array.of_list in
+        let place_index=Hashtbl.create(Array.length places) in
+        Array.iteri(fun i place->Hashtbl.add place_index place i)places;
+        let rows=Array.map(fun (tr:Petri.transition)->
+          let values=Array.make(Array.length places)Z.zero in
+          List.iter(fun(p,n)->values.(Hashtbl.find place_index p)<-n)tr.pre;
+          values)transitions in
+        let signature row=Array.to_list row |> List.map Z.to_string |> String.concat "," in
+        let representatives=Hashtbl.create(Array.length rows) and unique_rows=ref [] in
+        Array.iteri(fun i row->let key=signature row in
+          if not(Hashtbl.mem representatives key) then begin
+            Hashtbl.add representatives key i;
+            unique_rows:=(i,row)::!unique_rows
+          end)rows;
+        let unique_rows=Array.of_list(List.rev !unique_rows) in
+        let dimensions=Array.length places and row_count=Array.length unique_rows in
+        if row_count>=16 then begin
+          let domains=Array.init dimensions(fun col->
+            let values=Hashtbl.create 4 in
+            Array.iter(fun (_,row)->Hashtbl.replace values (Z.to_string row.(col)) ())unique_rows;
+            Hashtbl.length values) in
+          let parent=Array.init dimensions Fun.id in
+          let rec root i=if parent.(i)=i then i else begin parent.(i)<-root parent.(i);parent.(i) end in
+          let union i j=let a=root i and b=root j in if a<>b then parent.(b)<-a in
+          let variable=Array.to_list(Array.init dimensions Fun.id)
+            |> List.filter(fun i->domains.(i)>1) |> Array.of_list in
+          Array.iteri(fun vi i->
+            for vj=vi+1 to Array.length variable-1 do
+              check();
+              let j=variable.(vj) and pairs=Hashtbl.create 16 in
+              Array.iter(fun (_,row)->Hashtbl.replace pairs (Z.to_string row.(i)^"/"^Z.to_string row.(j)) ())unique_rows;
+              if Hashtbl.length pairs < domains.(i)*domains.(j) then union i j
+            done
+          )variable;
+          let components=Hashtbl.create 16 in
+          Array.iter(fun i->let r=root i in
+            Hashtbl.replace components r (i::Option.value ~default:[](Hashtbl.find_opt components r)))variable;
+          let groups=Hashtbl.fold(fun _ xs acc->Array.of_list(List.sort Int.compare xs)::acc)components []
+            |> List.sort(fun a b->Int.compare a.(0) b.(0)) |> Array.of_list in
+          let option_indices=Array.map(fun group->
+            let seen=Hashtbl.create 8 and options=ref [] in
+            Array.iter(fun (row_index,row)->
+              let key=Array.to_list group |> List.map(fun i->Z.to_string row.(i)) |> String.concat "," in
+              if not(Hashtbl.mem seen key) then begin
+                Hashtbl.add seen key ();
+                options:=row_index::!options
+              end)unique_rows;
+            Array.of_list(List.rev !options))groups in
+          let product=ref 1 in
+          Array.iter(fun options->
+            if Array.length options=0 || !product>row_count/Array.length options then product:=row_count+1
+            else product:= !product*Array.length options)option_indices;
+          (* Pairwise dependencies propose the factors; exact cardinality
+             certifies that their product is the complete observed family. *)
+          if Array.length groups>=2 && !product=row_count then begin
+            let option_events=Array.map(fun choices->Array.map(fun row_index->members.(fst unique_rows.(row_index)))choices)option_indices in
+            let members=Array.to_list members |> List.sort_uniq Int.compare |> Array.of_list in
+            families:={members;place_groups=Array.map(fun group->Array.map(fun i->places.(i))group)groups;options=option_events}::!families
+          end
+        end
+      end
+    )(List.rev !post_order);
+    List.rev !families
+
   type relation_block={support:VarsSet.t;written:VarsSet.t;branches:(VarsSet.t * B.t) list}
   let build_relation_partitions ~check model events =
+    let target=Array.fold_left(fun map field->
+      List.fold_left(fun map (v,w)->VarsMap.add v w map)map(field_pairs field))
+      VarsMap.empty model.fields in
+    let pairs vars=List.map(fun v->v,VarsMap.find v target)(VarsSet.elements vars) in
+    let identity vars=all(List.map(fun (v,w)->equal_var v w)(pairs vars)) in
+    let place_mask places=Array.fold_left(fun mask place->
+      let field=model.fields.(place) in
+      VarsSet.union mask (VarsSet.from_list(Array.to_list field.current @ Array.to_list field.next)))
+      VarsSet.empty places in
+    let transition_by_id=Hashtbl.create(Array.length model.net.transitions) in
+    Array.iter(fun (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr)model.net.transitions;
     let by_write=Hashtbl.create 16 and keys=ref [] in
     Array.iter(fun event->
       let key=event.write_set in
@@ -943,15 +1043,91 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let greedy=Config.greedy_groups model.config in
     let size block=VarsSet.cardinal block.support in
     let limit=List.length model.vars / model.config.relation_group_divisor in
-    let blocks=List.concat_map(fun key->
-      check();
-      let peers=Hashtbl.find by_write key in
-      let written=VarsSet.from_list key in
-      let support=List.fold_left(fun support event->
-        List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
-      if greedy && VarsSet.cardinal support>limit then
-        List.map(fun event->make_block written [event])peers
-      else [make_block written peers])(List.rev !keys) in
+    let blocks=if model.config.relation="partitioned" then begin
+      (* Cap the number of image operations, not the number of transitions in
+         each operation. Each chunk is one disjunction of transition branches;
+         branches preserve fields not written by that event, even when write
+         sets differ. *)
+      let family peers =
+        let peers=Array.to_list peers in
+        let written=List.fold_left(fun set event->
+          List.fold_left(fun set v->VarsSet.add v set)set event.write_set)
+          VarsSet.empty peers in
+        let support=List.fold_left(fun support event->
+          List.fold_left(fun support v->VarsSet.add v support)support event.read_support)
+          written peers in
+        let peer_array=Array.of_list peers in
+        let used=Array.make(Array.length peer_array)false in
+        let factors=transition_families ~check model peer_array |> List.filter_map(fun family->
+          check();
+          let varying=Array.to_list family.place_groups |> List.concat_map Array.to_list in
+          let variable_set=List.fold_left(fun set place->place::set)[] varying |> List.sort_uniq Int.compare in
+          let all_places=Array.to_list family.members |> List.concat_map(fun i->
+            let tr=Hashtbl.find transition_by_id peer_array.(i).id in
+            List.map fst tr.pre @ List.map fst tr.post) |> List.sort_uniq Int.compare in
+          let common=List.filter(fun place->not(List.mem place variable_set))all_places |> Array.of_list in
+          let masks=Array.map place_mask family.place_groups in
+          let participating=Array.to_list family.place_groups |> List.concat_map Array.to_list
+            |> fun xs->xs @ Array.to_list common |> List.sort_uniq Int.compare |> Array.of_list in
+          let masks_per_place=Array.map(fun place->place,place_mask [|place|])participating in
+          let represented=match model.reduction with
+            | None->false
+            | Some reduction->Array.for_all(fun(place,_)->
+              let field=model.fields.(place) in
+              Array.length field.current>0 && Array.length field.next>0 &&
+              Option.is_none(Reduction.constants reduction).(place) &&
+              not(List.exists(fun(i,_)->i=place)(Reduction.equations reduction))
+            )masks_per_place in
+          let pairwise_disjoint=ref represented in
+          for i=0 to Array.length masks_per_place-1 do
+            for j=0 to i-1 do
+              let left=snd masks_per_place.(i) and right=snd masks_per_place.(j) in
+              if VarsSet.cardinal(VarsSet.union left right)<VarsSet.cardinal left+VarsSet.cardinal right
+              then pairwise_disjoint:=false
+            done
+          done;
+          let family_written=Array.fold_left(fun written i->
+            List.fold_left(fun written v->VarsSet.add v written)written peer_array.(i).write_set)
+            VarsSet.empty family.members in
+          let disjoint= !pairwise_disjoint && Array.for_all(fun i->match peer_array.(i).update with
+            | Simple _->false | Local_relation _ | Mixed _->true)family.members in
+          if not disjoint then None else begin
+            let relation=Array.mapi(fun group options->
+              let projected=Array.to_list options |> List.map(fun event_index->
+                check();
+                let event=peer_array.(event_index) in
+                let branch=Lazy.force event.relation &&& identity(VarsSet.diff family_written (VarsSet.from_list event.write_set)) in
+                let quantify=Array.fold_left(fun mask (i,vars)->
+                  if i=group then mask else VarsSet.union mask vars)VarsSet.empty(Array.mapi(fun i mask->i,mask)masks) in
+                and_exists quantify t branch) in
+              any projected)family.options |> Array.to_list |> all in
+            Array.iter(fun i->used.(i)<-true)family.members;
+            model.metrics.factored_families<-model.metrics.factored_families+1;
+            model.metrics.factored_transitions<-model.metrics.factored_transitions+Array.length family.members;
+            model.metrics.factored_factors<-model.metrics.factored_factors+Array.length family.place_groups;
+            Some(family_written,relation)
+          end) in
+        let residual=Array.to_list(Array.mapi(fun i event->
+          if used.(i) then None else Some(VarsSet.from_list event.write_set,Lazy.force event.relation))peer_array)
+          |> List.filter_map Fun.id in
+        let branches=factors @ residual in
+        {support;written;branches} in
+      (* The partitioned experiment uses one disjunctive relation for the
+         whole transition set, hence one and-exists image per exploration
+         round. *)
+      let max_partitions = 1 in
+      let chunk_size = max 1 ((Array.length events + max_partitions - 1) / max_partitions) in
+      chunks chunk_size events |> Array.to_list |> List.map family
+    end else
+      List.concat_map(fun key->
+        check();
+        let peers=Hashtbl.find by_write key in
+        let written=VarsSet.from_list key in
+        let support=List.fold_left(fun support event->
+          List.fold_left(fun support v->VarsSet.add v support)support event.read_support)written peers in
+        if greedy && VarsSet.cardinal support>limit then
+          List.map(fun event->make_block written [event])peers
+        else [make_block written peers])(List.rev !keys) in
     let blocks=if not greedy then blocks else begin
       let compare_size a b=Int.compare (size a) (size b) in
       let rec merge output = function
@@ -972,11 +1148,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             merge output (List.merge compare_size [joined] (List.filter(fun b->b!=best)rest))
       in merge [] (List.stable_sort compare_size blocks)
     end in
-    let target=Array.fold_left(fun map field->
-      List.fold_left(fun map (v,w)->VarsMap.add v w map)map(field_pairs field))
-      VarsMap.empty model.fields in
-    let pairs vars=List.map(fun v->v,VarsMap.find v target)(VarsSet.elements vars) in
-    let identity vars=all(List.map(fun (v,w)->equal_var v w)(pairs vars)) in
     let common=if model.config.relation="groups-fixed-mask" then
       let written=List.fold_left(fun bits block->VarsSet.union bits block.written)VarsSet.empty blocks in
       Some(written,paired_transfer(pairs written))
@@ -1069,17 +1240,27 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         Hashtbl.replace buckets key (e::Option.value ~default:[](Hashtbl.find_opt buckets key)))image_events;
       List.rev !keys |> List.concat_map(fun key->chunks model.config.group(Array.of_list(List.rev(Hashtbl.find buckets key))) |> Array.to_list) |> Array.of_list
     end in
-    let relation_partitions=if Config.groups_relation model.config then
+    (* The generic partitioned mode keeps one union relation for exploration;
+       original events and guards remain available to property evaluation. *)
+    let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
       Some(build_relation_partitions ~check model explore_events) else None in
     {model with events;explore_events;image_events;event_groups;relation_partitions}
   let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ~backend plan net config =
+    let planned_variables=match plan with
+      | Legacy layout->layout.legacy_required
+      | Reduced(_,layout,_)->layout.required in
+    if Z.gt planned_variables (Z.of_int 10_000) then
+      failwith "too many variables";
     let filter_frontier=config.Config.strategy="bfs-frontier" && config.relation="local"
         && (config.exam="ReachabilityDeadlock" || Petri.is_unit_marked_graph ~check net) in
+    let defer_relations=config.relation="partitioned" ||
+      (filter_frontier && Option.is_none profile_events) in
     let model=match plan with
       | Legacy layout->compile_legacy ~backend layout net config
       | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events
-          (* Detailed event profiling times construction per event. *)
-          ~backend ~defer_relations:(filter_frontier && Option.is_none profile_events)
+          (* Partitioned exploration builds only the representatives needed by
+             certified transition-family factors, plus residual events. *)
+          ~backend ~defer_relations
           reduction layout timings net config in
     progress "grouping";
     let start=Unix.gettimeofday() in
@@ -1091,7 +1272,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     compile_prepared ?check ~progress ?profile_events ~backend:Config.C68mt plan net config
   let assignment_fusion_json model =
     let before=Array.length model.explore_events and after=Array.length model.image_events in
-    `Assoc["events_before",`Int before;"events_after",`Int after;"merged_events",`Int(before-after)]
+    let partitions=Option.fold ~none:0 ~some:List.length model.relation_partitions in
+    `Assoc["events_before",`Int before;"events_after",`Int after;"merged_events",`Int(before-after);
+      "relation_partitions",`Int partitions;"factored_families",`Int model.metrics.factored_families;
+      "factored_transitions",`Int model.metrics.factored_transitions;"factored_factors",`Int model.metrics.factored_factors]
 
   let shortcut_node_limit=100_000
   let shortcut_work_limit=100_000

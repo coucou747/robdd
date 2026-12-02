@@ -21,7 +21,7 @@ from uuid import UUID
 
 from mcc_bench_store import Store
 from mcc_bench_worker import (
-    BINARY, DATA, LOG, PROJECT, BuildUnavailable, Interrupted, cpu_slots,
+    BINARY, DATA, LOG, PROJECT, BuildUnavailable, Cancellation, Interrupted, Preempted, cpu_slots,
     delegated_root, run_attempt,
 )
 from mcc_data import sha
@@ -85,11 +85,12 @@ def submission(payload, cases):
 
 
 class HttpServer(ThreadingHTTPServer):
-    def __init__(self, port, store, cases, wakeup):
+    def __init__(self, port, store, cases, wakeup, preempt_background=None):
         self.store = store
         self.state = Path(store.path).parent
         self.cases = cases
         self.wakeup = wakeup
+        self.preempt_background = preempt_background or threading.Event()
         self.page = PAGE.read_bytes()
         super().__init__(('127.0.0.1', port), Handler)
         self.allowed_hosts = {
@@ -166,6 +167,28 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == '/api/v1/summary':
             self.respond(200, self.server.store.summary())
+            return
+        if path == '/api/v1/cases':
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            allowed = {'outcome', 'limit', 'offset'}
+            if set(query) - allowed or any(len(values) != 1 for values in query.values()):
+                self.respond(400, {'error': 'Invalid cases query parameters'})
+                return
+            outcome = query.get('outcome', [None])[0]
+            if outcome is not None and outcome not in {
+                    'success', 'timeout', 'memory', 'internal-fail', 'not-tested'}:
+                self.respond(400, {'error': 'Invalid outcome'})
+                return
+            try:
+                limit = int(query.get('limit', ['100'])[0])
+                offset = int(query.get('offset', ['0'])[0])
+                if not 1 <= limit <= 100 or offset < 0:
+                    raise ValueError
+            except ValueError:
+                self.respond(400, {'error': 'limit must be 1–100 and offset must be non-negative'})
+                return
+            self.respond(200, self.server.store.list_cases(
+                outcome=outcome, limit=limit, offset=offset))
             return
         if path.startswith(f'{TESTS_URL}/'):
             suffix = path[len(TESTS_URL) + 1:]
@@ -250,6 +273,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         job_id = self.server.store.submit(instance, exam, options)
         location = f'{TESTS_URL}/{job_id}'
+        self.server.preempt_background.set()
         self.server.wakeup.set()
         self.respond(202, {'id': job_id, 'url': location, 'state': 'queued'}, location)
 
@@ -260,14 +284,23 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, notify_wakeup,
-             runner=run_attempt):
+             runner=run_attempt, preempt_background=None):
+    preempt_background = preempt_background or threading.Event()
     active = {}
     retry_at = 0
     with ThreadPoolExecutor(max_workers=len(slots)) as pool:
         try:
             while not stopping.is_set():
                 wakeup.clear()
-                for slot, (job, future) in list(active.items()):
+                forced_pending = store.has_forced_jobs()
+                if preempt_background.is_set():
+                    if forced_pending:
+                        for job, _, cancellation in active.values():
+                            if job['source'] == 'background':
+                                cancellation.preempt()
+                    else:
+                        preempt_background.clear()
+                for slot, (job, future, cancellation) in list(active.items()):
                     if not future.done():
                         continue
                     try:
@@ -276,7 +309,7 @@ def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, no
                         store.requeue(job['id'])
                         retry_at = time.monotonic() + 10
                         LOG.warning('%s. Dispatch will retry in 10 s', error)
-                    except Interrupted:
+                    except (Preempted, Interrupted):
                         store.requeue(job['id'], staged=True)
                     else:
                         store.finish(job, result)
@@ -289,23 +322,25 @@ def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, no
                     for slot, cpus in enumerate(slots):
                         if slot in active or stopping.is_set():
                             continue
-                        job = store.claim()
+                        forced_pending = store.has_forced_jobs()
+                        job = store.claim(forced_only=forced_pending)
                         if job is None:
                             break
                         case = cases.get((job['instance'], job['exam']))
-                        future = pool.submit(runner, job, case, root, cpus, state, environment, stopping)
-                        active[slot] = job, future
+                        cancellation = Cancellation(stopping)
+                        future = pool.submit(runner, job, case, root, cpus, state, environment, cancellation)
+                        active[slot] = job, future, cancellation
                         future.add_done_callback(lambda _: wakeup.set())
                 wakeup.wait(max(0, retry_at - time.monotonic()) if retry_at > time.monotonic() else 30)
         finally:
             stopping.set()
             # Completions racing a clean stop still belong to this attempt.
-            for job, future in active.values():
+            for job, future, _ in active.values():
                 try:
                     result = future.result()
                 except BuildUnavailable:
                     store.requeue(job['id'])
-                except Interrupted:
+                except (Preempted, Interrupted):
                     store.requeue(job['id'], staged=True)
                 except Exception:
                     LOG.exception('attempt stopped with an error id=%s', job['id'])
@@ -393,6 +428,7 @@ def serve(state, port):
         shutil.rmtree(state / 'scratch', ignore_errors=True)
         (state / 'scratch').mkdir()
         stopping, wakeup, notify_wakeup = threading.Event(), threading.Event(), threading.Event()
+        preempt_background = threading.Event()
 
         def stop(_signal, _frame):
             stopping.set()
@@ -401,7 +437,7 @@ def serve(state, port):
 
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
-        with HttpServer(port, store, cases, wakeup) as server:
+        with HttpServer(port, store, cases, wakeup, preempt_background) as server:
             address = f'http://127.0.0.1:{server.server_port}'
             web = threading.Thread(target=server.serve_forever, name='http')
             notifications = threading.Thread(
@@ -410,7 +446,8 @@ def serve(state, port):
             notifications.start()
             LOG.info('listening at %s for %d MCC 2026 cases with CPU slots %s', address, len(cases), cpus)
             try:
-                dispatch(store, cases, state, root, cpus, environment, stopping, wakeup, notify_wakeup)
+                dispatch(store, cases, state, root, cpus, environment, stopping, wakeup,
+                         notify_wakeup, preempt_background=preempt_background)
             finally:
                 stop(None, None)
                 server.shutdown()

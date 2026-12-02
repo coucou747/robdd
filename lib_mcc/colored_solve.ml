@@ -124,15 +124,78 @@ let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.g
   let atom i = function
     | Property.Fireable ids->
       let ids=List.map(lookup "transition" events)ids in
-      List.exists(fun(event,_)->List.mem event ids)graph.edges.(i)
+      let selected=Array.make (Array.length (Colored_slots.events plan)) false in
+      List.iter(fun event->selected.(event)<-true)ids;
+      let found=ref false in
+      Colored_slots.iter_edges graph i (fun event _->
+          if selected.(event) then found:=true);
+      !found
     | Property.Le(left,right)->
       let tokens ids=List.fold_left(fun total id->
           let p=lookup "place" places id in Z.add total (Colored_slots.token_total plan graph.markings.(i) p))
           Z.zero ids in
       Z.leq (Property.eval_integer_with tokens left) (Property.eval_integer_with tokens right)
     | _->invalid_arg "colored atomic formula" in
-  let evaluate=Explicit_ctl.make ~check graph.edges ~atom in
+  let evaluate=Explicit_ctl.make_csr ~check graph.edge_offsets graph.edge_targets ~atom in
   List.map(fun (p:Property.t)->p.id, `Bool ((evaluate p.formula).(0))) properties
+
+(* Sound proofs on an explored prefix. Only positive existential witnesses and
+   universal counterexamples can settle a result before the graph is complete. *)
+let prefix_verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
+  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+  let events=Colored_slots.index (Array.to_list(Array.map Colored_slots.event_id (Colored_slots.events plan))) in
+  let lookup table kind id=match Hashtbl.find_opt table id with Some i->i | None->Status.fail Invalid_input ("unknown "^kind^" "^id) in
+  let atom i = function
+    | Property.Fireable ids->
+      let selected=List.map(lookup events "transition")ids in
+      let found=ref false in
+      Colored_slots.iter_edges graph i (fun event _->if List.mem event selected then found:=true);
+      !found
+    | Property.Le(left,right)->
+      let tokens ids=List.fold_left(fun total id->
+        Z.add total (Colored_slots.token_total plan graph.markings.(i) (lookup places "place" id))) Z.zero ids in
+      Z.leq (Property.eval_integer_with tokens left) (Property.eval_integer_with tokens right)
+    | _->invalid_arg "colored atomic formula" in
+  let n=Array.length graph.markings in
+  let reachable goal =
+    let seen=Array.make n false and pending=Queue.create() in
+    seen.(0)<-true;Queue.push 0 pending;
+    let found=ref false in
+    while not(Queue.is_empty pending) && not !found do
+      check();let i=Queue.pop pending in
+      if goal i then found:=true else
+      Colored_slots.iter_edges graph i (fun _ j->if not seen.(j) then (seen.(j)<-true;Queue.push j pending))
+    done;!found in
+  let rec prove state = function
+    | Property.True->Some true | Property.False->Some false
+    | Property.Fireable ids->
+      let selected=List.map(lookup events "transition")ids in
+      let found=ref false in
+      Colored_slots.iter_edges graph state (fun event _->if List.mem event selected then found:=true);
+      if !found then Some true
+      else if state<graph.expanded_count then Some false else None
+    | Property.Le _ as f->Some(atom state f)
+    | Property.Neg f->Option.map not (prove state f)
+    | Property.And fs->
+      let rs=List.map(prove state)fs in
+      if List.exists((=) (Some false))rs then Some false
+      else if List.for_all((=) (Some true))rs then Some true else None
+    | Property.Or fs->
+      let rs=List.map(prove state)fs in
+      if List.exists((=) (Some true))rs then Some true
+      else if List.for_all((=) (Some false))rs then Some false else None
+    | Property.EX f->
+      let found=ref false in
+      Colored_slots.iter_edges graph state (fun _ j->if prove j f=Some true then found:=true);
+      if !found then Some true else None
+    | Property.AX f->
+      let refuted=ref false in
+      Colored_slots.iter_edges graph state (fun _ j->if prove j f=Some false then refuted:=true);
+      if !refuted then Some false else None
+    | Property.EF f->if reachable(fun i->prove i f=Some true) then Some true else None
+    | Property.AG f->if reachable(fun i->prove i f=Some false) then Some false else None
+    | _->None in
+  List.filter_map(fun (p:Property.t)->Option.map(fun answer->p.id,answer)(prove 0 p.formula))properties
 
 let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
   let symmetry=symmetry config plan in
@@ -196,12 +259,23 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
           Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover ~on_marking plan in
       traversal,evaluate
     | None->
-      let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover plan in
+      let early=ref [] in
+      let on_checkpoint (graph:Colored_slots.graph) =
+        if graph.rounds mod 8=0 then begin
+          early:=prefix_verdicts ~check ~properties:inputs plan graph;
+          inputs<>[] && List.length !early=List.length inputs
+        end else false in
+      let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover ~on_checkpoint plan in
+      let deadlocks=ref 0 in
+      for i=0 to Array.length graph.markings-1 do
+        if graph.edge_offsets.(i)=graph.edge_offsets.(i+1) then incr deadlocks
+      done;
       let traversal=Colored_slots.{
           stored=Array.length graph.markings;
-          deadlocks=Array.fold_left(fun n row->if row=[] then n+1 else n)0 graph.edges;
-          rounds=graph.rounds;complete=true} in
-      traversal,(fun ()->if inputs=[] then [] else verdicts ~check ~properties:inputs plan graph) in
+          deadlocks= !deadlocks;
+          rounds=graph.rounds;complete=graph.complete} in
+      traversal,(fun ()->if inputs=[] then [] else if graph.complete then verdicts ~check ~properties:inputs plan graph
+        else List.map(fun (p:Property.t)->p.id,`Bool(List.assoc p.id !early))inputs) in
   let solved=Unix.gettimeofday() in
   let measurements=("stored_markings",`Int traversal.stored)::witness_details() in
   progress ~details:(details @ measurements) "properties" None;

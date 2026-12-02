@@ -17,7 +17,7 @@ let intern table key =
     Hashtbl.add table key color;
     color
 
-let graph ~check ~observed (net:Petri.t) =
+let graph ~check ?(refine_colors=true) ~observed (net:Petri.t) =
   let places=Array.length net.places in
   let size=places+Array.length net.transitions in
   let edges=Array.make size [] in
@@ -44,7 +44,8 @@ let graph ~check ~observed (net:Petri.t) =
     )edges in
     let count=Hashtbl.length keys in
     if count=previous then refined else refine (rounds-1) count refined in
-  {net;observed;edges;colors=refine 6 (Hashtbl.length initial) colors}
+  let colors=if refine_colors then refine 6 (Hashtbl.length initial) colors else colors in
+  {net;observed;edges;colors}
 
 let incidence map (tr:Petri.transition) =
   let arcs xs=List.map(fun (p,w)->map p,w)xs |> List.sort compare in
@@ -233,6 +234,55 @@ let detect ~check ~observed net =
   match local_families ~check g with
   | []->coupled_families ~check g
   | families->families
+
+(* Numeric process indices give cheap automorphism candidates. For callers
+   whose full refinement graph exceeds its budget, validate those candidates
+   directly against initial markings and transition incidence. *)
+let detect_coupled ~check ~observed net =
+  let g=graph ~check ~refine_colors:false ~observed net in
+  coupled_families ~check g
+
+(* Verify color-derived population candidates without building the global
+   place/transition refinement graph. A set of star transpositions generates
+   the full permutation group of each family. *)
+let verify_population_families ~check (net:Petri.t) families =
+  let counts=incidence_counts ~check net in
+  let adjacent=Array.make (Array.length net.places) [] in
+  Array.iteri(fun t (tr:Petri.transition)->
+      check();
+      List.iter(fun p->adjacent.(p)<-t::adjacent.(p))(Petri.Arcs.touched tr)
+    )net.transitions;
+  let verify_swap first second =
+    if Array.length first<>Array.length second then false else
+    let permutation=Hashtbl.create (2*Array.length first) in
+    let valid=ref true in
+    Array.iteri(fun role p->
+        check();
+        let q=second.(role) in
+        if p<0 || q<0 || p>=Array.length net.places || q>=Array.length net.places ||
+           p=q || not(Z.equal net.places.(p).initial net.places.(q).initial) ||
+           Hashtbl.mem permutation p || Hashtbl.mem permutation q then valid:=false
+        else begin Hashtbl.add permutation p q;Hashtbl.add permutation q p end
+      )first;
+    if not !valid then false else begin
+      let affected=Hashtbl.create (4*Array.length first) in
+      Hashtbl.iter(fun p _->List.iter(fun t->Hashtbl.replace affected t ())adjacent.(p))permutation;
+      let map p=Option.value ~default:p(Hashtbl.find_opt permutation p) in
+      let arcs xs=List.map(fun(p,w)->map p,w)xs |> List.sort compare in
+      Hashtbl.fold(fun t _ ok->
+          check();
+          ok && let tr=net.transitions.(t) in
+          Incidence_counts.find_opt counts (tr.pre,tr.post)=
+          Incidence_counts.find_opt counts (arcs tr.pre,arcs tr.post)
+        )affected true
+    end in
+  List.filter(fun family->
+      let members=family.members in
+      Array.length members>1 &&
+      let initial=members.(0) in
+      let rec swaps i=i=Array.length members || (verify_swap initial members.(i) && swaps (i+1)) in
+      swaps 1
+    )families
 
 let to_json (net:Petri.t) families =
   `List(List.map(fun family->

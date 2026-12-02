@@ -1,5 +1,62 @@
 # MCC : état, résultats et prochaines étapes
 
+## Chemin d’optimisation du solveur
+
+```mermaid
+flowchart TD
+  A["PNML/XML<br/>modèle + examen + propriétés"] --> B{"Type du réseau ?"}
+
+  B -->|P/T| C{"Auto + paire colorée certifiée<br/>+ examen de franchissabilité ?"}
+  C -->|oui| D["Modèle coloré associé<br/>+ propriétés colorées"]
+  D --> E["Projection des couleurs<br/>et symétries certifiées"]
+  E --> F["Exploration colorée explicite<br/>et évaluation des propriétés"]
+  C -->|non| G["Parseur PNML en flux<br/>→ Petri.t"]
+  G --> H{"Preuve directe<br/>applicable ?"}
+  H -->|oui| I["Verdict ou comptage direct<br/>OneSafe, graphe marqué, anneau"]
+  H -->|non| J["Réduction structurelle<br/>→ Reduction.t + Layout.t"]
+  J --> K["Ordre et encodage<br/>NUPN, binaire ou one-hot"]
+  K --> L{"Symétrie exploitable<br/>et propriétés préservées ?"}
+  L -->|oui| M["Quotient de population<br/>après validation exacte"]
+  L -->|non ou inapplicable| N["Réseau et layout réduits"]
+  M --> O["Plan des variables et transitions symboliques<br/>fusion d’affectations, groupes de relations"]
+  N --> O
+  O --> P{"Plus de 10 000 variables ?"}
+  P -->|oui| Q["Arrêt contrôlé<br/>too many variables"]
+  P -->|non| R["Choix du backend<br/>C68MT ≤ 256 variables, sinon Table"]
+  R --> S["ROBDD des domaines,<br/>gardes et relations de transition"]
+  S --> T["Images et préimages pour l’exploration<br/>puis comptage, CTL ou produit de Büchi LTL"]
+
+  B -->|coloré| U{"Solveur coloré<br/>compatible avec l’examen ?"}
+  U -->|projection certifiée| E
+  U -->|sinon| W{"Un solveur coloré direct<br/>reconnaît-il le cas ?"}
+  W -->|oui| X["Calcul coloré direct"]
+  W -->|non| V["Conversion vérifiée en P/T<br/>puis chemin P/T"]
+  V --> G
+```
+
+Les réductions ne s’appliquent que si leurs preuves ou leurs conditions
+structurelles sont satisfaites : invariants et bornes certifiées, reconstruction
+affine de places, élimination de places constantes et de transitions mortes ou
+dupliquées ; ordres de layout (`FORCE`, interaction, `leaf-6`/hybride) ; bornes
+de franchissement répétitif, gardes affines et fermeture par composantes lorsque
+le modèle s’y prête. Après compilation, les transitions aux affectations
+identiques peuvent être fusionnées ; les relations peuvent être regroupées par
+écritures, support, composantes ou masques NUPN lorsque le profil le permet. La
+détection de symétries ne suffit pas à quotienter le réseau : les échanges
+doivent être vérifiés exactement et les propriétés de franchissabilité doivent
+être invariantes par orbite. Le profil NUPN n’est proposé automatiquement que
+pour `StateSpace`, avec borne 1 et unités NUPN certifiées.
+
+Dans la branche ROBDD, le layout attribue les variables aux marquages courant et
+suivant et construit les gardes et relations des transitions. L’exploration
+calcule des images/préimages par lots d’événements (BFS frontière, chaining ou
+fermeture par groupes/composantes selon le profil). `StateSpace` compte ensuite
+les états atteignables ; CTL utilise les mêmes relations pour ses points fixes ;
+LTL construit un produit symbolique avec l’automate de Büchi de Spot. C68MT est
+choisi jusqu’à 256 variables requises, puis Table au-delà. Les certificats
+directs et la projection colorée explorée explicitement sont des sorties
+anticipées : ils évitent de construire des ROBDD.
+
 ## Service `mcc-bench`
 
 ### Installation et démarrage

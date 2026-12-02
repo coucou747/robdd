@@ -23,6 +23,7 @@ val payload_slots : plan -> Z.t
 
 val index : string list -> (string, int) Hashtbl.t
 val compile : check:(unit -> unit) -> string -> plan option
+val population_candidates : check:(unit -> unit) -> Petri.t -> string -> int array array list
 val initial : marking
 val update : plan -> marking -> int -> int -> int -> marking
 val token_total : plan -> marking -> int -> Z.t
@@ -49,8 +50,12 @@ end
 
 type graph = private {
   markings : marking array;
-  edges : (int * int) list array;
+  edge_offsets : int array;
+  edge_events : int array;
+  edge_targets : int array;
   rounds : int;
+  complete : bool;
+  expanded_count : int;
 }
 
 type traversal = {
@@ -71,9 +76,14 @@ val each_marking_successor :
 val traverse :
   check:(unit -> unit) -> memory:int -> ?symmetry:Symmetry.t ->
   ?on_edges:(int -> (int * int) list -> unit) -> ?on_discover:(int -> unit) ->
+  ?on_checkpoint:(int -> int -> bool) ->
   on_marking:(int -> marking -> bool) -> on_round:(int -> int -> unit) ->
   plan -> traversal
 
 val explore :
   check:(unit -> unit) -> memory:int -> ?symmetry:Symmetry.t ->
-  ?on_discover:(int -> unit) -> on_round:(int -> int -> unit) -> plan -> graph
+  ?on_discover:(int -> unit) -> ?on_checkpoint:(graph -> bool) ->
+  on_round:(int -> int -> unit) -> plan -> graph
+
+val iter_edges : graph -> int -> (int -> int -> unit) -> unit
+val edge_count : graph -> int

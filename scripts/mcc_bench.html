@@ -14,7 +14,8 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; }
-    main { width: min(68rem, 100%); margin: 0 auto; padding: clamp(1.25rem, 6vw, 4rem); }
+    #layout { width: min(102rem, 100%); margin: 0 auto; padding: clamp(1.25rem, 4vw, 3rem); display: grid; grid-template-columns: minmax(0, 68rem) minmax(22rem, 1fr); gap: 1rem; align-items: start; }
+    main { min-width: 0; margin: 0; padding: 0; }
     header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; }
     header p { color: var(--muted); margin: 0; }
     h1 { font-size: clamp(2rem, 6vw, 3.25rem); letter-spacing: -.055em; margin: 0; }
@@ -56,9 +57,60 @@
     #error { margin: 1rem 0 0; color: #ffaaa4; font-size: .9rem; }
     button { font: inherit; color: inherit; background: #34404b; border: 1px solid #667583; border-radius: .4rem; padding: .55rem .8rem; cursor: pointer; }
     button:disabled { opacity: .65; cursor: wait; }
+    .count-button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; font-variant-numeric: tabular-nums; }
+    .coverage-item { cursor: pointer; border-radius: .35rem; padding: .2rem; }
+    .coverage-item:focus-visible { outline: 2px solid #a5d2ff; outline-offset: 2px; }
+    .count-button:hover, .segment[role="button"]:hover { filter: brightness(1.25); text-decoration: underline; }
+    .segment[role="button"] { cursor: pointer; }
+    #detail-panel { min-width: 0; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; margin: 0; padding: 1rem; background: #1b2229; border: 1px solid #34404b; border-radius: .85rem; }
+    #detail-panel[hidden] { display: none; }
+    #layout:has(#detail-panel[hidden]) { grid-template-columns: minmax(0, 68rem); }
+    .panel-heading { display: flex; justify-content: space-between; align-items: start; gap: .75rem; }
+    .panel-heading h2 { overflow-wrap: anywhere; }
+    .panel-actions { display: flex; gap: .5rem; }
+    #case-list { list-style: none; padding: 0; margin: .75rem 0; }
+    #case-list li + li { border-top: 1px solid #34404b; }
+    .case-button { width: 100%; text-align: left; padding: .7rem .25rem; border: 0; border-radius: 0; background: transparent; }
+    .case-button strong, .case-button span { display: block; overflow-wrap: anywhere; }
+    .case-button span { color: var(--muted); font-size: .85rem; margin-top: .2rem; }
+    #case-summary { display: grid; grid-template-columns: auto 1fr; gap: .4rem .8rem; margin: .9rem 0; font-size: .9rem; }
+    #case-summary dt { color: var(--muted); }
+    #case-summary dt::before { content: none; }
+    #case-summary dd { margin: 0; font-size: inherit; white-space: normal; overflow-wrap: anywhere; }
+    .json-section { margin: .75rem 0; border: 1px solid #34404b; border-radius: .4rem; }
+    .json-section summary { cursor: pointer; padding: .55rem .7rem; }
+    .json-section pre { margin: 0; padding: .7rem; border-top: 1px solid #34404b; color: #d7e4ee; font: .78rem/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .log-directory { margin: .55rem .7rem; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+    .log-directory code { color: #d7e4ee; }
+    .artifact-links { display: flex; flex-wrap: wrap; gap: .45rem .8rem; margin: .6rem .7rem .8rem; }
+    .artifact-links a { color: #a5d2ff; font-size: .85rem; }
+    .strategy-card { margin: .6rem .7rem; padding: .75rem; border: 1px solid #34404b; border-radius: .45rem; background: #151b21; }
+    .strategy-card h3 { margin: 0 0 .45rem; font-size: .92rem; }
+    .strategy-card p { margin: .35rem 0; color: var(--muted); font-size: .85rem; }
+    .strategy-card .strategy-warning { color: #ffaaa4; }
+    .strategy-card dl { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .4rem .7rem; margin-top: .55rem; }
+    .strategy-card dt { font-size: .75rem; }
+    .strategy-card dt::before { content: none; }
+    .strategy-card dd { margin: .1rem 0 0; font-size: .85rem; white-space: normal; overflow-wrap: anywhere; }
+    .strategy-options { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .6rem; }
+    .strategy-options span { padding: .2rem .4rem; border-radius: .3rem; background: #263440; color: #d7e4ee; font: .75rem ui-monospace, monospace; }
+    .analysis-details { margin-top: .55rem; border-top: 1px solid #34404b; }
+    .analysis-details > summary { cursor: pointer; padding: .5rem 0 .25rem; color: #a5d2ff; font-size: .84rem; }
+    .analysis-list { margin: .4rem 0 .7rem; padding-left: 1.2rem; color: #d7e4ee; font-size: .8rem; }
+    .analysis-list li { margin: .25rem 0; overflow-wrap: anywhere; }
+    .analysis-table-wrap { max-height: 18rem; overflow: auto; margin: .45rem 0 .7rem; }
+    .analysis-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+    .analysis-table th, .analysis-table td { padding: .3rem .4rem; border-bottom: 1px solid #34404b; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    .analysis-table th { position: sticky; top: 0; background: #202a32; color: var(--muted); }
+    .property-card { margin: .45rem 0; padding: .55rem; border-left: 2px solid #536a7c; background: #151b21; }
+    .property-card strong { font-size: .82rem; }
+    .property-card pre { margin: .35rem 0; color: #c5d3dd; font: .72rem/1.4 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .log-loading { margin: .6rem .7rem; color: var(--muted); font-size: .85rem; }
+    @media (max-width: 900px) { #layout { grid-template-columns: minmax(0, 1fr); } #layout:has(#detail-panel[hidden]) { grid-template-columns: minmax(0, 1fr); } #detail-panel { position: static; max-height: none; } }
   </style>
 </head>
 <body>
+  <div id="layout">
   <main>
     <header>
       <h1>mcc-bench</h1>
@@ -68,20 +120,20 @@
     </header>
     <section aria-labelledby="coverage">
       <h2 id="coverage">Couverture du catalogue</h2>
-      <p id="total">Chargement…</p>
+      <p id="total"><button id="all-cases" class="count-button" type="button">Chargement…</button></p>
       <div id="bar" aria-hidden="true">
-        <div class="segment success"></div>
-        <div class="segment timeout"></div>
-        <div class="segment memory"></div>
-        <div class="segment internal-fail"></div>
-        <div class="segment not-tested"></div>
+        <div class="segment success" role="button" tabindex="0" data-outcome="success" aria-label="Afficher les essais réussis"></div>
+        <div class="segment timeout" role="button" tabindex="0" data-outcome="timeout" aria-label="Afficher les timeouts"></div>
+        <div class="segment memory" role="button" tabindex="0" data-outcome="memory" aria-label="Afficher les limites mémoire"></div>
+        <div class="segment internal-fail" role="button" tabindex="0" data-outcome="internal-fail" aria-label="Afficher les échecs internes"></div>
+        <div class="segment not-tested" role="button" tabindex="0" data-outcome="not-tested" aria-label="Afficher les problèmes non testés"></div>
       </div>
       <dl>
-        <div class="success"><dt>Réussis</dt><dd>–</dd></div>
-        <div class="timeout"><dt>Timeout</dt><dd>–</dd></div>
-        <div class="memory"><dt>Mémoire</dt><dd>–</dd></div>
-        <div class="internal-fail"><dt>Échec interne</dt><dd>–</dd></div>
-        <div class="not-tested"><dt>Non testés</dt><dd>–</dd></div>
+        <div class="coverage-item success" role="button" tabindex="0" data-outcome="success"><dt>Réussis</dt><dd class="count-value">–</dd></div>
+        <div class="coverage-item timeout" role="button" tabindex="0" data-outcome="timeout"><dt>Timeout</dt><dd class="count-value">–</dd></div>
+        <div class="coverage-item memory" role="button" tabindex="0" data-outcome="memory"><dt>Mémoire</dt><dd class="count-value">–</dd></div>
+        <div class="coverage-item internal-fail" role="button" tabindex="0" data-outcome="internal-fail"><dt>Échec interne</dt><dd class="count-value">–</dd></div>
+        <div class="coverage-item not-tested" role="button" tabindex="0" data-outcome="not-tested"><dt>Non testés</dt><dd class="count-value">–</dd></div>
       </dl>
     </section>
     <section aria-labelledby="running-title">
@@ -96,11 +148,34 @@
     </section>
     <p id="error" role="status" hidden>Actualisation indisponible. Nouvelle tentative dans quelques secondes.</p>
   </main>
+  <aside id="detail-panel" aria-live="polite" hidden>
+    <div id="case-browser">
+      <div class="panel-heading"><h2 id="case-list-title">Problèmes</h2><button id="close-panel" type="button" aria-label="Fermer">Fermer</button></div>
+      <p id="case-list-status" class="empty"></p>
+      <ul id="case-list"></ul>
+      <button id="load-more" type="button" hidden>Charger plus</button>
+    </div>
+    <div id="case-view" hidden>
+      <div class="panel-heading"><div class="panel-actions"><button id="back-to-list" type="button">Liste</button></div><button id="close-view" type="button" aria-label="Fermer">Fermer</button></div>
+      <h2 id="case-title"></h2>
+      <dl id="case-summary"></dl>
+      <div id="case-json"></div>
+    </div>
+  </aside>
+  </div>
   <script>
     const format = new Intl.NumberFormat('fr-FR');
-    const totals = document.querySelector('#total');
+    const totalButton = document.querySelector('#all-cases');
     const error = document.querySelector('#error');
     const statuses = ['success', 'timeout', 'memory', 'internal-fail', 'not-tested'];
+    const outcomeLabels = {success: 'Réussis', timeout: 'Timeout', memory: 'Limite mémoire', 'internal-fail': 'Échec interne', 'not-tested': 'Non testés'};
+    const panel = document.querySelector('#detail-panel');
+    const browser = document.querySelector('#case-browser');
+    const viewer = document.querySelector('#case-view');
+    const caseList = document.querySelector('#case-list');
+    let activeOutcome = null;
+    let caseOffset = 0;
+    let caseTotal = 0;
     const restart = document.querySelector('#restart');
     restart.addEventListener('click', async () => {
       restart.disabled = true;
@@ -115,9 +190,421 @@
       }
     });
 
-    function renderJobs(listId, jobs) {
+    function showPanel() {
+      panel.hidden = false;
+      browser.hidden = false;
+      viewer.hidden = true;
+    }
+
+    function closePanel() { panel.hidden = true; }
+    document.querySelector('#close-panel').addEventListener('click', closePanel);
+    document.querySelector('#close-view').addEventListener('click', closePanel);
+    document.querySelector('#back-to-list').addEventListener('click', () => {
+      browser.hidden = false;
+      viewer.hidden = true;
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closePanel(); });
+
+    async function openCases(outcome) {
+      activeOutcome = outcome;
+      caseOffset = 0;
+      caseTotal = 0;
+      caseList.replaceChildren();
+      document.querySelector('#case-list-title').textContent = outcome ? outcomeLabels[outcome] : 'Tous les problèmes';
+      document.querySelector('#case-list-status').textContent = 'Chargement…';
+      document.querySelector('#load-more').hidden = true;
+      showPanel();
+      await loadCases();
+    }
+
+    async function loadCases() {
+      const params = new URLSearchParams({limit: '100', offset: String(caseOffset)});
+      if (activeOutcome) params.set('outcome', activeOutcome);
+      try {
+        const response = await fetch(`/api/v1/cases?${params}`, {signal: AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error(response.status);
+        const page = await response.json();
+        caseTotal = page.total;
+        for (const entry of page.cases) {
+          const item = document.createElement('li');
+          const button = document.createElement('button');
+          button.className = 'case-button';
+          const name = document.createElement('strong');
+          name.textContent = entry.instance;
+          const exam = document.createElement('span');
+          exam.textContent = `${entry.exam} · ${outcomeLabels[entry.outcome] || entry.outcome}${entry.latest_job_state ? ` · essai ${entry.latest_job_state}` : ''}`;
+          button.append(name, exam);
+          button.addEventListener('click', () => openCase(entry));
+          item.append(button);
+          caseList.append(item);
+        }
+        caseOffset += page.cases.length;
+        const status = document.querySelector('#case-list-status');
+        status.textContent = caseTotal ? `${format.format(caseOffset)} sur ${format.format(caseTotal)} problèmes` : 'Aucun problème dans cette catégorie.';
+        document.querySelector('#load-more').hidden = caseOffset >= caseTotal;
+      } catch {
+        document.querySelector('#case-list-status').textContent = 'Impossible de charger la liste. Réessayez en cliquant sur le chiffre.';
+      }
+    }
+    document.querySelector('#load-more').addEventListener('click', loadCases);
+
+    function addSummary(label, value) {
+      if (value === null || value === undefined || value === '') return;
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const detail = document.createElement('dd');
+      detail.textContent = typeof value === 'object' ? JSON.stringify(value) : String(value);
+      document.querySelector('#case-summary').append(term, detail);
+    }
+
+    function addJsonSection(label, value, open = false) {
+      if (value === null || value === undefined) return;
+      const section = document.createElement('details');
+      section.className = 'json-section';
+      section.open = open;
+      const title = document.createElement('summary');
+      title.textContent = label;
+      const pre = document.createElement('pre');
+      pre.textContent = JSON.stringify(value, null, 2);
+      section.append(title, pre);
+      document.querySelector('#case-json').append(section);
+    }
+
+    function addArtifactLink(container, job, name, label, tail = 65536) {
+      const link = document.createElement('a');
+      link.href = `/api/v1/tests/${encodeURIComponent(job.id)}/artifacts/${encodeURIComponent(name)}?attempt=${encodeURIComponent(job.attempts || 1)}&tail=${tail}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = label;
+      container.append(link);
+    }
+
+    const strategyGuidance = {
+      transition_relation_factorization: 'Les relations de transition sont réunies en blocs pour calculer moins d’images symboliques.',
+      binary_default: 'Le solveur utilise le profil symbolique binaire standard.',
+      independent_components: 'Le solveur a détecté des composantes indépendantes et les traite séparément.',
+      affine_guard: 'Le solveur a choisi un ordre adapté aux gardes affines coûteuses.',
+      adaptive_bounds: 'Le solveur a activé les bornes adaptatives.',
+      population_quotient: 'Le solveur a appliqué un quotient de population certifié.'
+    };
+
+    function appendDetails(parent, label, open = false) {
+      const details = document.createElement('details');
+      details.className = 'analysis-details';
+      details.open = open;
+      const summary = document.createElement('summary');
+      summary.textContent = label;
+      details.append(summary);
+      parent.append(details);
+      return details;
+    }
+
+    function appendList(parent, values) {
+      const list = document.createElement('ul');
+      list.className = 'analysis-list';
+      for (const value of values || []) {
+        const item = document.createElement('li');
+        item.textContent = String(value);
+        list.append(item);
+      }
+      parent.append(list);
+    }
+
+    function appendTable(parent, columns, rows) {
+      const wrap = document.createElement('div');
+      wrap.className = 'analysis-table-wrap';
+      const table = document.createElement('table');
+      table.className = 'analysis-table';
+      const head = document.createElement('thead');
+      const header = document.createElement('tr');
+      columns.forEach(column => { const cell = document.createElement('th'); cell.textContent = column; header.append(cell); });
+      head.append(header);
+      const body = document.createElement('tbody');
+      rows.forEach(row => {
+        const tr = document.createElement('tr');
+        row.forEach(value => { const cell = document.createElement('td'); cell.textContent = value == null ? '' : String(value); tr.append(cell); });
+        body.append(tr);
+      });
+      table.append(head, body);
+      wrap.append(table);
+      parent.append(wrap);
+    }
+
+    function renderEntryAnalysis(card, entry) {
+      const source = entry.source_model;
+      const encoded = entry.encoded_model;
+      if (source || encoded) {
+        const details = appendDetails(card, 'Taille du modèle');
+        const rows = [];
+        if (source) rows.push(['Source', source.places, source.transitions, source.pre_arcs, source.post_arcs]);
+        if (encoded) rows.push(['Encodé', encoded.places, encoded.transitions, encoded.pre_arcs, encoded.post_arcs]);
+        appendTable(details, ['Réseau', 'Places', 'Transitions', 'Arcs entrants', 'Arcs sortants'], rows);
+      }
+
+      const encoding = entry.encoding_analysis || {};
+      const layout = encoding.layout || {};
+      const groups = encoding.place_groups || [];
+      if (Object.keys(layout).length || groups.length) {
+        const details = appendDetails(card, 'Codage et groupes de places');
+        const layoutRows = Object.entries(layout).map(([name, value]) => [name, typeof value === 'object' ? JSON.stringify(value) : value]);
+        if (layoutRows.length) appendTable(details, ['Mesure', 'Valeur'], layoutRows);
+        if (groups.length) {
+          const groupDetails = appendDetails(details, `Groupes (${format.format(groups.length)})`);
+          appendTable(groupDetails, ['Groupe', 'Type', 'Bits', 'Exact', 'Total', 'Places'], groups.map(group => [
+            group.index, group.kind, group.bit_width, group.exact, group.total,
+            (group.places || []).join(', ')
+          ]));
+        }
+        const reduction = encoding.reduction || {};
+        const bounds = reduction.bounds || encoding.place_bounds || [];
+        if (bounds.length) {
+          const boundsDetails = appendDetails(details, `Bornes par place (${format.format(bounds.length)})`);
+          appendTable(boundsDetails, ['Place', 'Borne', 'Certifiée', 'Plancher initial', 'Tirs répétés', 'Pas', 'Résidu'], bounds.map(bound => [
+            bound.place, bound.bound, bound.certificate, bound.initial_floor,
+            bound.repeated_firing_floor, bound.step, bound.residue
+          ]));
+        }
+        const equations = reduction.reconstructions || [];
+        if (equations.length) {
+          const equationDetails = appendDetails(details, `Places reconstruites (${format.format(equations.length)})`);
+          appendList(equationDetails, equations.map(equation => `${equation.place} = ${JSON.stringify(equation.terms || [])} + ${equation.constant || '0'}`));
+        }
+      }
+
+      const symmetry = entry.symmetry;
+      if (symmetry) {
+        const details = appendDetails(card, 'Analyse des symétries');
+        appendTable(details, ['Mesure', 'Valeur'], [
+          ['Méthode', symmetry.detection_method], ['Résultat', symmetry.detection_status],
+          ['Familles certifiées', symmetry.certified_family_count], ['Ordre', symmetry.chosen_order],
+          ['Décision', symmetry.order_reason], ['Quotient', symmetry.aggregation_reason],
+          ['Variables avant/après', `${symmetry.variables_before ?? '–'} / ${symmetry.variables_after ?? '–'}`]
+        ]);
+        const families = symmetry.families || [];
+        if (families.length) {
+          const familyDetails = appendDetails(details, `Familles (${format.format(families.length)})`);
+          appendList(familyDetails, families.map((family, index) => {
+            const members = family.processes || [];
+            return `Famille ${index + 1} · ${members.length} copies · locale=${family.local} · ${members.map(member => `[${member.join(', ')}]`).join(' ↔ ')}`;
+          }));
+        }
+      }
+
+      const properties = entry.property_analysis;
+      if (properties) {
+        const details = appendDetails(card, `Propriétés et transitions citées (${format.format(properties.property_count || 0)})`);
+        appendTable(details, ['Mesure', 'Valeur'], [
+          ['Transitions distinctes citées', properties.distinct_referenced_transitions],
+          ['Transitions non citées', properties.unreferenced_transition_count]
+        ]);
+        const transitionDetails = properties.referenced_transition_details || [];
+        if (transitionDetails.length) {
+          const transitions = appendDetails(details, `Arcs des transitions citées (${format.format(transitionDetails.length)})`);
+          const formatArcs = arcs => (arcs || []).map(arc => `${arc.place}(${arc.weight})`).join(', ');
+          appendTable(transitions, ['Transition', 'Entrées', 'Sorties', 'Effet net'], transitionDetails.map(transition => [
+            transition.id, formatArcs(transition.pre), formatArcs(transition.post), formatArcs(transition.delta)
+          ]));
+        }
+        for (const property of properties.properties || []) {
+          const block = document.createElement('article');
+          block.className = 'property-card';
+          const title = document.createElement('strong');
+          title.textContent = `${property.id} · ${property.distinct_fireable_transitions || 0} transitions distinctes`;
+          block.append(title);
+          const atoms = property.fireability_atoms || [];
+          if (atoms.length) appendList(block, atoms.map((atom, index) => `is-fireable #${index + 1}: ${atom.join(', ')}`));
+          if (property.unknown_transition_ids?.length) {
+            const unknown = document.createElement('p');
+            unknown.className = 'strategy-warning';
+            unknown.textContent = `Transitions absentes du réseau: ${property.unknown_transition_ids.join(', ')}`;
+            block.append(unknown);
+          }
+          const formula = document.createElement('pre');
+          formula.textContent = JSON.stringify(property.formula, null, 2);
+          block.append(formula);
+          details.append(block);
+        }
+      }
+    }
+
+    function renderStrategyHistory(container, history) {
+      const entries = Array.isArray(history) ? history : history ? [history] : [];
+      if (!entries.length) {
+        const empty = document.createElement('p');
+        empty.className = 'log-loading';
+        empty.textContent = 'Aucune stratégie automatique enregistrée.';
+        container.append(empty);
+        return;
+      }
+      entries.forEach((entry, index) => {
+        const card = document.createElement('article');
+        card.className = 'strategy-card';
+        const heading = document.createElement('h3');
+        const reason = String(entry.reason || entry.aggregate_reason || 'stratégie sélectionnée');
+        heading.textContent = `${index + 1}. ${reason.replaceAll('_', ' ')}`;
+        card.append(heading);
+        const guidance = document.createElement('p');
+        const key = reason.split('_and_')[0];
+        guidance.textContent = strategyGuidance[reason] || strategyGuidance[key] ||
+          'Détail du choix automatique du solveur.';
+        card.append(guidance);
+
+        const details = document.createElement('dl');
+        const addDetail = (label, value) => {
+          if (value === undefined || value === null || value === '') return;
+          const term = document.createElement('dt');
+          term.textContent = label;
+          const description = document.createElement('dd');
+          description.textContent = typeof value === 'object' ? JSON.stringify(value) : String(value);
+          details.append(term, description);
+        };
+        addDetail('Variables prévues', entry.variables);
+        addDetail('Backend', entry.implementation);
+        addDetail('Variables après réduction', entry.after);
+        addDetail('Variables avant réduction', entry.before);
+        if (details.childElementCount) card.append(details);
+        if (Number(entry.variables) > 256) {
+          const warning = document.createElement('p');
+          warning.className = 'strategy-warning';
+          warning.textContent = `${format.format(Number(entry.variables))} variables dépassent la capacité C68MT (256) ; vérifier que le backend sélectionné est bien Table.`;
+          card.append(warning);
+        }
+
+        const options = entry.options || {};
+        if (Object.keys(options).length) {
+          const chips = document.createElement('div');
+          chips.className = 'strategy-options';
+          for (const [name, value] of Object.entries(options)) {
+            const chip = document.createElement('span');
+            chip.textContent = `${name}=${typeof value === 'object' ? JSON.stringify(value) : value}`;
+            chips.append(chip);
+          }
+          card.append(chips);
+        }
+        renderEntryAnalysis(card, entry);
+        container.append(card);
+      });
+    }
+
+    async function addLogDiagnostics(job) {
+      if (!job.id) return;
+      const section = document.createElement('details');
+      section.className = 'json-section';
+      section.open = true;
+      const heading = document.createElement('summary');
+      heading.textContent = 'Logs et stratégie automatique';
+      section.append(heading);
+
+      const directory = document.createElement('p');
+      directory.className = 'log-directory';
+      const path = document.createElement('code');
+      path.textContent = job.result?.log_directory || 'Dossier de logs indisponible';
+      directory.append('Dossier de logs : ', path);
+      section.append(directory);
+
+      const links = document.createElement('nav');
+      links.className = 'artifact-links';
+      links.setAttribute('aria-label', 'Artefacts de la tentative');
+      [
+        ['auto-strategy-history.json', 'Stratégie automatique', 1048576],
+        ['progress.json', 'Progression'],
+        ['stdout.log', 'Sortie standard'],
+        ['stderr.log', 'Erreurs'],
+        ['event-profile.json', 'Profil des événements'],
+        ['bfs-profile.json', 'Profil BFS']
+      ].forEach(([name, label, tail]) => addArtifactLink(links, job, name, label, tail));
+      section.append(links);
+
+      const parsed = document.createElement('div');
+      parsed.className = 'strategy-history';
+      const loading = document.createElement('p');
+      loading.className = 'log-loading';
+      loading.textContent = 'Lecture de auto-strategy-history.json…';
+      parsed.append(loading);
+      section.append(parsed);
+      document.querySelector('#case-json').append(section);
+
+      try {
+        const response = await fetch(`/api/v1/tests/${encodeURIComponent(job.id)}/artifacts/auto-strategy-history.json?attempt=${encodeURIComponent(job.attempts || 1)}&tail=1048576`, {signal: AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error(response.status);
+        const history = await response.json();
+        parsed.replaceChildren();
+        renderStrategyHistory(parsed, history);
+        addJsonSection('JSON brut · auto-strategy-history.json', history);
+      } catch {
+        parsed.replaceChildren();
+        const unavailable = document.createElement('p');
+        unavailable.className = 'log-loading';
+        unavailable.textContent = 'Historique de stratégie absent ou illisible pour cette tentative.';
+        parsed.append(unavailable);
+      }
+    }
+
+    async function openCase(entry) {
+      browser.hidden = true;
+      viewer.hidden = false;
+      document.querySelector('#case-title').textContent = `${entry.instance} · ${entry.exam}`;
+      document.querySelector('#case-summary').replaceChildren();
+      document.querySelector('#case-json').replaceChildren();
+      addSummary('Examen', entry.exam);
+      addSummary('Couverture', outcomeLabels[entry.outcome] || entry.outcome);
+      if (!entry.latest_job_id) {
+        addSummary('Essai', 'Aucun essai enregistré');
+        addJsonSection('Problème du catalogue', entry, true);
+        return;
+      }
+      try {
+        const response = await fetch(`/api/v1/tests/${encodeURIComponent(entry.latest_job_id)}`, {signal: AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error(response.status);
+        const job = await response.json();
+        document.querySelector('#case-summary').replaceChildren();
+        addSummary('Examen', job.exam);
+        addSummary('État', job.state);
+        addSummary('Résultat', job.result?.outcome || 'En attente');
+        addSummary('Source', job.source === 'api' ? 'Essai forcé' : 'Campagne de fond');
+        addSummary('Tentatives', job.attempts);
+        addSummary('Début', job.started_at);
+        addSummary('Fin', job.finished_at);
+        if (job.result) {
+          addSummary('Durée (s)', job.result.elapsed_seconds);
+          addSummary('Mémoire maximale', job.result.cgroup_peak_bytes === undefined ? null : `${format.format(Math.round(job.result.cgroup_peak_bytes / 1048576))} Mio`);
+          addSummary('Solveur', job.result.solver?.status);
+          addSummary('Message', job.result.solver?.message);
+        }
+        addJsonSection('Options', job.options, true);
+        await addLogDiagnostics(job);
+        addJsonSection('Résultat', job.result, true);
+        addJsonSection('Enregistrement complet', job);
+      } catch {
+        document.querySelector('#case-summary').replaceChildren();
+        addSummary('Examen', entry.exam);
+        addSummary('Essai', 'Impossible de charger le test.');
+        addJsonSection('Problème du catalogue', entry, true);
+      }
+    }
+
+    document.querySelectorAll('.coverage-item[data-outcome]').forEach(item => {
+      const activate = () => openCases(item.dataset.outcome);
+      item.addEventListener('click', activate);
+      item.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });
+    });
+    document.querySelector('#all-cases').addEventListener('click', () => openCases(null));
+    document.querySelectorAll('.segment[role="button"]').forEach(segment => {
+      const activate = () => openCases(segment.dataset.outcome);
+      segment.addEventListener('click', activate);
+      segment.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });
+    });
+
+    async function renderJobs(listId, jobs) {
       const list = document.getElementById(listId);
-      const items = jobs.map(job => {
+      const items = await Promise.all(jobs.map(async job => {
+        let startedAt = job.started_at;
+        if (listId === 'running' && !startedAt) {
+          try {
+            const response = await fetch(`/api/v1/tests/${encodeURIComponent(job.id)}`, {signal: AbortSignal.timeout(3000)});
+            if (response.ok) startedAt = (await response.json()).started_at;
+          } catch { /* The running row remains useful if its detail request fails. */ }
+        }
         const item = document.createElement('li');
         const link = document.createElement('a');
         link.href = `/api/v1/tests/${encodeURIComponent(job.id)}`;
@@ -125,11 +612,12 @@
         item.append(link);
         if (listId === 'running') {
           const source = document.createElement('span');
-          source.textContent = job.source === 'api' ? ' · Forcé' : ' · Campagne de fond';
+          const launched = startedAt ? new Date(startedAt).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'medium'}) : 'heure inconnue';
+          source.textContent = `${job.source === 'api' ? ' · Forcé' : ' · Campagne de fond'} · lancé le ${launched}`;
           item.append(source);
         }
         return item;
-      });
+      }));
       list.replaceChildren(...items);
       list.hidden = items.length === 0;
       document.getElementById(`${listId}-empty`).hidden = items.length !== 0;
@@ -140,14 +628,14 @@
         const response = await fetch('/api/v1/summary', {signal: AbortSignal.timeout(5000)});
         if (!response.ok) throw new Error(response.status);
         const {total, counts, running, queued} = await response.json();
-        totals.textContent = `${format.format(total)} couples modèle–examen`;
+        totalButton.textContent = `${format.format(total)} couples modèle–examen`;
         for (const key of statuses) {
-          document.querySelector(`.${key} dd`).textContent = format.format(counts[key]);
+          document.querySelector(`.coverage-item.${key} .count-value`).textContent = format.format(counts[key]);
           document.querySelector(`.segment.${key}`).style.flexBasis =
             total ? `${100 * counts[key] / total}%` : '0%';
         }
-        renderJobs('running', running);
-        renderJobs('queued', queued);
+        await renderJobs('running', running);
+        await renderJobs('queued', queued);
         error.hidden = true;
       } catch {
         error.hidden = false;

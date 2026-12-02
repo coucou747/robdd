@@ -231,6 +231,62 @@ let compile ~check path =
         with Unsupported_shape->best)None(Array.mapi(fun i n->i,n)sizes)
   with Unsupported_shape | Status.Error((Status.Invalid_input | Status.Unsupported),_)->None
 
+(* Propose P/T place families by expanding each non-fixed value of a colored
+   sort. The regular unfolding names its places as <colored-place>_<tuple>;
+   require a complete, unambiguous match before returning any candidate. *)
+let population_candidates ~check (net:Petri.t) path =
+  match compile ~check path with
+  | None -> []
+  | Some plan ->
+    let pt=Hashtbl.create (Array.length net.places) in
+    Array.iteri(fun i (place:Petri.place)->Hashtbl.replace pt place.id i)net.places;
+    let candidates=ref [] in
+    Array.iteri(fun sort size->
+      check();
+      let values=List.init size Fun.id |> List.filter(fun n->not(Int_set.mem n plan.fixed_colors.(sort))) in
+      if List.length values>1 then begin
+        let roles value =
+          let found=Hashtbl.create 32 and valid=ref true in
+          Array.iter(fun (place:place)->
+            let fields=Array.to_list(Array.mapi(fun i s->i,s)place.sorts)
+              |> List.filter(fun(_,s)->s=sort) in
+            match fields with
+            | []->()
+            | [_]->
+              let other_count=place.size / plan.sizes.(sort) in
+              for other=0 to other_count-1 do
+                check();
+                let rem=ref other in
+                let tuple=Array.to_list(Array.map(fun s->
+                  if s=sort then string_of_int value else begin
+                    let coordinate= !rem mod plan.sizes.(s) in
+                    rem:= !rem / plan.sizes.(s);
+                    string_of_int coordinate
+                  end)place.sorts) in
+                let id=place.id^"_"^String.concat "_" tuple in
+                match Hashtbl.find_opt pt id with
+                | None->valid:=false
+                | Some p->Hashtbl.replace found (place.id,other) p
+              done
+            | _->valid:=false
+          )plan.places;
+          if !valid then Some found else None in
+        match List.map(fun value->value,roles value)values with
+        | []->()
+        | (_,None)::_->()
+        | (_,Some first)::rest when List.for_all(fun(_,r)->Option.fold ~none:false ~some:(fun x->
+            Hashtbl.length x=Hashtbl.length first && Hashtbl.fold(fun key _ ok->ok && Hashtbl.mem x key)first true)r)rest ->
+          let keys=Hashtbl.fold(fun key _ acc->key::acc)first [] |> List.sort compare in
+          let members=Array.of_list(List.map(fun(_,roles)->
+            let roles=Option.get roles in
+            Array.of_list(List.map(fun key->Hashtbl.find roles key)keys))((List.hd values,Some first)::rest)) in
+          if Array.for_all(fun member->Array.length member=Array.length members.(0))members then
+            candidates:=members::!candidates
+        | _->()
+      end
+    )plan.sizes;
+    List.rev !candidates
+
 type marking = { cells:int Int_map.t Int_map.t; hash:int }
 let initial = {cells=Int_map.empty;hash=0}
 let cell m place = Option.value ~default:Int_map.empty (Int_map.find_opt place m.cells)
@@ -274,6 +330,12 @@ let token_total plan m p =
     let place=plan.places.(p) in
     Int_map.fold(fun _ n count->Z.add count (Z.of_int(n-place.initial)))data
       (Z.mul(Z.of_int place.size)(Z.of_int place.initial))
+
+module States = Hashtbl.Make(struct
+    type t=marking
+    let hash m=m.hash
+    let equal a b=Int_map.equal (Int_map.equal Int.equal) a.cells b.cells
+  end)
 
 let iter_deviations plan marking visit =
   Int_map.iter(fun p entries->
@@ -355,42 +417,55 @@ module Symmetry = struct
   let anchor_class_bindings bindings = Int_map.bindings bindings.anchor_classes
 
   (* Holding all other sorts fixed, a color's signature is its complete
-     multiset of occurrences. This canonically renames one sort at a time.
-     A pass across several sorts may leave extra representatives of a joint
-     orbit. Every relabeling is still an automorphism. *)
+     multiset of occurrences. Repeated passes let a rename in one sort expose
+     equal signatures in another. Every relabeling is still an automorphism. *)
   let normalize ~check plan symmetry marking =
-    let rows=ref [] in
-    iter_deviations plan marking (fun p rank delta->rows:=(p,rank,delta)::!rows);
-    let changed=ref false in
-    List.iter(fun (sort,fields)->
-        check();
-        let fixed=plan.fixed_colors.(sort) in
-        let add=add_occurrence plan fields fixed in
-        let signatures=List.fold_left(fun signatures (p,rank,delta)->add signatures p rank delta)
-            Int_map.empty !rows in
-        let ordered=Int_map.bindings signatures
-            |> List.map(fun (n,entries)->List.sort compare entries,n)
-            |> List.sort compare in
-        let rec assign next renaming = function
-          | []->renaming
-          | remaining when Int_set.mem next fixed->assign (next+1) renaming remaining
-          | (_,n)::rest->
-            let renaming=if n=next then renaming else Int_map.add n next renaming in
-            assign (next+1) renaming rest in
-        let renaming=assign 0 Int_map.empty ordered in
-        if not(Int_map.is_empty renaming) then begin
-          changed:=true;
-          rows:=List.map(fun ((p,rank,delta) as row)->
-              let field=fields.(p) in
-              if field<0 then row else
-                let place=plan.places.(p) in
-                let n=color plan place field rank in
-                match Int_map.find_opt n renaming with
-                | None->row
-                | Some k->p,rank+(k-n)*place.strides.(field),delta)!rows
-        end)symmetry.normalization;
-    if !changed then List.fold_left(fun m (p,rank,delta)->update plan m p rank delta) initial !rows
-    else marking
+    let pass marking =
+      let rows=ref [] in
+      iter_deviations plan marking (fun p rank delta->rows:=(p,rank,delta)::!rows);
+      let changed=ref false in
+      List.iter(fun (sort,fields)->
+          check();
+          let fixed=plan.fixed_colors.(sort) in
+          let add=add_occurrence plan fields fixed in
+          let signatures=List.fold_left(fun signatures (p,rank,delta)->add signatures p rank delta)
+              Int_map.empty !rows in
+          let ordered=Int_map.bindings signatures
+              |> List.map(fun (n,entries)->List.sort compare entries,n)
+              |> List.sort compare in
+          let rec assign next renaming = function
+            | []->renaming
+            | remaining when Int_set.mem next fixed->assign (next+1) renaming remaining
+            | (_,n)::rest->
+              let renaming=if n=next then renaming else Int_map.add n next renaming in
+              assign (next+1) renaming rest in
+          let renaming=assign 0 Int_map.empty ordered in
+          if not(Int_map.is_empty renaming) then begin
+            changed:=true;
+            rows:=List.map(fun ((p,rank,delta) as row)->
+                let field=fields.(p) in
+                if field<0 then row else
+                  let place=plan.places.(p) in
+                  let n=color plan place field rank in
+                  match Int_map.find_opt n renaming with
+                  | None->row
+                  | Some k->p,rank+(k-n)*place.strides.(field),delta)!rows
+          end)symmetry.normalization;
+      if !changed then List.fold_left(fun m (p,rank,delta)->update plan m p rank delta) initial !rows
+      else marking in
+    let seen=States.create (List.length symmetry.normalization+1) in
+    let equal a b=Int_map.equal (Int_map.equal Int.equal) a.cells b.cells in
+    let rec refine remaining marking =
+      check();
+      if remaining=0 then marking else
+      let next=pass marking in
+      if equal next marking || States.mem seen next then marking
+      else begin
+        States.add seen next ();
+        refine (remaining-1) next
+      end in
+    States.add seen marking ();
+    refine (max 1 (List.length symmetry.normalization)) marking
 end
 
 let each_successor ~check ?symmetry plan event initial emit =
@@ -476,13 +551,8 @@ let each_successor ~check ?symmetry plan event initial emit =
         else each_color place.sorts.(0) consume in
   inputs initial event.inputs
 
-module States = Hashtbl.Make(struct
-    type t=marking
-    let hash m=m.hash
-    let equal a b=Int_map.equal (Int_map.equal Int.equal) a.cells b.cells
-  end)
-
-type graph={ markings:marking array; edges:(int * int) list array; rounds:int }
+type graph={ markings:marking array; edge_offsets:int array; edge_events:int array;
+             edge_targets:int array; rounds:int; complete:bool; expanded_count:int }
 type traversal={ stored:int; deadlocks:int; rounds:int; complete:bool }
 
 let each_marking_successor ~check ?symmetry plan marking emit =
@@ -494,7 +564,7 @@ let each_marking_successor ~check ?symmetry plan marking emit =
             | Some s->Symmetry.normalize ~check plan s next in
           emit event next))plan.events
 
-let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ~on_marking ~on_round plan =
+let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ?(on_checkpoint=(fun _ _->false)) ~on_marking ~on_round plan =
   let visited=States.create 128 and queue=Queue.create() in
   let exception Finished in
   let live_word_limit=memory / (Sys.word_size/8) / 4 * 3 in
@@ -529,16 +599,43 @@ let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ~on_mar
           if not !enabled then incr deadlocks;
           Option.iter(fun record->
               record id (Hashtbl.to_seq_keys (Option.get row) |> List.of_seq))on_edges
-        done
+        done;
+        if on_checkpoint !rounds (States.length visited) then raise Finished
       done;
       true
     with Finished->false in
   {stored=States.length visited;deadlocks= !deadlocks;rounds= !rounds;complete}
 
-let explore ~check ~memory ?symmetry ?on_discover ~on_round plan =
-  let markings=Dynarray.create() and edges=Dynarray.create() in
+let explore ~check ~memory ?symmetry ?on_discover ?(on_checkpoint=(fun _->false)) ~on_round plan =
+  let markings=Dynarray.create() and edge_offsets=Dynarray.create()
+  and edge_events=Dynarray.create() and edge_targets=Dynarray.create() in
   (* Discovery and expansion assign consecutive IDs in queue order. *)
+  Dynarray.add_last edge_offsets 0;
   let on_marking _ marking=Dynarray.add_last markings marking;false in
-  let on_edges _ row=Dynarray.add_last edges row in
-  let traversal=traverse ~check ~memory ?symmetry ?on_discover ~on_marking ~on_edges ~on_round plan in
-  {markings=Dynarray.to_array markings;edges=Dynarray.to_array edges;rounds=traversal.rounds}
+  let on_edges _ row=
+    List.iter(fun(event,target)->Dynarray.add_last edge_events event;
+      Dynarray.add_last edge_targets target)row;
+    Dynarray.add_last edge_offsets (Dynarray.length edge_targets) in
+  let checkpoint round _stored =
+    if round mod 8<>0 || _stored>250_000 then false else
+    let markings_snapshot=Dynarray.to_array markings in
+    let offsets_snapshot=Dynarray.to_array edge_offsets in
+    let expanded_count=Array.length offsets_snapshot-1 in
+    let targets_snapshot=Dynarray.to_array edge_targets in
+    let offsets_snapshot=if Array.length offsets_snapshot=Array.length markings_snapshot+1 then offsets_snapshot else
+        Array.init (Array.length markings_snapshot+1) (fun i->if i<Array.length offsets_snapshot then offsets_snapshot.(i) else Array.length targets_snapshot) in
+    on_checkpoint {markings=markings_snapshot;edge_offsets=offsets_snapshot;
+                   edge_events=Dynarray.to_array edge_events;edge_targets=targets_snapshot;rounds=round;
+                   complete=false;expanded_count} in
+  let traversal=traverse ~check ~memory ?symmetry ?on_discover ~on_marking ~on_edges ~on_round
+      ~on_checkpoint:checkpoint plan in
+  {markings=Dynarray.to_array markings;edge_offsets=Dynarray.to_array edge_offsets;
+   edge_events=Dynarray.to_array edge_events;edge_targets=Dynarray.to_array edge_targets;
+   rounds=traversal.rounds;complete=traversal.complete;expanded_count=Array.length(Dynarray.to_array edge_offsets)-1}
+
+let iter_edges graph state f =
+  for edge=graph.edge_offsets.(state) to graph.edge_offsets.(state+1)-1 do
+    f graph.edge_events.(edge) graph.edge_targets.(edge)
+  done
+
+let edge_count graph = Array.length graph.edge_targets

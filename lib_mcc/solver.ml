@@ -1,4 +1,25 @@
 open Status
+
+let replace_pt_variant path =
+ let needle="-PT-" and replacement="-COL-" in
+ let n=String.length path and m=String.length needle in
+ let rec replace i acc found =
+   if i>=n then if found then Some(String.concat "" (List.rev acc)) else None
+   else if i+m<=n && String.sub path i m=needle then
+     replace (i+m) (replacement::acc) true
+   else replace (i+1) (String.make 1 path.[i]::acc) found in
+ replace 0 [] false
+
+let paired_colored_model path =
+ match replace_pt_variant path with
+ | None->None
+ | Some colored when Sys.file_exists colored ->
+   let marker=Filename.concat (Filename.dirname path) "equiv_col" in
+   if not(Sys.file_exists marker) then None else
+   let channel=open_in_bin marker in
+   let contents=Fun.protect ~finally:(fun()->close_in_noerr channel) (fun()->input_line channel |> String.trim) in
+   if contents="TRUE" then Some colored else None
+ | Some _->None
 let sha=Hash.sha
 exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let initial_floors net (config:Config.t) =
@@ -58,8 +79,9 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
    | None->
    let select floors =
      check();
-     Auto_strategy.select ~check ?floor_bounds:floors ?properties ?generic_formula net auto
-     |> Auto_strategy.describe_selection in
+     Auto_strategy.select ~check ?floor_bounds:floors ?properties ?generic_formula
+       ?colored_model_path:(paired_colored_model path) net auto
+     |> Auto_strategy.describe_selection ~net ?properties in
    let first=select None in
    let floors=initial_floors net config in
    let open Yojson.Safe.Util in
@@ -321,6 +343,11 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
    let reachability_properties=lazy(match properties with
      | None->fail Invalid_input "--properties is required"
      | Some path->let formulas=Property.load path in
+       let formulas=match population with
+         | None->formulas
+         | Some quotient->(match Population.map_properties quotient formulas with
+           | Some mapped->mapped
+           | None->fail Internal_error "population quotient does not preserve fireability properties") in
        let validate=Property.validator net in
        List.iter(fun (p:Property.t)->validate p.formula)formulas;
        formulas) in
@@ -668,9 +695,15 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
      let prepare_progress step=progress "prepare" (Some step) in
      if config.auto_strat then prepare_progress "auto_strategy";
      let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
-       ?properties ?generic_formula ~allow_population net config in
+       ?properties ?generic_formula ?colored_model_path:(paired_colored_model path)
+       ~allow_population net config in
+     let selected_variables=match selected with
+       | Auto_strategy.Symbolic_plan(_,plan,_) | Auto_strategy.Symmetric_plan(_,plan,_,_,_,_)->
+         Symbolic.required_variables plan
+       | _->Z.zero in
+     if Z.gt selected_variables (Z.of_int 10_000) then failwith "too many variables";
      let selection=if config.auto_strat then begin
-         let choice=Auto_strategy.describe_selection selected in
+         let choice=Auto_strategy.describe_selection ~net ?properties selected in
          strategy_history:=choice::!strategy_history;
          persist "auto-strategy-history.json" (strategy_history_json());
          ["auto_strategy",choice]
@@ -725,6 +758,30 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
 
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
+ let paired_colored =
+   if config.Config.auto_strat &&
+      List.mem config.Config.exam ["ReachabilityFireability";"CTLFireability"] then
+     match paired_colored_model path,properties with
+     | Some model,Some properties->
+       Option.bind (replace_pt_variant properties) (fun properties->
+         if Sys.file_exists properties then Some(model,properties) else None)
+     | _->None
+   else None in
+ match paired_colored with
+ | Some(model,colored_properties)->
+   let check()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
+   let colored_fallback ()=
+     let progress=Progress.create ~started:start () in
+     progress "parse" (Some "paired_colored_model");
+     check();
+     let parsed=Unix.gettimeofday() in
+     progress "prepare" (Some "colored_slot_projection");
+     match Colored_slots.compile ~check model with
+     | Some plan->Colored_solve.run ~start ~parsed ~check ~properties:colored_properties config plan
+     | None->run_pt ?properties ~start path config in
+   (try run_pt ?properties ~start path config with
+    | Failure message when message="too many variables" -> colored_fallback ())
+ | None->
  try run_pt ?properties ~start path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
    let parsed=Unix.gettimeofday() in

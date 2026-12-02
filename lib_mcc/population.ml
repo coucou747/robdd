@@ -82,6 +82,75 @@ let build ~check (net:Petri.t) (families:Symmetry.family list) =
   (* Metadata such as NUPN describes the original places. *)
   Some {net={places;transitions;metadata=[]};groups;population_places;original=net;original_events}
 
+(* A population quotient preserves CTL when each fireability atom denotes a
+   union of complete transition orbits. Then every quotient transition has
+   an original witness at every marking in its orbit, and the quotient is a
+   bisimulation for all propositions used by the formula. *)
+let map_properties quotient input_properties =
+  let members=Hashtbl.create (Array.length quotient.original.transitions) in
+  Array.iter(fun (tr:Petri.transition)->Hashtbl.replace members tr.id ())quotient.original.transitions;
+  let map_fireable ids =
+    let selected=Hashtbl.create (List.length ids) in
+    List.iter(fun id->Hashtbl.replace selected id ())ids;
+    if not(Hashtbl.fold(fun id _ valid->valid && Hashtbl.mem members id)selected true)
+    then None else
+    let mapped=ref [] and closed=ref true in
+    Hashtbl.iter(fun quotient_id originals->
+      let count=List.fold_left(fun n (tr:Petri.transition)->
+        if Hashtbl.mem selected tr.id then n+1 else n)0 originals in
+      if count<>0 && count<>List.length originals then closed:=false
+      else if count<>0 then mapped:=quotient_id::!mapped
+    )quotient.original_events;
+    if !closed then Some(List.sort_uniq String.compare !mapped) else None in
+  let rec formula = function
+    | Property.True->Some Property.True | Property.False->Some Property.False
+    | Property.Deadlock->Some Property.Deadlock
+    | Property.Fireable ids->Option.map(fun ids->Property.Fireable ids)(map_fireable ids)
+    | Property.Le _->None
+    | Property.Neg f->Option.map(fun f->Property.Neg f)(formula f)
+    | Property.And fs->formulas (fun fs->Property.And fs) fs
+    | Property.Or fs->formulas (fun fs->Property.Or fs) fs
+    | Property.EX f->Option.map(fun f->Property.EX f)(formula f)
+    | Property.AX f->Option.map(fun f->Property.AX f)(formula f)
+    | Property.EF f->Option.map(fun f->Property.EF f)(formula f)
+    | Property.AF f->Option.map(fun f->Property.AF f)(formula f)
+    | Property.EG f->Option.map(fun f->Property.EG f)(formula f)
+    | Property.AG f->Option.map(fun f->Property.AG f)(formula f)
+    | Property.EU(a,b)->biformula (fun (a,b)->Property.EU(a,b)) a b
+    | Property.AU(a,b)->biformula (fun (a,b)->Property.AU(a,b)) a b
+  and formulas constructor fs =
+    let rec loop acc = function
+      | []->Some(constructor(List.rev acc))
+      | f::rest->Option.bind (formula f) (fun f->loop (f::acc) rest) in
+    loop [] fs
+  and biformula constructor a b =
+    Option.bind (formula a) (fun a->Option.map(fun b->constructor(a,b))(formula b)) in
+  let rec map_list acc = function
+    | []->Some(List.rev acc)
+    | (property:Property.t)::rest->
+      Option.bind(formula property.formula)(fun formula->
+          map_list ({property with formula}::acc) rest) in
+  map_list [] input_properties
+
+(* Compose two certified quotients while retaining original transition
+   witnesses, so formulas and traces still refer to the source net. *)
+let compose first second =
+  let final_places=Hashtbl.create(Array.length second.net.places) in
+  Array.iteri(fun i (p:Petri.place)->Hashtbl.add final_places p.id i)second.net.places;
+  let remap_first i=Hashtbl.find_opt final_places first.net.places.(i).id in
+  let groups=List.filter_map(fun (g:group)->
+    let places=Array.map remap_first g.places in
+    if Array.exists Option.is_none places then None
+    else Some {g with places=Array.map Option.get places}) first.groups @ second.groups in
+  let population_places=Array.make(Array.length second.net.places)false in
+  List.iter(fun (g:group)->Array.iter(fun p->population_places.(p)<-true)g.places)groups;
+  let original_events=Hashtbl.create(Hashtbl.length second.original_events) in
+  Hashtbl.iter(fun final_id intermediates->
+    let originals=List.concat_map(fun (tr:Petri.transition)->
+      match Hashtbl.find_opt first.original_events tr.id with Some ts->ts | None->[tr])intermediates in
+    Hashtbl.replace original_events final_id originals)second.original_events;
+  Some {net=second.net;groups;population_places;original=first.original;original_events}
+
 let lift ~check quotient transitions =
   let initial=Petri.initial quotient.original in
   let _,events,markings=List.fold_left(fun (marking,events,markings) id->

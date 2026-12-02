@@ -37,6 +37,35 @@ class Interrupted(Exception):
     """The service stopped before an attempt completed."""
 
 
+class Preempted(Interrupted):
+    """A background attempt yielded to a forced request."""
+
+
+class Cancellation:
+    def __init__(self, stopping):
+        from threading import Event
+        self.stopping = stopping
+        self._preempted = Event()
+
+    def preempt(self):
+        self._preempted.set()
+
+    def was_preempted(self):
+        return self._preempted.is_set() and not self.stopping.is_set()
+
+    def is_set(self):
+        return self.stopping.is_set() or self._preempted.is_set()
+
+    def wait(self, timeout=None):
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while not self.is_set():
+            remaining = 0.1 if deadline is None else min(0.1, max(0, deadline - time.monotonic()))
+            if deadline is not None and remaining <= 0:
+                break
+            self.stopping.wait(remaining)
+        return self.is_set()
+
+
 class IsolationError(RuntimeError):
     """The dispatcher cannot safely reuse a slot."""
 
@@ -147,6 +176,8 @@ def watch(process, deadline, stopping):
         if time.monotonic() >= deadline:
             return None, True
         if stopping.is_set():
+            if getattr(stopping, 'was_preempted', lambda: False)():
+                raise Preempted
             return None, False
         stopping.wait(min(0.1, max(0, deadline - time.monotonic())))
 
@@ -181,6 +212,8 @@ def run_solver(binary, args, group, cpus, folder, scratch, environment, timeout,
             finally:
                 process.wait(timeout=5)
         if usage is None and not deadline_reached:
+            if getattr(stopping, 'was_preempted', lambda: False)():
+                raise Preempted
             raise Interrupted
     events = dict(line.split() for line in (group / 'memory.events').read_text().splitlines())
     metrics = {'elapsed_seconds': round(time.monotonic() - start, 3),
@@ -213,6 +246,8 @@ def run_attempt(job, case, root, cpus, state, environment, stopping):
                 raise ValueError('Model and examination are no longer available in the catalogue')
             args = solver_args(case, job['options'])
             if stopping.is_set():
+                if getattr(stopping, 'was_preempted', lambda: False)():
+                    raise Preempted
                 raise Interrupted
             group = root / f"trial-{job['id']}"
             try:
@@ -236,6 +271,11 @@ def run_attempt(job, case, root, cpus, state, environment, stopping):
                 except OSError as error:
                     raise IsolationError(f'Cannot clean up MCC cgroup {group}') from error
             solver = collect_solver(output, stderr, metrics['exit_code'], events, expired, case)
+    except Preempted:
+        # A yielded background attempt is not a test result. Remove its partial
+        # stdout/stderr and progress files so the interruption leaves no log.
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     except (BuildUnavailable, Interrupted, IsolationError):
         raise
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

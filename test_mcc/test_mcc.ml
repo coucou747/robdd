@@ -936,10 +936,15 @@ let test_colored_slots () =
       let project m=Colored_slots.Symmetry.normalize ~check:ignore plan symmetry m
                     |> Colored_slots.States.find representatives in
       let projected=Array.map project graph.markings in
-      Array.iteri(fun i row->
-          let expected=List.map(fun(event,j)->event,projected.(j))row in
+      Array.iteri(fun i _->
+          let collect graph state =
+            let edges=ref [] in
+            Colored_slots.iter_edges graph state (fun event target->
+                edges:=(event,target)::!edges);
+            List.rev !edges in
+          let expected=List.map(fun(event,j)->event,projected.(j))(collect graph i) in
           assert(List.sort_uniq Stdlib.compare expected =
-                 List.sort_uniq Stdlib.compare quotient.edges.(projected.(i))))graph.edges;
+                 List.sort_uniq Stdlib.compare (collect quotient projected.(i))))graph.markings;
       let properties_xml="<property-set><property><id>can_finish</id><formula><exists-path><finally>"
         ^"<is-fireable><transition>finish</transition></is-fireable></finally></exists-path></formula>"
         ^"</property></property-set>" in

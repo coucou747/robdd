@@ -75,14 +75,17 @@ class Store:
         with self.connect() as db:
             return self.insert(db, instance, exam, options, 'api')
 
-    def claim(self):
+    def claim(self, *, forced_only=False):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             job = db.execute("""
                 SELECT id FROM jobs WHERE state = 'queued'
+                    AND (? = 0 OR source = 'api')
                 ORDER BY (source = 'api') DESC,
                     CASE WHEN source = 'api' THEN -seq ELSE seq END LIMIT 1
-            """).fetchone()
+            """, (forced_only,)).fetchone()
+            if not job and forced_only:
+                return None
             if job:
                 job_id = job['id']
             else:
@@ -109,6 +112,12 @@ class Store:
                 WHERE id = ? RETURNING *
             """, (utcnow(), job_id)).fetchone()
             return {**job, 'options': json.loads(job['options'])}
+
+    def has_forced_jobs(self):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT 1 FROM jobs WHERE source = 'api' AND state IN ('queued', 'running') LIMIT 1
+            """).fetchone() is not None
 
     def requeue(self, job_id, *, staged=False):
         with self.connect() as db:
@@ -191,6 +200,30 @@ class Store:
             """)]
         return {'edition': 2026, 'total': sum(counts.values()), 'counts': counts,
                 'running': running, 'queued': queued}
+
+    def list_cases(self, *, outcome=None, limit=100, offset=0):
+        conditions, values = ['available = 1'], []
+        if outcome is not None:
+            if outcome == 'not-tested':
+                conditions.append('outcome IS NULL')
+            else:
+                conditions.append('outcome = ?')
+                values.append(outcome)
+        where = 'WHERE ' + ' AND '.join(conditions)
+        with self.connect() as db:
+            total = db.execute(f'SELECT count(*) FROM cases {where}', values).fetchone()[0]
+            rows = db.execute(f"""
+                SELECT c.instance, c.exam, coalesce(c.outcome, 'not-tested') AS outcome,
+                       (SELECT j.id FROM jobs j WHERE j.instance = c.instance AND j.exam = c.exam
+                        ORDER BY j.seq DESC LIMIT 1) AS latest_job_id,
+                       (SELECT j.state FROM jobs j WHERE j.instance = c.instance AND j.exam = c.exam
+                        ORDER BY j.seq DESC LIMIT 1) AS latest_job_state,
+                       (SELECT j.source FROM jobs j WHERE j.instance = c.instance AND j.exam = c.exam
+                        ORDER BY j.seq DESC LIMIT 1) AS latest_job_source
+                FROM cases c {where} ORDER BY c.position LIMIT ? OFFSET ?
+            """, [*values, limit, offset]).fetchall()
+        return {'total': total, 'limit': limit, 'offset': offset,
+                'cases': [dict(row) for row in rows]}
 
     def pending_notifications(self):
         with self.connect() as db:

@@ -21,12 +21,74 @@ let verify (inc : Incidence.t) v =
     Z.equal !total Z.zero
   ) inc.delta
 
+(* Rows with the same positive part share their produced tokens. Replacing
+   each family by one representative and the differences from that
+   representative preserves the row space exactly, while cancelling the
+   repeated outputs in the differences. *)
+let family_rows ?(check=fun () -> ()) (inc : Incidence.t) =
+  let families = Hashtbl.create (Array.length inc.delta) in
+  let order = ref [] in
+  Array.iteri (fun index row ->
+    check ();
+    let positive = List.filter_map (fun (place, amount) ->
+      if Z.sign amount > 0 then Some (place, amount) else None) row in
+    match Hashtbl.find_opt families positive with
+    | Some members -> Hashtbl.replace families positive ((index, row) :: members)
+    | None -> Hashtbl.add families positive [index, row]; order := positive :: !order
+  ) inc.delta;
+  List.rev !order |> List.concat_map (fun key ->
+    match List.rev (Hashtbl.find families key) with
+    | [] -> []
+    | (_, representative) :: rest ->
+      representative :: List.map (fun (_, row) ->
+        let coefficients = Hashtbl.create (List.length representative + List.length row) in
+        List.iter (fun (p, n) -> Hashtbl.replace coefficients p n) representative;
+        List.iter (fun (p, n) ->
+          let previous = Option.value (Hashtbl.find_opt coefficients p) ~default:Z.zero in
+          Hashtbl.replace coefficients p (Z.sub n previous)) row;
+        Hashtbl.fold (fun p n acc -> if Z.equal n Z.zero then acc else (p,n)::acc) coefficients []
+      ) rest
+  )
+
+(* Keep only a row-space basis while streaming the transition incidence rows.
+   This avoids allocating the transitions-by-places dense matrix. *)
+let sparse_row_basis ?(check=fun () -> ()) cols rows =
+  let pivots = Hashtbl.create cols in
+  let pivot_columns = ref [] in
+  let reduce sparse =
+    let row = Array.make cols Z.zero in
+    List.iter (fun (i, d) -> row.(i) <- d) sparse;
+    List.sort Int.compare !pivot_columns |> List.iter (fun col ->
+      let pivot = Hashtbl.find pivots col in
+      let factor = row.(col) in
+      if not (Z.equal factor Z.zero) then begin
+        let divisor = pivot.(col) in
+        for j = col to cols - 1 do
+          row.(j) <- Z.sub (Z.mul divisor row.(j)) (Z.mul factor pivot.(j))
+        done;
+        let gcd = gcd_array row in
+        if not (Z.equal gcd Z.zero) && not (Z.equal gcd Z.one) then
+          for j = col to cols - 1 do row.(j) <- Z.div row.(j) gcd done
+      end);
+    let first = ref (-1) in
+    for i = 0 to cols - 1 do
+      if !first < 0 && not (Z.equal row.(i) Z.zero) then first := i
+    done;
+    if !first >= 0 then begin
+      let sign = Z.sign row.(!first) in
+      if sign < 0 then for j = !first to cols - 1 do row.(j) <- Z.neg row.(j) done;
+      Hashtbl.add pivots !first row;
+      pivot_columns := !first :: !pivot_columns
+    end
+  in
+  List.iter (fun row -> check (); reduce row) rows;
+  Hashtbl.fold (fun _ row acc -> row :: acc) pivots []
+
 let basis ?(check=fun () -> ()) (inc : Incidence.t) =
-  let rows = Array.length inc.delta in
   let cols = Array.length inc.incoming in
-  let a=Array.map(fun sparse->
-    let row=Array.make cols Q.zero in
-    List.iter(fun (i,d)->row.(i)<-Q.of_bigint d)sparse;row)inc.delta in
+  let sparse_basis = sparse_row_basis ~check cols (family_rows ~check inc) in
+  let rows = List.length sparse_basis in
+  let a=Array.of_list (List.map (fun sparse -> Array.map Q.of_bigint sparse) sparse_basis) in
   let pivot_cols = ref [] and rank = ref 0 in
   for col = 0 to cols - 1 do
     check ();
@@ -204,9 +266,4 @@ let find_dense ?(check=fun () -> ()) inc =
 (* Rational elimination and its dense output can both grow quadratically.
    Leave discovery incomplete when its working set is too wide. The solver
    still checks guards, updates and bounds for every reachable marking. *)
-let find ?(check=fun () -> ()) (inc:Incidence.t) =
-  let places=Array.length inc.incoming and transitions=Array.length inc.delta in
-  let max_cells=4_000_000 in
-  if places>0 && (places>max_cells/places || transitions>max_cells/places) then
-    {basis=[||];nonnegative=[||];nonnegative_complete=false}
-  else find_dense ~check inc
+let find ?(check=fun () -> ()) (inc:Incidence.t) = find_dense ~check inc
