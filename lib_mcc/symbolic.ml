@@ -1204,14 +1204,16 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let blocks=List.rev !keys |> List.map(fun key->
         let peers=Hashtbl.find by_write key in
         let written=VarsSet.from_list key in
-        make_union_partition peers,written) in
+        make_union_partition peers,written,peers) in
       let blocks=if Config.greedy_groups model.config then begin
         let limit=List.length model.vars/model.config.relation_group_divisor in
-        (* Keep the existing support cap for grouped relation modes. *)
-        List.filter(fun(plan,_)->
+        (* The cap limits fusion size, not transition coverage: a block which
+           is too wide falls back to one exact partition per original event. *)
+        List.concat_map(fun(plan,_,peers)->
           let support=Array.fold_left(fun s (_,vars)->VarsSet.union s vars)VarsSet.empty plan.factors in
-          VarsSet.cardinal support<=limit)blocks
-      end else blocks in
+          if VarsSet.cardinal support<=limit then [plan,plan.written]
+          else List.map(fun event->make_union_partition [event],VarsSet.from_list event.write_set)peers)blocks
+      end else List.map(fun(plan,written,_)->plan,written)blocks in
       let common=if model.config.relation="groups-fixed-mask" then
         Some (List.fold_left(fun bits((plan:relation_partition),_)->VarsSet.union bits plan.written)VarsSet.empty blocks)
         else None in

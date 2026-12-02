@@ -62,6 +62,241 @@ let initial_unsafe_result ~start ~parsed ~check
    "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float 0.;
      "properties",`Float(finished-.parsed);"count_exact",`Float 0.]])
 
+let xml_escape text =
+ let buffer=Buffer.create(String.length text) in
+ String.iter(function
+   | '&'->Buffer.add_string buffer "&amp;" | '<'->Buffer.add_string buffer "&lt;"
+   | '>'->Buffer.add_string buffer "&gt;" | '"'->Buffer.add_string buffer "&quot;"
+   | '\''->Buffer.add_string buffer "&apos;" | c->Buffer.add_char buffer c) text;
+ Buffer.contents buffer
+
+let write_component_pnml filename (net:Petri.t) =
+ let ch=open_out_bin filename in
+ Fun.protect ~finally:(fun()->close_out_noerr ch) (fun()->
+   output_string ch "<pnml xmlns=\"http://www.pnml.org/version-2009/grammar/pnml\"><net id=\"request-component\" type=\"http://www.pnml.org/version-2009/grammar/ptnet\"><page id=\"page\">";
+   Array.iter(fun (place:Petri.place)->
+     Printf.fprintf ch "<place id=\"%s\">" (xml_escape place.id);
+     if not(Z.equal place.initial Z.zero) then
+       Printf.fprintf ch "<initialMarking><text>%s</text></initialMarking>" (Z.to_string place.initial);
+     output_string ch "</place>")net.places;
+   Array.iter(fun (transition:Petri.transition)->Printf.fprintf ch "<transition id=\"%s\"/>" (xml_escape transition.id))net.transitions;
+   let arc=ref 0 in
+   let write_arc source target weight=
+     let id= !arc in incr arc;
+     Printf.fprintf ch "<arc id=\"a%d\" source=\"%s\" target=\"%s\"" id (xml_escape source) (xml_escape target);
+     if not(Z.equal weight Z.one) then Printf.fprintf ch "><inscription><text>%s</text></inscription></arc>" (Z.to_string weight)
+     else output_string ch "/>" in
+   Array.iter(fun (transition:Petri.transition)->
+     List.iter(fun (place,weight)->write_arc net.places.(place).id transition.id weight)transition.pre;
+     List.iter(fun (place,weight)->write_arc transition.id net.places.(place).id weight)transition.post)net.transitions;
+   output_string ch "</page></net></pnml>")
+
+let solve_independent_state_space ~check ~run_component (config:Config.t) (product:Problem_graph.decomposition) =
+ let open Yojson.Safe.Util in
+ try
+   let local=Array.map(fun (component:Problem_graph.component)->
+     check(); Gc.full_major();
+     let filename=Filename.temp_file "mcc-request-component" ".pnml" in
+     Fun.protect ~finally:(fun()->try Sys.remove filename with _->()) (fun()->
+       write_component_pnml filename component.net;
+       let result=run_component filename None {config with requests_ast=false;exam="StateSpace"} in
+       Gc.full_major();Robdds.C68MT.collect();result)) product.children in
+   let field name result=result |> member name |> to_string |> Z.of_string in
+   let states=Array.fold_left(fun total result->Z.mul total(field "states" result))Z.one local in
+   let deadlocks=if product.certificate.has_global_stutter then Z.zero else
+       Array.fold_left(fun total result->Z.mul total(field "deadlocks" result))Z.one local in
+   Some(`Assoc[
+     "implementation",`String "independent_components";
+     "states",`String(Z.to_string states);
+     "deadlocks",`String(Z.to_string deadlocks);
+     "verdicts",`Assoc[];
+     "reachability_complete",`Bool true;
+     "variables",`Int(Array.fold_left(fun total result->total+(result |> member "variables" |> to_int))0 local);
+     "state_variables",`Int(Array.fold_left(fun total result->total+(result |> member "state_variables" |> to_int))0 local);
+     "nodes",`Null;"nodes_source",`String "component_count_product";
+     "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
+     "components",`List(Array.to_list(Array.mapi(fun i result->`Assoc[
+       "component",`Int i;"states",member "states" result;"deadlocks",member "deadlocks" result;
+       "variables",member "variables" result;"timings",member "timings" result])local));
+     "trace",`Null;"ltl",`Null])
+ with
+ | Status.Error _ -> None
+ | Failure message when message="too many variables" -> None
+ | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
+
+let solve_independent_upper_bounds ~check ~run_component (config:Config.t)
+    (product:Problem_graph.decomposition) properties =
+ let open Yojson.Safe.Util in
+ try
+   let bounds=Property.bounds properties in
+   let profiles=ref [] in
+   let component_bounds=Array.map(fun (component:Problem_graph.component)->
+     check();
+     let selected=List.filter_map(fun (id,places)->
+       let local=List.filter(fun place->Array.exists(fun (candidate:Petri.place)->candidate.id=place)
+         component.net.places)places in
+       if local=[] then None else Some(id,local))bounds in
+     if selected=[] then [] else begin
+       let property_path=Filename.temp_file "mcc-request-properties" ".xml" in
+       let net_path=Filename.temp_file "mcc-request-component" ".pnml" in
+       Fun.protect ~finally:(fun()->List.iter(fun path->try Sys.remove path with _->())[property_path;net_path]) (fun()->
+         write_component_pnml net_path component.net;
+         let ch=open_out_bin property_path in
+         Fun.protect ~finally:(fun()->close_out_noerr ch) (fun()->
+           output_string ch "<property-set>";
+           List.iter(fun(id,places)->
+             Printf.fprintf ch "<property><id>%s</id><formula><place-bound>" (xml_escape id);
+             List.iter(fun place->Printf.fprintf ch "<place>%s</place>" (xml_escape place))places;
+             output_string ch "</place-bound></formula></property>")selected;
+           output_string ch "</property-set>");
+         let result=run_component net_path (Some property_path)
+           {config with requests_ast=false;exam="UpperBounds"} in
+         Gc.full_major();Robdds.C68MT.collect();
+         profiles:=`Assoc["component",`Int component.id;"properties",`Int(List.length selected);
+           "variables",member "variables" result;"timings",member "timings" result]::!profiles;
+         List.map(fun(id,_)->id,(result |> member "verdicts" |> member id |> to_string |> Z.of_string))selected)
+     end)product.children in
+   let verdicts=List.map(fun(id,_)->
+     let value=Array.fold_left(fun total component->
+       Z.add total (Option.value ~default:Z.zero (List.assoc_opt id component)))Z.zero component_bounds in
+     id,`String(Z.to_string value))bounds in
+   Some(`Assoc["implementation",`String "independent_components";
+     "states",`Null;"deadlocks",`Null;"verdicts",`Assoc verdicts;
+     "reachability_complete",`Bool false;"variables",`Int 0;"nodes",`Null;"trace",`Null;
+     "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
+     "components",`Int(Array.length product.children);
+     "component_profiles",`List(List.rev !profiles)])
+ with
+ | Status.Error _ | Failure _ -> None
+ | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
+
+let rec request_integer_xml = function
+ | Property.Constant value->"<integer-constant>"^Z.to_string value^"</integer-constant>"
+ | Property.Tokens places->"<tokens-count>"^String.concat ""(List.map(fun id->"<place>"^xml_escape id^"</place>")places)^"</tokens-count>"
+ | Property.Sum terms->"<integer-sum>"^String.concat ""(List.map request_integer_xml terms)^"</integer-sum>"
+ | Property.Product terms->"<integer-product>"^String.concat ""(List.map request_integer_xml terms)^"</integer-product>"
+ | Property.Difference(left,right)->"<integer-difference>"^request_integer_xml left^request_integer_xml right^"</integer-difference>"
+
+let rec request_formula_xml = function
+ | Property.True->"<true/>" | Property.False->"<false/>" | Property.Deadlock->"<deadlock/>"
+ | Property.Fireable ids->"<is-fireable>"^String.concat ""(List.map(fun id->"<transition>"^xml_escape id^"</transition>")ids)^"</is-fireable>"
+ | Property.Le(left,right)->"<integer-le>"^request_integer_xml left^request_integer_xml right^"</integer-le>"
+ | Property.Neg formula->"<negation>"^request_formula_xml formula^"</negation>"
+ | Property.And formulas->"<conjunction>"^String.concat ""(List.map request_formula_xml formulas)^"</conjunction>"
+ | Property.Or formulas->"<disjunction>"^String.concat ""(List.map request_formula_xml formulas)^"</disjunction>"
+ | _->invalid_arg "request_formula_xml: expected state predicate"
+
+let request_predicate_component (product:Problem_graph.decomposition) formula =
+ let support=ref [] and valid=ref true in
+ let add component=support:=component::!support in
+ let rec integer = function
+   | Property.Constant _->()
+   | Property.Tokens ids->List.iter(fun id->
+       let found=Array.find_map(fun (component:Problem_graph.component)->
+         if Array.exists(fun (place:Petri.place)->place.Petri.id=id)component.net.places then Some component.id else None)product.children in
+       match found with Some c->add c | None->valid:=false)ids
+   | Property.Sum xs | Property.Product xs->List.iter integer xs
+   | Property.Difference(a,b)->integer a;integer b in
+ let rec visit = function
+   | Property.True | Property.False->()
+   | Property.Fireable ids->List.iter(fun id->
+       let found=Array.find_map(fun (component:Problem_graph.component)->
+         if Array.exists(fun (transition:Petri.transition)->transition.Petri.id=id)component.net.transitions then Some component.id else None)product.children in
+       match found with Some c->add c | None->valid:=false)ids
+   | Property.Le(a,b)->integer a;integer b
+   | Property.Neg f->visit f
+   | Property.And fs | Property.Or fs->List.iter visit fs
+   | _->valid:=false in
+ visit formula;
+ let components=List.sort_uniq Int.compare !support in
+ if not !valid || List.length components<>1 then None else Some(List.hd components)
+
+type factored_local_query =
+ | Local_leaf of string * bool * Property.formula
+ | Local_all of factored_local_query list
+ | Local_any of factored_local_query list
+
+let solve_independent_reachability ~check ~run_component (config:Config.t)
+    (product:Problem_graph.decomposition) properties =
+ let open Yojson.Safe.Util in
+ try
+   let input=Property.load properties in
+   let assigned=Array.make(Array.length product.children) [] in
+   let plans=ref [] and serial=ref 0 and profiles=ref [] in
+   let leaf property_id exists target =
+     Option.map(fun component->
+       let local_id=property_id^"__part_"^string_of_int !serial in incr serial;
+       assigned.(component)<-(property_id,local_id,exists,target)::assigned.(component);
+       Local_leaf(local_id,exists,target))(request_predicate_component product target) in
+   let rec factor property_id exists target =
+     match request_predicate_component product target with
+     | Some _ -> leaf property_id exists target
+     | None -> (match exists,target with
+       | true,Property.Or formulas when formulas<>[] ->
+         let parts=List.map(factor property_id true)formulas in
+         if List.for_all Option.is_some parts then Some(Local_any(List.filter_map Fun.id parts)) else None
+       | true,Property.And formulas when formulas<>[] ->
+         let groups=Hashtbl.create 4 and valid=ref true in
+         List.iter(fun formula->match request_predicate_component product formula with
+           | None->valid:=false
+           | Some component->Hashtbl.replace groups component
+               (formula::Option.value ~default:[](Hashtbl.find_opt groups component)))formulas;
+         if not !valid then None else
+         let parts=Hashtbl.to_seq groups |> List.of_seq |> List.map(fun(_component,formulas)->
+           let local=match List.rev formulas with [one]->one|many->Property.And many in
+           Option.get(leaf property_id true local)) in
+         Some(Local_all parts)
+       | false,Property.And formulas when formulas<>[] ->
+         let parts=List.map(factor property_id false)formulas in
+         if List.for_all Option.is_some parts then Some(Local_all(List.filter_map Fun.id parts)) else None
+       | _ -> None) in
+   let all_local=List.for_all(fun (property:Property.t)->
+     let target,exists=match property.formula with
+       | Property.EF target->Some target,true | Property.AG target->Some target,false | _->None,false in
+     match target with
+     | None->false
+     | Some target->(match factor property.id exists target with
+       | None->false | Some plan->plans:=(property.id,plan)::!plans;true))input in
+   if not all_local then None else begin
+     let answers=Array.mapi(fun component properties->
+       if properties=[] then [] else begin
+         check();
+         let property_path=Filename.temp_file "mcc-request-properties" ".xml"
+         and net_path=Filename.temp_file "mcc-request-component" ".pnml" in
+         Fun.protect ~finally:(fun()->List.iter(fun path->try Sys.remove path with _->())[property_path;net_path]) (fun()->
+           write_component_pnml net_path product.children.(component).net;
+           let ch=open_out_bin property_path in
+           Fun.protect ~finally:(fun()->close_out_noerr ch) (fun()->
+             output_string ch "<property-set>";
+             List.iter(fun(_id,local_id,exists,target)->
+               let outer=if exists then "exists-path" else "all-paths" in
+               let path=if exists then "finally" else "globally" in
+               Printf.fprintf ch "<property><id>%s</id><formula><%s><%s>%s</%s></%s></formula></property>"
+                 (xml_escape local_id) outer path (request_formula_xml target) path outer)properties;
+             output_string ch "</property-set>");
+           let result=run_component net_path (Some property_path) {config with requests_ast=false} in
+           Gc.full_major();Robdds.C68MT.collect();
+           profiles:=`Assoc["component",`Int component;"properties",`Int(List.length properties);
+             "variables",member "variables" result;"timings",member "timings" result]::!profiles;
+           properties |> List.map(fun(original_id,local_id,_,_)->
+             original_id,local_id,(result |> member "verdicts" |> member local_id |> to_bool)))
+       end)assigned |> Array.to_list |> List.concat in
+     let rec evaluate = function
+       | Local_leaf(local_id,_,_)->let _,_,value=List.find(fun(_,id,_)->id=local_id)answers in value
+       | Local_all parts->List.for_all evaluate parts
+       | Local_any parts->List.exists evaluate parts in
+     let verdicts=List.map(fun(property:Property.t)->
+       property.id,`Bool(evaluate(List.assoc property.id !plans)))input in
+     Some(`Assoc["implementation",`String "independent_components";"states",`Null;"deadlocks",`Null;
+       "verdicts",`Assoc verdicts;"reachability_complete",`Bool false;"variables",`Int 0;
+       "nodes",`Null;"components",`Int(Array.length product.children);
+       "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
+       "component_profiles",`List(List.rev !profiles)])
+   end
+ with
+ | Status.Error _ | Failure _ | Invalid_argument _ -> None
+ | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
+
 let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path config =
  Config.validate config;
  let started=Unix.gettimeofday() in
@@ -143,13 +378,105 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
   "caches",`Assoc caches;"cache_contexts",`Assoc contexts;"detailed_metrics_enabled",`Bool after.metrics_enabled;
   "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
   "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]
-let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday()) path config =
+let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday()) path config =
  Config.validate config;
  let progress=Progress.create ~started:start () in
  progress "parse" parse_step;
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let request_plan = if not config.requests_ast then None else begin
+   let dag=Request_ast.create() in
+   let submitted=ref 0 in
+   let add request=incr submitted;Request_ast.add dag (Request_optimizer.simplify request) in
+   let roots=ref [] in
+   (match config.exam with
+    | "StateSpace" ->
+      let states=add(Request_ast.State_count 0)
+      and deadlocks=add(Request_ast.Deadlock_count 0) in
+      roots:=[states;deadlocks]
+    | "UpperBounds" -> Option.iter(fun properties->
+        Property.bounds properties |> List.iter(fun (_id,places)->
+          ignore(add(Request_ast.Maximum(0,Request_ast.Tokens places))))) properties
+    | "LTLCardinality" | "LTLFireability" ->
+      Option.iter(fun properties->ignore(add(Request_ast.LTL(0,properties)))) properties
+    | _ -> Option.iter(fun properties->
+        Property.load properties |> List.iter(fun (property:Property.t)->
+          let request=match property.formula with
+            | Property.EF target->Request_ast.EF(0,target)
+            | Property.AG condition->Request_ast.AG(0,condition)
+            | formula->Request_ast.CTL(0,formula) in
+          ignore(add request))) properties);
+   let decomposition=Problem_graph.decompose ~check net in
+   Option.iter(fun (product:Problem_graph.decomposition)->
+     let problem component=component.Problem_graph.id+1 in
+     (match config.exam with
+      | "StateSpace" ->
+        let state_parts=Array.to_list(Array.map(fun component->Request_ast.State_count(problem component))product.children) in
+        let deadlock_parts=Array.to_list(Array.map(fun component->Request_ast.Deadlock_count(problem component))product.children) in
+        let state_product=add(Request_ast.Product state_parts) in
+        let deadlock_product=if product.certificate.has_global_stutter then
+          add(Request_ast.Constant_int_request Z.zero) else add(Request_ast.Product deadlock_parts) in
+        roots:=[state_product;deadlock_product]
+      | "UpperBounds"->Option.iter(fun properties->
+          Property.bounds properties |> List.iter(fun (id,places)->
+            let parts=Array.to_list(Array.map(fun component->
+              let local=List.filter(fun place->Array.exists(fun (p:Petri.place)->p.id=place)component.Problem_graph.net.places)places in
+              if local=[] then None else Some(Request_ast.Maximum(problem component,Request_ast.Tokens local)))product.children)
+              |>List.filter_map Fun.id in
+            ignore id;
+            roots:=add(Request_ast.Sum parts)::!roots))properties
+      | "ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability" ->
+        Option.iter(fun properties->Property.load properties |> List.iter(fun (property:Property.t)->
+          let local_query exists formula=
+            let components=ref [] in
+            let add_component id transition=
+              let component=if transition then
+                let found=ref None in Array.iteri(fun i (tr:Petri.transition)->if tr.id=id then found:=Some product.certificate.transition_component.(i))net.transitions;!found
+                else let found=ref None in Array.iteri(fun i (p:Petri.place)->if p.id=id then found:=Some product.certificate.place_component.(i))net.places;!found in
+              Option.iter(fun component->if component>=0 then components:=component::!components)component in
+            let rec integer=function Property.Constant _->()|Property.Tokens ids->List.iter(fun id->add_component id false)ids|Property.Sum xs|Property.Product xs->List.iter integer xs|Property.Difference(a,b)->integer a;integer b in
+            let rec visit=function Property.True|Property.False->()|Property.Fireable ids->List.iter(fun id->add_component id true)ids|Property.Le(a,b)->integer a;integer b|Property.Neg f->visit f|Property.And fs|Property.Or fs->List.iter visit fs|_->() in
+            visit formula;
+            match List.sort_uniq Int.compare !components with
+            | [component]->Some(if exists then Request_ast.EF(problem product.children.(component),formula)
+              else Request_ast.AG(problem product.children.(component),formula))
+            | _->None in
+          let children op formulas exists=
+            let requests=List.map(local_query exists)formulas in
+            if List.for_all Option.is_some requests then
+              Some(if op="all" then Request_ast.All(List.filter_map Fun.id requests)
+                   else Request_ast.Any(List.filter_map Fun.id requests)) else None in
+          let request=match property.formula with
+            | Property.EF(Property.And formulas)->children "all" formulas true
+            | Property.EF(Property.Or formulas)->children "any" formulas true
+            | Property.AG(Property.And formulas)->children "all" formulas false
+            | Property.EF formula->local_query true formula
+            | Property.AG formula->local_query false formula
+            | _->None in
+          Option.iter(fun request->let id=add request in roots:=id::!roots)request))properties
+      | _->()) ) decomposition;
+   let scheduled=Request_scheduler.order dag in
+   let components=match decomposition with
+     | None->1
+     | Some product->Array.length product.children in
+   let execution=match config.exam,decomposition with
+     | "StateSpace",Some _->"attempt_exact_component_counts_then_global_fallback"
+     | "UpperBounds",Some _->"attempt_component_maxima_then_global_fallback"
+     | ("ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability"),Some _->"attempt_local_EF_AG_then_global_fallback"
+     | _->"existing_global_solver" in
+   let summary=`Assoc[
+     "enabled",`Bool true;
+     "nodes",`Int(Request_ast.size dag);
+     "scheduled_nodes",`Int(List.length scheduled);
+     "shared_requests",`Int(max 0 (!submitted-Request_ast.size dag));
+     "roots",`List(List.map(fun id->`Int id)(List.rev !roots));
+     "components",`Int components;
+     "decomposed",`Bool(Option.is_some decomposition);
+     "global_stutter",`Bool(Option.fold ~none:false ~some:(fun product->product.Problem_graph.certificate.Problem_graph.has_global_stutter) decomposition);
+     "execution",`String execution] in
+   Some(summary,decomposition)
+ end in
  match if generic_formula=None && initial_onesafe_eligible config then pt_initial_unsafe_place ~check net else None with
  | Some witness->initial_unsafe_result ~start ~parsed ~check ~progress config witness
  | None->
@@ -186,8 +513,35 @@ let run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday())
  let with_history result=match result with
   | `Assoc fields->
     let automatic=if config.auto_strat then ["auto_strategy_history",strategy_history_json()] else [] in
-    `Assoc(fields @ ["bound_history",history_json()] @ automatic)
+    let request_plan=match request_plan with None->[] | Some(summary,_)->["request_plan",summary] in
+    `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan)
   | _->result in
+ let independent_result=match request_plan with
+  | Some(_,Some product) when config.exam="StateSpace" && not config.diagnostics
+      && config.strategy<>"explicit" ->
+    solve_independent_state_space ~check
+      ~run_component:(fun filename properties component_config->
+        match properties with None->run_pt ~start filename component_config
+        | Some path->run_pt ~start ~properties:path filename component_config)
+      config product
+  | Some(_,Some product) when config.exam="UpperBounds" && not config.diagnostics ->
+    Option.bind properties (solve_independent_upper_bounds ~check
+      ~run_component:(fun filename properties component_config->
+        match properties with None->run_pt ~start filename component_config
+        | Some path->run_pt ~start ~properties:path filename component_config)
+      config product)
+  | Some(_,Some product) when List.mem config.exam
+      ["ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
+      && not config.diagnostics ->
+    Option.bind properties (solve_independent_reachability ~check
+      ~run_component:(fun filename properties component_config->
+        match properties with None->run_pt ~start filename component_config
+        | Some path->run_pt ~start ~properties:path filename component_config)
+      config product)
+  | _->None in
+ match independent_result with
+ | Some result->with_history result
+ | None->
  if config.strategy="explicit" && not config.auto_strat then begin
    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
    let rec attempt floors =

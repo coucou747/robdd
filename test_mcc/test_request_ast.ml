@@ -1,0 +1,69 @@
+open Lib_mcc
+
+let () =
+ assert(not((Config.apply Config.defaults "requests-ast" "false").requests_ast));
+ let place id initial={Petri.id;initial=Z.of_int initial} in
+ let move id source target=Petri.Arcs.transition id [source,Z.one] [target,Z.one] in
+ let net={Petri.places=[|place "a" 1;place "b" 0;place "c" 1;place "d" 0|];
+   transitions=[|move "ab" 0 1;move "ba" 1 0;move "cd" 2 3|];metadata=[]} in
+ let product=Option.get(Problem_graph.decompose ~check:ignore net) in
+ assert(Array.length product.children=2);
+ assert(product.children.(0).net.places.(0).id="a");
+ assert(Array.length product.children.(0).net.transitions=2);
+ assert(Array.length product.children.(1).net.transitions=1);
+ let cross=Petri.Arcs.transition "cross" [0,Z.one] [3,Z.one] in
+ assert(Problem_graph.decompose ~check:ignore {net with transitions=Array.append net.transitions [|cross|]}=None);
+ let dag=Request_ast.create() in
+ let state=Request_ast.State_count 0 in
+ let state_id=Request_ast.add dag state in
+ assert(Request_ast.add dag state=state_id);
+ let folded=Request_optimizer.simplify(Request_ast.Product[
+   Request_ast.Constant_int_request Z.one;state;Request_ast.Constant_int_request Z.one]) in
+ assert(Request_ast.fingerprint folded=Request_ast.fingerprint state);
+ let parent=Request_ast.add dag(Request_ast.Product[state;state]) in
+ assert(parent<>state_id && Request_ast.size dag=2);
+ let ordered=Request_scheduler.order dag in
+ assert(List.length ordered=Request_ast.size dag);
+ (match ordered with
+  | [Request_ast.Pack(first,_,_);Request_ast.Pack(second,_,_)] -> assert(first=state_id && second=parent)
+  | _->assert false);
+ let pnml="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>"^
+   "<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'><initialMarking><text>1</text></initialMarking></place><place id='d'/>"^
+   "<transition id='ab'/><transition id='ba'/><transition id='cd'/><transition id='dc'/>"^
+   "<arc id='x0' source='a' target='ab'/><arc id='x1' source='ab' target='b'/><arc id='x2' source='b' target='ba'/><arc id='x3' source='ba' target='a'/>"^
+   "<arc id='x4' source='c' target='cd'/><arc id='x5' source='cd' target='d'/><arc id='x6' source='d' target='dc'/><arc id='x7' source='dc' target='c'/>"^
+   "</page></net></pnml>" in
+ let filename=Filename.temp_file "request-product" ".pnml" in
+ Fun.protect ~finally:(fun()->Sys.remove filename) (fun()->
+   let channel=open_out filename in output_string channel pnml;close_out channel;
+   let state_result=Solver.run_pt filename {Config.defaults with workers=1;timeout=10.} in
+   assert(state_result |> Yojson.Safe.Util.member "states" |> Yojson.Safe.Util.to_string = "4");
+   assert(state_result |> Yojson.Safe.Util.member "deadlocks" |> Yojson.Safe.Util.to_string = "0");
+   assert(state_result |> Yojson.Safe.Util.member "implementation" |> Yojson.Safe.Util.to_string = "independent_components");
+   assert(state_result |> Yojson.Safe.Util.member "request_plan" |> Yojson.Safe.Util.member "components" |> Yojson.Safe.Util.to_int = 2);
+   let properties=Filename.temp_file "request-properties" ".xml" in
+   Fun.protect ~finally:(fun()->Sys.remove properties) (fun()->
+     let ch=open_out properties in
+     output_string ch "<property-set><property><id>can-ab</id><formula><exists-path><finally><is-fireable><transition>ab</transition></is-fireable></finally></exists-path></formula></property><property><id>can-dc</id><formula><exists-path><finally><is-fireable><transition>dc</transition></is-fireable></finally></exists-path></formula></property><property><id>both</id><formula><exists-path><finally><conjunction><is-fireable><transition>ab</transition></is-fireable><is-fireable><transition>dc</transition></is-fireable></conjunction></finally></exists-path></formula></property><property><id>either</id><formula><exists-path><finally><disjunction><is-fireable><transition>ab</transition></is-fireable><is-fireable><transition>dc</transition></is-fireable></disjunction></finally></exists-path></formula></property><property><id>always-both</id><formula><all-paths><globally><conjunction><true/><is-fireable><transition>ab</transition></is-fireable></conjunction></globally></all-paths></formula></property></property-set>";
+     close_out ch;
+     let result=Solver.run_pt ~properties filename {Config.defaults with exam="ReachabilityCardinality";workers=1;timeout=10.} in
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "can-ab" = `Bool true);
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "can-dc" = `Bool true);
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "both" = `Bool true);
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "either" = `Bool true);
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "always-both" = `Bool false);
+     let ch=open_out properties in
+     output_string ch "<property-set><property><id>bound-ab</id><formula><place-bound><place>a</place><place>b</place></place-bound></formula></property><property><id>bound-cd</id><formula><place-bound><place>c</place><place>d</place></place-bound></formula></property></property-set>";
+     close_out ch;
+     let result=Solver.run_pt ~properties filename {Config.defaults with exam="UpperBounds";workers=1;timeout=10.} in
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "bound-ab" |> Yojson.Safe.Util.to_string = "1");
+     assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "bound-cd" |> Yojson.Safe.Util.to_string = "1")));
+ let stutter=Filename.temp_file "request-stutter" ".pnml" in
+ Fun.protect ~finally:(fun()->Sys.remove stutter)(fun()->
+   let ch=open_out stutter in
+   output_string ch "<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'><place id='x'><initialMarking><text>1</text></initialMarking></place><place id='y'/><transition id='tau'/></page></net></pnml>";
+   close_out ch;
+   let result=Solver.run_pt stutter {Config.defaults with workers=1;timeout=10.} in
+   assert(result |> Yojson.Safe.Util.member "states" |> Yojson.Safe.Util.to_string = "1");
+   assert(result |> Yojson.Safe.Util.member "deadlocks" |> Yojson.Safe.Util.to_string = "0"));
+ print_endline "Request DAG, certified component counts, local UpperBounds and local EF queries passed"

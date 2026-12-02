@@ -42,10 +42,12 @@ let family_rows ?(check=fun () -> ()) (inc : Incidence.t) =
     | (_, representative) :: rest ->
       representative :: List.map (fun (_, row) ->
         let coefficients = Hashtbl.create (List.length representative + List.length row) in
-        List.iter (fun (p, n) -> Hashtbl.replace coefficients p n) representative;
+        (* Build [row - representative].  Starting with the negated
+           representative is important for coordinates absent from [row]. *)
+        List.iter (fun (p, n) -> Hashtbl.replace coefficients p (Z.neg n)) representative;
         List.iter (fun (p, n) ->
           let previous = Option.value (Hashtbl.find_opt coefficients p) ~default:Z.zero in
-          Hashtbl.replace coefficients p (Z.sub n previous)) row;
+          Hashtbl.replace coefficients p (Z.add n previous)) row;
         Hashtbl.fold (fun p n acc -> if Z.equal n Z.zero then acc else (p,n)::acc) coefficients []
       ) rest
   )

@@ -95,6 +95,27 @@ les transitions omises par un cône fermé ne changent aucune place observée ou
 nécessaire à l’activation d’un tir conservé. Il ne prétend pas effectuer un
 raffinement général de prédicats.
 
+### DAG de requêtes MCC et produits indépendants
+
+Avec `requests-ast=true` (valeur par défaut), le solveur construit avant la
+compilation un DAG hash-consé des questions de l’examen, simplifie les
+agrégations arithmétiques et booléennes, puis enregistre le plan dans
+`request_plan` de l’historique. `--requests-ast false` désactive cette voie.
+Le planificateur garde une exécution séquentielle sous le délai et la mémoire
+communs de l’essai.
+
+Une partition des places est certifiée sur les arcs effectifs du réseau P/T.
+Les transitions ne peuvent lire ou écrire qu’à l’intérieur d’une composante ;
+les transitions sans place sont conservées comme tirs globaux sans effet.
+Pour plusieurs composantes certifiées, `StateSpace` multiplie les comptes
+locaux d’états et de blocages (`Z.t`), et `UpperBounds` additionne les maxima
+locaux d’une somme de places. Les propriétés `EF` et `AG` sont résolues dans
+leur composante lorsqu’elles n’observent qu’un seul composant. Les formules
+CTL/LTL générales et les propriétés qui mêlent les composants restent sur le
+chemin global. Chaque sous-calcul utilise les solveurs existants et conserve
+les identifiants de propriétés ; si une exécution locale ne peut pas aboutir,
+le solveur reprend le chemin global exact.
+
 ## Service `mcc-bench`
 
 ### Installation et démarrage

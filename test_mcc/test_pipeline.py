@@ -658,7 +658,7 @@ State: 1
                         f"<arc id='b{i}' source='t{i}' target='p{i}'><inscription><text>3</text></inscription></arc>")
    model.write_text("<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"
                     +''.join(places+transitions)+"</page></net></pnml>")
-   args=[EXE,'--child',str(model),'--workers','1','--event-groups','component']
+   args=[EXE,'--child',str(model),'--workers','1','--event-groups','component','--requests-ast','false']
    rejected=subprocess.run(args,capture_output=True,text=True)
    rejected=subprocess.run(args+['--implementation','table'],capture_output=True,text=True)
    self.assertEqual(json.loads(rejected.stdout)['status'],'INVALID_INPUT')
@@ -684,7 +684,7 @@ State: 1
    borderline=pathlib.Path(directory,'borderline.pnml')
    borderline.write_text(model.read_text().replace('<text>3</text></initialMarking>',
                                                      '<text>1</text></initialMarking>',6))
-   at_limit=json.loads(subprocess.check_output([EXE,'--child',str(borderline),'--workers','1']+shared))
+   at_limit=json.loads(subprocess.check_output([EXE,'--child',str(borderline),'--workers','1','--requests-ast','false']+shared))
    self.assertEqual(at_limit['result']['variables'],256)
    self.assertEqual(at_limit['result']['implementation'],'c68mt')
    properties=pathlib.Path(directory,'properties.xml')

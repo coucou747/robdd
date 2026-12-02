@@ -1,5 +1,5 @@
-type t = { auto_strat:bool; seed_repeated_bounds:bool option; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={auto_strat=false;seed_repeated_bounds=None;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type t = { auto_strat:bool; requests_ast:bool; seed_repeated_bounds:bool option; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={auto_strat=false;requests_ast=true;seed_repeated_bounds=None;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 type backend = C68mt | Table
 let backend_name = function C68mt->"c68mt" | Table->"table"
 let variable_capacity = function C68mt->256 | Table->Sys.max_array_length
@@ -14,6 +14,7 @@ let groups_relation c=c.relation="groups-same-write" || greedy_groups c
 let apply c k v =
   try match k with
   | "auto-strat"->{c with auto_strat=bool_of_string v}
+  | "requests-ast"->{c with requests_ast=bool_of_string v}
   | "seed-repeated-bounds"->{c with seed_repeated_bounds=Some(bool_of_string v)}
   | "transition-repr"->{c with representation=v}
   | "temporaries"->{c with temporaries=v}
@@ -83,7 +84,7 @@ let validate c =
     Status.fail Unsupported "bit-interleaved order requires structurally reduced binary symbolic encoding";
   if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
 let to_json c =
-  let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
+  let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"requests-ast",`Bool c.requests_ast;"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
   let fields=if c.auto_strat then ("auto-strat",`String "true")::fields else fields in
   let fields=match c.seed_repeated_bounds with
     | None->fields

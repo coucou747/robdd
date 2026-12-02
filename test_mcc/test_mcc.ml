@@ -150,12 +150,13 @@ let () =
      Config.validate config;
      let model=S.compile net config in
      assert(List.length(Option.get (S.relation_partitions model))=count))
-     ["groups-same-write",2;"groups",1];
+     ["groups-same-write",2;"groups",2];
    List.iter(fun relation_group_divisor->
      let config={config with relation="groups";relation_group_divisor} in
      Config.validate config;
      let model=S.compile net config in
-     assert(List.length(Option.get (S.relation_partitions model))=2);
+     let partitions=List.length(Option.get (S.relation_partitions model)) in
+     assert(partitions>=2 && partitions<=Array.length net.transitions);
      assert(B.count_exact (S.vars model) (S.explore model)="4"))[3;4];
    expect_status Invalid_input(fun()->Config.validate {config with relation_group_divisor=0});
    compare ~encodings:["nupn"] ~order:"force"
@@ -165,12 +166,12 @@ let () =
    let grouped=S.compile net fixed in
    let masks=List.map(fun ((move:S.transfer),_)->B.VarsSet.elements (S.transfer_source move))
      (Option.get (S.relation_partitions grouped)) in
-   assert(masks=[[6;4;2;0];[6;4;2;0]]);
+   assert(masks=[[6;4;2;0];[6;4;2;0];[6;4;2;0]]);
    let profile=S.create_bfs_profile ignore in
    let reached=S.explore ~profile grouped in
    assert(B.count_exact (S.vars grouped) reached="4");
    assert(S.rename_calls profile=(S.rounds grouped));
-   assert((S.images grouped)=2*S.rename_calls profile);
+   assert((S.images grouped)=List.length masks*S.rename_calls profile);
    compare ~encodings:["nupn"] ~order:"force" ~relation_group_divisor:4
      ~relations:["groups";"groups-fixed-mask"] net Z.one);
  expect_status Unsupported(fun()->Config.validate {Config.defaults with order="force"});
@@ -836,19 +837,21 @@ let () =
    let witnessed=property "exists-back" (exists(fireable "back")) ^
      property "always-back" (always(fireable "back")) in
    let config={config with exam="ReachabilityFireability"} in
-   let verify xml full=
+   let verify xml ~backward unreachable_expected=
      temp ("<property-set>"^xml^"</property-set>")(fun properties->
        let checked=run ~properties config in
        let verdicts=member "verdicts" checked in
-       assert(member "reachability_complete" checked=`Bool full);
+       (* The certified backward COI can settle every property without
+          constructing the complete forward reachable set. *)
+       assert(member "reachability_complete" checked=`Bool false);
+       assert(member "states" checked=`Null);
+       if backward then
+         assert(member "kind" (member "proof" checked)=`String "property-directed-backward-fixpoints");
        assert(member "exists-back" verdicts=`Bool true);
        assert(member "always-back" verdicts=`Bool false);
-       if full then begin
-         assert(member "states" checked=`String "2");
-         assert(member "unreachable" verdicts=`Bool false)
-       end) in
-   verify witnessed false;
-   verify (witnessed ^ property "unreachable" (exists "<false/>")) true)
+       Option.iter(fun expected->assert(member "unreachable" verdicts=`Bool expected))unreachable_expected) in
+   verify witnessed ~backward:false None;
+   verify (witnessed ^ property "unreachable" (exists "<false/>")) ~backward:true (Some false))
 
 let () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in
