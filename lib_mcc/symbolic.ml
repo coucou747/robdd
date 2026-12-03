@@ -1329,8 +1329,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let planned_variables=match plan with
       | Legacy layout->layout.legacy_required
       | Reduced(_,layout,_)->layout.required in
-    if Z.gt planned_variables (Z.of_int 10_000) then
-      failwith "too many variables";
+    Config.check_symbolic_variables planned_variables;
     let filter_frontier=config.Config.strategy="bfs-frontier" && config.relation="local"
         && (config.exam="ReachabilityDeadlock" || Petri.is_unit_marked_graph ~check net) in
     let defer_relations=config.relation="partitioned" ||

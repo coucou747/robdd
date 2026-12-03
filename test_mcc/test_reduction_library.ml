@@ -57,6 +57,41 @@ let () =
   assert(empty.nonnegative_complete && Array.length empty.basis=1 && empty.nonnegative=[||])
 
 let () =
+  let module Net=Petri_reduction.Net in
+  let module Invariants=Petri_reduction.Invariants in
+  let places=[|"p",Z.zero;"q",Z.zero;"r",Z.zero|] in
+  let verify rows expected =
+    let rows=Array.of_list rows in
+    let transitions=Array.mapi (fun i row->
+      string_of_int i,Array.make 3 Z.zero,Array.map Z.of_int row) rows in
+    let incidence=Net.of_arrays places transitions |> Petri_reduction.Incidence.make in
+    let basis=Invariants.basis incidence in
+    assert (basis=[|Array.map Z.of_int expected|]) in
+  (* A pivot in column q arrives before a row with a nonzero p.
+     Elimination must scale p, and exact gcd normalization must divide p. *)
+  verify [[|0;2;1|];[|1;1;1|]] [|1;1;-2|];
+  verify [[|0;1;1|];[|2;2;4|]] [|1;1;-1|];
+  verify [[|2;2;4|];[|0;1;1|]] [|1;1;-1|]
+
+let () =
+  Config.check_symbolic_variables Config.symbolic_variable_limit;
+  match Config.check_symbolic_variables (Z.succ Config.symbolic_variable_limit) with
+  | () -> assert false
+  | exception Status.Error(Status.Variable_limit, message) ->
+    assert(Status.to_string Status.Variable_limit="UNSUPPORTED");
+    assert(message="symbolic layout requires 10001 variables (limit 10000)")
+
+let () =
+  let n=2001 in
+  let wide : Petri_reduction.Net.t = {
+    places=Array.init n (fun i->Petri_reduction.Net.{id=string_of_int i;initial=Z.zero});
+    transitions=[|Petri_reduction.Net.transition "move" [0,Z.one] [1,Z.one]|];
+  } in
+  let result=Petri_reduction.Invariants.find (Petri_reduction.Incidence.make wide) in
+  assert(not result.nonnegative_complete);
+  assert(result.basis=[||] && result.nonnegative=[||])
+
+let () =
   (* One block exceeds the enumeration limit. Its verified basis candidate
      and the exact ray from the separate constant place both survive. *)
   let n=300 in

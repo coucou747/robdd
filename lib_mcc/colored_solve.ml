@@ -258,12 +258,15 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
           let on_marking _ marking=observe "bfs" !current_round marking in
           Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover ~on_marking plan in
       traversal,evaluate
+    | None when inputs=[]->
+      Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover
+        ~on_marking:(fun _ _->false) plan,(fun ()->[])
     | None->
       let early=ref [] in
       let on_checkpoint (graph:Colored_slots.graph) =
         if graph.rounds mod 8=0 then begin
           early:=prefix_verdicts ~check ~properties:inputs plan graph;
-          inputs<>[] && List.length !early=List.length inputs
+          List.length !early=List.length inputs
         end else false in
       let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover ~on_checkpoint plan in
       let deadlocks=ref 0 in
@@ -274,7 +277,7 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
           stored=Array.length graph.markings;
           deadlocks= !deadlocks;
           rounds=graph.rounds;complete=graph.complete} in
-      traversal,(fun ()->if inputs=[] then [] else if graph.complete then verdicts ~check ~properties:inputs plan graph
+      traversal,(fun ()->if graph.complete then verdicts ~check ~properties:inputs plan graph
         else List.map(fun (p:Property.t)->p.id,`Bool(List.assoc p.id !early))inputs) in
   let solved=Unix.gettimeofday() in
   let measurements=("stored_markings",`Int traversal.stored)::witness_details() in

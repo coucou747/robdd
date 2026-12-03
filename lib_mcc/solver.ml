@@ -10,16 +10,34 @@ let replace_pt_variant path =
    else replace (i+1) (String.make 1 path.[i]::acc) found in
  replace 0 [] false
 
+let equivalence_marker path marker =
+ try
+   let channel=open_in_bin (Filename.concat (Filename.dirname path) marker) in
+   Fun.protect ~finally:(fun()->close_in_noerr channel)
+     (fun()->String.trim (input_line channel)="TRUE")
+ with Sys_error _ | End_of_file -> false
+
 let paired_colored_model path =
  match replace_pt_variant path with
- | None->None
- | Some colored when Sys.file_exists colored ->
-   let marker=Filename.concat (Filename.dirname path) "equiv_col" in
-   if not(Sys.file_exists marker) then None else
-   let channel=open_in_bin marker in
-   let contents=Fun.protect ~finally:(fun()->close_in_noerr channel) (fun()->input_line channel |> String.trim) in
-   if contents="TRUE" then Some colored else None
- | Some _->None
+ | Some colored when Sys.file_exists colored && equivalence_marker path "equiv_col" -> Some colored
+ | _->None
+
+let catalogue_equivalence path colored =
+ if not(equivalence_marker colored "equiv_pt") then None else
+ try
+   let root=Unix.realpath "data_mcc" in
+   let entries=Catalogue.load ~path:(Filename.concat root "catalogue.json") () in
+   let lookup path kind =
+     let absolute=Unix.realpath path in
+     List.find_opt(fun (entry:Catalogue.instance)->
+       entry.kind=kind && Filename.concat root entry.model_path=absolute)entries in
+   match lookup path Catalogue.PT,lookup colored Catalogue.Colored with
+   | Some pt,Some col when pt.edition=col.edition && pt.provenance=col.provenance
+       && pt.sha256=Hash.sha path && col.sha256=Hash.sha colored ->
+     Some(`Assoc["kind",`String "official_colored_equivalent";
+       "pt_sha256",`String pt.sha256;"colored_sha256",`String col.sha256])
+   | _->None
+ with Unix.Unix_error _ | Sys_error _ | Error(Invalid_input,_) -> None
 let sha=Hash.sha
 exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let initial_floors net (config:Config.t) =
@@ -121,7 +139,6 @@ let solve_independent_state_space ~check ~run_component (config:Config.t) (produ
      "trace",`Null;"ltl",`Null])
  with
  | Status.Error _ -> None
- | Failure message when message="too many variables" -> None
  | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
 
 let solve_independent_upper_bounds ~check ~run_component (config:Config.t)
@@ -516,8 +533,10 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
     let automatic=if config.auto_strat then ["auto_strategy_history",strategy_history_json()] else [] in
     let request_plan=match request_plan with
       | None->[]
-      | Some(`Assoc summary,_) when List.assoc_opt "implementation" fields=Some(`String "multispace")->
-        ["request_plan",`Assoc(("execution",`String "multispace")::List.remove_assoc "execution" summary)]
+      | Some(`Assoc summary,_) when
+          List.mem (List.assoc_opt "implementation" fields)
+            [Some(`String "multispace");Some(`String "interface_mdd")]->
+        ["request_plan",`Assoc(("execution",List.assoc "implementation" fields)::List.remove_assoc "execution" summary)]
       | Some(summary,_)->["request_plan",summary] in
     let multispace=match !multispace_report with None->[] | Some info->["multispace",info] in
     `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan @ multispace)
@@ -1164,8 +1183,52 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
          | _->None in
        let global_backend=lazy(Config.backend (Symbolic.required_variables plan)) in
        let global () =
-         if Z.gt selected_variables (Z.of_int 10_000) then failwith "too many variables";
-         solve profile ~selection ~progress:report ~population (Lazy.force global_backend) plan in
+           let interface =
+             if config.auto_strat && config.exam="StateSpace" && config.bounds="certified" &&
+                Option.is_none population && Option.is_none generic_formula &&
+                not(Config.fits Config.C68mt selected_variables) then
+               (report "prepare" (Some "interface_partition");
+                Interface_space.discover ~check ?colored:(paired_colored_model path) net)
+             else None in
+           match interface with
+           | Some interface when Z.gt selected_variables Config.symbolic_variable_limit ||
+               Interface_space.profitable interface->
+             let layout=Interface_space.diagnostics interface in
+             let prepared=Unix.gettimeofday() in
+             let fallback_json=Option.fold ~none:`Null ~some:(fun step->`String step) in
+             let interface_progress (checkpoint:Interface_space.checkpoint) =
+               progress ~details:(live_variables @ ["interface",`Assoc(layout @
+                 ["round",`Int checkpoint.round;"phase",`String checkpoint.phase;
+                  "peak_interned_nodes",`Int checkpoint.peak_interned_nodes;
+                  "nodes_allocated",`Int checkpoint.nodes_allocated;
+                  "frontier_interface_markings",`Int checkpoint.frontier_interface_markings;
+                  "interned_values",`Int checkpoint.interned_values;
+                  "reused_interface_slices",`Int checkpoint.reused_interface_slices;
+                  "canonicalized_interface_outputs",`Int checkpoint.canonicalized_interface_outputs;
+                  "skipped_symmetric_outputs",`Int checkpoint.skipped_symmetric_outputs;
+                  "histogram_classes",`List(List.map (fun size->`Int size) checkpoint.histogram_classes);
+                  "encoding_trials",`List checkpoint.encoding_trials;
+                  "saturation_fallback",fallback_json checkpoint.saturation_fallback])])
+                 "solve" (Some "interface_decision_diagram") in
+             let result=Interface_space.solve ~check ~memory:(Config.memory_bytes config.memory)
+               ~progress:interface_progress interface in
+             with_history (`Assoc(selection @ [
+               "implementation",`String "interface_mdd";
+               "states",`String(Z.to_string result.states);"deadlocks",`String(Z.to_string result.deadlocks);
+               "verdicts",`Assoc[];"reachability_complete",`Bool true;"trace",`Null;
+               "variables",`Null;"nodes",`Int result.nodes;
+               "interface",`Assoc(layout @ ["rounds",`Int result.rounds;"peak_interned_nodes",`Int result.peak_interned_nodes;
+                 "reused_interface_slices",`Int result.reused_interface_slices;
+                 "canonicalized_interface_outputs",`Int result.canonicalized_interface_outputs;
+                 "skipped_symmetric_outputs",`Int result.skipped_symmetric_outputs;
+                 "histogram_classes",`List(List.map (fun size->`Int size) result.histogram_classes);
+                 "encoding_trials",`List result.encoding_trials;
+                 "saturation_fallback",fallback_json result.saturation_fallback]);
+               "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);
+                 "solve",`Float(Unix.gettimeofday()-.prepared)]]))
+           | _->
+             Config.check_symbolic_variables selected_variables;
+             solve profile ~selection ~progress:report ~population (Lazy.force global_backend) plan in
        let run () =
          if config.exam<>"StateSpace" || config.multispace="off" then global ()
          else if Option.is_some population || Option.is_some generic_formula then begin
@@ -1209,28 +1272,41 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
  let paired_colored =
-   if config.Config.auto_strat &&
+   if config.Config.auto_strat && config.exam="StateSpace" && Colored_solve.eligible config then
+     Option.map(fun model->model,None)(paired_colored_model path)
+   else if config.Config.auto_strat &&
       List.mem config.Config.exam ["ReachabilityFireability";"CTLFireability"] then
      match paired_colored_model path,properties with
      | Some model,Some properties->
        Option.bind (replace_pt_variant properties) (fun properties->
-         if Sys.file_exists properties then Some(model,properties) else None)
+         if Sys.file_exists properties then Some(model,Some properties) else None)
      | _->None
    else None in
  match paired_colored with
  | Some(model,colored_properties)->
    let check()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
-   let colored_fallback ()=
+   let colored_fallback rejected =
+     let equivalence=if config.exam="StateSpace" then catalogue_equivalence path model else None in
+     if config.exam="StateSpace" && Option.is_none equivalence then raise rejected;
      let progress=Progress.create ~started:start () in
-     progress "parse" (Some "paired_colored_model");
+     let details=match equivalence with None->[] | Some proof->["conversion",proof] in
+     progress ~details "parse" (Some "paired_colored_model");
      check();
      let parsed=Unix.gettimeofday() in
-     progress "prepare" (Some "colored_slot_projection");
-     match Colored_slots.compile ~check model with
-     | Some plan->Colored_solve.run ~start ~parsed ~check ~properties:colored_properties config plan
-     | None->run_pt ?properties ~start path config in
+     progress ~details "prepare" (Some "colored_slot_projection");
+     let result=match Colored_slots.compile ~check model with
+     | Some plan->Colored_solve.run ~start ~parsed ~check ?properties:colored_properties config plan
+     | None when config.exam="StateSpace"->
+       (match Colored_input.direct ~check model config with
+        | Some plan->Colored_input.run_direct ~start ~check config plan
+        | None->raise rejected)
+     | None->raise rejected in
+     match equivalence,result with
+     | Some proof,`Assoc fields->`Assoc(("conversion",proof)::fields)
+     | _->result in
    (try run_pt ?properties ~start path config with
-    | Failure message when message="too many variables" -> colored_fallback ())
+    | (Error(Variable_limit,_) | Adaptive_error(Variable_limit,_,_)) as rejected->
+      colored_fallback rejected)
  | None->
  try run_pt ?properties ~start path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->

@@ -119,7 +119,7 @@ let make_layout ~check (original : Petri.t) upper control fixed initial events =
   let net = { Petri.places; transitions; metadata = [] } in
   let binary = Symbolic.bounded_binary bounds in
   let required = Symbolic.legacy_required binary in
-  if Z.gt required (Z.of_int 10_000) then raise (Reject "local_variable_capacity");
+  if Z.gt required Config.symbolic_variable_limit then raise (Reject "local_variable_capacity");
   { control = original.places.(control).id; fixed; stored; net; binary;
     width = Z.to_int required / 2 }
 

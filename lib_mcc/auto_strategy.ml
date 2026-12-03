@@ -277,7 +277,7 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
            try
              let quotient_plan=Symbolic.prepare ~check ?progress quotient.Population.net profile in
              let after=Symbolic.required_variables quotient_plan in
-             if Z.geq after before || Z.gt after (Z.of_int 10_000) then None
+             if Z.geq after before || Z.gt after Config.symbolic_variable_limit then None
              else Some(quotient,quotient_plan,after)
            with Status.Error(Status.Unsupported,_) -> None)quotients in
          match List.sort(fun(_,_,a)(_,_,b)->Z.compare a b)choices with

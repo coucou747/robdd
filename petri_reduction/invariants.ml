@@ -65,12 +65,15 @@ let sparse_row_basis ?(check=fun () -> ()) cols rows =
       let factor = row.(col) in
       if not (Z.equal factor Z.zero) then begin
         let divisor = pivot.(col) in
-        for j = col to cols - 1 do
+        (* The incoming row can have nonzero entries before this pivot,
+           since pivot columns are discovered in transition order. Scale
+           the entire row to preserve its span with the pivot. *)
+        for j = 0 to cols - 1 do
           row.(j) <- Z.sub (Z.mul divisor row.(j)) (Z.mul factor pivot.(j))
         done;
         let gcd = gcd_array row in
         if not (Z.equal gcd Z.zero) && not (Z.equal gcd Z.one) then
-          for j = col to cols - 1 do row.(j) <- Z.div row.(j) gcd done
+          for j = 0 to cols - 1 do row.(j) <- Z.divexact row.(j) gcd done
       end);
     let first = ref (-1) in
     for i = 0 to cols - 1 do
@@ -265,7 +268,12 @@ let find_dense ?(check=fun () -> ()) inc =
   ) (nonnegative_vectors basis);
   { basis; nonnegative=Array.of_list (List.rev !vectors); nonnegative_complete= !complete }
 
-(* Rational elimination and its dense output can both grow quadratically.
-   Leave discovery incomplete when its working set is too wide. The solver
-   still checks guards, updates and bounds for every reachable marking. *)
-let find ?(check=fun () -> ()) (inc:Incidence.t) = find_dense ~check inc
+let find ?(check=fun () -> ()) (inc:Incidence.t) =
+  let places=Array.length inc.incoming in
+  let max_dense_cells=4_000_000 in
+  (* The incidence rows are sparse, but the pivot rows and the nullspace
+     vectors are dense and can each occupy a quadratic number of cells.
+     The solver can still use its sparse structural certificates. *)
+  if places>0 && places>max_dense_cells/places then
+    {basis=[||];nonnegative=[||];nonnegative_complete=false}
+  else find_dense ~check inc

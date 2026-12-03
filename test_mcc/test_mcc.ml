@@ -919,6 +919,7 @@ let test_colored_slots () =
       let result=Solver.run model_path config in
       let selection=Solver.inspect_auto_strat model_path config in
       let open Yojson.Safe.Util in
+      assert(member "states" result=`String "11");
       assert(member "deadlocks" result=`String "9");
       assert(member "auto_strategy_history" result=
              member "auto_strategy_history" selection);

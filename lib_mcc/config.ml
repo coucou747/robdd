@@ -9,6 +9,11 @@ let backend variables =
   else if fits Table variables then Table
   else Status.fail Unsupported (Printf.sprintf "requires %s variables, Table maximum is %d"
     (Z.to_string variables) (variable_capacity Table))
+let symbolic_variable_limit=Z.of_int 10_000
+let check_symbolic_variables variables =
+  if Z.gt variables symbolic_variable_limit then
+    Status.fail Variable_limit (Printf.sprintf "symbolic layout requires %s variables (limit %s)"
+      (Z.to_string variables) (Z.to_string symbolic_variable_limit))
 let greedy_groups c=List.mem c.relation ["groups";"groups-fixed-mask"]
 let groups_relation c=c.relation="groups-same-write" || greedy_groups c
 let apply c k v =

@@ -1459,6 +1459,47 @@ le budget de variables du transfert et, le cas échéant, le motif de repli.
 `--multispace force` passe outre l’estimation de coût, sous réserve de
 certificats valides et de deux encodages locaux plus étroits.
 
+Si le profil automatique de `StateSpace` nécessite un encodage plus large
+que la capacité native, le solveur peut chercher une interface partagée
+à partir de la structure P/T. Les coordonnées d’un modèle coloré associé
+peuvent aussi proposer un découpage. Il vérifie sur les arcs P/T que chaque
+transition touche au plus un bloc local en plus de l’interface. Le diagramme
+de décision `interface_mdd` conserve les combinaisons de marquages
+conjointement atteignables et compte ses chemins par mémoïsation.
+Les blocs dont le marquage initial, les gardes et les effets coïncident sont
+regroupés en classes échangeables. Le diagramme explore un représentant
+par orbite de permutations et restitue les comptes exacts par coefficients
+multinomiaux, y compris pour les blocages.
+Entre deux changements de l’interface, le solveur ferme les transitions
+locales de chaque bloc avec les gardes valides pour le marquage partagé
+courant. Les tours du journal comptent ensuite les échanges qui modifient
+l’interface. Lorsque la fermeture ou l’image saturée dépasse son budget de
+construction, le solveur reprend au marquage initial avec des tirs simples.
+Le journal indique la phase en cours et celle qui a déclenché le repli.
+Les permutations proposées pour les ressources partagées sont vérifiées
+sur le marquage initial, les gardes et les effets, y compris les
+renommages induits dans les blocs. Quand les permutations certifient des
+colonnes de ressources indépendantes, le diagramme conserve une seule
+tranche par orbite de l’interface. Il ferme les images locales sous les
+permutations qui fixent cette tranche et pondère les comptes par la taille
+de l’orbite. Dans les autres cas, il réutilise le calcul d’une tranche
+pour ses symétriques.
+Pour une grande classe échangeable, le solveur peut représenter les
+marquages locaux par leurs effectifs positifs. Un tir enlève une unité à
+l’effectif source et l’ajoute à l’effectif cible. Les nombres d’états et de
+blocages conservent leurs poids multinomiaux. Pendant l’exploration, un essai
+borné compare une image du même front dans les deux représentations. Le
+solveur réévalue le choix lorsque les allocations augmentent fortement ou
+après 16 tours, jusqu’à cinq mesures par classe. Il peut basculer dans les
+deux sens. Lors des images de moins de 50 ms, les allocations d’octets
+servent de critère principal, avec une limite sur les allocations de
+nœuds. Le journal `encoding_trials`
+détaille le temps de conversion, le temps de calcul et de renommage, ainsi
+que les allocations de nœuds et d’octets. `histogram_classes` indique les
+classes qui utilisent les effectifs.
+Le journal indique le nombre de blocs, la largeur du plus gros cadre local
+en places et le pic de nœuds internés.
+
 ### Rejouer le profil NUPN à masque fixe
 
 Soumettre un essai du panel au service avec le profil NUPN à masque fixe.
