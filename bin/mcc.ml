@@ -40,8 +40,20 @@ let child () =
      "bound",`String(if config.bounds="certified" then "auto" else Z.to_string config.bound);"layouts",Preparation.layouts ~check net config;
      "elapsed_seconds",`Float(Unix.gettimeofday()-.started)]));exit 0
  end;
+ let input=["model_sha256",`String(Solver.sha path);
+   "properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));
+   "config",Config.to_json config] in
+ Progress.start_answers input;
  let result=Solver.run ~native_unfolder:Sys.executable_name ?properties:!properties path config in
- emit(`Assoc["status",`String "SOLVED";"model_sha256",`String(Solver.sha path);"properties_sha256",(match !properties with None->`Null | Some p->`String(Solver.sha p));"config",Config.to_json config;"result",result])
+ Progress.complete_answers result;
+ emit(`Assoc(["status",`String "SOLVED";"result",result] @ input))
+
+let failure status fields =
+ let partial=match status with
+   | Status.Timeout | Status.Out_of_memory->Progress.answer_snapshot ()
+   | _->[] in
+ emit(`Assoc(("status",`String(Status.to_string status))::fields @ partial));
+ exit 2
 let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; --inspect-colored model.pnml; --inspect-auto-strat model.pnml [--bound-history history.json]; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--requests-ast true|false] [--multispace off|auto|force] [--bound auto|INTEGER] [--seed-repeated-bounds true|false] [--reduction structural|none] [--auto-strat] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order pnml|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
 let () =
  try
@@ -78,9 +90,9 @@ let () =
     | _->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_run.py"::"--executable"::Sys.executable_name::"--"::args))
   end
  with
- | Solver.Adaptive_error(status,message,bound_history)->emit(`Assoc["status",`String(Status.to_string status);"message",`String message;"bound_history",bound_history]);exit 2
- | Status.Error(status,message)->emit(`Assoc["status",`String(Status.to_string status);"message",`String message]);exit 2
- | Out_of_memory->emit(`Assoc["status",`String "OUT_OF_MEMORY"]);exit 2
+ | Solver.Adaptive_error(status,message,bound_history)->failure status ["message",`String message;"bound_history",bound_history]
+ | Status.Error(status,message)->failure status ["message",`String message]
+ | Out_of_memory->failure Status.Out_of_memory []
  | Sys_error message ->
    emit(`Assoc["status",`String "INVALID_INPUT";"message",`String message]);exit 2
  | exn->emit(`Assoc["status",`String "INTERNAL_ERROR";"message",`String(Printexc.to_string exn)]);exit 2

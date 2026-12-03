@@ -1,11 +1,15 @@
 """Persistent MCC queue and coverage, shared by the dispatcher and HTTP API."""
 
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from fractions import Fraction
 import json
 import sqlite3
+from threading import Lock
 from time import time_ns
 from uuid import uuid4
+from mcc_reference import check_references
 
 
 OUTCOMES = ('success', 'timeout', 'memory', 'internal-fail', 'not-tested')
@@ -16,8 +20,11 @@ def utcnow():
 
 
 class Store:
-    def __init__(self, path, cases):
+    def __init__(self, path, cases, scorecard=None):
         self.path = path
+        self.scorecard = scorecard
+        self.score_cache = None
+        self.score_lock = Lock()
         with self.connect() as db:
             db.execute('PRAGMA journal_mode = WAL')
             db.executescript("""
@@ -25,6 +32,7 @@ class Store:
                     instance TEXT NOT NULL, exam TEXT NOT NULL, position INTEGER NOT NULL,
                     available INTEGER NOT NULL DEFAULT 1, outcome TEXT,
                     background_outcome TEXT, background_last_run INTEGER,
+                    has_reference INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (instance, exam)
                 );
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -34,6 +42,8 @@ class Store:
                     queued_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, result TEXT
                 );
                 CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(state, source, seq);
+                CREATE INDEX IF NOT EXISTS jobs_finished_pairs ON jobs(instance, exam, finished_at DESC, seq DESC)
+                    WHERE state = 'finished';
                 CREATE INDEX IF NOT EXISTS cases_background_queue
                     ON cases(available, background_last_run, position);
                 CREATE UNIQUE INDEX IF NOT EXISTS background_active ON jobs(instance, exam)
@@ -42,14 +52,49 @@ class Store:
                     job_id TEXT PRIMARY KEY REFERENCES jobs(id)
                 );
             """)
+            if 'has_reference' not in {row['name'] for row in db.execute('PRAGMA table_info(cases)')}:
+                db.execute('ALTER TABLE cases ADD COLUMN has_reference INTEGER NOT NULL DEFAULT 0')
+            references = scorecard.has_reference if scorecard is not None else set()
             db.execute('UPDATE cases SET available = 0')
             db.executemany("""
-                INSERT INTO cases (instance, exam, position) VALUES (?, ?, ?)
+                INSERT INTO cases (instance, exam, position, has_reference) VALUES (?, ?, ?, ?)
                 ON CONFLICT(instance, exam) DO UPDATE
-                SET position = excluded.position, available = 1
-            """, ((c['instance'], c['exam'], i) for i, c in enumerate(cases)))
+                SET position = excluded.position, available = 1, has_reference = excluded.has_reference
+            """, ((c['instance'], c['exam'], i, (c['instance'], c['exam']) in references)
+                  for i, c in enumerate(cases)))
             # Previously terminal attempts may have committed just before the service stopped.
             db.execute("UPDATE jobs SET state = 'queued', started_at = NULL WHERE state = 'running'")
+            if self.scorecard is not None:
+                self.recheck_successes(db)
+
+    def recheck_successes(self, db):
+        # A reference may have been added since an attempt was recorded.
+        changed = set()
+        for row in db.execute("""
+            SELECT j.id, j.instance, j.exam, j.result FROM jobs j
+            JOIN cases c USING(instance, exam)
+            WHERE c.available = 1 AND j.state = 'finished'
+              AND json_extract(j.result, '$.outcome') = 'success'
+        """).fetchall():
+            result = json.loads(row['result'])
+            solver = result.get('solver', {})
+            check_references(solver, self.scorecard.references)
+            if solver.get('reference_disagreement'):
+                result['outcome'] = 'internal-fail'
+                db.execute("UPDATE jobs SET result = ? WHERE id = ?", (json.dumps(result), row['id']))
+                changed.add((row['instance'], row['exam']))
+        for instance, exam in changed:
+            db.execute("""
+                UPDATE cases AS c SET
+                    outcome = (SELECT json_extract(j.result, '$.outcome') FROM jobs j
+                        WHERE j.instance = c.instance AND j.exam = c.exam AND j.state = 'finished'
+                        ORDER BY finished_at DESC, seq DESC LIMIT 1),
+                    background_outcome = (SELECT json_extract(j.result, '$.outcome') FROM jobs j
+                        WHERE j.instance = c.instance AND j.exam = c.exam
+                          AND j.state = 'finished' AND j.source = 'background'
+                        ORDER BY finished_at DESC, seq DESC LIMIT 1)
+                WHERE instance = ? AND exam = ?
+            """, (instance, exam))
 
     @contextmanager
     def connect(self):
@@ -79,34 +124,31 @@ class Store:
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             job = db.execute("""
-                SELECT id FROM jobs WHERE state = 'queued'
-                    AND (? = 0 OR source = 'api')
-                ORDER BY (source = 'api') DESC,
-                    CASE WHEN source = 'api' THEN -seq ELSE seq END LIMIT 1
-            """, (forced_only,)).fetchone()
+                SELECT id FROM jobs WHERE state = 'queued' AND source = 'api'
+                ORDER BY seq DESC LIMIT 1
+            """).fetchone()
             if not job and forced_only:
                 return None
             if job:
                 job_id = job['id']
             else:
-                first_pass = db.execute("""
-                    SELECT 1 FROM cases WHERE available = 1 AND background_outcome IS NULL LIMIT 1
-                """).fetchone()
                 case = db.execute("""
-                    SELECT instance, exam FROM cases
-                    WHERE available = 1 AND
-                        ((? AND background_outcome IS NULL) OR
-                         (NOT ? AND background_outcome <> 'success'))
-                    AND NOT EXISTS (
-                        SELECT 1 FROM jobs WHERE jobs.instance = cases.instance
-                        AND jobs.exam = cases.exam AND source = 'background'
-                        AND state IN ('queued', 'running')
-                    )
-                    ORDER BY background_last_run, position LIMIT 1
-                """, (bool(first_pass), bool(first_pass))).fetchone()
+                    SELECT c.instance, c.exam, active.id FROM cases c
+                    LEFT JOIN jobs active ON active.instance = c.instance AND active.exam = c.exam
+                        AND active.source = 'background' AND active.state IN ('queued', 'running')
+                    WHERE c.available = 1 AND coalesce(c.background_outcome, '') <> 'success'
+                      AND active.state IS NOT 'running'
+                    ORDER BY CASE WHEN c.background_outcome IS NULL THEN 0 ELSE (
+                        SELECT count(*) FROM jobs finished
+                        WHERE finished.instance = c.instance AND finished.exam = c.exam
+                          AND finished.state = 'finished' AND finished.source = 'background'
+                    ) END, c.has_reference DESC, active.id IS NULL, c.background_last_run, c.position
+                    LIMIT 1
+                """).fetchone()
                 if not case:
                     return None
-                job_id = self.insert(db, case['instance'], case['exam'], {'auto-strat': True}, 'background')
+                job_id = (case['id'] or
+                          self.insert(db, case['instance'], case['exam'], {'auto-strat': True}, 'background'))
             job = db.execute("""
                 UPDATE jobs SET state = 'running', started_at = ?, attempts = attempts + 1
                 WHERE id = ? RETURNING *
@@ -127,6 +169,11 @@ class Store:
             """, (not staged, job_id))
 
     def finish(self, job, result):
+        if self.scorecard is not None:
+            solver = result.get('solver', {})
+            check_references(solver, self.scorecard.references)
+            if solver.get('reference_disagreement'):
+                result['outcome'] = 'internal-fail'
         with self.connect() as db:
             db.execute("""
                 UPDATE jobs SET state = 'finished', finished_at = ?, result = ? WHERE id = ?
@@ -182,6 +229,40 @@ class Store:
             jobs.append(job)
         return {'total': total, 'limit': limit, 'offset': offset, 'jobs': jobs}
 
+    def score(self, db):
+        if self.scorecard is None:
+            return None
+        with self.score_lock:
+            version = tuple(db.execute("""
+                SELECT count(*), max(finished_at) FROM jobs WHERE state = 'finished'
+            """).fetchone())
+            if self.score_cache is not None and self.score_cache[0] == version:
+                return self.score_cache[1]
+            verified = Counter(correct=0, missed=0, points=0, possible=0)
+            unverified = Counter(computed=0, missed=0, potential_points=0, possible=0)
+            for row in db.execute("""
+                WITH latest AS (
+                    SELECT (SELECT id FROM jobs
+                        WHERE instance = c.instance AND exam = c.exam AND state = 'finished'
+                        ORDER BY finished_at DESC, seq DESC LIMIT 1) AS id
+                    FROM cases c WHERE c.available = 1
+                )
+                SELECT j.instance, j.exam, json_extract(j.result, '$.solver') AS solver
+                FROM latest JOIN jobs j ON latest.id = j.id
+                WHERE j.result IS NOT NULL
+            """):
+                verified_case, unverified_case = self.scorecard.score(
+                    row['instance'], row['exam'], json.loads(row['solver'] or '{}'))
+                verified.update(verified_case)
+                unverified.update(unverified_case)
+            score = {
+                group: {key: float(value) if isinstance(value, Fraction) else value
+                        for key, value in totals.items()}
+                for group, totals in (('verified', verified), ('unverified', unverified))
+            }
+            self.score_cache = version, score
+            return score
+
     def summary(self):
         counts = dict.fromkeys(OUTCOMES, 0)
         with self.connect() as db:
@@ -198,8 +279,9 @@ class Store:
                 SELECT id, instance, exam, source FROM jobs
                 WHERE state = 'queued' AND source = 'api' ORDER BY seq DESC
             """)]
+            score = self.score(db)
         return {'edition': 2026, 'total': sum(counts.values()), 'counts': counts,
-                'running': running, 'queued': queued}
+                'running': running, 'queued': queued, 'score': score}
 
     def list_cases(self, *, outcome=None, limit=100, offset=0):
         conditions, values = ['available = 1'], []

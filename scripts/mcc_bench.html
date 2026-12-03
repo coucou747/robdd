@@ -25,6 +25,8 @@
       background: #1b2229; border: 1px solid #34404b; border-radius: .85rem;
     }
     #total { color: var(--muted); margin: 0; font-size: .9rem; }
+    #catalogue-score { margin: .65rem 0 .15rem; }
+    #score-details { color: var(--muted); margin: 0; font-size: .82rem; }
     #bar {
       display: flex; height: 1.75rem; overflow: hidden; margin: 1.5rem 0;
       border-radius: .35rem; background: #12161b;
@@ -125,6 +127,12 @@
     <section aria-labelledby="coverage">
       <h2 id="coverage">Couverture du catalogue</h2>
       <p id="total"><button id="all-cases" class="count-button" type="button">Chargement…</button></p>
+      <p id="catalogue-score">Score temporaire</p>
+      <p id="score-details">Dernier essai terminé par couple · barème brut MCC</p>
+      <div><strong id="score-verified">– / –</strong> réussis / loupés avec référence
+        <span id="score-verified-points"></span></div>
+      <div><strong id="score-unverified">– / –</strong> calculés / loupés sans référence
+        <span id="score-unverified-points"></span></div>
       <div id="bar" aria-hidden="true">
         <div class="segment success" role="button" tabindex="0" data-outcome="success" aria-label="Afficher les essais réussis"></div>
         <div class="segment timeout" role="button" tabindex="0" data-outcome="timeout" aria-label="Afficher les timeouts"></div>
@@ -638,6 +646,15 @@
           addSummary('Mémoire maximale', job.result.cgroup_peak_bytes === undefined ? null : `${format.format(Math.round(job.result.cgroup_peak_bytes / 1048576))} Mio`);
           addSummary('Solveur', job.result.solver?.status);
           addSummary('Message', job.result.solver?.message);
+          const solver = job.result.solver;
+          if (solver?.reference_disagreement) {
+            addSummary('Vérification', 'Désaccord avec une référence');
+          } else if (solver?.reference_checked) {
+            addSummary('Vérification', `${format.format(solver.reference_compared_values ?? 0)} réponses comparées, aucun désaccord`);
+          } else if (solver?.status === 'SOLVED' || solver?.partial) {
+            addSummary('Vérification', 'Aucune réponse comparée à une référence');
+          }
+          if (solver?.partial && solver.result) addJsonSection('Réponses partielles', solver.result, true);
         }
         addJsonSection('Options', job.options, true);
         await addLogDiagnostics(job);
@@ -692,8 +709,19 @@
       try {
         const response = await fetch('/api/v1/summary', {signal: AbortSignal.timeout(5000)});
         if (!response.ok) throw new Error(response.status);
-        const {total, counts, running, queued} = await response.json();
+        const {total, counts, running, queued, score} = await response.json();
         totalButton.textContent = `${format.format(total)} couples modèle–examen`;
+        if (score) {
+          const ratio = (x, y) => `${format.format(x)} / ${format.format(y)}`;
+          document.querySelector('#score-verified').textContent =
+            ratio(score.verified.correct, score.verified.missed);
+          document.querySelector('#score-unverified').textContent =
+            ratio(score.unverified.computed, score.unverified.missed);
+          document.querySelector('#score-verified-points').textContent =
+            ` · ${ratio(score.verified.points, score.verified.possible)} points`;
+          document.querySelector('#score-unverified-points').textContent =
+            ` · ${ratio(score.unverified.potential_points, score.unverified.possible)} points si les réponses calculées sont justes`;
+        }
         for (const key of statuses) {
           document.querySelector(`.coverage-item.${key} .count-value`).textContent = format.format(counts[key]);
           document.querySelector(`.segment.${key}`).style.flexBasis =

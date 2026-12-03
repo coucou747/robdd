@@ -34,3 +34,5 @@ let verdict = function
 
 let to_verdicts results =
   List.filter_map(fun result->Option.map(fun value->result.id,value)(verdict result.status))results
+
+let publish answer = Progress.verdict answer;answer

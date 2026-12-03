@@ -25,6 +25,7 @@ from mcc_bench_worker import (
     delegated_root, run_attempt,
 )
 from mcc_data import sha
+from mcc_reference import Scorecard
 
 sys.path.insert(0, str(PROJECT / 'analysis_mcc'))
 from run_auto_strategy_campaign import panel, pinned_converters, read
@@ -203,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
                                  'bfs-profile.json', 'event-profile.json',
                                  'image-cache-profile.json', 'ltl-profile.json',
                                  'bdd-roots-profile.json', 'progress.json',
-                                 'bound-history.json', 'auto-strategy-history.json'}
+                                 'bound-history.json', 'auto-strategy-history.json', 'partial-result.json'}
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if name not in allowed_files or set(query) - {'attempt', 'tail'}:
                     self.respond(400, {'error': 'Invalid artifact request'})
@@ -424,7 +425,7 @@ def serve(state, port):
         if catalogue['edition'] != 2026:
             raise ValueError('mcc-bench requires the 2026 MCC catalogue')
         cases = {(case['instance'], case['exam']): case for case in panel(catalogue)}
-        store = Store(state / 'queue.sqlite3', cases.values())
+        store = Store(state / 'queue.sqlite3', cases.values(), Scorecard(cases.values(), DATA))
         shutil.rmtree(state / 'scratch', ignore_errors=True)
         (state / 'scratch').mkdir()
         stopping, wakeup, notify_wakeup = threading.Event(), threading.Event(), threading.Event()

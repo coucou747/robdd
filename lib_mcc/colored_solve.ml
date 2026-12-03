@@ -137,7 +137,8 @@ let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.g
       Z.leq (Property.eval_integer_with tokens left) (Property.eval_integer_with tokens right)
     | _->invalid_arg "colored atomic formula" in
   let evaluate=Explicit_ctl.make_csr ~check graph.edge_offsets graph.edge_targets ~atom in
-  List.map(fun (p:Property.t)->p.id, `Bool ((evaluate p.formula).(0))) properties
+  List.map(fun (p:Property.t)->
+    Property_result.publish (p.id, `Bool ((evaluate p.formula).(0)))) properties
 
 (* Sound proofs on an explored prefix. Only positive existential witnesses and
    universal counterexamples can settle a result before the graph is complete. *)
@@ -220,7 +221,9 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
       progress ~details "prepare" (Some "cardinality_invariants");
       Colored_invariants.prove ~check ~timeout:config.timeout plan queries in
   let found=ref 0 and evidence=ref [] and focused=ref 0 in
+  List.iter(fun (id,answer)->Progress.verdict (id,`Bool answer))proved;
   let record id answer method_ depth =
+    Progress.verdict (id,`Bool answer);
     incr found;
     evidence:=`Assoc["id",`String id;"verdict",`Bool answer;
                      "method",`String method_;"depth",`Int depth]::!evidence;
@@ -266,6 +269,7 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
       let on_checkpoint (graph:Colored_slots.graph) =
         if graph.rounds mod 8=0 then begin
           early:=prefix_verdicts ~check ~properties:inputs plan graph;
+          List.iter(fun (id,value)->Progress.verdict (id,`Bool value)) !early;
           List.length !early=List.length inputs
         end else false in
       let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover ~on_checkpoint plan in

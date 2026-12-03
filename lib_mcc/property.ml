@@ -212,7 +212,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     groups) in
   compile_linear model exclusive reduction
 
- let upper_bounds ~check model reached queries =
+ let upper_bounds ?(on_result=fun _ _->()) ~check model reached queries =
   let lookup=place_lookup (S.net model) in
   let compile=sum_compiler model in
   let empty=equals f reached in
@@ -234,6 +234,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       done;
       !value
     end in
+    on_result id maximum;
     id,maximum)queries
 
  let evaluate ?events ~check model reached formula =

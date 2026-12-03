@@ -1,11 +1,62 @@
 let destination filename =
- Option.map(fun directory->Filename.concat directory filename)(Sys.getenv_opt "MCC_RUN_DIR")
+ match Sys.getenv_opt "MCC_RUN_DIR" with
+ | Some directory when directory<>""->Some(Filename.concat directory filename)
+ | _->None
 
 let write_atomic path value =
  let temporary=path^".tmp" in
  Yojson.Safe.to_file temporary value;Unix.rename temporary path
 
 let write filename value = Option.iter(fun path->write_atomic path value)(destination filename)
+
+type answers = {
+  path : string;
+  input : (string * Yojson.Safe.t) list;
+  mutable verdicts : (string * Yojson.Safe.t) list;
+  mutable metrics : (string * Yojson.Safe.t) list;
+}
+
+let answers = ref None
+
+let start_answers input =
+  answers:=Option.map(fun path->{path;input;verdicts=[];metrics=[]})
+    (destination "partial-result.json")
+
+let without_answers run =
+  let saved= !answers in
+  answers:=None;
+  Fun.protect ~finally:(fun()->answers:=saved) run
+
+let answer_snapshot () = match !answers with
+ | Some a when a.verdicts<>[] || a.metrics<>[] ->
+   a.input @ ["result",`Assoc(("verdicts",`Assoc a.verdicts)::a.metrics)]
+ | _->[]
+
+let update_answers update =
+  Option.iter(fun a->if update a then
+    try write_atomic a.path (`Assoc(answer_snapshot()))
+    with Sys_error _ | Unix.Unix_error _ -> ()) !answers
+
+let verdict (id,value) =
+  if value<>`Null then update_answers(fun a->
+    match List.assoc_opt id a.verdicts with
+    | Some previous when previous=value->false
+    | Some _->Status.fail Internal_error ("conflicting completed verdicts for "^id)
+    | None->a.verdicts<-(id,value)::a.verdicts;true)
+
+let exact_metric key value =
+  if value<>`Null then update_answers(fun a->
+    match List.assoc_opt key a.metrics with
+    | Some previous when previous=value->false
+    | Some _->Status.fail Internal_error ("conflicting exact measures for "^key)
+    | None->a.metrics<-(key,value)::a.metrics;true)
+
+let complete_answers = function
+ | `Assoc fields->
+   (match List.assoc_opt "verdicts" fields with Some(`Assoc xs)->List.iter verdict xs | _->());
+   List.iter(fun key->Option.iter (exact_metric key) (List.assoc_opt key fields))
+     ["states";"transitions";"max_token_per_marking";"max_token_in_place";"deadlocks"]
+ | _->()
 
 (* Atomic checkpoints at phase changes and selected exploration rounds. A killed
    worker may leave diagnostics, but only its final result can establish SOLVED. *)

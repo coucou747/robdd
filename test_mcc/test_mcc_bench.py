@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from mcc_bench import HttpServer, dispatch, notify
 from mcc_bench_store import Store
 from mcc_bench_worker import Interrupted, collect_solver, run_solver, snapshot_binary, timeout_for
+from mcc_reference import Scorecard
 from mcc_sweep import EXAMS
 
 
@@ -69,6 +70,118 @@ class BenchTests(unittest.TestCase):
             time.sleep(0.02)
         self.fail(f'Job {job_id} did not finish')
 
+    def test_partial_answers_survive_resource_limit_and_reference_check(self):
+        case = {'exam': 'LTLFireability', 'model_sha256': 'model', 'properties_sha256': 'formulas'}
+        output, stderr = self.state / 'stdout.log', self.state / 'stderr.log'
+        output.write_text('')
+        stderr.write_text('')
+        refs = dict(references=[dict(case, source={'kind': 'test'},
+                                    result={'verdicts': {'first': True, 'later': False}})])
+        (self.state / 'references.json').write_text(json.dumps(refs))
+        checkpoint = self.state / 'partial-result.json'
+        answer = {'model_sha256': 'model', 'properties_sha256': 'formulas',
+                  'config': {'exam': 'LTLFireability'}, 'result': {'verdicts': {'first': True}}}
+        checkpoint.write_text(json.dumps(answer))
+        with patch('mcc_bench_worker.DATA', self.state):
+            timeout = collect_solver(output, stderr, -9, {}, True, case)
+            self.assertEqual(timeout['status'], 'TIMEOUT')
+            self.assertTrue(timeout['partial'])
+            self.assertEqual(timeout['result']['verdicts'], {'first': True})
+            self.assertEqual(timeout['reference_compared_values'], 1)
+            self.assertFalse(timeout['reference_disagreement'])
+            self.assertEqual(collect_solver(output, stderr, -9, {'oom_kill': '1'}, False, case)['status'],
+                             'OUT_OF_MEMORY')
+            answer['result']['verdicts']['first'] = False
+            checkpoint.write_text(json.dumps(answer))
+            incorrect = collect_solver(output, stderr, -9, {}, True, case)
+            self.assertEqual((incorrect['status'], incorrect['solver_status']),
+                             ('INTERNAL_ERROR', 'TIMEOUT'))
+            output.write_text(json.dumps({'status': 'SOLVED', **answer}))
+            incorrect = collect_solver(output, stderr, 0, {}, False, case)
+            self.assertEqual((incorrect['status'], incorrect['solver_status']),
+                             ('INTERNAL_ERROR', 'SOLVED'))
+            answer['model_sha256'] = 'another model'
+            checkpoint.write_text(json.dumps(answer))
+            self.assertNotIn('result', collect_solver(output, stderr, -9, {}, True, case))
+
+    def test_provisional_score_counts_latest_verified_answers(self):
+        state_case = dict(instance='A', exam='StateSpace', model_sha256='a', properties_sha256=None)
+        ltl_case = dict(instance='B', exam='LTLFireability', model_sha256='b',
+                        properties_sha256='formulas', properties='ltl.xml')
+        global_case = dict(instance='C', exam='OneSafe', model_sha256='c', properties_sha256=None)
+        (self.state / 'ltl.xml').write_text(
+            '<property-set><property><id>yes</id></property><property><id>no</id></property></property-set>')
+        refs = [
+            dict(state_case, result={'states': '10', 'deadlocks': '3'}, source={}),
+            dict(ltl_case, result={'verdicts': {'yes': True, 'no': False}}, source={}),
+        ]
+        (self.state / 'references.json').write_text(json.dumps({'references': refs}))
+        cases = [state_case, ltl_case, global_case]
+        store = Store(self.state / 'score.sqlite3', cases, Scorecard(cases, self.state))
+
+        def finish(case, status, result, **extras):
+            store.submit(case['instance'], case['exam'], {})
+            job = store.claim(forced_only=True)
+            solver = {'status': status, 'config': {'exam': case['exam']},
+                      'model_sha256': case['model_sha256'], 'properties_sha256': case['properties_sha256'],
+                      'result': result, **extras}
+            store.finish(job, {'solver': solver, 'outcome': 'success' if status == 'SOLVED' else 'timeout'})
+
+        finish(state_case, 'SOLVED', {'states': '10', 'deadlocks': '3'})
+        finish(ltl_case, 'TIMEOUT', {'verdicts': {'yes': True}}, partial=True)
+        with running_http(store, Event()) as port:
+            score = http(port, 'GET', '/api/v1/summary')[1]['score']
+        self.assertEqual(score, {
+            'verified': {'correct': 2, 'missed': 1, 'points': 12., 'possible': 20.},
+            'unverified': {'computed': 0, 'missed': 3, 'potential_points': 0., 'possible': 12.},
+        })
+        finish(state_case, 'INTERNAL_ERROR', {'states': '9', 'deadlocks': '3'},
+               reference_disagreement=True, solver_status='SOLVED')
+        finish(global_case, 'SOLVED', {'verdicts': {'OneSafe': True}})
+        score = store.summary()['score']
+        self.assertEqual(score, {
+            'verified': {'correct': 1, 'missed': 2, 'points': 0., 'possible': 20.},
+            'unverified': {'computed': 1, 'missed': 3, 'potential_points': 3.2, 'possible': 15.2},
+        })
+
+    def test_background_prioritizes_references_each_pass(self):
+        cases = [dict(CASES[key], model_sha256=key[0]) for key in CASES]
+        store = Store(self.db, cases)
+        queued = store.claim()
+        self.assertEqual(queued['instance'], 'A')
+        # A previously queued job must also follow the new ordering after migration.
+        with store.connect() as db:
+            db.execute('ALTER TABLE cases DROP COLUMN has_reference')
+        refs = [dict(cases[2], result={'states': '10'}, source={}),
+                dict(cases[1], model_sha256='different', result={'states': '10'}, source={}),
+                dict(cases[3], result={'deadlocks': '3'}, source={})]
+        (self.state / 'references.json').write_text(json.dumps({'references': refs}))
+        store = Store(self.db, cases, Scorecard(cases, self.state))
+        request = store.submit('B', 'StateSpace', {})
+        self.assertEqual(store.claim()['id'], request)
+        for instance in 'CABDCA':
+            job = store.claim()
+            self.assertEqual((job['instance'], job['source']), (instance, 'background'))
+            if instance == 'A' and job['attempts'] == 2:
+                self.assertEqual(job['id'], queued['id'])
+            store.finish(job, {'outcome': 'timeout'})
+
+    def test_new_reference_invalidates_a_historical_success(self):
+        case = dict(instance='A', exam='StateSpace', model_sha256='a', properties_sha256=None)
+        store = Store(self.state / 'historic.sqlite3', [case])
+        job = store.claim()
+        store.finish(job, {'outcome': 'success', 'solver': {
+            'status': 'SOLVED', 'model_sha256': 'a', 'properties_sha256': None,
+            'config': {'exam': 'StateSpace'}, 'result': {'states': '9'}}})
+        refs = [dict(case, result={'states': '10'}, source={'kind': 'test'})]
+        (self.state / 'references.json').write_text(json.dumps({'references': refs}))
+        reopened = Store(store.path, [case], Scorecard([case], self.state))
+        self.assertEqual(reopened.summary()['counts']['internal-fail'], 1)
+        self.assertEqual(reopened.summary()['score']['verified'],
+                         {'correct': 0, 'missed': 1, 'points': -8., 'possible': 4.})
+        self.assertEqual(reopened.get(job['id'])['result']['solver']['status'], 'INTERNAL_ERROR')
+        self.assertEqual(reopened.claim()['instance'], 'A')
+
     def test_http_priority_and_two_slots(self):
         started, stopping, wakeup, alarms = Queue(), Event(), Event(), Event()
 
@@ -104,8 +217,8 @@ class BenchTests(unittest.TestCase):
                     {'id': old['id'], 'instance': 'C', 'exam': 'StateSpace', 'source': 'api'},
                 ])
                 self.assertCountEqual(summary['running'], [
-                    {'id': first['id'], 'instance': 'A', 'exam': 'StateSpace', 'source': 'background'},
-                    {'id': second['id'], 'instance': 'B', 'exam': 'StateSpace', 'source': 'background'},
+                    {key: job[key] for key in ('id', 'instance', 'exam', 'source', 'started_at', 'attempts')}
+                    for job in (first, second)
                 ])
                 self.assertEqual(http(port, 'GET', '/api/v1/tests/missing')[0], 404)
                 self.assertEqual(http(port, 'POST', '/api/v1/tests', {

@@ -9,6 +9,34 @@ let transition id pre post : Petri.transition =
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =
+  let directory=Filename.temp_file "mcc-answers" "" in
+  Sys.remove directory;
+  Unix.mkdir directory 0o700;
+  let checkpoint=Filename.concat directory "partial-result.json" in
+  let previous=Sys.getenv_opt "MCC_RUN_DIR" in
+  Fun.protect ~finally:(fun()->
+    Unix.putenv "MCC_RUN_DIR" (Option.value ~default:"" previous);
+    if Sys.file_exists checkpoint then Sys.remove checkpoint;
+    Unix.rmdir directory
+  ) (fun()->
+    Unix.putenv "MCC_RUN_DIR" directory;
+    Progress.without_answers(fun()->
+      Progress.start_answers ["model_sha256",`String "test-model"];
+      let config={Config.defaults with exam="UpperBounds";workers=1} in
+      let model=S.compile (net [|place "p" 3|] [||]) config in
+      let reached=S.explore model in
+      let on_result id n =
+        Progress.verdict (id,`String(Z.to_string n));
+        Status.fail Timeout "synthetic timeout after the first result" in
+      (match P.upper_bounds ~check:ignore ~on_result model reached ["first",["p"];"later",["p"]] with
+       | _->assert false
+       | exception Status.Error(Status.Timeout,_)->());
+      let open Yojson.Safe.Util in
+      let snapshot=Yojson.Safe.from_file checkpoint in
+      assert (member "model_sha256" snapshot=`String "test-model");
+      assert (snapshot |> member "result" |> member "verdicts" = `Assoc["first",`String "3"])))
+
+let () =
   let module E=Petri_reduction.Equations in
   let q=Q.of_int in
   let original=E.{constant=q 10;terms=[1,q (-2);2,q 1]} in

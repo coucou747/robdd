@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from mcc_data import atomic, sha
-from mcc_reference import compare
+from mcc_reference import RESOURCE_FAILURES, compare, completed_answers, fingerprint, partial_answers
 from mcc_sweep import configure_group, remove_group
 
 
@@ -140,27 +140,41 @@ def solver_args(case, options):
 
 
 def collect_solver(output, stderr, returncode, memory_events, deadline_reached, case):
+    def interrupted(status, message, value=None):
+        result = {**(value or {}), 'status': status, 'message': message}
+        partial = partial_answers(output.parent / 'partial-result.json', case.get('exam'), case)
+        if not partial and value is not None:
+            partial = completed_answers(value, case.get('exam'), case)
+        if not partial:
+            result.pop('result', None)
+            result.pop('partial', None)
+        else:
+            result.update(partial)
+            compare(result, DATA / 'references.json')
+        return result
+
     if int(memory_events.get('oom_kill', 0)) > 0:
-        return {'status': 'OUT_OF_MEMORY', 'message': 'cgroup OOM kill'}
+        return interrupted('OUT_OF_MEMORY', 'cgroup OOM kill')
     if deadline_reached:
-        return {'status': 'TIMEOUT', 'message': 'wall time limit reached'}
+        return interrupted('TIMEOUT', 'wall time limit reached')
     with stderr.open('rb') as stream:
         stream.seek(max(0, stderr.stat().st_size - 65536))
         tail = stream.read()
     if b'Not enough heap memory' in tail or b'Fatal error: out of memory' in tail:
-        return {'status': 'OUT_OF_MEMORY', 'message': 'solver reported memory exhaustion'}
+        return interrupted('OUT_OF_MEMORY', 'solver reported memory exhaustion')
     try:
         value = json.loads(output.read_text())
         if not isinstance(value, dict) or not isinstance(value.get('status'), str):
             raise ValueError('missing solver status')
     except (ValueError, RecursionError) as error:
         return {'status': 'INTERNAL_ERROR', 'message': f'Invalid solver output: {error}'}
+    if value['status'] in RESOURCE_FAILURES:
+        return interrupted(value['status'], value.get('message', value['status']), value)
     if value['status'] == 'SOLVED':
         if returncode != 0:
             return {**value, 'solver_status': 'SOLVED', 'status': 'INTERNAL_ERROR',
                     'message': 'solver exited unsuccessfully after emitting its result'}
-        if (value.get('model_sha256'), value.get('properties_sha256')) != (
-                case['model_sha256'], case['properties_sha256']):
+        if fingerprint(value) != (case['model_sha256'], case['properties_sha256'], case['exam']):
             return {**value, 'solver_status': 'SOLVED', 'status': 'INTERNAL_ERROR',
                     'message': 'solver input fingerprints differ from the catalogue'}
         compare(value, DATA / 'references.json')
@@ -184,6 +198,7 @@ def watch(process, deadline, stopping):
 
 def run_solver(binary, args, group, cpus, folder, scratch, environment, timeout, stopping):
     output, stderr = folder / 'stdout.log', folder / 'stderr.log'
+    (folder / 'partial-result.json').unlink(missing_ok=True)
     command = [sys.executable, '-B', str(Path(__file__).resolve()), str(group),
                ','.join(map(str, cpus)), str(binary), '--child', *args]
     profile_variable = {

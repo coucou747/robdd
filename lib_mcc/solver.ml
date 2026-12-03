@@ -176,7 +176,7 @@ let solve_independent_upper_bounds ~check ~run_component (config:Config.t)
    let verdicts=List.map(fun(id,_)->
      let value=Array.fold_left(fun total component->
        Z.add total (Option.value ~default:Z.zero (List.assoc_opt id component)))Z.zero component_bounds in
-     id,`String(Z.to_string value))bounds in
+     Property_result.publish (id,`String(Z.to_string value)))bounds in
    Some(`Assoc["implementation",`String "independent_components";
      "states",`Null;"deadlocks",`Null;"verdicts",`Assoc verdicts;
      "reachability_complete",`Bool false;"variables",`Int 0;"nodes",`Null;"trace",`Null;
@@ -303,7 +303,7 @@ let solve_independent_reachability ~check ~run_component (config:Config.t)
        | Local_all parts->List.for_all evaluate parts
        | Local_any parts->List.exists evaluate parts in
      let verdicts=List.map(fun(property:Property.t)->
-       property.id,`Bool(evaluate(List.assoc property.id !plans)))input in
+       Property_result.publish (property.id,`Bool(evaluate(List.assoc property.id !plans))))input in
      Some(`Assoc["implementation",`String "independent_components";"states",`Null;"deadlocks",`Null;
        "verdicts",`Assoc verdicts;"reachability_complete",`Bool false;"variables",`Int 0;
        "nodes",`Null;"components",`Int(Array.length product.children);
@@ -547,28 +547,18 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  let multispace_fallback reason =
    if config.exam="StateSpace" && config.multispace<>"off" then
      report_multispace (`Assoc["enabled",`Bool false;"reason",`String reason]) in
+ let run_component filename properties config =
+   Progress.without_answers(fun()->run_pt ~start ?properties filename config) in
  let independent_result=match request_plan with
   | Some(_,Some product) when config.exam="StateSpace" && not config.diagnostics
       && config.strategy<>"explicit" && config.multispace<>"force" ->
-    solve_independent_state_space ~check
-      ~run_component:(fun filename properties component_config->
-        match properties with None->run_pt ~start filename component_config
-        | Some path->run_pt ~start ~properties:path filename component_config)
-      config product
+    solve_independent_state_space ~check ~run_component config product
   | Some(_,Some product) when config.exam="UpperBounds" && not config.diagnostics ->
-    Option.bind properties (solve_independent_upper_bounds ~check
-      ~run_component:(fun filename properties component_config->
-        match properties with None->run_pt ~start filename component_config
-        | Some path->run_pt ~start ~properties:path filename component_config)
-      config product)
+    Option.bind properties (solve_independent_upper_bounds ~check ~run_component config product)
   | Some(_,Some product) when List.mem config.exam
       ["ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
       && not config.diagnostics ->
-    Option.bind properties (solve_independent_reachability ~check
-      ~run_component:(fun filename properties component_config->
-        match properties with None->run_pt ~start filename component_config
-        | Some path->run_pt ~start ~properties:path filename component_config)
-      config product)
+    Option.bind properties (solve_independent_reachability ~check ~run_component config product)
   | _->None in
  match independent_result with
  | Some result->multispace_fallback "independent_components_selected";with_history result
@@ -730,6 +720,8 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      progress ~details:layout "count_exact" (Some "multispace");
      check();
      let states,deadlocks=M.count solution in
+     Progress.exact_metric "states" (`String(Z.to_string states));
+     Progress.exact_metric "deadlocks" (`String(Z.to_string deadlocks));
      let counted=Unix.gettimeofday() in
      let metrics=M.metrics solution in
      check();
@@ -788,6 +780,15 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      | _->None in
    let exception Witnessed of (string * Yojson.Safe.t) list * Yojson.Safe.t option in
    let on_states=match witness_search with
+     | Some (goals,verdicts) when goals<>[] && config.exam="ReachabilityFireability" ->
+       let remaining=ref(List.combine goals verdicts) in
+       fun states->
+         remaining:=List.filter(fun (goal,answer)->
+           check();
+           if B.equals B.f (P.evaluate ~check model states goal) then true
+           else begin Progress.verdict answer;false end
+         ) !remaining;
+         if !remaining=[] then raise(Witnessed(verdicts,None))
      | Some (goals,verdicts) when goals<>[] ->
        let remaining=ref goals in
        fun states->
@@ -812,7 +813,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
            let now=Unix.gettimeofday() and round=S.rounds model in
            if now>= !next_sample || (round<=4 && round<> !previous_round) then begin
              previous_round:=round;
-             List.iter(fun (goal,_)->
+             List.iter(fun (goal,answer)->
                if not(Hashtbl.mem verified_fireability goal) then begin
                  check();
                  let target=P.evaluate ~check model reached goal in
@@ -822,7 +823,9 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
                    if not(holds (List.hd(List.rev markings)) goal) then
                      fail Internal_error "fireability witness does not satisfy its goal";
                    Hashtbl.add verified_fireability goal transitions
-               end)queries;
+               end;
+               if Hashtbl.mem verified_fireability goal then Progress.verdict answer
+             )queries;
              next_sample:=Unix.gettimeofday()+.5.;
              if List.for_all(fun (goal,_)->Hashtbl.mem verified_fireability goal)queries then begin
                let witnesses=List.map(fun (goal,(id,verdict))->
@@ -975,10 +978,10 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let verdicts=Lazy.force reachability_properties |> List.map(fun (property:Property.t)->
          match P.holds_initial_coi ~check model property.formula with
          | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
-           property.id,`Bool answer
+           Property_result.publish (property.id,`Bool answer)
          | None->strategies:=`Assoc["property",`String property.id;
              "strategy",`String "certified-domain-backward-fixpoint"]::!strategies;
-           property.id,`Bool(P.holds_initial_from_domain ~check model property.formula)) in
+           Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~check model property.formula))) in
        Some (verdicts,`List(List.rev !strategies))
      | _->None in
    let reached,early=if ltl_on_the_fly then begin
@@ -1061,13 +1064,15 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
-     P.upper_bounds ~check model reached (Property.bounds path)
+     P.upper_bounds ~on_result:(fun id n->Progress.verdict (id,`String(Z.to_string n)))
+       ~check model reached (Property.bounds path)
      |> List.map(fun (id,bound)->id,`String(Z.to_string bound))
    | "CTLCardinality" | "CTLFireability" | "ReachabilityCardinality" | "ReachabilityFireability" ->
      List.map(fun (p:Property.t)->
-       p.id,`Bool(P.holds_initial ~check model reached p.formula)) (Lazy.force reachability_properties)
+       Property_result.publish (p.id,`Bool(P.holds_initial ~check model reached p.formula))) (Lazy.force reachability_properties)
      | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
    let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
+   List.iter Progress.verdict verdicts;
    let count_start=Unix.gettimeofday() in
    let weighted_count=Option.bind population (fun quotient->
      if not quotient.Population.countable then None else Some(
@@ -1085,6 +1090,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let states,nodes=match weighted_count with
          | None->B.count_exact_with_nodes (S.vars model) reached
          | Some count->Z.to_string(count reached),B.count_nodes reached in
+       if config.exam="StateSpace" then Progress.exact_metric "states" (`String states);
        check();let states_counted=Unix.gettimeofday() in
        progress "count_exact"(Some "deadlock_set");
        let deadlock_set=Lazy.force deadlock_states in
@@ -1093,6 +1099,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let deadlocks=match weighted_count with
          | None->B.count_exact (S.vars model) deadlock_set
          | Some count->Z.to_string(count deadlock_set) in
+       if config.exam="StateSpace" then Progress.exact_metric "deadlocks" (`String deadlocks);
        check();let counted=Unix.gettimeofday() in
        `String states,`Int nodes,`String deadlocks,
        `Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)],

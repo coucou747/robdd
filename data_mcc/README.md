@@ -145,7 +145,10 @@ sur la machine qui héberge le service. [Page d’accueil](http://127.0.0.1:8765
 
 Deux créneaux parcourent les 25 389 couples modèle–examen du
 [catalogue 2026](catalogue.json), puis rejouent les couples dont le dernier
-essai de fond a échoué, en commençant par les plus anciens. Chaque créneau
+essai de fond a échoué. À chaque passage, les couples avec une référence
+exploitable passent d'abord. Les nouvelles tentatives se répartissent par
+nombre d'essais de fond terminés, pour laisser avancer tous les couples.
+Les demandes API gardent la priorité. Chaque créneau
 dispose de quatre cœurs physiques distincts et de 16 Gio sans swap. Le
 délai couvre la préparation et la résolution. Il est de 30 minutes pour
 `ReachabilityDeadlock`, `OneSafe`, `StableMarking`, `QuasiLiveness` et
@@ -161,6 +164,26 @@ Le tableau de bord affiche aussi les essais en cours, avec leur origine
 l’ordre où ils seront lancés. Chaque couple affiché renvoie à la fiche JSON
 de son essai. Le tableau se rafraîchit toutes les cinq secondes. Les listes
 `running` et `queued` sont disponibles en JSON avec les compteurs.
+
+**Score temporaire** compte les réponses du dernier essai terminé de
+chaque couple. Avec référence, il affiche les réponses concordantes /
+fausses ou manquantes. Sans référence, il affiche les réponses calculées /
+manquantes. Les couples sans essai terminé figurent dans **Non testés**.
+Pour `StateSpace`, le compteur couvre les quatre valeurs demandées au MCC.
+Chaque ligne indique également les points et le maximum possible pour les
+réponses qu'elle couvre. Le [barème brut MCC](https://mcc.lip6.fr/2026/pdf/rules.pdf#page=8)
+accorde les points d'une réponse juste et déduit deux fois ces points pour
+une réponse fausse. Une réponse manquante vaut zéro. Sans référence, les
+points affichés supposent que toutes les réponses calculées sont justes.
+
+Le solveur publie les réponses définitives au fil du calcul dans
+`partial-result.json`. Le collecteur récupère ce fichier après un timeout
+ou un arrêt mémoire, vérifie les empreintes des entrées et compare les
+réponses présentes aux références. Les réponses déjà établies alimentent
+les compteurs même si le calcul global est interrompu. Le
+statut d’origine reste disponible dans `solver_status` en cas de
+désaccord. Les anciens journaux dépourvus de ce fichier ne permettent pas
+de récupérer les réponses éventuellement établies avant l’arrêt.
 
 ```sh
 curl -fsS http://127.0.0.1:8765/api/v1/summary

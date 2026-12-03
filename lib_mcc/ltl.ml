@@ -448,7 +448,10 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    match probe(query_seeds query) with
    | Some((id,_,_) as result)->por_witnesses:=id::!por_witnesses;result
    | None->verify query in
-  let results=member "automata" compiled |> to_list |> List.map verify_query in
+  let results=member "automata" compiled |> to_list |> List.map(fun query->
+    let (id,verdict,_) as result=verify_query query in
+    Progress.verdict (id,verdict);
+    result) in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
