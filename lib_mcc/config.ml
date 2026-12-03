@@ -1,5 +1,5 @@
-type t = { auto_strat:bool; requests_ast:bool; seed_repeated_bounds:bool option; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={auto_strat=false;requests_ast=true;seed_repeated_bounds=None;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type t = { auto_strat:bool; multispace:string; requests_ast:bool; seed_repeated_bounds:bool option; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={auto_strat=false;multispace="auto";requests_ast=true;seed_repeated_bounds=None;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 type backend = C68mt | Table
 let backend_name = function C68mt->"c68mt" | Table->"table"
 let variable_capacity = function C68mt->256 | Table->Sys.max_array_length
@@ -14,6 +14,7 @@ let groups_relation c=c.relation="groups-same-write" || greedy_groups c
 let apply c k v =
   try match k with
   | "auto-strat"->{c with auto_strat=bool_of_string v}
+  | "multispace"->{c with multispace=v}
   | "requests-ast"->{c with requests_ast=bool_of_string v}
   | "seed-repeated-bounds"->{c with seed_repeated_bounds=Some(bool_of_string v)}
   | "transition-repr"->{c with representation=v}
@@ -64,6 +65,7 @@ let memory_bytes text =
   Z.to_int value
 let validate c =
   ignore(memory_bytes c.memory);
+  if not(List.mem c.multispace ["off";"auto";"force"]) then Status.fail Invalid_input "unknown multispace mode";
   if not(List.mem c.representation ["auto";"relation"]) || not(List.mem c.event_order ["pnml";"reverse";"top";"support"]) || not(List.mem c.event_groups ["size";"support";"component";"nupn";"overlap"]) || c.batch_limit<1 then Status.fail Invalid_input "invalid event options";
   if c.strategy="saturation" then Status.fail Unsupported "saturation was a hierarchical root closure; use --strategy hierarchical-closure";
   if not(List.mem c.reduction ["none";"structural"]) then Status.fail Invalid_input "unknown reduction";
@@ -86,6 +88,7 @@ let validate c =
 let to_json c =
   let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"requests-ast",`Bool c.requests_ast;"reduction",`String c.reduction;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
   let fields=if c.auto_strat then ("auto-strat",`String "true")::fields else fields in
+  let fields=("multispace",`String c.multispace)::fields in
   let fields=match c.seed_repeated_bounds with
     | None->fields
     | Some enabled->("seed-repeated-bounds",`String(string_of_bool enabled))::fields in

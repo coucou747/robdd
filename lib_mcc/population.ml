@@ -3,24 +3,30 @@ type group = { size : int; places : int array }
 type t = {
   net : Petri.t;
   groups : group list;
+  countable : bool;
   population_places : bool array;
   original : Petri.t;
   original_events : (string, Petri.transition list) Hashtbl.t;
 }
 
-(* A local family whose processes always have exactly one private token
-   admits a histogram quotient. Shared places and their weighted arcs are
-   unchanged. Every quotient firing can be lifted from every marking of
-   the corresponding orbit by choosing a process in the source slot. *)
-let build ~check (net:Petri.t) (families:Symmetry.family list) =
+(* Project local symmetric processes to aggregate token counts. Each
+   transition reads and writes at most one private place, making enabling and
+   firing exact under the sum projection. The one-token case is tracked
+   separately for exact weighted counts of original markings. *)
+let build ~check ?transition_labels (net:Petri.t) (families:Symmetry.family list) =
   let n=Array.length net.places in
   let family_of=Array.make n (-1) in
   let families=Array.of_list(List.filter(fun f->f.Symmetry.local)families) in
+  let transition_labels=Option.value ~default:(Array.make(Array.length net.transitions) "")transition_labels in
+  if Array.length transition_labels<>Array.length net.transitions then
+    invalid_arg "Population.build: transition label length mismatch";
+  let countable_families=Array.make(Array.length families)false in
   let eligible=Array.mapi(fun family f->
     Array.iter(Array.iter(fun p->family_of.(p)<-family))f.Symmetry.members;
-    Array.for_all(fun places->
-      Array.fold_left(fun sum p->Z.add sum net.places.(p).initial) Z.zero places
-      |> Z.equal Z.one)f.members
+    countable_families.(family)<-Array.for_all(fun places->
+      Array.fold_left(fun sum p->Z.add sum net.places.(p).initial)Z.zero places
+      |> Z.equal Z.one)f.members;
+    true
   )families in
   Array.iter(fun (tr:Petri.transition)->
     check();
@@ -29,7 +35,10 @@ let build ~check (net:Petri.t) (families:Symmetry.family list) =
     match pre,post with
     | [],[]->()
     | [p,w],[q,v] when family_of.(p)=family_of.(q) && Z.equal w Z.one && Z.equal v Z.one->()
-    | _->List.iter(fun (p,_)->eligible.(family_of.(p))<-false)(pre@post)
+    | [],[(q,w)] when Z.equal w Z.one->countable_families.(family_of.(q))<-false
+    | [(p,w)],[] when Z.equal w Z.one->countable_families.(family_of.(p))<-false
+    | _->List.iter(fun (p,_)->eligible.(family_of.(p))<-false;
+        countable_families.(family_of.(p))<-false)(pre@post)
   )net.transitions;
   if not(Array.exists Fun.id eligible) then None else
   let representative=Array.init n Fun.id and initial=Petri.initial net in
@@ -55,17 +64,19 @@ let build ~check (net:Petri.t) (families:Symmetry.family list) =
     if not eligible.(family) then None else
     Some {size=Array.length f.Symmetry.members;places=Array.map (Array.get index) f.members.(0)}
   )families) |> List.filter_map Fun.id in
+  let countable=Array.for_all Fun.id (Array.mapi(fun family accepted->
+    not accepted || countable_families.(family))eligible) in
   let population_places=Array.make (Array.length places) false in
   List.iter(fun group->Array.iter(fun p->population_places.(p)<-true)group.places)groups;
   let original_events=Hashtbl.create (Array.length net.transitions) in
   let signatures=Hashtbl.create 32 in
-  let transitions=Array.to_list(Array.map(fun (tr:Petri.transition)->
+  let transitions=Array.to_list(Array.mapi(fun ti (tr:Petri.transition)->
     check();
     let map arcs=List.map(fun (p,w)->index.(representative.(p)),w)arcs in
     let quotient=Petri.Arcs.transition tr.id (map tr.pre) (map tr.post) in
     if List.exists(fun p->population_places.(index.(representative.(p))))
          (Petri.Arcs.touched tr) then begin
-      let signature=quotient.pre,quotient.post in
+      let signature=quotient.pre,quotient.post,transition_labels.(ti) in
       match Hashtbl.find_opt signatures signature with
       | Some id->
         Hashtbl.replace original_events id (tr::Hashtbl.find original_events id);
@@ -80,7 +91,7 @@ let build ~check (net:Petri.t) (families:Symmetry.family list) =
     end
   )net.transitions) |> List.filter_map Fun.id |> Array.of_list in
   (* Metadata such as NUPN describes the original places. *)
-  Some {net={places;transitions;metadata=[]};groups;population_places;original=net;original_events}
+  Some {net={places;transitions;metadata=[]};groups;countable;population_places;original=net;original_events}
 
 (* A population quotient preserves CTL when each fireability atom denotes a
    union of complete transition orbits. Then every quotient transition has
@@ -132,6 +143,69 @@ let map_properties quotient input_properties =
           map_list ({property with formula}::acc) rest) in
   map_list [] input_properties
 
+(* Map LTL fireability labels through a population quotient. A transition atom
+   is observable only when it denotes a union of complete quotient orbits. *)
+let map_fireable_ids quotient ids =
+  let members=Hashtbl.create(Array.length quotient.original.transitions) in
+  Array.iter(fun (tr:Petri.transition)->Hashtbl.replace members tr.id ())quotient.original.transitions;
+  let selected=Hashtbl.create(List.length ids) in
+  List.iter(fun id->Hashtbl.replace selected id ())ids;
+  if not(Hashtbl.fold(fun id _ valid->valid && Hashtbl.mem members id)selected true)
+  then None else
+  let mapped=ref [] and closed=ref true in
+  Hashtbl.iter(fun quotient_id originals->
+    let count=List.fold_left(fun n (tr:Petri.transition)->
+      if Hashtbl.mem selected tr.id then n+1 else n)0 originals in
+    if count<>0 && count<>List.length originals then closed:=false
+    else if count<>0 then mapped:=quotient_id::!mapped
+  )quotient.original_events;
+  if !closed then Some(List.sort_uniq String.compare !mapped) else None
+
+let ltl_properties_preserved quotient path =
+  let rec supported node =
+    match Xml.tag node with
+    | "id" | "description" -> true
+    | "is-fireable" ->
+      let ids=List.map(fun node->if Xml.tag node<>"transition" then raise Exit;Xml.text node)(Xml.elements node) in
+      Option.is_some(map_fireable_ids quotient ids)
+    | "true" | "false" | "deadlock" | "all-paths" | "negation" | "conjunction"
+    | "disjunction" | "implication" | "equivalence" | "exclusive-disjunction"
+    | "globally" | "finally" | "next" | "until" | "before" | "reach" | "formula" | "property"
+    | "property-set" -> List.for_all supported (Xml.elements node)
+    | _ -> false in
+  try
+    let root=Xml.load path in
+    Xml.tag root="property-set" && List.for_all supported (Xml.elements root)
+  with _->false
+
+let map_ltl_automata quotient json =
+  let map_atom = function
+    | `List[`String "fireable";`List ids] ->
+      Option.map(fun ids->`List[`String "fireable";`List(List.map(fun id->`String id)ids)])
+        (map_fireable_ids quotient (List.map Yojson.Safe.Util.to_string ids))
+    | (`List[`String "true"] | `List[`String "false"] | `List[`String "deadlock"]) as atom -> Some atom
+    | _ -> None in
+  let map_query = function
+    | `Assoc fields ->
+      (match List.assoc_opt "atoms" fields with
+       | Some(`List atoms)->
+         let rec loop acc = function
+           | []->Some(`Assoc(List.map(fun(k,v)->if k="atoms" then k,`List(List.rev acc) else k,v)fields))
+           | atom::rest->Option.bind(map_atom atom)(fun atom->loop(atom::acc)rest) in
+         loop [] atoms
+       | _->None)
+    | _->None in
+  match json with
+  | `Assoc fields ->
+    (match List.assoc_opt "automata" fields with
+     | Some(`List queries)->
+       let rec loop acc = function
+         | []->Some(`Assoc(List.map(fun(k,v)->if k="automata" then k,`List(List.rev acc)else k,v)fields))
+         | query::rest->Option.bind(map_query query)(fun query->loop(query::acc)rest) in
+       loop [] queries
+     | _->None)
+  | _->None
+
 (* Compose two certified quotients while retaining original transition
    witnesses, so formulas and traces still refer to the source net. *)
 let compose first second =
@@ -149,7 +223,8 @@ let compose first second =
     let originals=List.concat_map(fun (tr:Petri.transition)->
       match Hashtbl.find_opt first.original_events tr.id with Some ts->ts | None->[tr])intermediates in
     Hashtbl.replace original_events final_id originals)second.original_events;
-  Some {net=second.net;groups;population_places;original=first.original;original_events}
+  Some {net=second.net;groups;countable=first.countable && second.countable;
+    population_places;original=first.original;original_events}
 
 let lift ~check quotient transitions =
   let initial=Petri.initial quotient.original in

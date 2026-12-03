@@ -162,6 +162,8 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
   let fireability_population =
     generic_formula=None && Option.is_some properties &&
     List.mem config.Config.exam ["ReachabilityFireability";"CTLFireability"] in
+  let ltl_fireability_population =
+    generic_formula=None && Option.is_some properties && config.Config.exam="LTLFireability" in
   let observations=
     try Some(if fireability_population then Array.make (Array.length net.Petri.places) false
       else Property.observed_places ~check ?properties ?generic_formula net config.Config.exam)
@@ -180,6 +182,7 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
          |> Symmetry.verify_population_families ~check net
        with Status.Error _ | Sys_error _ -> [])
     | _ -> [] in
+  let ltl_transition_labels=ref None in
   let families,detection_failure=match observations with
     | None->[],Some "property_observations_unavailable"
     | Some _ when fireability_population && Option.is_some colored_model_path ->
@@ -188,8 +191,31 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
       try
         let check_detection ()=
           check();if Unix.gettimeofday()>deadline then raise Detection_limit in
+        let transition_labels=if not ltl_fireability_population then None else
+          Option.bind properties (fun path->
+            try
+              let root=Xml.load path in
+              let atoms=ref [] in
+              let rec visit node=
+                check_detection();
+                if Xml.tag node="is-fireable" then begin
+                  let ids=Xml.elements node |> List.map(fun child->
+                    if Xml.tag child<>"transition" then raise Exit;
+                    Xml.text child) |> List.sort_uniq String.compare in
+                  if ids<>[] && not(List.mem ids !atoms) then atoms:=ids::!atoms
+                end else List.iter visit (Xml.elements node) in
+              visit root;
+              let atom_index=List.mapi(fun i ids->ids,i)!atoms in
+              let ids=Hashtbl.create(Array.length net.transitions) in
+              Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add ids tr.id i)net.transitions;
+              let memberships=Array.make(Array.length net.transitions)[] in
+              List.iter(fun (atom,i)->List.iter(fun id->Option.iter(fun t->
+                memberships.(t)<-i::memberships.(t))(Hashtbl.find_opt ids id))atom)atom_index;
+              Some(Array.map(fun labels->String.concat "," (List.map string_of_int(List.sort Int.compare labels)))memberships)
+            with _->None) in
+        ltl_transition_labels:=transition_labels;
         let detect=if fireability_population then Symmetry.detect_coupled else Symmetry.detect in
-        detect ~check:check_detection ~observed net,None
+        detect ~check:check_detection ?transition_labels ~observed net,None
       with Detection_limit -> [],Some "detection_budget" in
   let detection_method=if fireability_population then
       if Option.is_some colored_model_path then "colored_population_projection"
@@ -207,38 +233,44 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
     | true,None when families=[]->Error "no_proven_symmetry"
     | true,None->
     if Option.is_some generic_formula ||
-      not(List.mem config.exam ["StateSpace";"ReachabilityDeadlock";"OneSafe"] || fireability_population) then
+      not(List.mem config.exam ["StateSpace";"ReachabilityDeadlock";"OneSafe"] ||
+          fireability_population || ltl_fireability_population) then
       Error "unsupported_exam"
     else if not allow_population then Error "population_bounds_overflow"
     else if Option.is_some floor_bounds || config.bounds<>"certified" then Error "incompatible_bounds"
     else
       let candidate_sets =
-        let rec combine chosen remaining acc = match remaining with
-          | []->List.rev (List.rev chosen::acc)
-          | family::rest->
-            let disjoint=List.for_all(fun existing->
-              let places=Hashtbl.create 32 in
-              Array.iter(Array.iter(fun p->Hashtbl.replace places p ()))existing.Symmetry.members;
-              Array.for_all(fun member->Array.for_all(fun p->not(Hashtbl.mem places p))member)family.Symmetry.members)chosen in
-            let acc=combine chosen rest acc in
-            if disjoint then combine (family::chosen) rest acc else acc in
-        combine [] families []
+        let disjoint chosen family=
+          List.for_all(fun existing->
+            let places=Hashtbl.create 32 in
+            Array.iter(Array.iter(fun p->Hashtbl.replace places p ()))existing.Symmetry.members;
+            Array.for_all(fun member->Array.for_all(fun p->not(Hashtbl.mem places p))member)family.Symmetry.members)chosen in
+        let maximal=List.fold_left(fun chosen family->if disjoint chosen family then family::chosen else chosen)[]families in
+        maximal::List.map(fun family->[family])families
         |> List.filter(fun set->set<>[])
-        |> List.sort(fun a b->Int.compare (List.length b) (List.length a)) in
+        |> List.sort_uniq(fun a b->
+          let by_size=Int.compare (List.length b) (List.length a) in
+          if by_size<>0 then by_size else Stdlib.compare a b) in
+      let population_candidates=ref 0 and property_preserving_candidates=ref 0 in
       let eligible = List.filter_map(fun family_set->
-        match Population.build ~check net family_set with
+        match Population.build ~check ?transition_labels:!ltl_transition_labels net family_set with
         | None->None
         | Some quotient->
+        incr population_candidates;
         let property_invariant =
-          if not fireability_population then true else
+          if ltl_fireability_population then
+            (match properties with Some path->Population.ltl_properties_preserved quotient path|None->false)
+          else if not fireability_population then true else
           match properties with
           | None->false
           | Some path->
             try Option.is_some(Population.map_properties quotient (Property.load path))
             with Status.Error _ | Sys_error _->false in
-        if property_invariant then Some quotient else None) candidate_sets in
+        if property_invariant then (incr property_preserving_candidates;Some quotient) else None) candidate_sets in
       (match eligible with
-       | []->Error "no_proven_local_population"
+       | []->Error (if !population_candidates=0 then "no_supported_local_population"
+         else if !property_preserving_candidates=0 then "symmetry_changes_ltl_labels"
+         else "no_property_preserving_population")
        | quotients->
          Option.iter(fun emit->emit "population_layout")progress;
          let choices=List.filter_map(fun quotient->
@@ -276,6 +308,8 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
                  | Some layer->Option.bind(Population.compose quotient layer)(fun combined->
                    let properties_ok=match properties with
                      | None->false
+                     | Some path when config.exam="LTLFireability" ->
+                       Population.ltl_properties_preserved combined path
                      | Some path->(try Option.is_some(Population.map_properties combined (Property.load path))
                                    with Status.Error _ | Sys_error _->false) in
                    if not properties_ok then None else

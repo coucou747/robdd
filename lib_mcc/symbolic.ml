@@ -19,6 +19,12 @@ let legacy_bounds layout = layout.bounds
 let legacy_groups layout = layout.groups
 let with_legacy_group_order layout groups = { layout with groups }
 
+let bounded_binary bounds =
+  let groups=List.init (Array.length bounds) (fun i->[|i|]) in
+  let width_z group=Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) in
+  let legacy_required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
+  {compressed=false;bounds=Array.copy bounds;groups;width_z;legacy_required}
+
 let required_variables = function
   | Legacy layout->layout.legacy_required
   | Reduced(_,layout,_)->layout.required
@@ -1634,6 +1640,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     all(Array.to_list(Array.mapi(fun b bit->if Z.testbit n b then bit else not' bit)bits))
   let marking model marking=
     domain model &&& all(Array.to_list(Array.mapi(token_value model)marking))
+  let with_initial model initial = { model with initial=initial &&& domain model }
   let witness ?(check=(fun()->())) ?(allow_incomplete=false) model ~reached ~target =
     let exception Missing_path in
     if equals target f then None else try
@@ -1651,7 +1658,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         end;
         seen:= !seen ||| next;frontier:=next;layers:=next::!layers
       done;
-      let current=ref(Petri.initial model.net) and trace=ref [] and markings=ref[Petri.initial model.net] in
+      let first=pick (!frontier &&& model.initial) in
+      let current=ref first and trace=ref [] and markings=ref[first] in
       List.iter(fun layer->
         check();let source=marking model !current in
         let event=Array.find_opt(fun event->not(equals f (image model event source &&& layer)))model.events in

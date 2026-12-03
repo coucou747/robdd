@@ -1,0 +1,180 @@
+open Lib_mcc
+
+let check () = ()
+let z = Z.of_int
+
+let phase_net ?(cross_pre=3) ?(cross_post=["reserve", 5]) ?(unbounded=false)
+    ?(closed=false) ?(extra=[]) ?(initial_b=0) () =
+  let names = ["A", 1; "B", initial_b; "x", 0; "supply", 3; "waste", 0;
+    "reserve", 0; "y", 0; "persistent", 0; "credit", 2] @
+    (if unbounded then ["unbounded", 0] else []) in
+  let index = Hashtbl.create 16 in
+  let places = Array.of_list (List.mapi (fun i (id, tokens) ->
+    Hashtbl.add index id i;
+    Petri.{id; initial=z tokens}
+  ) names) in
+  let event (id, pre, post) =
+    let arcs = List.map (fun (place, n) -> Hashtbl.find index place, z n) in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let in_a id pre post = id, ("A",1)::pre, ("A",1)::post in
+  let in_b id pre post = id, ("B",1)::pre, ("B",1)::post in
+  let events = [
+    in_a "load" ["supply",1] ["x",1];
+    in_a "load_alias" ["supply",1] ["x",1];
+    in_a "discard" ["supply",1] ["waste",1];
+    in_b "process" ["reserve",1] ["y",1];
+    "start", ["A",1;"x",cross_pre;"credit",1], ("B",1)::("persistent",1)::cross_post;
+    "stutter", ["waste",1], ["waste",1];
+  ] in
+  let events = if closed then events else
+    in_a "save" ["credit",1] ["persistent",1] ::
+    in_b "spend" ["persistent",1] ["credit",1] :: events in
+  let events = if unbounded then in_a "grow" [] ["unbounded",1] :: events else events in
+  { Petri.places; transitions=Array.of_list (List.map event (events @ extra)); metadata=[] }
+
+let config = { Config.defaults with workers=1; requests_ast=false }
+
+let json = Yojson.Safe.Util.member
+
+let prepare ?(config=config) net =
+  let global = Symbolic.prepare ~check net config in
+  Multispace.prepare ~check net config global
+
+let certified ?(config=config) net =
+  match prepare ~config net with
+  | Ok plan -> plan
+  | Error info -> failwith (Yojson.Safe.to_string info)
+
+let assert_rejected ?reason net =
+  match prepare ~config:{config with multispace="force"} net with
+  | Ok _ -> failwith "uncertified net accepted"
+  | Error info -> Option.iter (fun expected -> assert (json "reason" info = `String expected)) reason
+
+module Compare (B : Robdds.Intf.S with type var=int) = struct
+  module M = Multispace.Make(B)
+  module S = Symbolic.Make(B)
+
+  let check_net ~backend ~plan ~expect_transfer net =
+    let solution = M.solve ~check ~progress:ignore ~backend plan in
+    let explicit = Explicit.explore ~bound:(z 10) net in
+    let global = S.compile_prepared ~check ~backend (Symbolic.prepare ~check net config) net config in
+    let global_reached = S.explore ~check global in
+    let states, deadlocks = M.count solution in
+    let explicit_deadlocks = Array.fold_left (fun n es -> if es=[] then n+1 else n) 0 explicit.edges in
+    assert (Z.equal states (z (Array.length explicit.states)));
+    assert (Z.equal deadlocks (z explicit_deadlocks));
+    assert (Z.to_string states = B.count_exact (S.vars global) global_reached);
+    assert (Z.to_string deadlocks = B.count_exact (S.vars global) (S.deadlocks global global_reached));
+    let decoded = ref [] and crossed = ref false in
+    let replay target (ids, markings) =
+      let rec steps ids markings = match ids, markings with
+        | [], [final] -> assert (final = target)
+        | id::rest, before::(after::_ as next) ->
+          assert (Petri.fire (Petri.transition net id) before = after);
+          steps rest next
+        | _ -> failwith "invalid witness length" in
+      assert (List.hd markings = Petri.initial net);
+      steps ids markings in
+    M.iter solution (fun marking ->
+      decoded := marking :: !decoded;
+      let local = Option.get (M.witness ~check solution marking) in
+      let global_path = Option.get (S.witness ~check global ~reached:global_reached ~target:(S.marking global marking)) in
+      if List.mem "start" (fst local) then crossed := true;
+      replay marking local;
+      replay marking global_path
+    );
+    assert (!crossed = expect_transfer);
+    assert (List.sort compare !decoded = List.sort compare (Array.to_list explicit.states));
+    let invalid = Petri.initial net in
+    invalid.(1) <- Z.one;
+    assert (M.witness ~check solution invalid = None)
+end
+
+module Table_bdd = Robdds.Table.Make(Symbolic.V)
+module Native_bdd = Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V)
+module Table = Compare(Table_bdd)
+module Native = Compare(Native_bdd)
+
+let with_pnml (net : Petri.t) run =
+  let path, out = Filename.open_temp_file "multispace" ".pnml" in
+  Fun.protect ~finally:(fun () -> close_out_noerr out; Sys.remove path) (fun () ->
+    let print fmt = Printf.fprintf out fmt in
+    print "<pnml><net id='test' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>";
+    Array.iter (fun (p : Petri.place) ->
+      print "<place id='%s'><initialMarking><text>%s</text></initialMarking></place>"
+        p.id (Z.to_string p.initial)
+    ) net.places;
+    Array.iteri (fun i (tr : Petri.transition) ->
+      print "<transition id='%s'/>" tr.id;
+      let arc j source target w =
+        print "<arc id='arc_%d_%d' source='%s' target='%s'><inscription><text>%s</text></inscription></arc>"
+          i j source target (Z.to_string w) in
+      let id p = net.places.(p).id in
+      List.iteri (fun j (p,w) -> arc j (id p) tr.id w) tr.pre;
+      List.iteri (fun j (p,w) -> arc (List.length tr.pre+j) tr.id (id p) w) tr.post
+    ) net.transitions;
+    print "</page></net></pnml>";
+    close_out out;
+    run path)
+
+let () =
+  let reset = phase_net ~closed:true () in
+  let automatic = certified reset in
+  Table.check_net ~backend:Config.Table ~plan:automatic ~expect_transfer:true reset;
+  Native.check_net ~backend:Config.C68mt ~plan:automatic ~expect_transfer:true reset;
+  let force = {config with multispace="force"} in
+  let force_legacy = {force with reduction="none"; bound=z 5} in
+  let persistent = phase_net ~cross_pre:2 () in
+  assert_rejected ~reason:"local_layout_not_narrower" persistent;
+  let retained = certified ~config:force_legacy persistent in
+  Table.check_net ~backend:Config.Table ~plan:retained ~expect_transfer:true persistent;
+  Native.check_net ~backend:Config.C68mt ~plan:retained ~expect_transfer:true persistent;
+  let no_entry = {reset with Petri.transitions=Array.map (fun (tr : Petri.transition) ->
+    if tr.id <> "start" then tr else
+    let waste = Petri.place_index reset "waste", Z.one in
+    Petri.Arcs.transition tr.id (waste::tr.pre) (waste::tr.post)
+  ) reset.transitions} in
+  Table.check_net ~backend:Config.Table ~plan:(certified ~config:force_legacy no_entry) ~expect_transfer:false no_entry;
+  let only_control = {
+    Petri.places=Array.sub reset.places 0 2;
+    transitions=[|Petri.Arcs.transition "start" [0,Z.one] [1,Z.one]|];
+    metadata=[];
+  } in
+  let zero_bits = certified only_control in
+  assert (Multispace.required_variables zero_bits = 0);
+  Native.check_net ~backend:Config.C68mt ~plan:zero_bits ~expect_transfer:true only_control;
+  assert_rejected ~reason:"retained_place_without_certified_bound" (phase_net ~unbounded:true ());
+  assert_rejected (phase_net ~initial_b:1 ());
+  assert_rejected (phase_net ~extra:["lose_a", ["A",1], []] ());
+  assert_rejected (phase_net ~extra:["return", ["B",1], ["A",1]] ());
+  assert_rejected (phase_net ~extra:["another_start", ["A",1], ["B",1]] ());
+  with_pnml reset (fun path ->
+    let auto = Solver.run path {config with requests_ast=true} in
+    let auto_profile = Solver.run path {config with auto_strat=true} in
+    let global = Solver.run path {config with multispace="off"} in
+    let explicit = Solver.run path {config with strategy="explicit"} in
+    assert (json "implementation" auto = `String "multispace");
+    assert (json "implementation" auto_profile = `String "multispace");
+    assert (json "execution" (json "request_plan" auto) = `String "multispace");
+    assert (json "states" auto = `String "16");
+    assert (json "deadlocks" auto = `String "1");
+    List.iter (fun key ->
+      assert (json key auto = json key global);
+      assert (json key auto = json key explicit);
+      assert (json key auto = json key auto_profile)
+    ) ["states"; "deadlocks"];
+    let report = json "multispace" auto in
+    assert (json "max_local_bits" report = `Int 6);
+    assert (json "peak_work_bits" report = `Int 12);
+    assert (json "max_local_bits" report = json "state_variables" auto);
+    assert (json "peak_work_bits" report = json "variables" auto);
+    assert (json "transition" report = `String "start");
+    assert (json "transfer_build_seconds" report <> `Null);
+    let other_exam = Solver.run path {force with exam="ReachabilityDeadlock"} in
+    assert (json "implementation" other_exam <> `String "multispace")
+  );
+  with_pnml (phase_net ~extra:["return", ["B",1], ["A",1]] ()) (fun path ->
+    let fallback = Solver.run path force in
+    assert (json "implementation" fallback <> `String "multispace");
+    assert (json "enabled" (json "multispace" fallback) = `Bool false)
+  )

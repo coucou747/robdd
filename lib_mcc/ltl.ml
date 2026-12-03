@@ -59,10 +59,15 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
  module P=Property.Make(B)
  open B
 
- let solve ~check ~progress ?profile model reached properties =
+ let solve ~check ~progress ?profile ?population ?(on_the_fly=false) model reached properties =
   let open Yojson.Safe.Util in
   progress "ltl_automata";
   let compiled=compile ~check properties in
+  let compiled=match population with
+   | None->compiled
+   | Some quotient->(match Population.map_ltl_automata quotient compiled with
+     | Some mapped->mapped
+     | None->fail Invalid_input "population quotient does not preserve LTL labels") in
   let guarded_pre=
    if (S.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
   let per_guard=guarded_pre=Some "1" and shared_guard=guarded_pre=Some "shared" in
@@ -81,9 +86,13 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      Hashtbl.add atom_cache formula set;
      set in
   let restrict source set=match source with None->set | Some guard->guard &&& set in
+  let event_subset_ref=ref None in
+  let event_pre ?source target=match !event_subset_ref with
+   | None->S.pre ?source model target
+   | Some events->S.any(Array.to_list(Array.map(fun (event:S.event)->S.preimage ?source model event target)events)) in
   let petri_pre ?source target =
-   if equals target f || equals target reached then restrict source target else
-   reached &&& (S.pre ?source model target ||| restrict source (target &&& Lazy.force deadlocks)) in
+   if equals target f || (not on_the_fly && equals target reached) then restrict source target else
+   reached &&& (event_pre ?source target ||| restrict source (target &&& Lazy.force deadlocks)) in
   let empty product=Array.for_all (equals f) product in
   let intersects point set=not(equals f (point &&& set)) in
   let step_json q firing target =
@@ -107,7 +116,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    |> Seq.filter_map Fun.id |> Seq.memoize) in
 
   let completed=ref [] in
-  let verify query =
+  let verify ?event_ids ?(publish=true) ?(check_run=check) query =
    let id=member "id" query |> to_string in
    progress ("ltl_product "^id);
    let started=Unix.gettimeofday() and next_sample=ref 0. in
@@ -116,7 +125,14 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    and pre_cost=metric "petri_pre" and post_cost=metric "petri_post"
    and witness_cost=metric "witness" in
    let forward_rounds=ref 0 and backward_rounds=ref 0 and fixpoints=ref 0 in
-   let method_used=ref "buchi_fixpoint" in
+   let event_subset=Option.map(fun ids->
+     let selected=Hashtbl.create(List.length ids) in
+     List.iter(fun id->Hashtbl.replace selected id ())ids;
+     Array.to_list(S.events model)
+     |> List.filter(fun (event:S.event)->Hashtbl.mem selected(S.event_id event))
+     |> Array.of_list)event_ids in
+   event_subset_ref:=event_subset;
+   let method_used=ref(if Option.is_some event_subset then "por_ample_witness" else "buchi_fixpoint") in
    let stats now =
     let counters=List.map(fun m->m.name,`Assoc["calls",`Int m.calls;"seconds",`Float m.seconds])
       [atoms_cost;labels_cost;pre_cost;post_cost;witness_cost] in
@@ -172,7 +188,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      match List.find_opt(fun (guard,key,_)->Option.equal equals source guard && equals key set) !memo with
      | Some(_,_,value) -> value
      | None ->
-       check();
+       check_run();
        let value=measure pre_cost (fun()->step ?source set) in
        memo:=(source,set,value)::!memo;
        value in
@@ -200,7 +216,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let backward ?(stop=fun _->false) ~extend ~step region seed =
     let seen=ref seed and frontier=ref seed in
     while not(empty !frontier) do
-     check();
+     check_run();
      incr backward_rounds;
      extend !frontier;
      if stop !frontier then frontier:=Array.map(fun _->f)region
@@ -244,11 +260,13 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       List.find_map(fun (_,dst)->if intersects encoded goal.(dst) then Some(dst,encoded,next) else None)choices in
      let enabled=ref false in
      let firing=Array.find_map(fun (tr:Petri.transition)->
-       check();
-       if Petri.enabled tr marking then begin
-        enabled:=true;
+       check_run();
+       let is_enabled=Petri.enabled tr marking in
+       if is_enabled then enabled:=true;
+       let allowed=match event_ids with None->true | Some ids->List.mem tr.id ids in
+       if is_enabled && allowed then
         Option.map(fun step->Some tr.id,step)(choose(Petri.fire tr marking))
-       end else None)(S.net model).transitions in
+       else None)(S.net model).transitions in
      match firing with
      | Some step->step
      | None when not !enabled ->
@@ -261,7 +279,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     let visited=Hashtbl.create 16 and steps=ref(List.rev prefix)
     and index=ref(List.length prefix) and loop=ref None in
     while Option.is_none !loop do
-     check();
+     check_run();
      match if !depth=0 then Hashtbl.find_opt visited (!q,!marking) else None with
      | Some from -> loop:=Some from
      | None ->
@@ -322,6 +340,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         let _,ranks=layers ~step:petri_pre region (accept_in region) in
         from_initial region ranks ranks)(winning ~admissible:has_initial ~step:petri_pre universe) in
    let sink_witness () =
+    if Option.is_some event_subset then buchi_witness () else
     let sinks=Array.mapi(fun q outgoing->
       accepting.(q) && equals reached
         (S.any (List.filter_map(fun (guard,dst)->if dst=q then Some guard else None)outgoing)))edges in
@@ -334,9 +353,13 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       let deadline=Unix.gettimeofday()+.5. in
       let post source =
         if equals source f then f else
-        measure post_cost (fun()->reached &&& (S.post model source ||| (source &&& Lazy.force deadlocks))) in
+        measure post_cost (fun()->
+          let successors=match event_subset with
+           | None->S.post model source
+           | Some events->S.any(Array.to_list(Array.map(fun (event:S.event)->S.image model event source)events)) in
+          reached &&& (successors ||| (source &&& Lazy.force deadlocks))) in
       let rec search seen frontier history =
-        check();
+        check_run();
         let hit=Array.mapi(fun q set->if sinks.(q) then set else f)frontier in
         if not(empty hit) then begin
           let _,approach=List.fold_left(fun (target,layers) layer->
@@ -362,19 +385,79 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     if not(List.exists(fun (guard,_)->intersects (S.initial model) guard)edges.(start)) then begin
       method_used:="no_initial_edge";None
     end else sink_witness () in
-   Option.iter(fun emit->
+   if publish || Option.is_some witness then Option.iter(fun emit->
      completed:=`Assoc(("verdict",`Bool(Option.is_none witness))::stats (Unix.gettimeofday()))::!completed;
      emit ["current",`Null;"completed",`List(List.rev !completed)])profile;
    match witness with
    | None -> id,`Bool true,None
    | Some path -> id,`Bool false,Some path in
 
-  let results=member "automata" compiled |> to_list |> List.map verify in
+  let por_attempts=ref 0 and por_witnesses=ref [] in
+  let query_seeds query =
+   let net=S.net model in
+   let places=Hashtbl.create 16 and transition_ids=Hashtbl.create 16 in
+   let rec integer = function
+    | `List[`String "tokens";`List ids]->List.iter(fun id->Hashtbl.replace places (to_string id) ())ids
+    | `List[`String "sum";`List xs]->List.iter integer xs
+    | `List[`String "difference";a;b]->integer a;integer b
+    | _->() in
+   let atom = function
+    | `List[`String "fireable";`List ids]->List.iter(fun id->Hashtbl.replace transition_ids (to_string id) ())ids
+    | `List[`String "le";a;b]->integer a;integer b
+    | _->() in
+   List.iter atom (member "atoms" query |> to_list);
+   let place_index=Hashtbl.create(Array.length net.places) in
+   Array.iteri(fun i (place:Petri.place)->Hashtbl.add place_index place.id i)net.places;
+   let transition_index=Hashtbl.create(Array.length net.transitions) in
+   Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add transition_index tr.id i)net.transitions;
+   let support=Array.init(Array.length net.places)(fun i->[i]) in
+   let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support in
+   let seeds=ref [] in
+   Hashtbl.iter(fun id ()->Option.iter(fun i->seeds:=i::!seeds)(Hashtbl.find_opt transition_index id))transition_ids;
+   Hashtbl.iter(fun id ()->match Hashtbl.find_opt place_index id with
+     | None->()
+     | Some place->Array.iteri(fun i (tr:Dependency.transition)->
+         if List.mem place tr.write_places then seeds:=i::!seeds)dependencies.transitions)places;
+   let seeds=List.sort_uniq Int.compare !seeds in
+   let seeds=if seeds=[] then List.init(Array.length net.transitions)Fun.id else seeds in
+   let candidates=ref [] in
+   let add indices=
+    let ids=List.map(fun i->(Dependency.transition dependencies i).id)indices |> List.sort_uniq String.compare in
+    if ids<>[] && List.length ids<Array.length net.transitions && not(List.mem ids !candidates)
+    then candidates:= !candidates@[ids] in
+   List.iter(fun seed->
+     add [seed];
+     let ample=Dependency.ample_set dependencies seed in
+     if List.length ample<Array.length net.transitions then add ample
+   )(List.filteri(fun i _->i<8)seeds);
+   List.filteri(fun i _->i<4) !candidates in
+  let por_deadline=Unix.gettimeofday()+.5. in
+  let exception Por_budget in
+  let por_check ()=check();if Unix.gettimeofday()>por_deadline then raise Por_budget in
+  let verify_query query =
+   if not on_the_fly then verify query else
+   let rec probe = function
+    | []->None
+    | event_ids::rest->
+      (try
+        incr por_attempts;
+        let result=verify ~event_ids ~publish:false ~check_run:por_check query in
+        let _,_,witness=result in
+        if Option.is_some witness then Some result else probe rest
+       with Por_budget->None) in
+   match probe(query_seeds query) with
+   | Some((id,_,_) as result)->por_witnesses:=id::!por_witnesses;result
+   | None->verify query in
+  let results=member "automata" compiled |> to_list |> List.map verify_query in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
     "required_variables",`Int (S.required_variables model);"converter",member "converter" compiled;
     "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
     "guarded_pre",`Bool(per_guard || shared_guard);
+    "on_the_fly",`Bool on_the_fly;
+    "por",`Assoc["mode",`String "bounded_ample_counterexample_probes";
+      "attempts",`Int !por_attempts;
+      "witnessed_properties",`List(List.map(fun id->`String id)(List.rev !por_witnesses))];
     "counterexamples",`Assoc witnesses]
 end

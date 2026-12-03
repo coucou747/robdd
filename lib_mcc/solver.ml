@@ -482,6 +482,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  | None->
  let bound_history=ref [] in
  let strategy_history=ref [] in
+ let multispace_report=ref None in
  let verified_fireability=Hashtbl.create 16 in
  let history_json ()=`List(List.rev !bound_history) in
  let strategy_history_json ()=`List(List.rev !strategy_history) in
@@ -513,12 +514,23 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  let with_history result=match result with
   | `Assoc fields->
     let automatic=if config.auto_strat then ["auto_strategy_history",strategy_history_json()] else [] in
-    let request_plan=match request_plan with None->[] | Some(summary,_)->["request_plan",summary] in
-    `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan)
+    let request_plan=match request_plan with
+      | None->[]
+      | Some(`Assoc summary,_) when List.assoc_opt "implementation" fields=Some(`String "multispace")->
+        ["request_plan",`Assoc(("execution",`String "multispace")::List.remove_assoc "execution" summary)]
+      | Some(summary,_)->["request_plan",summary] in
+    let multispace=match !multispace_report with None->[] | Some info->["multispace",info] in
+    `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan @ multispace)
   | _->result in
+ let report_multispace info =
+   multispace_report:=Some info;
+   Progress.write "multispace.json" info in
+ let multispace_fallback reason =
+   if config.exam="StateSpace" && config.multispace<>"off" then
+     report_multispace (`Assoc["enabled",`Bool false;"reason",`String reason]) in
  let independent_result=match request_plan with
   | Some(_,Some product) when config.exam="StateSpace" && not config.diagnostics
-      && config.strategy<>"explicit" ->
+      && config.strategy<>"explicit" && config.multispace<>"force" ->
     solve_independent_state_space ~check
       ~run_component:(fun filename properties component_config->
         match properties with None->run_pt ~start filename component_config
@@ -540,9 +552,10 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
       config product)
   | _->None in
  match independent_result with
- | Some result->with_history result
+ | Some result->multispace_fallback "independent_components_selected";with_history result
  | None->
  if config.strategy="explicit" && not config.auto_strat then begin
+   multispace_fallback "explicit_strategy_selected";
    if config.exam<>"StateSpace" && config.exam<>"ReachabilityDeadlock" then fail Unsupported "explicit strategy supports StateSpace and ReachabilityDeadlock";
    let rec attempt floors =
     check();
@@ -579,7 +592,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
      Some(fun step details->checkpoint ~details "prepare" (Some step))
      else None in
-   let solve (config:Config.t) ~selection ~population
+   let solve (config:Config.t) ~selection ~population ?multispace
        ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
    let net=Option.fold ~none:net ~some:(fun p->p.Population.net)population in
    let proof_start=Unix.gettimeofday() in
@@ -688,10 +701,40 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let count_exact_with_nodes vars diagram=count_exact vars diagram,count_nodes diagram
      end)
    end in
+   match multispace with
+   | Some plan->
+     let module M=Multispace.Make(B) in
+     let layout=Multispace.diagnostics plan in
+     let prepared=Unix.gettimeofday() in
+     let solution=M.solve ~check ~backend ~progress:(fun step->progress ~details:layout "solve" (Some step)) plan in
+     let solved=Unix.gettimeofday() in
+     progress ~details:layout "count_exact" (Some "multispace");
+     check();
+     let states,deadlocks=M.count solution in
+     let counted=Unix.gettimeofday() in
+     let metrics=M.metrics solution in
+     check();
+     report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_two_modes"] @ layout @ metrics));
+     with_history (`Assoc(selection @ [
+       "implementation",`String "multispace";"backend",`String(Config.backend_name backend);
+       "states",`String(Z.to_string states);"deadlocks",`String(Z.to_string deadlocks);
+       "verdicts",`Assoc[];"reachability_complete",`Bool true;"trace",`Null;"nodes",`Null;
+       "variables",`Int(Multispace.required_variables plan);
+       "state_variables",List.assoc "max_local_bits" layout;
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);
+         "solve",`Float(solved-.prepared);"properties",`Float 0.;
+         "count_exact",`Float(counted-.solved);"diagnostics",`Float(Unix.gettimeofday()-.counted)]]))
+   | None->
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
    let module Temporal=Ltl.Make(B) in
    let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events ~backend plan net config in check();
+   let ltl_on_the_fly =
+     List.mem config.exam ["LTLCardinality";"LTLFireability"] &&
+     match S.reduction model with
+     | Some reduction ->
+       Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction)
+     | None -> false in
    let native_start=if native then Some(Robdds.C68MT.stats()) else None in
    let prepared=Unix.gettimeofday() in
    let reachability_properties=lazy(match properties with
@@ -919,7 +962,10 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
            property.id,`Bool(P.holds_initial_from_domain ~check model property.formula)) in
        Some (verdicts,`List(List.rev !strategies))
      | _->None in
-   let reached,early=match backward_verdicts with
+   let reached,early=if ltl_on_the_fly then begin
+     progress "solve" (Some "ltl_product_on_the_fly");
+     Some(S.domain model),None
+   end else match backward_verdicts with
    | Some (verdicts,strategies)->None,Some (`Verdicts(verdicts,Some(`Assoc[
        "kind",`String "property-directed-backward-fixpoints";
        "properties",`Int(List.length verdicts);"strategies",strategies])))
@@ -991,7 +1037,8 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let checkpoint=Progress.create ~filename:"ltl-profile.json" ~started:start () in
        Some(fun details->checkpoint ~details "properties" (Some "ltl"))
        else None in
-     let verdicts,diagnostics=Temporal.solve ~check ~progress:ltl_progress ?profile model reached path in
+     let verdicts,diagnostics=Temporal.solve ~check ~progress:ltl_progress ?profile ?population
+       ~on_the_fly:ltl_on_the_fly model reached path in
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
@@ -1003,13 +1050,16 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
    let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
    let count_start=Unix.gettimeofday() in
-   let weighted_count=Option.map(fun quotient->
+   let weighted_count=Option.bind population (fun quotient->
+     if not quotient.Population.countable then None else Some(
      let module Count=Population.Count(B) in
      let coordinate place n=S.token_value model place (Z.of_int n) in
      Count.create ~check quotient ~coordinate
-       ~count:(fun set->Z.of_string(B.count_exact (S.vars model) set))
-   )population in
-   let states,nodes,deadlocks,counting,counted=match reached with
+       ~count:(fun set->Z.of_string(B.count_exact (S.vars model) set)))
+   ) in
+   let reached_for_count=if ltl_on_the_fly || Option.fold ~none:false ~some:(fun q->not q.Population.countable)population
+     then None else reached in
+   let states,nodes,deadlocks,counting,counted=match reached_for_count with
      | None->`Null,`Null,`Null,`Null,count_start
      | Some reached->
        progress "count_exact"(Some "states_and_nodes");
@@ -1044,7 +1094,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
    check();let finished=Unix.gettimeofday() in
    let proof=match early with Some (`Verdicts(_,Some proof))->["proof",proof] | _->[] in
    with_history (`Assoc(selection @ proof @ ["implementation",`String(Config.backend_name backend);"states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
-     "reachability_complete",`Bool(Option.is_some reached);
+     "reachability_complete",`Bool(Option.is_some reached && not ltl_on_the_fly);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
      "converter_lock_sha256",(if Sys.file_exists "data_mcc/converters.json" then `String(Hash.sha "data_mcc/converters.json") else `Null);
@@ -1055,7 +1105,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      "reduction",(match S.reduction model with None->`Null | Some r->
        Reduction.to_json ~required:(Z.of_int (S.required_variables model)) ~capacity:(Config.variable_capacity backend) net r);
      "nodes",nodes;
-     "nodes_source",(if Option.is_some reached then `String(if native && Option.is_none population then "count_exact" else "count_nodes") else `Null);
+     "nodes_source",(if Option.is_some reached && not ltl_on_the_fly then `String(if native && Option.is_none population then "count_exact" else "count_nodes") else `Null);
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.node_seconds model)+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]))
@@ -1071,14 +1121,13 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        | Auto_strategy.Symbolic_plan(_,plan,_) | Auto_strategy.Symmetric_plan(_,plan,_,_,_,_)->
          Symbolic.required_variables plan
        | _->Z.zero in
-     if Z.gt selected_variables (Z.of_int 10_000) then failwith "too many variables";
      let selection=if config.auto_strat then begin
          let choice=Auto_strategy.describe_selection ~net ?properties selected in
          strategy_history:=choice::!strategy_history;
          persist "auto-strategy-history.json" (strategy_history_json());
          ["auto_strategy",choice]
        end else [] in
-     let live_variables=if Z.sign selected_variables>0 then
+     let live_variables=if Z.sign selected_variables>0 && Z.fits_int selected_variables then
        ["variables",`Int(Z.to_int selected_variables)] else [] in
      let report ?(details=[]) phase step=progress ~details:(selection @ live_variables @ details) phase step in
      if config.auto_strat then report "prepare" (Some "strategy_selected");
@@ -1096,6 +1145,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
          "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(started-.parsed);
            "solve",`Float 0.;"properties",`Float(Unix.gettimeofday()-.started);"count_exact",`Float 0.]]))
      | Auto_strategy.Combinatorial(_,ring) ->
+       multispace_fallback "combinatorial_strategy_selected";
        let counting=Unix.gettimeofday() in
        report "count_exact" (Some "paired_transfer_ring");
        let states,deadlocks=Paired_transfer_ring.count ~check ring in
@@ -1112,15 +1162,43 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let population=match selected with
          | Auto_strategy.Symmetric_plan(_,_,_,_,_,population)->population
          | _->None in
-       let backend=Config.backend (Symbolic.required_variables plan) in
-       try solve profile ~selection ~progress:report ~population backend plan with
+       let global_backend=lazy(Config.backend (Symbolic.required_variables plan)) in
+       let global () =
+         if Z.gt selected_variables (Z.of_int 10_000) then failwith "too many variables";
+         solve profile ~selection ~progress:report ~population (Lazy.force global_backend) plan in
+       let run () =
+         if config.exam<>"StateSpace" || config.multispace="off" then global ()
+         else if Option.is_some population || Option.is_some generic_formula then begin
+           multispace_fallback "requires_original_pt_markings";
+           global ()
+         end else begin
+           report "prepare" (Some "multispace_certification");
+           match Multispace.prepare ~check net {profile with multispace=config.multispace} plan with
+           | Error info->report_multispace info;global ()
+           | Ok multispace->
+             let variables=Multispace.required_variables multispace in
+             let backend=Config.backend (Z.of_int variables) in
+             let details=Multispace.diagnostics multispace in
+             report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_two_modes"] @ details));
+             let local_progress ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
+             match (try Ok (solve profile ~selection ~progress:local_progress ~population ~multispace backend plan)
+                    with Error(Bound_exceeded,_) -> Error "local_domain_exceeded"
+                       | Error(Out_of_memory,_) | Out_of_memory -> Error "local_memory_limit") with
+             | Ok result->result
+             | Error reason->
+               report_multispace (`Assoc(["enabled",`Bool false;"reason",`String reason] @ details));
+               Gc.full_major();
+               if backend=Config.C68mt then Robdds.C68MT.collect();
+               global ()
+         end in
+       try run () with
        | Bound.Overflow _ when Option.is_some population->
          Gc.full_major();Robdds.C68MT.collect();
          attempt ~allow_population:false floors
        | Bound.Overflow witness->
          let next=expand_bounds profile (Option.value ~default:(initial_floors net config) floors) witness in
          Gc.full_major();Gc.full_major();
-         if backend=Config.C68mt then Robdds.C68MT.collect();
+         if Lazy.force global_backend=Config.C68mt then Robdds.C68MT.collect();
          attempt(Some next)
    in
    (try attempt None with

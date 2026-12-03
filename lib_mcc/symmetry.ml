@@ -5,6 +5,7 @@ type family = { members : int array array; local : bool }
 type graph = {
   net : Petri.t;
   observed : bool array;
+  transition_labels : int array;
   edges : (bool * Z.t * int) list array;
   colors : int array;
 }
@@ -17,7 +18,7 @@ let intern table key =
     Hashtbl.add table key color;
     color
 
-let graph ~check ?(refine_colors=true) ~observed (net:Petri.t) =
+let graph ~check ?(refine_colors=true) ?transition_labels ~observed (net:Petri.t) =
   let places=Array.length net.places in
   let size=places+Array.length net.transitions in
   let edges=Array.make size [] in
@@ -31,9 +32,13 @@ let graph ~check ?(refine_colors=true) ~observed (net:Petri.t) =
     List.iter (add false) tr.post
   )net.transitions;
   let initial=Hashtbl.create 16 in
+  let labels=Option.value ~default:(Array.make(Array.length net.transitions) "") transition_labels in
+  if Array.length labels<>Array.length net.transitions then invalid_arg "Symmetry.graph: transition label length mismatch";
+  let label_ids=Hashtbl.create 16 in
+  let transition_labels=Array.map(fun label->intern label_ids label)labels in
   let colors=Array.init size (fun i->
-    if i>=places then intern initial None
-    else intern initial (Some(net.places.(i).initial,if observed.(i) then i else -1))) in
+    if i>=places then intern initial (`Transition transition_labels.(i-places))
+    else intern initial (`Place(net.places.(i).initial,if observed.(i) then i else -1))) in
   let rec refine rounds previous colors =
     if rounds=0 then colors else
     let keys=Hashtbl.create previous in
@@ -45,7 +50,7 @@ let graph ~check ?(refine_colors=true) ~observed (net:Petri.t) =
     let count=Hashtbl.length keys in
     if count=previous then refined else refine (rounds-1) count refined in
   let colors=if refine_colors then refine 6 (Hashtbl.length initial) colors else colors in
-  {net;observed;edges;colors}
+  {net;observed;transition_labels;edges;colors}
 
 let incidence map (tr:Petri.transition) =
   let arcs xs=List.map(fun (p,w)->map p,w)xs |> List.sort compare in
@@ -105,18 +110,19 @@ let local_families ~check g =
   |> List.sort(fun a b->compare a.members.(0) b.members.(0))
 
 module Incidence_counts = Hashtbl.Make(struct
-  type t = Petri.Arcs.arcs * Petri.Arcs.arcs
+  type t = int * Petri.Arcs.arcs * Petri.Arcs.arcs
   let equal = (=)
-  let hash (pre,post) =
+  let hash (label,pre,post) =
     let add h (place,weight)=(h*65599+place)*31+Z.hash weight in
-    List.fold_left add (List.fold_left add 17 pre * 37) post
+    List.fold_left add (List.fold_left add (17+label) pre * 37) post
 end)
 
-let incidence_counts ~check (net:Petri.t) =
+let incidence_counts ~check ?transition_labels (net:Petri.t) =
+  let labels=Option.value ~default:(Array.make(Array.length net.transitions) 0) transition_labels in
   let table=Incidence_counts.create (Array.length net.transitions) in
-  Array.iter(fun tr->
+  Array.iteri(fun i tr->
     check();
-    let key=tr.Petri.pre,tr.post in
+    let key=labels.(i),tr.Petri.pre,tr.post in
     let count=Option.value ~default:0(Incidence_counts.find_opt table key) in
     Incidence_counts.replace table key (count+1)
   )net.transitions;
@@ -142,8 +148,9 @@ let verifies ~check g counts permutation =
     Seq.for_all(fun t->
       check();
       let tr=g.net.transitions.(t) in
-      Incidence_counts.find_opt counts (tr.pre,tr.post)
-      = Incidence_counts.find_opt counts (incidence (Array.get permutation) tr)
+      let pre,post=incidence (Array.get permutation) tr in
+      Incidence_counts.find_opt counts (g.transition_labels.(t),tr.pre,tr.post)
+      = Incidence_counts.find_opt counts (g.transition_labels.(t),pre,post)
     )(Hashtbl.to_seq_keys affected)
   end
 
@@ -185,7 +192,7 @@ let coupled_families ~check g =
     |> Seq.filter(fun xs->List.length xs>=2)
     |> List.of_seq
     |> List.sort_uniq (fun a b->compare (List.length b,a) (List.length a,b)) in
-  let counts=lazy(incidence_counts ~check net) in
+  let counts=lazy(incidence_counts ~check ~transition_labels:g.transition_labels net) in
   let proposal labels =
     let roles=Array.map(fun (literals,_)->Array.map ((=) labels)(Hashtbl.find templates literals))parts in
     let attempts=ref (2*List.length labels+16) in
@@ -229,8 +236,8 @@ let coupled_families ~check g =
   List.find_map(fun labels->match proposal labels with []->None | families->Some families)
     (List.filteri(fun i _->i<3)proposals) |> Option.value ~default:[]
 
-let detect ~check ~observed net =
-  let g=graph ~check ~observed net in
+let detect ~check ?transition_labels ~observed net =
+  let g=graph ~check ?transition_labels ~observed net in
   match local_families ~check g with
   | []->coupled_families ~check g
   | families->families
@@ -238,8 +245,8 @@ let detect ~check ~observed net =
 (* Numeric process indices give cheap automorphism candidates. For callers
    whose full refinement graph exceeds its budget, validate those candidates
    directly against initial markings and transition incidence. *)
-let detect_coupled ~check ~observed net =
-  let g=graph ~check ~refine_colors:false ~observed net in
+let detect_coupled ~check ?transition_labels ~observed net =
+  let g=graph ~check ~refine_colors:false ?transition_labels ~observed net in
   coupled_families ~check g
 
 (* Verify color-derived population candidates without building the global
@@ -272,8 +279,8 @@ let verify_population_families ~check (net:Petri.t) families =
       Hashtbl.fold(fun t _ ok->
           check();
           ok && let tr=net.transitions.(t) in
-          Incidence_counts.find_opt counts (tr.pre,tr.post)=
-          Incidence_counts.find_opt counts (arcs tr.pre,arcs tr.post)
+          Incidence_counts.find_opt counts (0,tr.pre,tr.post)=
+          Incidence_counts.find_opt counts (0,arcs tr.pre,arcs tr.post)
         )affected true
     end in
   List.filter(fun family->

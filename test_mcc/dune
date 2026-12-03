@@ -28,3 +28,8 @@
        ../data_mcc/converters.json)
  (action (run python3 %{dep:test_pipeline.py} ../scripts
    %{dep:../bin/mcc.exe} %{dep:../data_mcc/fixtures/cycle.pnml})))
+
+(test
+ (name test_multispace)
+ (modules test_multispace)
+ (libraries lib_mcc robdds zarith yojson))

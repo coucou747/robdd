@@ -13,6 +13,9 @@ val legacy_groups : legacy_layout -> int array list
 (** Replace the order of the same legacy groups. *)
 val with_legacy_group_order : legacy_layout -> int array list -> legacy_layout
 
+(** Binary layout with explicit per-place bounds and PNML ordering. *)
+val bounded_binary : Z.t array -> legacy_layout
+
 val prepare_legacy :
   ?check:(unit -> unit) -> ?floor_bounds:Z.t array ->
   Petri.t -> Config.t -> legacy_layout
@@ -136,6 +139,9 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val deadlocks : ?check:(unit -> unit) -> model -> B.t -> B.t
   val decode : model -> (int -> bool) -> Z.t array
   val marking : model -> Z.t array -> B.t
+
+  (** Replace the initial marking with a set of valid seeds. *)
+  val with_initial : model -> B.t -> model
 
   (** With [allow_incomplete], return [None] if the supplied set omits the
       intermediate states needed to reconstruct a path. *)

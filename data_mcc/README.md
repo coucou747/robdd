@@ -1449,6 +1449,16 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
   --memory 16GiB --timeout 30
 ```
 
+Pour `StateSpace`, `--multispace auto` essaie deux encodages binaires locaux lorsque
+le réseau P/T possède une paire de places de contrôle exclusives, un passage
+irréversible et des bornes certifiées pour les places stockées. Il exécute
+une fermeture BFS par mode. Le résultat
+JSON indique le choix sous `result.multispace`, avec les largeurs locales,
+le budget de variables du transfert et, le cas échéant, le motif de repli.
+`--multispace off` permet de comparer avec le solveur habituel.
+`--multispace force` passe outre l’estimation de coût, sous réserve de
+certificats valides et de deux encodages locaux plus étroits.
+
 ### Rejouer le profil NUPN à masque fixe
 
 Soumettre un essai du panel au service avec le profil NUPN à masque fixe.
