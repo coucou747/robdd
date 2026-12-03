@@ -72,6 +72,8 @@
     .panel-actions { display: flex; gap: .5rem; }
     #case-list { list-style: none; padding: 0; margin: .75rem 0; }
     #case-list li + li { border-top: 1px solid #34404b; }
+    #case-list.recent-tests li { border-left: .22rem solid var(--status, #91a2b2); padding-left: .55rem; }
+    .recent-test-status { display: inline-block; color: var(--status, #91a2b2) !important; font-weight: 600; }
     .case-button { width: 100%; text-align: left; padding: .7rem .25rem; border: 0; border-radius: 0; background: transparent; }
     .case-button strong, .case-button span { display: block; overflow-wrap: anywhere; }
     .case-button span { color: var(--muted); font-size: .85rem; margin-top: .2rem; }
@@ -150,9 +152,9 @@
     </section>
     <p id="error" role="status" hidden>Actualisation indisponible. Nouvelle tentative dans quelques secondes.</p>
   </main>
-  <aside id="detail-panel" aria-live="polite" hidden>
+  <aside id="detail-panel" aria-live="polite">
     <div id="case-browser">
-      <div class="panel-heading"><h2 id="case-list-title">Problèmes</h2><button id="close-panel" type="button" aria-label="Fermer">Fermer</button></div>
+      <div class="panel-heading"><h2 id="case-list-title">20 derniers essais</h2><button id="close-panel" type="button" aria-label="Fermer">Fermer</button></div>
       <p id="case-list-status" class="empty"></p>
       <ul id="case-list"></ul>
       <button id="load-more" type="button" hidden>Charger plus</button>
@@ -178,6 +180,7 @@
     let activeOutcome = null;
     let caseOffset = 0;
     let caseTotal = 0;
+    let showingRecentTests = true;
     const restart = document.querySelector('#restart');
     restart.addEventListener('click', async () => {
       restart.disabled = true;
@@ -208,6 +211,8 @@
     document.addEventListener('keydown', event => { if (event.key === 'Escape') closePanel(); });
 
     async function openCases(outcome) {
+      showingRecentTests = false;
+      caseList.classList.remove('recent-tests');
       activeOutcome = outcome;
       caseOffset = 0;
       caseTotal = 0;
@@ -249,6 +254,51 @@
       }
     }
     document.querySelector('#load-more').addEventListener('click', loadCases);
+
+    const jobStatus = job => {
+      if (job.state === 'running') return {key: 'not-tested', label: 'En cours'};
+      if (job.state === 'queued') return {key: 'not-tested', label: 'En attente'};
+      const outcome = job.result?.outcome;
+      return statuses.includes(outcome) ? {key: outcome, label: outcomeLabels[outcome]} : {key: 'not-tested', label: 'Terminé'};
+    };
+
+    async function loadRecentTests(open = false) {
+      showingRecentTests = true;
+      activeOutcome = null;
+      caseList.classList.add('recent-tests');
+      document.querySelector('#case-list-title').textContent = '20 derniers essais';
+      if (open) {
+        document.querySelector('#case-list-status').textContent = 'Chargement…';
+        document.querySelector('#load-more').hidden = true;
+        showPanel();
+      }
+      try {
+        const response = await fetch('/api/v1/tests?limit=20&offset=0', {signal: AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error(response.status);
+        const page = await response.json();
+        caseList.replaceChildren();
+        for (const job of page.jobs) {
+          const item = document.createElement('li');
+          const status = jobStatus(job);
+          item.className = status.key;
+          const button = document.createElement('button');
+          button.className = 'case-button';
+          const name = document.createElement('strong');
+          name.textContent = `${job.instance} · ${job.exam}`;
+          const details = document.createElement('span');
+          const launched = job.queued_at ? new Date(job.queued_at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}) : 'heure inconnue';
+          details.className = 'recent-test-status';
+          details.textContent = `${status.label} · lancé le ${launched}`;
+          button.append(name, details);
+          button.addEventListener('click', () => openCase({instance: job.instance, exam: job.exam, outcome: job.result?.outcome || 'not-tested', latest_job_id: job.id}));
+          item.append(button);
+          caseList.append(item);
+        }
+        document.querySelector('#case-list-status').textContent = page.total ? `Affichage des ${format.format(page.jobs.length)} essais les plus récents` : 'Aucun essai lancé.';
+      } catch {
+        document.querySelector('#case-list-status').textContent = 'Impossible de charger les essais récents.';
+      }
+    }
 
     function addSummary(label, value) {
       if (value === null || value === undefined || value === '') return;
@@ -651,6 +701,7 @@
         }
         await renderJobs('running', running);
         await renderJobs('queued', queued);
+        if (showingRecentTests && !panel.hidden && viewer.hidden) await loadRecentTests();
         error.hidden = true;
       } catch {
         error.hidden = false;
@@ -658,6 +709,7 @@
         setTimeout(refresh, 5000);
       }
     }
+    loadRecentTests(true);
     refresh();
   </script>
 </body>
