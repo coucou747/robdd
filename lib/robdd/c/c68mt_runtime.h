@@ -180,14 +180,14 @@ static inline void mt_metric_add(enum mt_metric metric,uint64_t amount) {
 }
 static mt_bdd mt_table(uint64_t bits) { return robdd_of_table(bits); }
 /* Bits 0, 2 and 4 select the adjacent pairs within the six-variable table. */
-static uint64_t mt_swap_table_pairs(uint64_t bits,unsigned pairs) {
-  const uint64_t masks[3]={UINT64_C(0x2222222222222222),
-    UINT64_C(0x00f000f000f000f0),UINT64_C(0x00000000ffff0000)};
-  const unsigned shifts[3]={1,4,16};
-  for(unsigned i=0;i<3;i++) if(pairs&(1u<<(2*i))) {
-    uint64_t m=masks[i]; unsigned d=shifts[i];
-    bits=(bits&~(m|(m<<d)))|((bits&m)<<d)|((bits>>d)&m);
-  }
+static inline uint64_t mt_swap_table_pair(uint64_t bits,uint64_t mask,unsigned shift) {
+  uint64_t changed=(bits^(bits>>shift))&mask;
+  return bits^changed^(changed<<shift);
+}
+static inline uint64_t mt_swap_table_pairs(uint64_t bits,unsigned pairs) {
+  if(pairs&1) bits=mt_swap_table_pair(bits,UINT64_C(0x2222222222222222),1);
+  if(pairs&4) bits=mt_swap_table_pair(bits,UINT64_C(0x00f000f000f000f0),4);
+  if(pairs&16) bits=mt_swap_table_pair(bits,UINT64_C(0x00000000ffff0000),16);
   return bits;
 }
 static mt_bdd mt_not(mt_bdd a) { return not(a); }
@@ -702,16 +702,20 @@ static void mt_cache_context_prepare(unsigned op,const struct mt_context *ctx) {
 }
 static int mt_selected(struct mt_context *c,unsigned var) { return (c->vars[var/64]>>(var%64))&1; }
 static int mt_flip_selected(const struct mt_context *c,unsigned var) { return (c->flip[var/64]>>(var%64))&1; }
-static void mt_context_init(struct mt_context *c,const int *vars,size_t n) {
+static void mt_context_init_below(struct mt_context *c,const int *vars,size_t n,unsigned top) {
   memset(c,0,sizeof(*c)); atomic_init(&c->tasks,0); atomic_init(&c->failed,0);
   atomic_init(&c->remaining,0);
+  if(!n) return;
   for(size_t i=0;i<n;i++) if(vars[i]>=0 && vars[i]<=255) c->vars[vars[i]/64]|=UINT64_C(1)<<(vars[i]%64);
-  unsigned any=0; for(unsigned i=0;i<256;i++) { any|=mt_selected(c,i); c->below[i]=any; }
+  unsigned any=0; for(unsigned i=0;i<=top;i++) { any|=mt_selected(c,i); c->below[i]=any; }
 }
-static void mt_context_flip(struct mt_context *c,const uint64_t *flip) {
+static void mt_context_init(struct mt_context *c,const int *vars,size_t n) {
+  mt_context_init_below(c,vars,n,255);
+}
+static void mt_context_flip_below(struct mt_context *c,const uint64_t *flip,unsigned top) {
   if(!flip) return;
   memcpy(c->flip,flip,sizeof(c->flip));
-  unsigned any=0; for(unsigned i=0;i<256;i++) { any|=mt_flip_selected(c,i); c->below[i]|=any; }
+  unsigned any=0; for(unsigned i=0;i<=top;i++) { any|=mt_flip_selected(c,i); c->below[i]|=any; }
 }
 static mt_bdd mt_apply(mt_bdd,mt_bdd,unsigned,struct mt_context *,unsigned);
 static mt_bdd mt_multi(const void *const *,size_t,struct mt_context *,unsigned);

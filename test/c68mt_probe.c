@@ -1186,9 +1186,10 @@ static struct cache_totals_mt cache_totals_mt(unsigned op) {
 static void test_cache_context_mt(void) {
   backend_68mt_collect(); mt_enter(); struct mt_context ctx; mt_context_init(&ctx,NULL,0);
   mt_bdd truth=mt_table(UINT64_MAX),zero=mt_table(0);
-  mt_bdd x=mt_make(6,truth,zero,&ctx),y=mt_make(7,truth,zero,&ctx);
-  mt_bdd a=mt_make(7,x,zero,&ctx); assert(!atomic_load(&ctx.failed)); mt_leave();
-  int first[]={0,6},same[]={6,0,6},second[]={7};
+  /* The mixed operand must reach the cache boundary to test its lifetime. */
+  mt_bdd x=mt_make(6,truth,zero,&ctx),y=mt_make(10,truth,zero,&ctx);
+  mt_bdd a=mt_make(10,x,zero,&ctx); assert(!atomic_load(&ctx.failed)); mt_leave();
+  int first[]={0,6},same[]={6,0,6},second[]={10};
   void *result=mt_exists_native(&a,&truth,first,2); assert(result && mt_eq(*(mt_bdd *)result,y));
   mt_destroy(result);
   /* Populate old as well as recent: a context switch must drop both. */
@@ -1202,6 +1203,9 @@ static void test_cache_context_mt(void) {
   void *flipped=mt_flip_native(&a,first,2); assert(flipped);
   struct cache_totals_mt before=cache_totals_mt(1),flip_before=cache_totals_mt(2);
   assert(before.entries>1 && flip_before.entries);
+  mt_bdd leaf=mt_table(UINT64_C(0x5555555555555555));
+  result=mt_exists_native(&leaf,&truth,second,1); assert(result && mt_eq(*(mt_bdd *)result,leaf));
+  mt_destroy(result);
   result=mt_exists_native(&a,&truth,same,3); assert(result && mt_eq(*(mt_bdd *)result,y)); mt_destroy(result);
   struct cache_totals_mt warm=cache_totals_mt(1);
   assert(warm.entries==before.entries && warm.evictions==before.evictions && warm.hits>before.hits);
@@ -1220,8 +1224,8 @@ static void test_cache_context_mt(void) {
   mt_destroy(flipped_same); struct cache_totals_mt flip_warm=cache_totals_mt(2);
   assert(flip_warm.entries==flip_before.entries && flip_warm.evictions==flip_before.evictions && flip_warm.hits>flip_before.hits);
   void *flipped_other=mt_flip_native(&a,second,1); assert(flipped_other);
-  for(uint64_t bits=0;bits<256;bits++)
-    assert(evaluate_mt(*(mt_bdd *)flipped_other,bits)==evaluate_mt(a,bits^(UINT64_C(1)<<7)));
+  for(uint64_t bits=0;bits<2048;bits++)
+    assert(evaluate_mt(*(mt_bdd *)flipped_other,bits)==evaluate_mt(a,bits^(UINT64_C(1)<<10)));
   assert(cache_totals_mt(2).evictions>=flip_warm.evictions+flip_warm.entries);
   assert(cache_totals_mt(1).entries==before.entries && cache_totals_mt(1).evictions==before.evictions);
   mt_destroy(flipped_other); mt_destroy(flipped);

@@ -224,6 +224,11 @@
  (libraries robdds))
 
 (test
+ (name test_robdd_low)
+ (libraries robdds)
+ (action (progn (run %{test} 1) (run %{test} 4))))
+
+(test
  (name test_c68mt_internal)
  (foreign_stubs
   (language c)

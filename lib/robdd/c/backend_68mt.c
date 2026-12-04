@@ -88,16 +88,36 @@ static mt_bdd mt_run(struct mt_task *t) {
   mt_run_tasks(t,1); atomic_fetch_add(&mt.operations,1); return t->result;
 }
 struct mt_job { struct mt_context ctx; struct mt_task task; };
+static inline int mt_table_operands(const void *a,const void *b) {
+  return ((const mt_bdd *)a)->i==table && ((const mt_bdd *)b)->i==table;
+}
+/* No task or context cache can be touched by two immediate operands. */
+static void *mt_binary_tables(const void *a,const void *b,unsigned mask,unsigned moves,int disjunction) {
+  mt_enter();
+  uint64_t left=((const mt_bdd *)a)->r.table,right=((const mt_bdd *)b)->r.table;
+  uint64_t bits=disjunction ? left|right : project_table68(left&right,mask,moves);
+  mt_metric_add(MT_PREFLIGHT_CALLS,1);
+  atomic_fetch_add(&mt.operations,1);
+  void *result=mt_box(mt_table(bits));
+  mt_leave(); return result;
+}
+static unsigned mt_low_mask(const int *vars,size_t n) {
+  unsigned mask=0;
+  for(size_t i=0;i<n;i++) if((unsigned)vars[i]<6) mask|=1u<<vars[i];
+  return mask;
+}
 static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t n,
                               int op,unsigned work,const uint64_t *flip) {
   mt_enter();
   mt_bdd left=*(const mt_bdd *)a,right=*(const mt_bdd *)b;
   if(op==2) { left=mt_not(left); right=mt_not(right); }
   unsigned va=left.i==binary ? robdd_var(left.r.binary) : 5, vb=right.i==binary ? robdd_var(right.r.binary) : 5;
-  struct mt_context ctx; mt_context_init(&ctx,vars,n);
-  mt_context_flip(&ctx,flip);
+  unsigned top=va>vb ? va:vb;
+  struct mt_context ctx; mt_context_init_below(&ctx,vars,n,top);
+  mt_context_flip_below(&ctx,flip,top);
   ctx.limited=work!=0; atomic_store(&ctx.remaining,work);
-  if(op==MT_CACHE_EXISTS || op==MT_CACHE_EXISTS_FLIP) mt_cache_context_prepare(op,&ctx);
+  if((op==MT_CACHE_EXISTS || op==MT_CACHE_EXISTS_FLIP) && mt_cache_binary_pair(left,right))
+    mt_cache_context_prepare(op,&ctx);
   unsigned actual_op=op==2 ? 0 : (unsigned)op;
   struct mt_key key; mt_bdd out; int failed;
   if(mt_apply_ready(left,right,&actual_op,&ctx,&key,&out)) {
@@ -108,8 +128,8 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
   } else {
     struct mt_job *job=mt_alloc(sizeof(*job));
     if(!job) { mt_leave(); return NULL; }
-    mt_context_init(&job->ctx,vars,n);
-    mt_context_flip(&job->ctx,flip);
+    mt_context_init_below(&job->ctx,vars,n,top);
+    mt_context_flip_below(&job->ctx,flip,top);
     job->ctx.limited=work!=0; atomic_store(&job->ctx.remaining,work);
     job->task=(struct mt_task){.a=left,.b=right,.op=actual_op,.ctx=&job->ctx};
     out=mt_run(&job->task); failed=atomic_load(&job->ctx.failed); mt_free(job);
@@ -119,10 +139,21 @@ static void *mt_binary_native(const void *a,const void *b,const int *vars,size_t
   if(!failed) boxed=mt_box(out); else mt_unpin(out);
   mt_leave(); return boxed;
 }
-static void *mt_and_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,0,0,NULL); }
-static void *mt_or_native(const void *a,const void *b) { return mt_binary_native(a,b,NULL,0,2,0,NULL); }
+static void *mt_and_native(const void *a,const void *b) {
+  if(mt_table_operands(a,b)) return mt_binary_tables(a,b,0,0,0);
+  return mt_binary_native(a,b,NULL,0,0,0,NULL);
+}
+static void *mt_or_native(const void *a,const void *b) {
+  if(mt_table_operands(a,b)) return mt_binary_tables(a,b,0,0,1);
+  return mt_binary_native(a,b,NULL,0,2,0,NULL);
+}
 void *backend_68mt_bounded_exists(const void *a,const void *b,const int *vars,size_t n,unsigned work) {
+  if(mt_table_operands(a,b)) return mt_binary_tables(a,b,mt_low_mask(vars,n),0,0);
   if(work && !n) return mt_binary_native(a,b,NULL,0,0,work,NULL);
+  /* Splitting a mixed pair preserves its table operand and cannot raise the
+     other operand's root. The recursion cannot touch this context cache. */
+  if(!mt_cache_binary_pair(*(const mt_bdd *)a,*(const mt_bdd *)b))
+    return mt_binary_native(a,b,vars,n,MT_CACHE_EXISTS,work,NULL);
   /* One external AndExists at a time; its workers never take this lock.
      Waiting outside mt_enter also keeps blocked callers out of the GC world. */
   pthread_mutex_lock(&mt.cache_context[0].entry_lock);
@@ -131,6 +162,9 @@ void *backend_68mt_bounded_exists(const void *a,const void *b,const int *vars,si
 }
 void *backend_68mt_exists_flip(const void *a,const void *b,const int *vars,size_t n,
                                const uint64_t *flip) {
+  if(mt_table_operands(a,b)) return mt_binary_tables(a,b,mt_low_mask(vars,n),flip ? (unsigned)flip[0]:0,0);
+  if(!mt_cache_binary_pair(*(const mt_bdd *)a,*(const mt_bdd *)b))
+    return mt_binary_native(a,b,vars,n,MT_CACHE_EXISTS_FLIP,0,flip);
   struct mt_cache_context *context=&mt.cache_context[MT_CACHE_EXISTS_FLIP-1];
   pthread_mutex_lock(&context->entry_lock);
   void *out=mt_binary_native(a,b,vars,n,MT_CACHE_EXISTS_FLIP,0,flip);

@@ -8,6 +8,11 @@
  (modules worker)
  (libraries robdds chess))
 
+(executable
+ (name robdd_low_worker)
+ (modules robdd_low_worker)
+ (libraries robdds))
+
 (rule
  (alias benchmark-queens)
  (locks benchmark-chess)

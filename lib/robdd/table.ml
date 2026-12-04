@@ -116,6 +116,16 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
   let assertfalse v = not' (asserttrue v)
   let assertvar v value = if value then asserttrue v else assertfalse v
 
+  let[@inline always] memo_pair cache a b compute =
+    match a,b with
+    | Leaf _,Leaf _ -> compute ()
+    | Leaf _,Edge (n,_) | Edge (n,_),Leaf _ when n.index<10 -> compute ()
+    | _ ->
+      let cache=Lazy.force cache and key=a,b in
+      match Binary.find_opt cache key with
+      | Some result -> result
+      | None -> let result=compute () in Binary.add cache key result;result
+
   let rec conjunction cache a b =
     match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logand x y)
@@ -123,15 +133,10 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
     | Leaf (-1L),other | other,Leaf (-1L) -> other
     | Edge (x,xn),Edge (y,yn) when x==y -> if xn=yn then a else f
     | _ ->
-      let key=a,b in
-      match Binary.find_opt cache key with
-      | Some result -> result
-      | None ->
+      memo_pair cache a b (fun ()->
         let idx=max (top a) (top b) in
         let variable,ah,al,bh,bl=split idx a b in
-        let result=make idx variable (conjunction cache ah bh) (conjunction cache al bl) in
-        Binary.add cache key result;
-        result
+        make idx variable (conjunction cache ah bh) (conjunction cache al bl))
   and split idx a b =
     match a,b with
     | Edge (x,xn),Edge (y,yn) when x.index=idx && y.index=idx ->
@@ -144,8 +149,10 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
 
   let (&&&) a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logand x y)
-    | _ -> conjunction (Binary.create 16) a b
-  let union cache a b = match weak_or_get a b with
+    | _ -> conjunction (lazy (Binary.create 16)) a b
+  let union cache a b = match a,b with
+    | Leaf x,Leaf y -> Leaf (Int64.logor x y)
+    | _ -> match weak_or_get a b with
     | Some value -> value
     | None ->
       let value=not' (conjunction cache (not' a) (not' b)) in
@@ -153,7 +160,7 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
       value
   let (|||) a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logor x y)
-    | _ -> union (Binary.create 16) a b
+    | _ -> union (lazy (Binary.create 16)) a b
   let fold operation = function
     | [] -> invalid_arg "Table: empty Boolean operation"
     | first::rest -> List.fold_left operation first rest
@@ -299,13 +306,44 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
           end in
         {last;low= !low;selected}
       end
+  let low_mask vars =
+    VarsSet.fold (fun v mask->let i=index v in if i<6 then mask lor (1 lsl i) else mask) vars 0
+
+  let[@inline always] spread bits low shift =
+    let open Int64 in
+    let merged=logand (logor bits (shift_right_logical bits shift)) low in
+    logor merged (shift_left merged shift)
+
   let quantify_leaf mask bits =
-    let rec loop mask idx bits =
-      if mask=0 then bits else
-      let bits=if mask land 1=0 then bits else
-        let high,low=cofactors idx bits in Int64.logor high low in
-      loop (mask lsr 1) (idx+1) bits in
-    loop mask 0 bits
+    if mask=0 || bits=0L || bits=(-1L) then bits
+    else if mask=63 then -1L
+    else
+      let bits=if mask land 1<>0 then spread bits 0x5555555555555555L 1 else bits in
+      let bits=if mask land 2<>0 then spread bits 0x3333333333333333L 2 else bits in
+      let bits=if mask land 4<>0 then spread bits 0x0f0f0f0f0f0f0f0fL 4 else bits in
+      let bits=if mask land 8<>0 then spread bits 0x00ff00ff00ff00ffL 8 else bits in
+      let bits=if mask land 16<>0 then spread bits 0x0000ffff0000ffffL 16 else bits in
+      if mask land 32<>0 then spread bits 0x00000000ffffffffL 32 else bits
+
+  let leaf_moves mask variables =
+    VarsMap.fold (fun from into moves->
+      let source=index from in
+      if moves<0 || source>=6 then moves else
+      let target=index into in
+      if source=target || mask land (1 lsl source)<>0 then moves
+      else if target=(source lxor 1) && mask land (1 lsl target)<>0 then
+        moves lor (1 lsl (source land 6))
+      else -1) variables 0
+
+  let[@inline always] swap_pair bits low shift =
+    let open Int64 in
+    let changed=logand (logxor bits (shift_right_logical bits shift)) low in
+    logxor bits (logor changed (shift_left changed shift))
+
+  let permute_leaf moves bits =
+    let bits=if moves land 1<>0 then swap_pair bits 0x2222222222222222L 1 else bits in
+    let bits=if moves land 4<>0 then swap_pair bits 0x00f000f000f000f0L 4 else bits in
+    if moves land 16<>0 then swap_pair bits 0x00000000ffff0000L 16 else bits
 
   exception Rename_order
 
@@ -338,23 +376,20 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
     let mapping=not (VarsMap.is_empty variables) in
     let last_renamed=match VarsMap.min_binding_opt variables with
       | None -> -1 | Some (v,_) -> index v in
-    let cache=Binary.create 32 and boolean=Binary.create 16 and leaves=Unary.create 8 in
-    let remap_leaf value =
-      if not mapping then value else
-      match Unary.find_opt leaves value with
-      | Some result -> result
-      | None -> let result=rename variables value in Unary.add leaves value result;result in
+    let cache=lazy (Binary.create 32) and boolean=lazy (Binary.create 16)
+    and moves=lazy (leaf_moves mask.low variables) in
+    let remap_leaf bits =
+      if not mapping then Leaf bits else
+      let moves=Lazy.force moves in
+      if moves>=0 then Leaf (permute_leaf moves bits) else rename variables (Leaf bits) in
     let rec visit a b =
       match a,b with
-      | Leaf x,Leaf y -> remap_leaf (Leaf (quantify_leaf mask.low (Int64.logand x y)))
+      | Leaf x,Leaf y -> remap_leaf (quantify_leaf mask.low (Int64.logand x y))
       | Leaf 0L,_ | _,Leaf 0L -> f
       | Edge (x,xn),Edge (y,yn) when x==y && xn<>yn -> f
       | _ ->
         let idx=max (top a) (top b) in
-        let key=a,b in
-        match Binary.find_opt cache key with
-        | Some result -> result
-        | None ->
+        memo_pair cache a b (fun ()->
           let v,ah,al,bh,bl=split idx a b in
           let high=visit ah bh in
           let selected=idx<=mask.last && mask.selected idx in
@@ -366,14 +401,23 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
                 let target=if idx>last_renamed then v else Option.value ~default:v (VarsMap.find_opt v variables) in
                 ordered_make target high low
               else make idx v high low in
-          Binary.add cache key result;result in
+          result) in
     visit a b
 
   let and_exists vars a b =
-    if VarsSet.is_empty vars then a &&& b else project (make_mask vars) VarsMap.empty a b
+    if VarsSet.is_empty vars then a &&& b else
+    match a,b with
+    | Leaf x,Leaf y -> Leaf (quantify_leaf (low_mask vars) (Int64.logand x y))
+    | _ -> project (make_mask vars) VarsMap.empty a b
   let and_exists_flip vars map a b =
     if VarsMap.is_empty map then and_exists vars a b
-    else
+    else match a,b with
+    | Leaf x,Leaf y ->
+      let mask=low_mask vars in
+      let bits=quantify_leaf mask (Int64.logand x y) in
+      let moves=leaf_moves mask map in
+      if moves>=0 then Leaf (permute_leaf moves bits) else rename_variables map (Leaf bits)
+    | _ ->
       let mask=make_mask vars in
       try project mask map a b with Rename_order ->
         rename_variables map (project mask VarsMap.empty a b)
@@ -411,7 +455,7 @@ module Make (Var : Intf.IndexedVariable) : Intf.S with type var = Var.t = struct
       match VarsMap.find_opt into map with
       | Some back when Var.equal back from -> ()
       | _ -> invalid_arg "Table.swap_adjacent: non-reciprocal mapping") map;
-    let memo=Unary.create 16 and boolean=Binary.create 16 in
+    let memo=Unary.create 16 and boolean=lazy (Binary.create 16) in
     let rec visit value =
       match Unary.find_opt memo value with
       | Some result -> result
