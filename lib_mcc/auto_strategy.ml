@@ -26,6 +26,55 @@ let component_block_size ~check net (reduction:Reduction.t) (layout:Layout.t) =
      Use the largest component's original event count as the chunk limit. *)
   if !total>=16 && !largest<= !total - (!total+3)/4 then Some !largest else None
 
+(* A connected event graph can still have useful locality: transitions whose
+   highest encoded bit falls in the same band form a smaller closure step.
+   Estimate the work from the union of the encoded fields touched by each band.
+   This is deliberately conservative; block closure repeats bands to a global
+   fixpoint, so a modest estimated saving is not enough to switch strategies. *)
+let support_band_block_size ~check net config (reduction:Reduction.t) (layout:Layout.t) =
+  let transitions=Array.length net.Petri.transitions in
+  let groups=Reduction.groups reduction in
+  if transitions<16 || config.Config.group<1 || Array.length groups<2 then None else
+  let fields=Layout.groups_by_place (Array.length net.places) groups in
+  let place_support=Array.map(fun gi->if gi<0 || Z.sign layout.widths.(gi)=0 then [] else [gi])fields in
+  List.iter(fun (place,(expression:Petri_reduction.Equations.affine))->
+    place_support.(place)<-List.concat_map(fun (stored,_)->place_support.(stored))expression.terms
+  )(Reduction.equations reduction);
+  let dependency=Dependency.make ~net ~place_support ~place_variables:place_support in
+  let interleaved=if config.Config.order="bit-interleaved" then Some(Layout.bit_order layout) else None in
+  let frame=Layout.frame ?interleaved layout ~changed:[] in
+  let total=ref Z.zero in
+  Array.iter(fun width->total:=Z.add !total width)layout.widths;
+  if Z.equal !total Z.zero then None else
+  let bands=Hashtbl.create 16 in
+  Array.iteri(fun ti (_tr:Petri.transition)->
+    check();
+    if not (Reduction.disabled_transitions reduction).(ti)
+       && (Reduction.transition_representative reduction).(ti)=ti then begin
+      let support=(Dependency.transition dependency ti).support |> List.sort_uniq Int.compare in
+      if support<>[] then begin
+        let last=List.fold_left(fun bit group->
+          if group<0 || group>=Array.length groups then bit
+          else Array.fold_left(fun high variable->Z.max high (Z.of_int variable)) bit frame.Layout.source.(group)) Z.zero support in
+        let band=Z.div last (Z.of_int config.group) in
+        let scope=List.fold_left(fun bits group->
+          if group<0 || group>=Array.length groups then bits
+          else Z.add bits layout.widths.(group)) Z.zero support in
+        let count,scope_max=Option.value ~default:(0,Z.zero)(Hashtbl.find_opt bands band) in
+        Hashtbl.replace bands band (count+1,Z.max scope_max scope)
+      end
+    end)net.transitions;
+  let total_events=Hashtbl.fold(fun _ (count,_) n->n+count)bands 0 in
+  let largest=Hashtbl.fold(fun _ (count,_) n->max n count)bands 0 in
+  let local_work=Hashtbl.fold(fun _ (count,scope) work->
+    Z.add work (Z.mul (Z.of_int count) (Z.mul scope scope))) bands Z.zero in
+  let global_work=Z.mul (Z.of_int total_events) (Z.mul !total !total) in
+  (* At least three non-dominant bands and a 4x predicted reduction are
+     required. The latter leaves headroom for fixpoint-round overhead. *)
+  if Hashtbl.length bands>=3 && total_events>=16 && largest*4<=total_events*3
+     && Z.mul local_work (Z.of_int 4)<=global_work
+  then Some (Hashtbl.length bands) else None
+
 (* Profiles with measured results, before testing any symmetry-guided order. *)
 let prepare ~check ?progress ?floor_bounds net config =
   (* For large ReachabilityFireability nets, preserve transition-specific
@@ -86,11 +135,17 @@ let prepare ~check ?progress ?floor_bounds net config =
     let block_size=match plan with
       | Symbolic.Legacy _->None
       | Symbolic.Reduced(reduction,layout,_)->component_block_size ~check net reduction layout in
-    match (if factor_transition_relations then None else block_size) with
-    | None->profile,plan,reason
-    | Some group->
+    let support_bands=if factor_transition_relations then None else match plan with
+      | Symbolic.Legacy _->None
+      | Symbolic.Reduced(reduction,layout,_)->support_band_block_size ~check net profile reduction layout in
+    match ((if factor_transition_relations then None else block_size),support_bands) with
+    | None,None->profile,plan,reason
+    | Some group,_->
       {profile with strategy="block-closure";event_groups="component";group},
       plan,"independent_components"
+    | None,Some bands->
+      {profile with strategy="block-closure";event_groups="support"},
+      plan,Printf.sprintf "support_locality_%d_bands" bands
 
 let describe ?(details=[]) profile plan reason =
   let required=Symbolic.required_variables plan in
