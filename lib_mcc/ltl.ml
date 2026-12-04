@@ -100,21 +100,10 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    `Assoc["transition",(match firing with Some id->`String id | None->`Null);
           "automaton_source",`Int q;"automaton_target",`Int target] in
   let sampled_paths=lazy(
-   let net=(S.net model) in
-   if Array.length net.transitions>256 || Array.length net.places>256 then Seq.empty else
-   let random=Random.State.make [|1270|] in
-   let events=Array.to_list net.transitions in
-   let rec play remaining marking path =
-    check();
-    let enabled=List.filter(fun tr->Petri.enabled tr marking)events in
-    match enabled with
-    | [] -> Some(path,marking,S.marking model marking)
-    | _ when remaining=0 -> None
-    | _ ->
-      let tr=List.nth enabled (Random.State.int random (List.length enabled)) in
-      play (remaining-1) (Petri.fire tr marking) ((tr.id,S.marking model marking)::path) in
-   Seq.init 256 (fun _->play 64 (Petri.initial net) [])
-   |> Seq.filter_map Fun.id |> Seq.memoize) in
+   Explicit.sample_deadlocks ~check ~samples:256 ~steps:64 (S.net model)
+   |> Seq.map(fun (path,marking)->
+     List.map(fun (id,m)->id,S.marking model m)path,marking,S.marking model marking)
+   |> Seq.memoize) in
 
   let completed=ref [] in
   let verify ?event_ids ?(concrete_only=false) ?(publish=true) ?(check_run=check) query =

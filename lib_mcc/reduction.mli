@@ -23,6 +23,7 @@ val bounds : t -> Z.t array
 val counters : t -> counter array
 val certified : t -> bool array
 val invariant_bounds : t -> bool array
+val reachable_sums : t -> (int array * Z.t) list
 val initial_floor : t -> bool array
 val repeated_firing_floor : t -> bool array
 val transition_representative : t -> int array

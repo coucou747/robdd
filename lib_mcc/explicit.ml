@@ -26,6 +26,22 @@ let explore ?(check=(fun()->())) ?bounds ?certified_bounds ?on_bound_exceeded ~b
 let trace graph index =
   let rec loop i acc=match graph.parents.(i) with None->acc | Some(p,tr)->loop p (tr::acc) in loop index []
 
+let sample_deadlocks ~check ~samples ~steps net =
+  if Array.length net.Petri.transitions>256 || Array.length net.places>256 then Seq.empty else
+  let random=Random.State.make [|1270|] in
+  let events=Array.to_list net.transitions in
+  let rec play remaining marking path =
+    check();
+    let enabled=List.filter(fun tr->Petri.enabled tr marking)events in
+    match enabled with
+    | []->Some(path,marking)
+    | _ when remaining=0->None
+    | _->
+      let tr=List.nth enabled (Random.State.int random (List.length enabled)) in
+      play (remaining-1) (Petri.fire tr marking) ((tr.id,marking)::path) in
+  Seq.init samples (fun _->play steps (Petri.initial net) [])
+  |> Seq.filter_map Fun.id
+
 let upper_bound_witnesses ~check ~on_result net reduction queries =
   let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
   let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in

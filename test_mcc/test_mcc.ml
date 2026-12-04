@@ -243,7 +243,8 @@ let ()=
   let truth=explicit_ctl net graph formula in
   let expected=Array.to_list(Array.mapi(fun i yes->if yes then S.marking model graph.states.(i) else B.f)truth) |> S.any in
   assert(B.equals expected (P.evaluate ~check:(fun()->()) model reached formula));
-  assert(P.holds_initial ~check:(fun()->()) model reached formula=truth.(0))
+  assert(P.holds_initial ~check:(fun()->()) model reached formula=truth.(0));
+  assert(P.holds_initial_from_domain ~check:(fun()->()) model formula=truth.(0))
  )formulas
  ) [net;{net with transitions=Array.sub net.transitions 0 1};{net with transitions=[||]}];
  print_endline "CTL fixed points agree with the independent explicit evaluator"

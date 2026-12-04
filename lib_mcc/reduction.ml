@@ -6,6 +6,7 @@ type t = { groups:group array;
            equations:(int * Petri_reduction.Equations.affine) list;
            residual:Petri_reduction.Equations.affine list; constants:Z.t option array; bounds:Z.t array; counters:counter array;
            certified:bool array; invariant_bounds:bool array; initial_floor:bool array;
+           reachable_sums:(int array * Z.t) list;
            repeated_firing_floor:bool array;
            transition_representative:int array; disabled_transitions:bool array;
            invariant_rank:int; positive_invariant_search_complete:bool;
@@ -18,6 +19,7 @@ let bounds reduction = reduction.bounds
 let counters reduction = reduction.counters
 let certified reduction = reduction.certified
 let invariant_bounds reduction = reduction.invariant_bounds
+let reachable_sums reduction = reduction.reachable_sums
 let initial_floor reduction = reduction.initial_floor
 let repeated_firing_floor reduction = reduction.repeated_firing_floor
 let transition_representative reduction = reduction.transition_representative
@@ -297,7 +299,8 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    match constants.(i),invariant_limits.(i) with
    | Some v, _ | None, Some v -> Z.leq v bound
    | None, None -> false)bounds in
- {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;repeated_firing_floor;transition_representative;disabled_transitions;
+ let reachable_sums=List.rev_map(fun (places,total,_)->places,total) !candidates in
+ {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;reachable_sums;repeated_firing_floor;transition_representative;disabled_transitions;
   invariant_rank=Array.length invariants.basis;
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));

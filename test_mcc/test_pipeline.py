@@ -550,6 +550,29 @@ State: 1
    self.assertEqual(automatic['auto_strategy']['options']['strategy'],'bfs-frontier')
    self.assertEqual(automatic['verdicts'],manual['verdicts'])
    self.assertEqual(automatic['verdicts'],{'total':'1','weighted':'2'})
+ def test_ctl_refutes_nested_invariant_from_deadlock_witness(self):
+  with tempfile.TemporaryDirectory() as directory:
+   tree=ET.parse(FIXTURE)
+   page=tree.find('.//{*}page')
+   for element in list(page):
+    if 'back' in (element.get('id'),element.get('source'),element.get('target')):
+     page.remove(element)
+   model=pathlib.Path(directory,'deadlock.pnml')
+   tree.write(model)
+   properties=pathlib.Path(directory,'CTLCardinality.xml')
+   properties.write_text(
+    '<property-set><property><id>nested</id><formula><all-paths><globally>'
+    '<exists-path><globally><exists-path><globally><exists-path><next><true/>'
+    '</next></exists-path></globally></exists-path></globally></exists-path>'
+    '</globally></all-paths></formula></property></property-set>')
+   args=[EXE,'--child',str(model),'--exam','CTLCardinality','--properties',str(properties),
+         '--workers','1','--auto-strat']
+   result=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(result['verdicts'],{'nested':False})
+   self.assertEqual(result['proof']['strategies'],[
+    {'property':'nested','strategy':'verified_deadlock_witness','transitions':['go']}])
+   cycle=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,*args[3:]]))['result']
+   self.assertEqual(cycle['verdicts'],{'nested':True})
  def test_preparation(self):
   result=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE],text=True))
   self.assertEqual(result['status'],'PREPARED')

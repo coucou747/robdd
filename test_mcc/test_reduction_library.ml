@@ -9,6 +9,18 @@ let transition id pre post : Petri.transition =
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =
+  let net=net [|place "slots" 3;place "a" 0;place "b" 0|]
+    [|transition "put_a" [|1;0;0|] [|0;1;0|];
+      transition "put_b" [|1;0;0|] [|0;0;1|];
+      transition "drop_a" [|0;1;0|] [|0;0;0|]|] in
+  let reduction=Reduction.analyze ~check:ignore net Config.defaults in
+  let simplify=Property.simplify_reachable ~check:ignore net reduction in
+  let open Property in
+  let target=Le(Constant(Z.of_int 5),Tokens["a";"b"]) in
+  assert(simplify (AX(AU(True,EU(True,target))))=AX False);
+  assert(simplify (Le(Constant(Z.of_int 3),Tokens["a";"b"]))<>False)
+
+let () =
   let net=net [|place "raw" 100;place "p" 0;place "cap" 100;place "q" 0|]
     [|transition "make_p" [|1;0;0;0|] [|0;1;0;0|];
       transition "make_q" [|0;1;1;0|] [|0;1;0;1|]|] in

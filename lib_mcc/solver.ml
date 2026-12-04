@@ -1004,13 +1004,61 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        when not config.diagnostics &&
          Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction) ->
        let strategies=ref [] in
+       let simplify=if config.bounds="certified" then Property.simplify_reachable ~check net reduction
+         else Fun.id in
+       let deadlock_witness=lazy(
+         let exception Probe_budget in
+         let deadline=Unix.gettimeofday()+.90. in
+         let check_probe ()=check();if Unix.gettimeofday()>deadline then raise Probe_budget in
+         let symbolic ()=
+           let initial=S.initial model in
+           let rec explore depth reached frontier =
+             check_probe();
+             let target=S.deadlocks ~check:check_probe model frontier in
+             if not(B.equals B.f target) then
+               S.witness ~check:check_probe model ~reached ~target
+               |> Option.map(fun (path,markings)->path,List.hd(List.rev markings))
+             else if depth=24 then None
+             else
+               let next=B.(&&&) (S.post model frontier) (B.not' reached) in
+               if B.equals B.f next then None
+               else explore (depth+1) (B.(|||) reached next) next in
+           explore 0 initial initial in
+         let witness=try
+           match Explicit.sample_deadlocks ~check:check_probe ~samples:512 ~steps:64 net
+                 |> Seq.find_map (fun (steps,marking)->Some(List.rev_map fst steps,marking)) with
+           | Some _ as witness->witness
+           | None->
+             if native then begin Gc.full_major();Robdds.C68MT.collect() end;
+             symbolic ()
+         with Probe_budget->None in
+         Option.map(fun (path,marking)->
+           if Array.exists(fun event->Petri.enabled event marking)net.transitions then
+             fail Internal_error "CTL deadlock witness has an enabled transition";
+           `List(List.map(fun id->`String id)path))witness) in
+       let rec deadlock_verdict = function
+         | Property.AG condition when simplify (Property.at_deadlock condition)=Property.False ->Some false
+         | Property.EF target when simplify (Property.at_deadlock target)=Property.True ->Some true
+         | Property.Neg child->Option.map not (deadlock_verdict child)
+         | _->None in
        let verdicts=Lazy.force reachability_properties |> List.map(fun (property:Property.t)->
-         match P.holds_initial_coi ~check model property.formula with
+         let formula=simplify property.formula in
+         progress ~details:["simplified",`Bool(formula<>property.formula)]
+           "properties" (Some property.id);
+         let terminal=if config.bounds<>"certified" || Option.is_some population then None else
+           Option.bind (deadlock_verdict formula) (fun verdict->
+             Option.map(fun trace->verdict,trace)(Lazy.force deadlock_witness)) in
+         match terminal with
+         | Some(answer,trace)->
+           strategies:=`Assoc["property",`String property.id;
+             "strategy",`String "verified_deadlock_witness";"transitions",trace]::!strategies;
+           Property_result.publish (property.id,`Bool answer)
+         | None->match P.holds_initial_coi ~check model formula with
          | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
            Property_result.publish (property.id,`Bool answer)
          | None->strategies:=`Assoc["property",`String property.id;
              "strategy",`String "certified-domain-backward-fixpoint"]::!strategies;
-           Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~check model property.formula))) in
+           Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~check model formula))) in
        Some (verdicts,`List(List.rev !strategies))
      | _->None in
    let reached,early=if ltl_on_the_fly then begin

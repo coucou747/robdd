@@ -134,6 +134,73 @@ let linear ~check lookup left right =
    Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
  with Nonlinear->None
 
+(* These inequalities hold at every marking reachable from the original
+   initial marking. They need not hold on the entire BDD encoding domain. *)
+let simplify_reachable ~check net reduction =
+ let lookup=place_lookup net in
+ let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
+ let sums=Reduction.reachable_sums reduction in
+ let upper terms =
+   let weights=Hashtbl.create (List.length terms) in
+   let total=List.fold_left(fun total (i,weight)->
+     if Z.sign weight<=0 then total else begin
+       Hashtbl.add weights i weight;
+       Z.add total (Z.mul weight bounds.(i))
+     end)Z.zero terms in
+   List.fold_left(fun best (places,capacity)->
+     check();
+     let independent,largest=Array.fold_left(fun (independent,largest) place->
+       match Hashtbl.find_opt weights place with
+       | None->independent,largest
+       | Some weight->Z.add independent (Z.mul weight bounds.(place)),Z.max largest weight)
+       (Z.zero,Z.zero) places in
+     Z.min best (Z.add (Z.sub total independent) (Z.mul capacity largest)))total sums in
+ let rec simplify = function
+   | Le(a,b) as formula->
+     (match linear ~check lookup a b with
+      | Some(offset,terms) when List.for_all(fun (place,_)->certified.(place))terms->
+        if Z.sign (Z.add offset (upper terms))<=0 then True
+        else if Z.gt offset (upper (List.map(fun (place,w)->place,Z.neg w)terms)) then False
+        else formula
+      | _->formula)
+   | Neg x->(match simplify x with True->False | False->True | Neg y->y | y->Neg y)
+   | And xs->combine True False (fun xs->And xs) xs
+   | Or xs->combine False True (fun xs->Or xs) xs
+   | EX x->(match simplify x with False->False | x->EX x)
+   | AX x->(match simplify x with True->True | x->AX x)
+   | EF x->unary (fun x->EF x) x
+   | AF x->unary (fun x->AF x) x
+   | EG x->unary (fun x->EG x) x
+   | AG x->unary (fun x->AG x) x
+   | EU(a,b)->until (fun a b->EU(a,b)) a b
+   | AU(a,b)->until (fun a b->AU(a,b)) a b
+   | x->x
+ and combine neutral absorbing make xs =
+   let rec collect acc = function
+     | []->(match List.rev acc with []->neutral | [x]->x | ys->make ys)
+     | x::rest->
+       let x=simplify x in
+       if x=absorbing then absorbing
+       else collect (if x=neutral then acc else x::acc) rest in
+   collect [] xs
+ and unary make x=match simplify x with (True|False) as value->value | x->make x
+ and until make a b=match simplify b with
+   | (True|False) as value->value
+   | b->match simplify a with False->b | a->make a b in
+ simplify
+
+(* Under the solver's CTL semantics, next is existentially false and
+   universally vacuous at a deadlock. All other temporal tests reduce to
+   their current-state obligation there. *)
+let rec at_deadlock = function
+ | True | False | Le _ as atom->atom
+ | Deadlock | AX _ ->True
+ | Fireable _ | EX _ ->False
+ | Neg x->Neg(at_deadlock x)
+ | And xs->And(List.map at_deadlock xs)
+ | Or xs->Or(List.map at_deadlock xs)
+ | EF x | AF x | EG x | AG x | EU(_,x) | AU(_,x) -> at_deadlock x
+
 module Make(B:Robdds.Intf.S with type var=int) = struct
  module S=Symbolic.Make(B)
  open B
@@ -301,8 +368,23 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     to avoid constructing the forward reachability closure. *)
  let holds_initial_from_domain ~check model formula =
    let universe=S.domain model in
-   let satisfying=evaluate ~check model universe formula in
-   not(equals f (S.initial model &&& satisfying))
+   let rec satisfying demand formula =
+     check();
+     if equals demand f then f else
+     match formula with
+     | True->demand | False->f
+     | Neg sub->demand &&& not'(satisfying demand sub)
+     | And parts->List.fold_left satisfying demand parts
+     | Or parts->List.fold_left(fun found sub->
+         found ||| satisfying (demand &&& not' found) sub)f parts
+     | EX sub->demand &&& S.pre ~source:demand model (satisfying (S.post model demand) sub)
+     | AX False->S.deadlocks ~check model demand
+     | AX sub->
+       let successors=S.post model demand in
+       let failures=successors &&& not'(satisfying successors sub) in
+       demand &&& not'(S.pre ~source:demand model failures)
+     | _->demand &&& evaluate ~check model universe formula in
+   not(equals f (satisfying (S.initial model) formula))
 
  let state_predicate =
    let rec formula = function
