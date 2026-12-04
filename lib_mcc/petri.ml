@@ -29,23 +29,26 @@ let unit_marked_graph ~check net =
 let is_unit_marked_graph ~check net =
   Option.is_some(unit_marked_graph ~check net)
 
-let seed_repeated_firing_bounds ~check ~eligible net initial bounds =
-  (* Before the kth firing, p holds initial[p] + (k-1) * delta[p].
-     Merge the sorted input arcs and effects to find the tightest limit. *)
+(* Before the kth firing, p holds marking[p] + (k-1) * delta[p].
+   The caller has already checked that the first firing is enabled. *)
+let max_enabled_repetitions tr marking =
   let rec repetitions limit inputs effects = match inputs,effects with
     | (p,need)::rest,(q,change)::tail when p=q->
       let limit=if Z.sign change>=0 then limit else
-        let count=Z.succ(Z.div (Z.sub initial.(p) need) (Z.neg change)) in
+        let count=Z.succ(Z.div (Z.sub marking.(p) need) (Z.neg change)) in
         Some(match limit with None->count | Some previous->Z.min previous count) in
       repetitions limit rest tail
     | (p,_)::rest,(q,_)::_ when p<q->repetitions limit rest effects
     | _::_,_::tail->repetitions limit inputs tail
     | _->limit in
+  repetitions None tr.pre tr.delta
+
+let seed_repeated_firing_bounds ~check ~eligible net initial bounds =
   Array.iter(fun tr->
     check();
     if List.exists(fun (p,change)->Z.sign change>0 && eligible p)tr.delta
        && enabled tr initial then
-      match repetitions None tr.pre tr.delta with
+      match max_enabled_repetitions tr initial with
       | Some count when Z.gt count Z.one->
         List.iter(fun (p,change)->
           if Z.sign change>0 && eligible p then

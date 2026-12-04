@@ -206,6 +206,15 @@ essais en cours. La demande API la plus récente passe en tête des demandes
 en attente. Conserver l’identifiant et reprendre le suivi à la notification
 GNOME. Si la session GNOME est indisponible, la notification reste en attente.
 
+Dans **Couverture du catalogue**, les boutons **Rejouer** ajoutent à la
+file des essais forcés les couples dont le dernier essai terminé a le
+statut sélectionné. Les couples déjà en attente ou en cours sont
+comptés séparément. Les nouveaux essais prennent les prochains créneaux
+libres et utilisent la stratégie automatique. L'API correspondante est
+`POST /api/v1/tests/replay` avec un champ JSON `outcome` valant `timeout`,
+`memory` ou `internal-fail`. Le résultat `202 Accepted` indique les nombres
+`queued` et `already_active`.
+
 Pour parcourir l’historique, `GET /api/v1/tests` renvoie une page d’essais,
 du plus récent au plus ancien. Filtrer par `state` (`queued`, `running` ou
 `finished`), `outcome` (`success`, `timeout`, `memory` ou `internal-fail`),

@@ -62,8 +62,9 @@
     button { font: inherit; color: inherit; background: #34404b; border: 1px solid #667583; border-radius: .4rem; padding: .55rem .8rem; cursor: pointer; }
     button:disabled { opacity: .65; cursor: wait; }
     .count-button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; font-variant-numeric: tabular-nums; }
-    .coverage-item { cursor: pointer; border-radius: .35rem; padding: .2rem; }
-    .coverage-item:focus-visible { outline: 2px solid #a5d2ff; outline-offset: 2px; }
+    #catalogue-outcomes { align-items: start; }
+    .coverage-item { padding: .2rem; }
+    .replay-button { margin-top: .5rem; padding: .3rem .6rem; font-size: .85rem; font-weight: normal; }
     .count-button:hover, .segment[role="button"]:hover { filter: brightness(1.25); text-decoration: underline; }
     .segment[role="button"] { cursor: pointer; }
     #detail-panel { min-width: 0; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; margin: 0; padding: 1rem; background: #1b2229; border: 1px solid #34404b; border-radius: .85rem; }
@@ -140,13 +141,27 @@
         <div class="segment internal-fail" role="button" tabindex="0" data-outcome="internal-fail" aria-label="Afficher les échecs internes"></div>
         <div class="segment not-tested" role="button" tabindex="0" data-outcome="not-tested" aria-label="Afficher les problèmes non testés"></div>
       </div>
-      <dl>
-        <div class="coverage-item success" role="button" tabindex="0" data-outcome="success"><dt>Réussis</dt><dd class="count-value">–</dd></div>
-        <div class="coverage-item timeout" role="button" tabindex="0" data-outcome="timeout"><dt>Timeout</dt><dd class="count-value">–</dd></div>
-        <div class="coverage-item memory" role="button" tabindex="0" data-outcome="memory"><dt>Mémoire</dt><dd class="count-value">–</dd></div>
-        <div class="coverage-item internal-fail" role="button" tabindex="0" data-outcome="internal-fail"><dt>Échec interne</dt><dd class="count-value">–</dd></div>
-        <div class="coverage-item not-tested" role="button" tabindex="0" data-outcome="not-tested"><dt>Non testés</dt><dd class="count-value">–</dd></div>
+      <dl id="catalogue-outcomes">
+        <div class="coverage-item success">
+          <dt>Réussis</dt><dd><button class="count-button count-value" type="button" data-outcome="success" aria-label="Afficher les essais réussis">–</button></dd>
+        </div>
+        <div class="coverage-item timeout">
+          <dt>Timeout</dt><dd><button class="count-button count-value" type="button" data-outcome="timeout" aria-label="Afficher les timeouts">–</button></dd>
+          <dd><button class="replay-button" type="button" data-replay="timeout" aria-label="Rejouer les timeouts">Rejouer</button></dd>
+        </div>
+        <div class="coverage-item memory">
+          <dt>Mémoire</dt><dd><button class="count-button count-value" type="button" data-outcome="memory" aria-label="Afficher les limites mémoire">–</button></dd>
+          <dd><button class="replay-button" type="button" data-replay="memory" aria-label="Rejouer les limites mémoire">Rejouer</button></dd>
+        </div>
+        <div class="coverage-item internal-fail">
+          <dt>Échec interne</dt><dd><button class="count-button count-value" type="button" data-outcome="internal-fail" aria-label="Afficher les échecs internes">–</button></dd>
+          <dd><button class="replay-button" type="button" data-replay="internal-fail" aria-label="Rejouer les échecs internes">Rejouer</button></dd>
+        </div>
+        <div class="coverage-item not-tested">
+          <dt>Non testés</dt><dd><button class="count-button count-value" type="button" data-outcome="not-tested" aria-label="Afficher les problèmes non testés">–</button></dd>
+        </div>
       </dl>
+      <p id="replay-status" class="empty" role="status" hidden></p>
     </section>
     <section aria-labelledby="running-title">
       <h2 id="running-title">Essais en cours de calcul</h2>
@@ -668,10 +683,33 @@
       }
     }
 
-    document.querySelectorAll('.coverage-item[data-outcome]').forEach(item => {
-      const activate = () => openCases(item.dataset.outcome);
-      item.addEventListener('click', activate);
-      item.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });
+    document.querySelectorAll('.coverage-item .count-button').forEach(button => {
+      button.addEventListener('click', () => openCases(button.dataset.outcome));
+    });
+    document.querySelectorAll('.replay-button').forEach(button => {
+      button.addEventListener('click', async () => {
+        const outcome = button.dataset.replay;
+        const status = document.querySelector('#replay-status');
+        button.disabled = true;
+        status.hidden = false;
+        status.textContent = `${outcomeLabels[outcome]} · mise en file…`;
+        try {
+          const response = await fetch('/api/v1/tests/replay', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({outcome}),
+            signal: AbortSignal.timeout(10000)
+          });
+          if (!response.ok) throw new Error(response.status);
+          const {queued, already_active: active} = await response.json();
+          status.textContent = `${outcomeLabels[outcome]} · essais ajoutés : ${format.format(queued)} · déjà en attente ou en cours : ${format.format(active)}`;
+          await refresh();
+        } catch {
+          status.textContent = `${outcomeLabels[outcome]} · mise en file indisponible.`;
+        } finally {
+          button.disabled = false;
+        }
+      });
     });
     document.querySelector('#all-cases').addEventListener('click', () => openCases(null));
     document.querySelectorAll('.segment[role="button"]').forEach(segment => {

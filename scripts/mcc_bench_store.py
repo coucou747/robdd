@@ -13,6 +13,7 @@ from mcc_reference import check_references
 
 
 OUTCOMES = ('success', 'timeout', 'memory', 'internal-fail', 'not-tested')
+REPLAY_OUTCOMES = ('timeout', 'memory', 'internal-fail')
 
 
 def utcnow():
@@ -44,6 +45,8 @@ class Store:
                 CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(state, source, seq);
                 CREATE INDEX IF NOT EXISTS jobs_finished_pairs ON jobs(instance, exam, finished_at DESC, seq DESC)
                     WHERE state = 'finished';
+                CREATE INDEX IF NOT EXISTS jobs_active_pairs ON jobs(instance, exam)
+                    WHERE state IN ('queued', 'running');
                 CREATE INDEX IF NOT EXISTS cases_background_queue
                     ON cases(available, background_last_run, position);
                 CREATE UNIQUE INDEX IF NOT EXISTS background_active ON jobs(instance, exam)
@@ -119,6 +122,25 @@ class Store:
     def submit(self, instance, exam, options):
         with self.connect() as db:
             return self.insert(db, instance, exam, options, 'api')
+
+    def replay(self, outcome):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            # The dispatcher claims the newest manual job first.
+            cases = db.execute("""
+                SELECT c.instance, c.exam, EXISTS (
+                    SELECT 1 FROM jobs j WHERE j.instance = c.instance AND j.exam = c.exam
+                    AND j.state IN ('queued', 'running')
+                ) AS active
+                FROM cases c WHERE c.available = 1 AND c.outcome = ?
+                ORDER BY c.has_reference, c.position DESC
+            """, (outcome,)).fetchall()
+            queued = 0
+            for case in cases:
+                if not case['active']:
+                    self.insert(db, case['instance'], case['exam'], {'auto-strat': True}, 'api')
+                    queued += 1
+            return {'queued': queued, 'already_active': len(cases) - queued}
 
     def claim(self, *, forced_only=False):
         with self.connect() as db:

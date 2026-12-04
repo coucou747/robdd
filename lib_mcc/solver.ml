@@ -605,6 +605,19 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
    let net=Option.fold ~none:net ~some:(fun p->p.Population.net)population in
    let proof_start=Unix.gettimeofday() in
+   let bound_queries=lazy(match properties with
+     | None->fail Invalid_input "--properties is required"
+     | Some path->Property.bounds path) in
+   let publish_bound id n=Progress.verdict (id,`String(Z.to_string n)) in
+   let bound_witnesses=match plan with
+     | Symbolic.Reduced(reduction,_,_) when config.exam="UpperBounds"
+          && Option.is_none population && not config.diagnostics && config.bounds="certified" ->
+       progress "properties" (Some "upper_bound_witnesses");
+       let queries=Lazy.force bound_queries in
+       let ids=List.map fst queries in
+       if List.length (List.sort_uniq String.compare ids)<>List.length ids then [] else
+       Explicit.upper_bound_witnesses ~check ~on_result:publish_bound net reduction queries
+     | _->[] in
    if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
      progress "properties" (Some "stable_marking_witnesses");
    let deadlock_proof=match plan with
@@ -614,6 +627,22 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        Deadlock_proof.prove ~check net reduction
      | _ -> None in
    match Lazy.force stable_witnesses,deadlock_proof,plan with
+   | None,None,Symbolic.Reduced(_,layout,stages)
+     when bound_witnesses<>[] && List.length bound_witnesses=List.length(Lazy.force bound_queries) ->
+     let certificate=List.rev_map(fun (id,(bound,path))->
+       `Assoc["id",`String id;"bound",`String(Z.to_string bound);
+         "firings",`List(List.map(fun (id,count)->
+           `Assoc["transition",`String id;"count",`String(Z.to_string count)])path)])bound_witnesses in
+     let verdicts=List.rev_map(fun (id,(bound,_))->id,`String(Z.to_string bound))bound_witnesses in
+     let finished=Unix.gettimeofday() in
+     with_history (`Assoc(selection @ [
+       "implementation",`Null;"states",`Null;"deadlocks",`Null;"nodes",`Null;
+       "verdicts",`Assoc verdicts;"reachability_complete",`Bool false;"trace",`Null;
+       "proof",`Assoc["kind",`String "certified_bounds_with_firing_witnesses";"witnesses",`List certificate];
+       "variables",`Int(Z.to_int layout.required);"state_variables",`Int(Z.to_int layout.state);
+       "preparation",`Assoc(List.rev_map(fun (name,seconds)->name,`Float seconds)stages);
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
+         "solve",`Float 0.;"properties",`Float(finished-.proof_start);"count_exact",`Float 0.]]))
    | Some witnesses,_,_ ->
      check();
      let certificate=List.mapi(fun group path->
@@ -1059,13 +1088,45 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let checkpoint=Progress.create ~filename:"ltl-profile.json" ~started:start () in
        Some(fun details->checkpoint ~details "properties" (Some "ltl"))
        else None in
-     let verdicts,diagnostics=Temporal.solve ~check ~progress:ltl_progress ?profile ?population
+     let memory_status=ref [] and next_sample=ref 0. and next_collection=ref 0. in
+     let forced_collections=ref 0 in
+     let sample_memory ()=
+       let now=Unix.gettimeofday() in
+       if native && now>= !next_sample then begin
+         next_sample:=now+.2.;
+         let before=Robdds.C68MT.stats() in
+         let heap_bytes=Int64.mul (Int64.of_int (Gc.quick_stat()).heap_words)
+           (Int64.of_int(Sys.word_size/8)) in
+         let collect=now>= !next_collection &&
+           (before.memory_bytes>=Int64.div before.memory_limit 2L ||
+            heap_bytes>=Int64.of_int(Config.memory_bytes config.memory / 8)) in
+         let after=if collect then begin
+           next_collection:=now+.30.;
+           Gc.full_major();
+           Robdds.C68MT.collect();
+           incr forced_collections;
+           Robdds.C68MT.stats()
+         end else before in
+         let i64 n=`Intlit(Int64.to_string n) in
+         memory_status:=["native_memory",`Assoc[
+           "bytes",i64 after.memory_bytes;"limit",i64 after.memory_limit;
+           "live_nodes",i64 after.live_nodes;"collections",i64 after.collections;
+           "forced_collections",`Int !forced_collections;
+           "ocaml_heap_bytes",i64 heap_bytes]]
+       end in
+     let check_ltl ()=check();sample_memory() in
+     let verdicts,diagnostics=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile ?population
+       ~memory_status:(fun ()-> !memory_status)
        ~on_the_fly:ltl_on_the_fly model reached path in
      ltl_diagnostics:=diagnostics;verdicts
    | "UpperBounds" ->
-     let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
-     P.upper_bounds ~on_result:(fun id n->Progress.verdict (id,`String(Z.to_string n)))
-       ~check model reached (Property.bounds path)
+     let queries=Lazy.force bound_queries in
+     let unresolved=List.filter(fun (id,_)->not(List.mem_assoc id bound_witnesses))queries in
+     let computed=P.upper_bounds ~on_result:publish_bound ~check model reached unresolved in
+     (if bound_witnesses=[] then computed else
+        List.map(fun (id,_)->id,match List.assoc_opt id bound_witnesses with
+          | Some(bound,_)->bound
+          | None->List.assoc id computed)queries)
      |> List.map(fun (id,bound)->id,`String(Z.to_string bound))
    | "CTLCardinality" | "CTLFireability" | "ReachabilityCardinality" | "ReachabilityFireability" ->
      List.map(fun (p:Property.t)->

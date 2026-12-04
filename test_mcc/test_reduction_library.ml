@@ -9,6 +9,19 @@ let transition id pre post : Petri.transition =
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =
+  let net=net [|place "raw" 100;place "p" 0;place "cap" 100;place "q" 0|]
+    [|transition "make_p" [|1;0;0;0|] [|0;1;0;0|];
+      transition "make_q" [|0;1;1;0|] [|0;1;0;1|]|] in
+  let reduction=Reduction.analyze ~check:ignore net Config.defaults in
+  let published=ref [] in
+  let results=Explicit.upper_bound_witnesses ~check:ignore
+    ~on_result:(fun id n->published:=(id,Z.to_int n)::!published) net reduction
+    ["initial",["raw"];"joint",["p";"q"];"unattained",["raw";"q"]] in
+  assert (List.sort compare !published=["initial",100;"joint",200]);
+  assert (List.assoc "initial" results=(Z.of_int 100,[]));
+  assert (List.assoc "joint" results=(Z.of_int 200,["make_p",Z.of_int 100;"make_q",Z.of_int 100]))
+
+let () =
   let directory=Filename.temp_file "mcc-answers" "" in
   Sys.remove directory;
   Unix.mkdir directory 0o700;

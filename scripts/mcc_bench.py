@@ -19,7 +19,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
-from mcc_bench_store import Store
+from mcc_bench_store import REPLAY_OUTCOMES, Store
 from mcc_bench_worker import (
     BINARY, DATA, LOG, PROJECT, BuildUnavailable, Cancellation, Interrupted, Preempted, cpu_slots,
     delegated_root, run_attempt,
@@ -32,6 +32,7 @@ from run_auto_strategy_campaign import panel, pinned_converters, read
 
 
 TESTS_URL = '/api/v1/tests'
+REPLAY_URL = f'{TESTS_URL}/replay'
 RESTART_URL = '/api/v1/service/restart'
 PAGE = Path(__file__).with_name('mcc_bench.html')
 SPOT_DEFAULT = {'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba'}
@@ -251,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(202, {'state': 'restarting'})
             threading.Thread(target=self.restart_service, daemon=True).start()
             return
-        if path != TESTS_URL:
+        if path not in {TESTS_URL, REPLAY_URL}:
             self.respond(404, {'error': 'Not found'})
             return
         if self.headers.get_content_type() != 'application/json':
@@ -268,6 +269,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = json.loads(self.rfile.read(size))
+            if path == REPLAY_URL:
+                if (not isinstance(payload, dict) or payload.keys() != {'outcome'}
+                        or payload['outcome'] not in REPLAY_OUTCOMES):
+                    raise ValueError('Expected outcome: timeout, memory or internal-fail')
+                replay = self.server.store.replay(payload['outcome'])
+                if replay['queued']:
+                    self.server.wakeup.set()
+                self.respond(202, replay)
+                return
             instance, exam, options = submission(payload, self.server.cases)
         except (ValueError, RecursionError) as error:
             self.respond(400, {'error': str(error)})

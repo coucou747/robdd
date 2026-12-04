@@ -26,6 +26,51 @@ let explore ?(check=(fun()->())) ?bounds ?certified_bounds ?on_bound_exceeded ~b
 let trace graph index =
   let rec loop i acc=match graph.parents.(i) with None->acc | Some(p,tr)->loop p (tr::acc) in loop index []
 
+let upper_bound_witnesses ~check ~on_result net reduction queries =
+  let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
+  let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in
+  let pending=List.filter_map(fun (id,places)->
+    check();
+    let places=List.map(Petri.place_index net)places in
+    if List.for_all(fun place->certified.(place))places
+    then Some(id,places,total bounds places) else None)queries |> ref in
+  let proved=ref [] in
+  let observe marking path=
+    pending:=List.filter(fun (id,places,bound)->
+      if Z.equal (total marking places) bound then begin
+        on_result id bound;
+        proved:=(id,(bound,List.rev path))::!proved;
+        false
+      end else true) !pending in
+  let initial=Petri.initial net in
+  observe initial [];
+  if Array.length net.Petri.places<=256 && Array.length net.transitions<=64 then begin
+    let seen=Hashtbl.create 256 and queue=Queue.create() in
+    let enqueue marking path depth=
+      if Hashtbl.length seen<256 && not(Hashtbl.mem seen marking) then begin
+        Hashtbl.add seen marking ();
+        observe marking path;
+        Queue.add (marking,path,depth) queue
+      end in
+    Hashtbl.add seen initial ();
+    Queue.add (initial,[],0) queue;
+    while !pending<>[] && not(Queue.is_empty queue) && Hashtbl.length seen<256 do
+      let marking,path,depth=Queue.take queue in
+      if depth<4 then Array.iter(fun (tr:Petri.transition)->
+        check();
+        if !pending<>[] && Hashtbl.length seen<256 && Petri.enabled tr marking then begin
+          let repetitions=Option.value ~default:Z.one (Petri.max_enabled_repetitions tr marking) in
+          let fire count=
+            let next=Array.copy marking in
+            List.iter(fun (place,delta)->next.(place)<-Z.add next.(place) (Z.mul count delta))tr.delta;
+            enqueue next ((tr.id,count)::path) (depth+1) in
+          fire repetitions;
+          if Z.gt repetitions Z.one then fire Z.one
+        end) net.transitions
+    done
+  end;
+  !proved
+
 (* Every path in this subnet is a path of the original net. The limits
    constrain the search for witnesses, never the verdict. *)
 let stable_marking_witnesses ~check net groups =

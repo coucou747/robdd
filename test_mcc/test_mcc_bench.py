@@ -182,6 +182,32 @@ class BenchTests(unittest.TestCase):
         self.assertEqual(reopened.get(job['id'])['result']['solver']['status'], 'INTERNAL_ERROR')
         self.assertEqual(reopened.claim()['instance'], 'A')
 
+    def test_replay_by_latest_outcome_skips_active_cases(self):
+        for outcome in ('timeout', 'timeout', 'memory', 'internal-fail'):
+            self.store.finish(self.store.claim(), {'outcome': outcome})
+        active = self.store.claim()
+        self.assertEqual((active['instance'], active['source']), ('A', 'background'))
+
+        wakeup = Event()
+        with running_http(self.store, wakeup) as port:
+            path = '/api/v1/tests/replay'
+            self.assertEqual(http(port, 'POST', path, {'outcome': 'success'})[0], 400)
+            self.assertEqual(http(port, 'POST', path, {'outcome': 'timeout'}),
+                             (202, {'queued': 1, 'already_active': 1}))
+            self.assertTrue(wakeup.is_set())
+            self.assertEqual(http(port, 'POST', path, {'outcome': 'timeout'}),
+                             (202, {'queued': 0, 'already_active': 2}))
+            self.assertEqual(http(port, 'POST', path, {'outcome': 'memory'}),
+                             (202, {'queued': 1, 'already_active': 0}))
+            self.assertEqual(http(port, 'POST', path, {'outcome': 'internal-fail'}),
+                             (202, {'queued': 1, 'already_active': 0}))
+            summary = http(port, 'GET', '/api/v1/summary')[1]
+            self.assertEqual([job['instance'] for job in summary['queued']], ['D', 'C', 'B'])
+            self.assertEqual([job['id'] for job in summary['running']], [active['id']])
+            self.store.finish(self.store.claim(forced_only=True), SUCCESS)
+            self.assertEqual(http(port, 'POST', path, {'outcome': 'internal-fail'}),
+                             (202, {'queued': 0, 'already_active': 0}))
+
     def test_http_priority_and_two_slots(self):
         started, stopping, wakeup, alarms = Queue(), Event(), Event(), Event()
 

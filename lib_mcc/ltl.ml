@@ -59,7 +59,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
  module P=Property.Make(B)
  open B
 
- let solve ~check ~progress ?profile ?population ?(on_the_fly=false) model reached properties =
+ let solve ~check ~progress ?profile ?population ?(memory_status=fun ()->[])
+     ?(on_the_fly=false) model reached properties =
   let open Yojson.Safe.Util in
   progress "ltl_automata";
   let compiled=compile ~check properties in
@@ -116,9 +117,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    |> Seq.filter_map Fun.id |> Seq.memoize) in
 
   let completed=ref [] in
-  let verify ?event_ids ?(publish=true) ?(check_run=check) query =
+  let verify ?event_ids ?(concrete_only=false) ?(publish=true) ?(check_run=check) query =
    let id=member "id" query |> to_string in
-   progress ("ltl_product "^id);
+   progress ((if concrete_only then "ltl_witness_probe " else "ltl_product ")^id);
    let started=Unix.gettimeofday() and next_sample=ref 0. in
    let metric name={name;calls=0;seconds=0.} in
    let atoms_cost=metric "atoms" and labels_cost=metric "labels"
@@ -138,7 +139,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       [atoms_cost;labels_cost;pre_cost;post_cost;witness_cost] in
     ["id",`String id;"seconds",`Float(now-.started);"method",`String !method_used;
      "forward_rounds",`Int !forward_rounds;"backward_rounds",`Int !backward_rounds;
-     "fixpoint_iterations",`Int !fixpoints] @ counters in
+     "fixpoint_iterations",`Int !fixpoints] @ counters @ memory_status() in
    let sample now operation =
     Option.iter(fun emit->
       next_sample:=now+.3.;
@@ -174,6 +175,36 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let accepting=Array.make (Array.length edges) false in
    List.iter(fun q->accepting.(to_int q)<-true)(member "accepting" query |> to_list);
    let start=member "start" query |> to_int in
+   let concrete_witness () =
+    method_used:="concrete_lasso";
+    let net=S.net model in
+    let events=Array.to_list net.transitions in
+    let choose random choices=List.nth choices (Random.State.int random (List.length choices)) in
+    let random=Random.State.make [|1270|] in
+    let walk _ =
+     let visited=Hashtbl.create 96 in
+     let rec play depth last_accept q marking path =
+      check_run();
+      match Hashtbl.find_opt visited (q,marking) with
+      | Some from when last_accept>=from ->
+        Some(`Assoc["loop_start",`Int from;"steps",`List(List.rev path)])
+      | _ when depth=96 ->None
+      | previous ->
+        if Option.is_none previous then Hashtbl.add visited (q,marking) depth;
+        let last_accept=if accepting.(q) then depth else last_accept in
+        let point=lazy(S.marking model marking) in
+        let choices=List.filter_map(fun (guard,target)->
+          if equals guard reached || intersects (Lazy.force point) guard then Some target else None)edges.(q) in
+        match choices with
+        | []->None
+        | _->
+          let target=choose random choices in
+          let firing,next=match List.filter(fun tr->Petri.enabled tr marking)events with
+            | []->None,marking
+            | enabled->let tr=choose random enabled in Some tr.id,Petri.fire tr marking in
+          play (depth+1) last_accept target next (step_json q firing target::path) in
+     play 0 (-1) start (Petri.initial net) [] in
+    Seq.init 24 walk |> Seq.find_map Fun.id in
    let incoming_guards=
     if shared_guard then begin
      let guards=Array.make (Array.length edges) [] in
@@ -384,7 +415,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let witness =
     if not(List.exists(fun (guard,_)->intersects (S.initial model) guard)edges.(start)) then begin
       method_used:="no_initial_edge";None
-    end else sink_witness () in
+    end else if concrete_only then measure witness_cost concrete_witness
+    else sink_witness () in
    if publish || Option.is_some witness then Option.iter(fun emit->
      completed:=`Assoc(("verdict",`Bool(Option.is_none witness))::stats (Unix.gettimeofday()))::!completed;
      emit ["current",`Null;"completed",`List(List.rev !completed)])profile;
@@ -431,27 +463,46 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      if List.length ample<Array.length net.transitions then add ample
    )(List.filteri(fun i _->i<8)seeds);
    List.filteri(fun i _->i<4) !candidates in
-  let por_deadline=Unix.gettimeofday()+.5. in
   let exception Por_budget in
-  let por_check ()=check();if Unix.gettimeofday()>por_deadline then raise Por_budget in
-  let verify_query query =
-   if not on_the_fly then verify query else
+  let probe_query query =
+   let por_deadline=Unix.gettimeofday()+.5. in
+   let por_check ()=check();if Unix.gettimeofday()>por_deadline then raise Por_budget in
    let rec probe = function
     | []->None
     | event_ids::rest->
       (try
+        por_check();
         incr por_attempts;
         let result=verify ~event_ids ~publish:false ~check_run:por_check query in
         let _,_,witness=result in
         if Option.is_some witness then Some result else probe rest
        with Por_budget->None) in
-   match probe(query_seeds query) with
-   | Some((id,_,_) as result)->por_witnesses:=id::!por_witnesses;result
-   | None->verify query in
-  let results=member "automata" compiled |> to_list |> List.map(fun query->
-    let (id,verdict,_) as result=verify_query query in
+   let concrete=
+    let net=S.net model in
+    if Array.length net.transitions>256 || Array.length net.places>256 then None else
+    let concrete_deadline=Unix.gettimeofday()+.2. in
+    let concrete_check ()=check();if Unix.gettimeofday()>concrete_deadline then raise Por_budget in
+    try
+     let (_,_,witness) as result=
+       verify ~concrete_only:true ~publish:false ~check_run:concrete_check query in
+     Option.map(fun _->result)witness
+    with Por_budget->None in
+   match concrete with
+   | Some _->concrete
+   | None->
+     let result=probe(query_seeds query) in
+     Option.iter(fun (id,_,_)->por_witnesses:=id::!por_witnesses)result;
+     result in
+  let queries=member "automata" compiled |> to_list in
+  let publish ((id,verdict,_) as result)=
     Progress.verdict (id,verdict);
-    result) in
+    result in
+  (* Probe every formula before a full fixed point can exhaust the budget. *)
+  let probes=List.map(fun query->
+    query,(if on_the_fly then Option.map publish (probe_query query) else None))queries in
+  let results=List.map(fun (query,result)->match result with
+    | Some proof->proof
+    | None->publish(verify query))probes in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
