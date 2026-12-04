@@ -272,8 +272,6 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     b : b space;
     reached_a : a states;
     reached_b : b states;
-    dead_a : a states;
-    dead_b : b states;
     conversion : (a, b) transfer;
     build_seconds : float;
     apply_seconds : float;
@@ -357,24 +355,73 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     progress "multispace_close_b";
     let b = seed b seed_b in
     let reached_b = closure ~check b in
-    let (States root_b) = reached_b in
-    let dead_a = States (S.deadlocks ~check a.model (root_a &&& not' outgoing)) in
-    let dead_b = States (S.deadlocks ~check b.model root_b) in
-    { a; b; reached_a; reached_b; dead_a; dead_b; conversion;
+    { a; b; reached_a; reached_b; conversion;
       build_seconds = built -. started; apply_seconds = applied -. built }
 
   let cardinality (space : 'mode space) (States root : 'mode states) =
     Z.of_string (count_exact (S.vars space.model) root)
 
-  let count s =
-    Z.add (cardinality s.a s.reached_a) (cardinality s.b s.reached_b),
-    Z.add (cardinality s.a s.dead_a) (cardinality s.b s.dead_b)
+  let count s = Z.add (cardinality s.a s.reached_a) (cardinality s.b s.reached_b)
 
-  let metrics s =
-    let (States a) = s.reached_a and (States b) = s.reached_b in
-    ["reached_nodes", `List [`Int (count_nodes a); `Int (count_nodes b)];
-     "transfer_nodes", `Int (count_nodes s.conversion.relation);
-     "transfer_build_seconds", `Float s.build_seconds;
+  let state_space_metrics ~check s =
+    let metric_max reached bits upper =
+      let low=ref Z.zero and high=ref upper in
+      while Z.lt !low !high do
+        check();
+        let middle=Z.succ(Z.div(Z.add !low !high)(Z.of_int 2)) in
+        if equals f (reached &&& not'(S.bits_le bits (Z.pred middle)))
+        then high:=Z.pred middle else low:=middle
+      done;
+      !low in
+    let mode_total_max space (States reached) =
+      let slots=Array.make(Array.length space.layout.fixed)(-1) in
+      Array.iteri(fun slot place->slots.(place)<-slot)space.layout.stored;
+      let bounds=S.bounds space.model in
+      let place_bits=Array.mapi(fun place fixed->
+        match fixed with
+        | Some value->S.constant_bits (max 1 (Z.numbits value)) value
+        | None->S.token_bits space.model slots.(place))space.layout.fixed in
+      let upper=Array.fold_left(fun total place->
+        let value=match space.layout.fixed.(place) with
+          | Some value->value
+          | None->bounds.(slots.(place)) in
+        Z.add total value)
+        Z.zero (Array.init(Array.length space.layout.fixed) Fun.id) in
+      let max_width=Array.fold_left(fun width bits->max width(Array.length bits))0 place_bits in
+      let extra=ref 0 and capacity=ref 1 in
+      while !capacity<Array.length place_bits do incr extra;capacity:= !capacity*2 done;
+      let width=max 1(max_width+ !extra) in
+      let total_bits=Array.fold_left(fun total bits->S.add_bits width total bits f)
+        (Array.make width f)place_bits in
+      metric_max reached total_bits upper in
+    let transition_firings space (States reached) =
+      Array.fold_left(fun total (tr:Petri.transition)->
+        check();
+        let enabled=List.map(fun(place,needed)->
+          not'(S.bits_le (S.token_bits space.model place) (Z.pred needed)))tr.pre in
+        Z.add total (Z.of_string(count_exact (S.vars space.model) (reached &&& S.all enabled))))
+        Z.zero space.layout.net.transitions in
+    let place_max space (States reached) place =
+      match space.layout.fixed.(place) with
+      | Some value->value
+      | None->
+        let slot=ref None in
+        Array.iteri(fun i original->if original=place then slot:=Some i)space.layout.stored;
+        let slot=Option.get !slot in
+        metric_max reached (S.token_bits space.model slot) (S.bounds space.model).(slot) in
+    let state_a=let States set=s.reached_a in set in
+    let crossing=Z.of_string(count_exact (S.vars s.a.model)
+      (state_a &&& s.conversion.guard)) in
+    let transitions=Z.add crossing
+      (Z.add (transition_firings s.a s.reached_a) (transition_firings s.b s.reached_b)) in
+    let max_tokens=Z.max (mode_total_max s.a s.reached_a) (mode_total_max s.b s.reached_b) in
+    let max_place=Array.init(Array.length s.a.layout.fixed)(fun place->
+      Z.max (place_max s.a s.reached_a place) (place_max s.b s.reached_b place))
+      |> Array.fold_left Z.max Z.zero in
+    transitions,max_tokens,max_place
+
+  let timings s =
+    ["transfer_build_seconds", `Float s.build_seconds;
      "transfer_apply_seconds", `Float s.apply_seconds]
 
   let decode layout local =

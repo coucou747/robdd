@@ -368,8 +368,6 @@ let select ~check ?progress ?floor_bounds ?properties ?generic_formula
       else match config.exam with
       | "Liveness" | "QuasiLiveness" ->
         Option.map (fun proof->Marked_graph(config,proof)) (Marked_graph_liveness.prove ~check net)
-      | "StateSpace" when not config.diagnostics ->
-        Option.map (fun ring->Combinatorial(config,ring)) (Paired_transfer_ring.detect ~check net)
       | _->None in
     match structural with
     | Some selected->selected

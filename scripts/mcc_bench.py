@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from mcc_bench_store import REPLAY_OUTCOMES, Store
 from mcc_bench_worker import (
@@ -34,6 +34,7 @@ from run_auto_strategy_campaign import panel, pinned_converters, read
 TESTS_URL = '/api/v1/tests'
 REPLAY_URL = f'{TESTS_URL}/replay'
 RESTART_URL = '/api/v1/service/restart'
+CLEAR_RESTART_URL = '/api/v1/service/clear-and-restart'
 PAGE = Path(__file__).with_name('mcc_bench.html')
 SPOT_DEFAULT = {'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba'}
 DIAGNOSTICS = (
@@ -252,6 +253,14 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(202, {'state': 'restarting'})
             threading.Thread(target=self.restart_service, daemon=True).start()
             return
+        if path == CLEAR_RESTART_URL:
+            if self.headers.get('Origin') and urlsplit(self.headers['Origin']).netloc not in self.server.allowed_hosts:
+                self.respond(403, {'error': 'Expected a local Origin'})
+                return
+            self.respond(202, {'state': 'clearing-and-restarting'})
+            threading.Thread(target=self.clear_and_restart_service,
+                             args=(self.server.state,), daemon=True).start()
+            return
         if path not in {TESTS_URL, REPLAY_URL}:
             self.respond(404, {'error': 'Not found'})
             return
@@ -292,6 +301,23 @@ class Handler(BaseHTTPRequestHandler):
     def restart_service():
         time.sleep(0.2)
         subprocess.run(['systemctl', '--user', 'restart', 'mcc-bench.service'], check=False)
+
+    @staticmethod
+    def clear_and_restart_service(state):
+        time.sleep(0.2)
+        # A child process inherits the service cgroup and is killed by
+        # KillMode=mixed when it stops mcc-bench. Run the destructive sequence
+        # as a transient user unit so it can stop the server, clear state, and
+        # start it again safely.
+        unit = f'mcc-bench-clear-{uuid4().hex[:12]}'
+        launch = subprocess.run([
+            'systemd-run', '--user', f'--unit={unit}', '--collect', '--no-block',
+            '--property=Type=oneshot', '--', sys.executable,
+            str(Path(__file__).resolve()), '--clear-data-and-restart',
+            '--state', str(state),
+        ], check=False, capture_output=True, text=True)
+        if launch.returncode:
+            LOG.error('could not start clear-and-restart unit: %s', launch.stderr.strip())
 
 
 def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, notify_wakeup,
@@ -472,10 +498,20 @@ def main():
     parser.add_argument('--state', type=Path, default=default_state)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--prepare', action='store_true', help='validate inputs and install pinned converters')
+    parser.add_argument('--clear-data-and-restart', action='store_true',
+                        help=argparse.SUPPRESS)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
     state = args.state.resolve()
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if args.clear_data_and_restart:
+        subprocess.run(['systemctl', '--user', 'stop', 'mcc-bench.service'], check=True)
+        for name in ('queue.sqlite3', 'queue.sqlite3-shm', 'queue.sqlite3-wal'):
+            (state / name).unlink(missing_ok=True)
+        for name in ('runs', 'scratch'):
+            shutil.rmtree(state / name, ignore_errors=True)
+        subprocess.run(['systemctl', '--user', 'start', 'mcc-bench.service'], check=True)
+        return
     if args.prepare:
         cpu_slots()
         if not BINARY.is_file() or not os.access(BINARY, os.X_OK):

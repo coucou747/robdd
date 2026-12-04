@@ -60,6 +60,7 @@
     .empty { margin: .75rem 0 0; }
     #error { margin: 1rem 0 0; color: #ffaaa4; font-size: .9rem; }
     button { font: inherit; color: inherit; background: #34404b; border: 1px solid #667583; border-radius: .4rem; padding: .55rem .8rem; cursor: pointer; }
+    button.danger { background: #642b32; border-color: #b94a54; }
     button:disabled { opacity: .65; cursor: wait; }
     .count-button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; font-variant-numeric: tabular-nums; }
     #catalogue-outcomes { align-items: start; }
@@ -123,6 +124,7 @@
       <h1>mcc-bench</h1>
       <p>Model Checking Contest 2026</p>
       <button id="restart" type="button">Relancer le service</button>
+      <button id="clear-restart" class="danger" type="button">Clear data &amp; restart</button>
       <p id="restart-status" role="status" aria-live="polite"></p>
     </header>
     <section aria-labelledby="coverage">
@@ -214,6 +216,27 @@
         document.querySelector('#restart-status').textContent = 'Le service redémarre.';
       } catch {
         document.querySelector('#restart-status').textContent = 'Impossible de demander le redémarrage.';
+        restart.disabled = false;
+      }
+    });
+    const clearRestart = document.querySelector('#clear-restart');
+    clearRestart.addEventListener('click', async () => {
+      const confirmed = window.confirm(
+        'Effacer tout l’historique des essais, la file d’attente et les artefacts du bench, puis redémarrer le service ? Cette action est irréversible.'
+      );
+      if (!confirmed) return;
+      clearRestart.disabled = true;
+      restart.disabled = true;
+      const status = document.querySelector('#restart-status');
+      status.textContent = 'Effacement des données et redémarrage…';
+      try {
+        const response = await fetch('/api/v1/service/clear-and-restart', {method: 'POST'});
+        if (!response.ok) throw new Error(response.status);
+        status.textContent = 'Données effacées. Le service redémarre…';
+        setTimeout(() => location.reload(), 5000);
+      } catch {
+        status.textContent = 'Impossible de lancer l’effacement et le redémarrage.';
+        clearRestart.disabled = false;
         restart.disabled = false;
       }
     });

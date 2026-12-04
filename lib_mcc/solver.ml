@@ -114,7 +114,8 @@ let write_component_pnml filename (net:Petri.t) =
      List.iter(fun (place,weight)->write_arc transition.id net.places.(place).id weight)transition.post)net.transitions;
    output_string ch "</page></net></pnml>")
 
-let solve_independent_state_space ~check ~run_component (config:Config.t) (product:Problem_graph.decomposition) =
+let solve_independent_state_space ~check ~run_component (config:Config.t)
+    (product:Problem_graph.decomposition) =
  let open Yojson.Safe.Util in
  try
    let local=Array.map(fun (component:Problem_graph.component)->
@@ -125,21 +126,30 @@ let solve_independent_state_space ~check ~run_component (config:Config.t) (produ
        let result=run_component filename None {config with requests_ast=false;exam="StateSpace"} in
        Gc.full_major();Robdds.C68MT.collect();result)) product.children in
    let field name result=result |> member name |> to_string |> Z.of_string in
-   let states=Array.fold_left(fun total result->Z.mul total(field "states" result))Z.one local in
-   let deadlocks=if product.certificate.has_global_stutter then Z.zero else
-       Array.fold_left(fun total result->Z.mul total(field "deadlocks" result))Z.one local in
+   let states=Array.map(field "states")local in
+   let transitions=Array.map(field "transitions")local in
+   let max_tokens=Array.map(field "max_token_per_marking")local in
+   let max_place=Array.fold_left(fun maximum result->Z.max maximum(field "max_token_in_place" result))Z.zero local in
+   let total_states=Array.fold_left Z.mul Z.one states in
+   let total_transitions=Array.fold_left(fun total i->
+     let other_states=Array.fold_left(fun product j->
+       if i=j then product else Z.mul product states.(j))Z.one(Array.init(Array.length states)Fun.id) in
+     Z.add total(Z.mul transitions.(i)other_states))Z.zero(Array.init(Array.length states)Fun.id) in
+   let total_max_tokens=Array.fold_left Z.add Z.zero max_tokens in
    Some(`Assoc[
      "implementation",`String "independent_components";
-     "states",`String(Z.to_string states);
-     "deadlocks",`String(Z.to_string deadlocks);
-     "verdicts",`Assoc[];
-     "reachability_complete",`Bool true;
+     "states",`String(Z.to_string total_states);
+     "transitions",`String(Z.to_string total_transitions);
+     "max_token_per_marking",`String(Z.to_string total_max_tokens);
+     "max_token_in_place",`String(Z.to_string max_place);
+     "verdicts",`Assoc[];"reachability_complete",`Bool true;
      "variables",`Int(Array.fold_left(fun total result->total+(result |> member "variables" |> to_int))0 local);
      "state_variables",`Int(Array.fold_left(fun total result->total+(result |> member "state_variables" |> to_int))0 local);
-     "nodes",`Null;"nodes_source",`String "component_count_product";
-     "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
+     "nodes",`Null;"nodes_source",`Null;"counting",`Null;
      "components",`List(Array.to_list(Array.mapi(fun i result->`Assoc[
-       "component",`Int i;"states",member "states" result;"deadlocks",member "deadlocks" result;
+       "component",`Int i;"states",member "states" result;"transitions",member "transitions" result;
+       "max_token_per_marking",member "max_token_per_marking" result;
+       "max_token_in_place",member "max_token_in_place" result;
        "variables",member "variables" result;"timings",member "timings" result])local));
      "trace",`Null;"ltl",`Null])
  with
@@ -375,7 +385,6 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
  val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
- val count_exact_with_nodes : int list -> t -> string * int
 end
 let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
  let i64 n=`Intlit(Int64.to_string n) in
@@ -409,7 +418,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  let parsed=Unix.gettimeofday() in
  let grid_group=if config.auto_strat && config.bounds="certified" && not config.diagnostics
     && generic_formula=None && Array.length net.places>=256
-    && List.mem config.exam ["ReachabilityDeadlock";"StateSpace"] then begin
+    && config.exam="ReachabilityDeadlock" then begin
    progress "prepare" (Some "coordinate_symmetry");
    let exception Detection_budget in
    let deadline=Unix.gettimeofday()+.12. in
@@ -431,7 +440,6 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        "initial_enabled",`Int metrics.initial_enabled;"initial_successor_orbits",`Int metrics.initial_orbits;
        "seconds",`Float(Unix.gettimeofday()-.start_probe);
        "complete",`Bool(match result with Grid_symmetry.Complete _->true | _->false)]] in
- let grid_permutations=match grid_group with None->[] | Some group->group.generators in
  let grid_answer=match grid_result with
    | Grid_symmetry.Incomplete->None
    | Grid_symmetry.Deadlock(path,markings)->
@@ -460,8 +468,13 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
    (match config.exam with
     | "StateSpace" ->
       let states=add(Request_ast.State_count 0)
-      and deadlocks=add(Request_ast.Deadlock_count 0) in
-      roots:=[states;deadlocks]
+      and transitions=add(Request_ast.Transition_count 0)
+      and max_tokens=add(Request_ast.Maximum(0,Request_ast.Tokens
+        (Array.to_list(Array.map(fun (place:Petri.place)->place.id) net.places))))
+      in
+      let places=Array.to_list(Array.map(fun (place:Petri.place)->
+        add(Request_ast.Maximum(0,Request_ast.Tokens [place.id])))net.places) in
+      roots:=[states;transitions;max_tokens]@places
     | "UpperBounds" -> Option.iter(fun properties->
         Property.bounds properties |> List.iter(fun (_id,places)->
           ignore(add(Request_ast.Maximum(0,Request_ast.Tokens places))))) properties
@@ -474,17 +487,16 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
             | Property.AG condition->Request_ast.AG(0,condition)
             | formula->Request_ast.CTL(0,formula) in
           ignore(add request))) properties);
-   let decomposition=Problem_graph.decompose ~check net in
+   let decomposition=if List.mem config.exam ["StateSpace";"UpperBounds";
+      "ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
+     then Problem_graph.decompose ~check net else None in
    Option.iter(fun (product:Problem_graph.decomposition)->
      let problem component=component.Problem_graph.id+1 in
      (match config.exam with
       | "StateSpace" ->
         let state_parts=Array.to_list(Array.map(fun component->Request_ast.State_count(problem component))product.children) in
-        let deadlock_parts=Array.to_list(Array.map(fun component->Request_ast.Deadlock_count(problem component))product.children) in
         let state_product=add(Request_ast.Product state_parts) in
-        let deadlock_product=if product.certificate.has_global_stutter then
-          add(Request_ast.Constant_int_request Z.zero) else add(Request_ast.Product deadlock_parts) in
-        roots:=[state_product;deadlock_product]
+        roots:=state_product::!roots
       | "UpperBounds"->Option.iter(fun properties->
           Property.bounds properties |> List.iter(fun (id,places)->
             let parts=Array.to_list(Array.map(fun component->
@@ -549,6 +561,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  | None->
  let bound_history=ref [] in
  let strategy_history=ref [] in
+ let coverability_result=ref None in
  let multispace_report=ref None in
  let verified_fireability=Hashtbl.create 16 in
  let history_json ()=`List(List.rev !bound_history) in
@@ -591,6 +604,110 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
     let multispace=match !multispace_report with None->[] | Some info->["multispace",info] in
     `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan @ multispace @ grid_details)
   | _->result in
+ let coverability ()=match !coverability_result with
+  | Some result->result
+  | None->let result=Coverability.analyze ~check net in coverability_result:=Some result;result in
+ let coverability_json result=
+   let unbounded=Array.to_list(Array.mapi(fun i maximum->
+     match maximum with None->Some(`String net.places.(i).id)|Some _->None)result.Coverability.maxima)
+     |>List.filter_map Fun.id in
+   `Assoc["nodes",`Int result.expanded;"unbounded_places",`List unbounded] in
+ let answer_unbounded_state_space result=
+   let started=Unix.gettimeofday() in
+   with_history(`Assoc["implementation",`String "coverability_tree";
+     "states",`Null;"transitions",`Null;"max_token_per_marking",`Null;"max_token_in_place",`Null;
+     "state_space_finite",`Bool false;"coverability",coverability_json result;
+     "verdicts",`Assoc[];"reachability_complete",`Bool true;"trace",`Null;"nodes",`Null;
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(started-.parsed);
+       "solve",`Float(Unix.gettimeofday()-.started);"count_exact",`Float 0.]]) in
+ let answer_coverable_exam result =
+   let started=Unix.gettimeofday() in
+   let verdicts=match config.exam with
+    | "OneSafe" ->
+      let safe=Array.for_all(function Some value->Z.leq value Z.one|None->false)result.Coverability.maxima in
+      ["OneSafe",`Bool safe]
+    | "QuasiLiveness" ->
+      let live=Array.for_all Fun.id result.Coverability.fireable in
+      ["QuasiLiveness",`Bool live]
+    | _->[] in
+   List.iter Progress.verdict verdicts;
+   with_history(`Assoc["implementation",`String "coverability_tree";
+     "states",`Null;"verdicts",`Assoc verdicts;"coverability",coverability_json result;
+     "reachability_complete",`Bool true;"trace",`Null;"nodes",`Null;
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(started-.parsed);
+       "solve",`Float(Unix.gettimeofday()-.started);"count_exact",`Float 0.]]) in
+ let answer_coverable_bounds result =
+   let started=Unix.gettimeofday() in
+   let queries=Option.fold ~none:[] ~some:Property.bounds properties in
+   let finite=ref [] and unbounded=ref [] in
+   List.iter(fun (id,places)->
+     let indices=List.map(Petri.place_index net)places in
+     match Coverability.maximum_sum result indices with
+     | Some value->let value=`String(Z.to_string value) in finite:=(id,value)::!finite;Progress.verdict(id,value)
+     | None->unbounded:=id::!unbounded)queries;
+   with_history(`Assoc["implementation",`String "coverability_tree";
+     "states",`Null;"verdicts",`Assoc(List.rev !finite);
+     "unbounded_bounds",`List(List.rev_map(fun id->`String id)!unbounded);
+     "coverability",coverability_json result;"reachability_complete",`Bool true;
+     "trace",`Null;"nodes",`Null;
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(started-.parsed);
+       "solve",`Float(Unix.gettimeofday()-.started);"count_exact",`Float 0.]]) in
+ let answer_coverable_reachability result =
+   let supported=ref [] and unresolved=ref [] in
+   let enabled marking (transition:Petri.transition) =
+     List.for_all(fun(place,needed)->match marking.(place) with
+       | None->true|Some value->Z.geq value needed)transition.pre in
+   let rec predicate marking = function
+     | Property.True->Some true
+     | Property.False->Some false
+     | Property.Fireable ids->Some(List.exists(fun id->enabled marking (Petri.transition net id))ids)
+     | Property.Le(Property.Constant threshold,Property.Tokens places)->
+       if Z.sign threshold<=0 then Some true else
+       let sum=List.fold_left(fun total id->match marking.(Petri.place_index net id) with
+         | None->threshold
+         | Some value->Z.add total value)Z.zero places in
+       Some(Z.geq sum threshold)
+     | Property.And formulas->
+       let values=List.map(predicate marking)formulas in
+       if List.for_all Option.is_some values then Some(List.for_all Option.get values) else None
+     | Property.Or formulas->
+       let values=List.map(predicate marking)formulas in
+       if List.for_all Option.is_some values then Some(List.exists Option.get values) else None
+     | _->None in
+   Option.iter(fun path->
+     Property.load path |> List.iter(fun (property:Property.t)->
+       match property.formula with
+       | Property.EF target when List.for_all(fun marking->Option.is_some(predicate marking target))result.Coverability.markings ->
+         let value=List.exists(fun marking->predicate marking target=Some true)result.markings in
+         supported:=(property.id,`Bool value)::!supported
+       | _->unresolved:=property.id::!unresolved))properties;
+   List.iter Progress.verdict !supported;
+   if !unresolved=[] && !supported<>[] then begin
+     let started=Unix.gettimeofday() in
+     Some(with_history(`Assoc["implementation",`String "coverability_tree";"states",`Null;
+       "verdicts",`Assoc(List.rev !supported);"coverability",coverability_json result;
+       "reachability_complete",`Bool true;"trace",`Null;"nodes",`Null;
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(started-.parsed);
+         "solve",`Float(Unix.gettimeofday()-.started);"count_exact",`Float 0.]]))
+   end else None in
+ let coverability_action floors =
+   if List.length !bound_history<2 ||
+      not(List.mem config.exam ["StateSpace";"UpperBounds";"OneSafe";"QuasiLiveness";
+        "ReachabilityCardinality";"ReachabilityFireability"])
+   then None
+   else
+     let result=coverability() in
+     match config.exam with
+     | "StateSpace" when Array.exists Option.is_none result.Coverability.maxima ->
+       Some(`Result(answer_unbounded_state_space result))
+     | "StateSpace" ->
+       let exact=Array.map Option.get result.Coverability.maxima in
+       Some(`Retry(Array.mapi(fun i value->Z.max value floors.(i))exact))
+     | "UpperBounds"->Some(`Result(answer_coverable_bounds result))
+     | "OneSafe"|"QuasiLiveness"->Some(`Result(answer_coverable_exam result))
+     | "ReachabilityCardinality"|"ReachabilityFireability"->
+       Option.map(fun answer->`Result answer)(answer_coverable_reachability result)
+     | _->None in
  let report_multispace info =
    multispace_report:=Some info;
    Progress.write "multispace.json" info in
@@ -625,18 +742,34 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        ?certified_bounds:(Option.map(fun r->(Reduction.certified r))reduction)
        ?on_bound_exceeded:(if config.bounds="certified" then Some(fun witness->raise(Bound.Overflow witness)) else None)
        ~bound:config.bound net in
-     let deadlocks=Array.fold_left(fun n e->if e=[] then n+1 else n) 0 graph.edges in
+     let deadlocked=config.exam="ReachabilityDeadlock" && Array.exists(fun e->e=[])graph.edges in
      let trace=if config.exam="ReachabilityDeadlock" then
        let index=ref None in Array.iteri(fun i es->if es=[] && !index=None then index:=Some i)graph.edges;
        match !index with None->`Null | Some i->`Assoc["transitions",`List(List.map(fun id->`String id)(Explicit.trace graph i))]
        else `Null in
      let finished=Unix.gettimeofday() in
-     `Assoc["trace",trace;"states",`String(string_of_int(Array.length graph.states));"deadlocks",`String(string_of_int deadlocks);
-       "verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(deadlocks>0)] else []);
-       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]]
+     let state_space_fields=if config.exam="StateSpace" then begin
+       let transitions=Array.fold_left(fun total edges->Z.add total(Z.of_int(List.length edges)))Z.zero graph.edges in
+       let max_per_marking=Array.fold_left(fun maximum marking->
+         max maximum (Array.fold_left Z.add Z.zero marking))Z.zero graph.states in
+       let max_in_place=Array.fold_left(fun maximum marking->
+         Array.fold_left Z.max maximum marking)Z.zero graph.states in
+       ["transitions",`String(Z.to_string transitions);
+        "max_token_per_marking",`String(Z.to_string max_per_marking);
+        "max_token_in_place",`String(Z.to_string max_in_place)]
+     end else [] in
+     let states=if config.exam="StateSpace" then `String(string_of_int(Array.length graph.states)) else `Null in
+     List.iter(fun (key,value)->Progress.exact_metric key value)(
+       if config.exam="StateSpace" then ("states",states)::state_space_fields else []);
+     `Assoc(["trace",trace;"states",states;"deadlocks",`Null] @ state_space_fields @
+       ["verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool deadlocked] else []);
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]] )
     with Bound.Overflow witness->
-     let next=expand_bounds config (Option.value ~default:(initial_floors net config) floors) witness in
-     Gc.full_major();attempt(Some next)
+     let floors=Option.value ~default:(initial_floors net config) floors in
+     (match coverability_action floors with
+      | Some(`Result result)->result
+      | Some(`Retry next)->Gc.full_major();attempt(Some next)
+      | None->let next=expand_bounds config floors witness in Gc.full_major();attempt(Some next))
    in
    (try with_history(attempt None) with
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
@@ -808,7 +941,6 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      (module struct
        include Table
        let and_exists_bounded ~work:_ _ _ _ = None
-       let count_exact_with_nodes vars diagram=count_exact vars diagram,count_nodes diagram
      end)
    end in
    match multispace with
@@ -820,16 +952,21 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      let solved=Unix.gettimeofday() in
      progress ~details:layout "count_exact" (Some "multispace");
      check();
-     let states,deadlocks=M.count solution in
+     let states=M.count solution in
      Progress.exact_metric "states" (`String(Z.to_string states));
-     Progress.exact_metric "deadlocks" (`String(Z.to_string deadlocks));
+     let transitions,max_tokens,max_place=M.state_space_metrics ~check solution in
+     List.iter(fun (key,value)->Progress.exact_metric key (`String(Z.to_string value)))
+       ["transitions",transitions;"max_token_per_marking",max_tokens;"max_token_in_place",max_place];
      let counted=Unix.gettimeofday() in
-     let metrics=M.metrics solution in
+     let metrics=M.timings solution in
      check();
      report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_two_modes"] @ layout @ metrics));
      with_history (`Assoc(selection @ [
        "implementation",`String "multispace";"backend",`String(Config.backend_name backend);
-       "states",`String(Z.to_string states);"deadlocks",`String(Z.to_string deadlocks);
+       "states",`String(Z.to_string states);
+       "transitions",`String(Z.to_string transitions);
+       "max_token_per_marking",`String(Z.to_string max_tokens);
+       "max_token_in_place",`String(Z.to_string max_place);
        "verdicts",`Assoc[];"reachability_complete",`Bool true;"trace",`Null;"nodes",`Null;
        "variables",`Int(Multispace.required_variables plan);
        "state_variables",List.assoc "max_local_bits" layout;
@@ -1258,38 +1395,65 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
    let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
    List.iter Progress.verdict verdicts;
    let count_start=Unix.gettimeofday() in
-   let weighted_count=Option.bind population (fun quotient->
+   let weighted_count=if config.exam<>"StateSpace" then None else Option.bind population (fun quotient->
      if not quotient.Population.countable then None else Some(
      let module Count=Population.Count(B) in
      let coordinate place n=S.token_value model place (Z.of_int n) in
      Count.create ~check quotient ~coordinate
        ~count:(fun set->Z.of_string(B.count_exact (S.vars model) set)))
    ) in
-   let reached_for_count=if ltl_on_the_fly || Option.fold ~none:false ~some:(fun q->not q.Population.countable)population
-     then None else reached in
-   let states,nodes,deadlocks,counting,counted=match reached_for_count with
-     | None->`Null,`Null,`Null,`Null,count_start
+   let reached_for_count=if config.exam<>"StateSpace" || ltl_on_the_fly then None else reached in
+   let state_space_metrics reached =
+     let metric_max bits upper =
+       let lo=ref Z.zero and hi=ref upper in
+       while Z.lt !lo !hi do
+         check();
+         let mid=Z.div (Z.add !lo !hi) (Z.of_int 2) |> Z.succ in
+         let at_least= B.not' (S.bits_le bits (Z.pred mid)) in
+         if B.equals B.(reached &&& at_least) B.f then hi:=Z.pred mid else lo:=mid
+       done; !lo in
+     let place_bits=Array.mapi(fun i _->S.token_bits model i)net.places in
+     let total_width=max 1 (1+Array.fold_left(fun width bits->max width (Array.length bits))0 place_bits
+       + int_of_float(ceil(log(float(max 1(Array.length place_bits)))/.log 2.))) in
+     let total_bits=Array.fold_left(fun total bits->S.add_bits total_width total bits B.f)
+       (Array.make total_width B.f)place_bits in
+     let max_per_marking=metric_max total_bits
+       (Array.fold_left(fun n bound->Z.add n bound)Z.zero (S.bounds model)) in
+     let max_in_place=Array.mapi(fun i bits->
+       metric_max bits (S.bounds model).(i))place_bits
+       |> Array.fold_left Z.max Z.zero in
+     let transition_count=Array.fold_left(fun total (tr:Petri.transition)->
+       check();
+       let enabled=List.map(fun (place,needed)->
+         B.not'(S.bits_le place_bits.(place) (Z.pred needed)))tr.pre in
+       let markings=B.(reached &&& S.all enabled) in
+       let count=match weighted_count with
+         | None->Z.of_string(B.count_exact (S.vars model) markings)
+         | Some count->count markings in
+       Z.add total count)Z.zero net.transitions in
+     (transition_count,max_per_marking,max_in_place) in
+   let states,counting,counted,space_metrics=match reached_for_count with
+     | None->`Null,`Null,count_start,None
      | Some reached->
-       progress "count_exact"(Some "states_and_nodes");
-       let states,nodes=match weighted_count with
-         | None->B.count_exact_with_nodes (S.vars model) reached
-         | Some count->Z.to_string(count reached),B.count_nodes reached in
+       progress "count_exact"(Some "states");
+       let states=match weighted_count with
+         | None->B.count_exact (S.vars model) reached
+         | Some count->Z.to_string(count reached) in
        if config.exam="StateSpace" then Progress.exact_metric "states" (`String states);
        check();let states_counted=Unix.gettimeofday() in
-       progress "count_exact"(Some "deadlock_set");
-       let deadlock_set=Lazy.force deadlock_states in
-       check();let deadlock_prepared=Unix.gettimeofday() in
-       progress "count_exact"(Some "deadlocks");
-       let deadlocks=match weighted_count with
-         | None->B.count_exact (S.vars model) deadlock_set
-         | Some count->Z.to_string(count deadlock_set) in
-       if config.exam="StateSpace" then Progress.exact_metric "deadlocks" (`String deadlocks);
-       check();let counted=Unix.gettimeofday() in
-       `String states,`Int nodes,`String deadlocks,
-       `Assoc["states_and_nodes",`Float(states_counted-.count_start);"deadlock_set",`Float(deadlock_prepared-.states_counted);"deadlocks",`Float(counted-.deadlock_prepared)],
-       counted in
+       let state_space_metrics=if config.exam="StateSpace" then begin
+         progress "count_exact"(Some "mcc_state_space_metrics");
+         let transitions,max_tokens,max_place=state_space_metrics reached in
+         List.iter(fun (key,value)->Progress.exact_metric key (`String(Z.to_string value)))
+           ["transitions",transitions;"max_token_per_marking",max_tokens;"max_token_in_place",max_place];
+         Some(transitions,max_tokens,max_place)
+       end else None in
+       let counted=Unix.gettimeofday() in
+       `String states,
+       `Assoc["states",`Float(states_counted-.count_start);
+         "state_space_metrics",`Float(counted-.states_counted)],
+       counted,state_space_metrics in
    progress "diagnostics" None;
-   let node_seconds=0. in
    let i64 n=`Intlit(Int64.to_string n) in
    let native_stats,native_peak=
      if not native then `Null,`Null else
@@ -1303,7 +1467,13 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      i64 stats.peak_bytes in
    check();let finished=Unix.gettimeofday() in
    let proof=match early with Some (`Verdicts(_,Some proof))->["proof",proof] | _->[] in
-   with_history (`Assoc(selection @ proof @ ["implementation",`String(Config.backend_name backend);"states",states;"deadlocks",deadlocks;"verdicts",`Assoc verdicts;
+   let state_space_fields=match space_metrics with
+     | None->[]
+     | Some(transitions,max_per_marking,max_in_place)->[
+       "transitions",`String(Z.to_string transitions);
+       "max_token_per_marking",`String(Z.to_string max_per_marking);
+       "max_token_in_place",`String(Z.to_string max_in_place)] in
+   with_history (`Assoc(selection @ proof @ ["implementation",`String(Config.backend_name backend);"states",states] @ state_space_fields @ ["verdicts",`Assoc verdicts;
      "reachability_complete",`Bool(Option.is_some reached && not ltl_on_the_fly);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
@@ -1314,11 +1484,11 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      "exploration",exploration;"symbolic_total",S.metrics_json model;
      "reduction",(match S.reduction model with None->`Null | Some r->
        Reduction.to_json ~required:(Z.of_int (S.required_variables model)) ~capacity:(Config.variable_capacity backend) net r);
-     "nodes",nodes;
-     "nodes_source",(if Option.is_some reached && not ltl_on_the_fly then `String(if native && Option.is_none population then "count_exact" else "count_nodes") else `Null);
+     "nodes",`Null;
+     "nodes_source",`Null;
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.node_seconds model)+.finished-.counted);"count_exact",`Float(counted-.count_start);"count_nodes",`Float node_seconds]]))
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.node_seconds model)+.finished-.counted);"count_exact",`Float(counted-.count_start)]]))
    in
    let rec attempt ?(allow_population=true) floors =
      progress "prepare" None;
@@ -1343,6 +1513,9 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        progress ~details:(selection @ live_variables @ grid_details @ details) phase step in
      if config.auto_strat then report "prepare" (Some "strategy_selected");
      match selected with
+     | Auto_strategy.Symmetric_plan(_,_,_,_,_,Some population)
+       when config.exam="StateSpace" && not population.Population.countable ->
+       attempt ~allow_population:false floors
      | Auto_strategy.Marked_graph(_,certificate) ->
        let started=Unix.gettimeofday() in
        let proof=Marked_graph_liveness.to_json net certificate in
@@ -1375,17 +1548,14 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
          | _->None in
        let global_backend=lazy(Config.backend (Symbolic.required_variables plan)) in
        let global () =
-           let interface =
-             if config.auto_strat && config.exam="StateSpace" && config.bounds="certified" &&
-                Option.is_none population && Option.is_none generic_formula &&
-                not(Config.fits Config.C68mt selected_variables) then
-               (report "prepare" (Some "interface_partition");
-                Interface_space.discover ~check ?colored:(paired_colored_model path)
-                  ~permutations:grid_permutations net)
-             else None in
+           (* Interface_space currently returns only states and deadlocks, so it
+              cannot provide the complete MCC StateSpace tuple.  Do not spend
+              time discovering a partition that must be discarded. *)
+           let interface = None in
            match interface with
-           | Some interface when Z.gt selected_variables Config.symbolic_variable_limit ||
-               Interface_space.profitable interface->
+           | Some interface when config.exam<>"StateSpace" &&
+               (Z.gt selected_variables Config.symbolic_variable_limit ||
+                Interface_space.profitable interface)->
              let layout=Interface_space.diagnostics interface in
              let prepared=Unix.gettimeofday() in
              let fallback_json=Option.fold ~none:`Null ~some:(fun step->`String step) in
@@ -1459,10 +1629,18 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
          Gc.full_major();Robdds.C68MT.collect();
          attempt ~allow_population:false floors
        | Bound.Overflow witness->
-         let next=expand_bounds profile (Option.value ~default:(initial_floors net config) floors) witness in
-         Gc.full_major();Gc.full_major();
-         if Lazy.force global_backend=Config.C68mt then Robdds.C68MT.collect();
-         attempt(Some next)
+         let floors=Option.value ~default:(initial_floors net config) floors in
+         (match coverability_action floors with
+          | Some(`Result result)->result
+          | Some(`Retry next)->
+            Gc.full_major();Gc.full_major();
+            if Lazy.force global_backend=Config.C68mt then Robdds.C68MT.collect();
+            attempt(Some next)
+          | None->
+            let next=expand_bounds profile floors witness in
+            Gc.full_major();Gc.full_major();
+            if Lazy.force global_backend=Config.C68mt then Robdds.C68MT.collect();
+            attempt(Some next))
    in
    (try attempt None with
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
@@ -1472,7 +1650,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
  let paired_colored =
-   if config.Config.auto_strat && config.exam="StateSpace" && Colored_solve.eligible config then
+   if config.Config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then
      Option.map(fun model->model,None)(paired_colored_model path)
    else if config.Config.auto_strat &&
       List.mem config.Config.exam ["ReachabilityFireability";"CTLFireability"] then
@@ -1518,7 +1696,7 @@ let run ?native_unfolder ?properties path config =
      let progress=Progress.create ~started:start () in
      initial_unsafe_result ~start ~parsed ~check ~progress config witness
    | None->
-   let slots=if config.auto_strat && Colored_solve.eligible config then begin
+   let slots=if config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then begin
        let progress=Progress.create ~started:start () in
        progress "prepare" (Some "colored_slot_projection");
        Colored_slots.compile ~check path
@@ -1526,7 +1704,7 @@ let run ?native_unfolder ?properties path config =
    match slots with
    | Some plan->Colored_solve.run ~start ~parsed ~check ?properties config plan
    | None->
-     match Colored_input.direct ~check path config with
+     match (if config.exam="StateSpace" then None else Colored_input.direct ~check path config) with
      | Some plan->Colored_input.run_direct ~start ~check config plan
      | None->Import.with_pt ?native_unfolder path properties config (fun path properties generic_formula->
          run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)

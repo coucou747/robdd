@@ -38,7 +38,9 @@ let () =
    let channel=open_out filename in output_string channel pnml;close_out channel;
    let state_result=Solver.run_pt filename {Config.defaults with workers=1;timeout=10.} in
    assert(state_result |> Yojson.Safe.Util.member "states" |> Yojson.Safe.Util.to_string = "4");
-   assert(state_result |> Yojson.Safe.Util.member "deadlocks" |> Yojson.Safe.Util.to_string = "0");
+   assert(state_result |> Yojson.Safe.Util.member "transitions" |> Yojson.Safe.Util.to_string = "8");
+   assert(state_result |> Yojson.Safe.Util.member "max_token_per_marking" |> Yojson.Safe.Util.to_string = "2");
+   assert(state_result |> Yojson.Safe.Util.member "max_token_in_place" |> Yojson.Safe.Util.to_string = "1");
    assert(state_result |> Yojson.Safe.Util.member "implementation" |> Yojson.Safe.Util.to_string = "independent_components");
    assert(state_result |> Yojson.Safe.Util.member "request_plan" |> Yojson.Safe.Util.member "components" |> Yojson.Safe.Util.to_int = 2);
    let properties=Filename.temp_file "request-properties" ".xml" in
@@ -65,5 +67,5 @@ let () =
    close_out ch;
    let result=Solver.run_pt stutter {Config.defaults with workers=1;timeout=10.} in
    assert(result |> Yojson.Safe.Util.member "states" |> Yojson.Safe.Util.to_string = "1");
-   assert(result |> Yojson.Safe.Util.member "deadlocks" |> Yojson.Safe.Util.to_string = "0"));
+   assert(result |> Yojson.Safe.Util.member "transitions" |> Yojson.Safe.Util.to_string = "0"));
  print_endline "Request DAG, certified component counts, local UpperBounds and local EF queries passed"

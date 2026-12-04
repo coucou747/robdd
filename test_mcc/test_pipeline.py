@@ -582,6 +582,24 @@ State: 1
     {'property':'nested','strategy':'verified_deadlock_witness','transitions':['go']}])
    cycle=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,*args[3:]]))['result']
    self.assertEqual(cycle['verdicts'],{'nested':True})
+ def test_state_space_counts_only_state_space_requests(self):
+  state=json.loads(subprocess.check_output(
+   [EXE,'--child',FIXTURE,'--exam','StateSpace','--workers','1'],text=True))['result']
+  self.assertEqual({key:state[key] for key in ('states','transitions','max_token_per_marking','max_token_in_place')},
+                   {'states':'2','transitions':'2','max_token_per_marking':'1','max_token_in_place':'1'})
+  with tempfile.TemporaryDirectory() as directory:
+   properties=pathlib.Path(directory,'ReachabilityCardinality.xml')
+   properties.write_text(
+    '<property-set><property><id>reachable</id><formula><exists-path><finally><true/>'
+    '</finally></exists-path></formula></property></property-set>')
+   result=json.loads(subprocess.check_output(
+    [EXE,'--child',FIXTURE,'--exam','ReachabilityCardinality','--properties',str(properties),
+     '--workers','1'],text=True))['result']
+   self.assertEqual(result['verdicts'],{'reachable':True})
+   self.assertIsNone(result['states'])
+   self.assertIsNone(result['nodes'])
+   self.assertIsNone(result['counting'])
+   self.assertEqual(result['timings']['count_exact'],0.)
  def test_preparation(self):
   result=json.loads(subprocess.check_output([EXE,'--analyze',FIXTURE],text=True))
   self.assertEqual(result['status'],'PREPARED')

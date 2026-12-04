@@ -14,8 +14,9 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     check:(unit -> unit) -> progress:(string -> unit) ->
     backend:Config.backend -> plan -> solution
 
-  val count : solution -> Z.t * Z.t
-  val metrics : solution -> (string * Yojson.Safe.t) list
+  val count : solution -> Z.t
+  val state_space_metrics : check:(unit -> unit) -> solution -> Z.t * Z.t * Z.t
+  val timings : solution -> (string * Yojson.Safe.t) list
 
   val iter : solution -> (Z.t array -> unit) -> unit
   val witness :

@@ -59,12 +59,18 @@ module Compare (B : Robdds.Intf.S with type var=int) = struct
     let explicit = Explicit.explore ~bound:(z 10) net in
     let global = S.compile_prepared ~check ~backend (Symbolic.prepare ~check net config) net config in
     let global_reached = S.explore ~check global in
-    let states, deadlocks = M.count solution in
-    let explicit_deadlocks = Array.fold_left (fun n es -> if es=[] then n+1 else n) 0 explicit.edges in
+    let states = M.count solution in
+    let transitions,max_tokens,max_place=M.state_space_metrics ~check solution in
+    let explicit_transitions = Array.fold_left (fun n es -> n+List.length es) 0 explicit.edges in
+    let explicit_max_tokens=Array.fold_left(fun maximum marking->
+      max maximum (Array.fold_left Z.add Z.zero marking))Z.zero explicit.states in
+    let explicit_max_place=Array.fold_left(fun maximum marking->
+      Array.fold_left Z.max maximum marking)Z.zero explicit.states in
     assert (Z.equal states (z (Array.length explicit.states)));
-    assert (Z.equal deadlocks (z explicit_deadlocks));
+    assert (Z.equal transitions (z explicit_transitions));
+    assert (Z.equal max_tokens explicit_max_tokens);
+    assert (Z.equal max_place explicit_max_place);
     assert (Z.to_string states = B.count_exact (S.vars global) global_reached);
-    assert (Z.to_string deadlocks = B.count_exact (S.vars global) (S.deadlocks global global_reached));
     let decoded = ref [] and crossed = ref false in
     let replay target (ids, markings) =
       let rec steps ids markings = match ids, markings with
@@ -149,7 +155,7 @@ let () =
   assert_rejected (phase_net ~extra:["return", ["B",1], ["A",1]] ());
   assert_rejected (phase_net ~extra:["another_start", ["A",1], ["B",1]] ());
   with_pnml reset (fun path ->
-    let auto = Solver.run path {config with requests_ast=true} in
+      let auto = Solver.run path {config with requests_ast=true} in
     let auto_profile = Solver.run path {config with auto_strat=true} in
     let global = Solver.run path {config with multispace="off"} in
     let explicit = Solver.run path {config with strategy="explicit"} in
@@ -157,12 +163,11 @@ let () =
     assert (json "implementation" auto_profile = `String "multispace");
     assert (json "execution" (json "request_plan" auto) = `String "multispace");
     assert (json "states" auto = `String "16");
-    assert (json "deadlocks" auto = `String "1");
     List.iter (fun key ->
       assert (json key auto = json key global);
       assert (json key auto = json key explicit);
       assert (json key auto = json key auto_profile)
-    ) ["states"; "deadlocks"];
+    ) ["states";"transitions";"max_token_per_marking";"max_token_in_place"];
     let report = json "multispace" auto in
     assert (json "max_local_bits" report = `Int 6);
     assert (json "peak_work_bits" report = `Int 12);
