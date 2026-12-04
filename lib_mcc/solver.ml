@@ -1003,6 +1003,14 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        Option.map(fun (goal,answer)->goal,(p.id,`Bool answer))
          (Property.fireability_witness p.formula))formulas in
      if List.length queries=List.length formulas then queries else []) in
+   let conjunctive_fireability_targets formula =
+     let rec collect acc = function
+       | Property.And formulas->List.fold_left(fun result formula->
+           match result with None->None | Some acc->collect acc formula)(Some acc)formulas
+       | Property.EF target when Property.fireability_predicate target->Some(target::acc)
+       | Property.True->Some acc
+       | _->None in
+     match collect [] formula with Some(_::_ as goals)->Some(List.rev goals) | _->None in
    (* On layouts admitted by compression, stop when all verdicts have
       witnesses. Unresolved queries still use the ordinary fixed point. *)
    let witness_search=match S.reduction model with
@@ -1011,13 +1019,29 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        (match config.exam,generic_formula with
        | "ReachabilityFireability",_ ->
          Some(List.split(Lazy.force fireability_queries))
-       | "QuasiLiveness",None ->
-         Some(Array.to_list(Array.map(fun (tr:Petri.transition)->Property.Fireable[tr.id])net.transitions),
-              ["QuasiLiveness",`Bool true])
        | _->None)
      | _->None in
+   let quasi_liveness_witnesses=match config.exam,S.reduction model with
+     | "QuasiLiveness",Some reduction when not config.diagnostics
+         && Z.gt (Reduction.before reduction) (Z.of_int 256)
+         && Array.for_all Fun.id (Reduction.invariant_bounds reduction) ->
+       (match generic_formula with
+        | Some formula->conjunctive_fireability_targets formula
+        | None->Some(Array.to_list(Array.map(fun (tr:Petri.transition)->
+            Property.Fireable[tr.id])net.transitions)))
+     | _->None in
    let exception Witnessed of (string * Yojson.Safe.t) list * Yojson.Safe.t option in
-   let on_states=match witness_search with
+   let on_states=match quasi_liveness_witnesses with
+     | Some goals->
+       let remaining=ref goals in
+       fun states->
+         remaining:=List.filter(fun goal->
+           check();B.equals B.f (P.evaluate ~check model states goal)) !remaining;
+         if !remaining=[] then raise(Witnessed(
+           ["QuasiLiveness",`Bool true],Some(`Assoc[
+             "kind",`String "verified_quasi_liveness_witnesses";
+             "targets",`Int(List.length goals)])))
+     | None->match witness_search with
      | Some (goals,verdicts) when goals<>[] && config.exam="ReachabilityFireability" ->
        let remaining=ref(List.combine goals verdicts) in
        fun states->
@@ -1220,6 +1244,24 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let strategies=ref [] in
        let simplify=if config.bounds="certified" then Property.simplify_reachable ~check net reduction
          else Fun.id in
+       let bounded_forward_witness target =
+         let exception Probe_budget in
+         let deadline=Unix.gettimeofday()+.min 20. (max 1. (config.timeout*.0.01)) in
+         let check_probe ()=check();if Unix.gettimeofday()>deadline then raise Probe_budget in
+         let initial=S.initial model in
+         let rec explore depth reached frontier =
+           check_probe();
+           let targets=P.evaluate ~check:check_probe model frontier target in
+           if not(B.equals B.f targets) then
+             S.witness ~check:check_probe model ~reached ~target:targets
+           else if depth>=32 then None
+           else
+             let next=B.(&&&) (S.post ~check:check_probe model frontier) (B.not' reached) in
+             if B.equals B.f next then None
+             else explore (depth+1) (B.(|||) reached next) next in
+         try explore 0 initial initial with
+         | Probe_budget->None
+         | Out_of_memory->Gc.full_major();if native then Robdds.C68MT.collect();None in
        let deadlock_witness=lazy(
          let exception Probe_budget in
          let deadline=Unix.gettimeofday()+.90. in
@@ -1267,12 +1309,22 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
            strategies:=`Assoc["property",`String property.id;
              "strategy",`String "verified_deadlock_witness";"transitions",trace]::!strategies;
            Property_result.publish (property.id,`Bool answer)
-         | None->match P.holds_initial_coi ~check model formula with
-         | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
-           Property_result.publish (property.id,`Bool answer)
-         | None->strategies:=`Assoc["property",`String property.id;
-             "strategy",`String "certified-domain-backward-fixpoint"]::!strategies;
-           Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~check model formula))) in
+         | None->
+           let counterexample=match Property.fireability_witness formula with
+             | Some(target,false)->bounded_forward_witness target
+             | _->None in
+           (match counterexample with
+            | Some(transitions,_)->
+              strategies:=`Assoc["property",`String property.id;
+                "strategy",`String "bounded_forward_counterexample";
+                "depth",`Int(List.length transitions)]::!strategies;
+              Property_result.publish (property.id,`Bool false)
+            | None->match P.holds_initial_coi ~check model formula with
+              | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
+                Property_result.publish (property.id,`Bool answer)
+              | None->strategies:=`Assoc["property",`String property.id;
+                  "strategy",`String "certified-domain-backward-fixpoint"]::!strategies;
+                Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~check model formula)))) in
        Some (verdicts,`List(List.rev !strategies))
      | _->None in
    let reached,early=if ltl_on_the_fly then begin

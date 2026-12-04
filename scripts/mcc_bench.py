@@ -94,7 +94,6 @@ class HttpServer(ThreadingHTTPServer):
         self.cases = cases
         self.wakeup = wakeup
         self.preempt_background = preempt_background or threading.Event()
-        self.page = PAGE.read_bytes()
         super().__init__(('127.0.0.1', port), Handler)
         self.allowed_hosts = {
             f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}',
@@ -166,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
                 source=source, limit=limit, offset=offset))
             return
         if path == '/':
-            self.send_body(200, self.server.page, 'text/html; charset=utf-8')
+            self.send_body(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
             return
         if path == '/api/v1/summary':
             self.respond(200, self.server.store.summary())

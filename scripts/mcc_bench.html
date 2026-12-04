@@ -185,7 +185,8 @@
       <button id="load-more" type="button" hidden>Charger plus</button>
     </div>
     <div id="case-view" hidden>
-      <div class="panel-heading"><div class="panel-actions"><button id="back-to-list" type="button">Liste</button></div><button id="close-view" type="button" aria-label="Fermer">Fermer</button></div>
+      <div class="panel-heading"><div class="panel-actions"><button id="back-to-list" type="button">Liste</button><button id="rerun-case" type="button" hidden>Relancer ce test</button></div><button id="close-view" type="button" aria-label="Fermer">Fermer</button></div>
+      <p id="rerun-case-status" class="empty" role="status" hidden></p>
       <h2 id="case-title"></h2>
       <dl id="case-summary"></dl>
       <div id="case-json"></div>
@@ -202,6 +203,8 @@
     const browser = document.querySelector('#case-browser');
     const viewer = document.querySelector('#case-view');
     const caseList = document.querySelector('#case-list');
+    const rerunCaseButton = document.querySelector('#rerun-case');
+    let rerunCase = null;
     let activeOutcome = null;
     let caseOffset = 0;
     let caseTotal = 0;
@@ -641,6 +644,11 @@
     async function openCase(entry) {
       browser.hidden = true;
       viewer.hidden = false;
+      rerunCase = {instance: entry.instance, exam: entry.exam, options: {}, active: false};
+      rerunCaseButton.hidden = false;
+      rerunCaseButton.disabled = false;
+      rerunCaseButton.textContent = 'Relancer ce test';
+      document.querySelector('#rerun-case-status').hidden = true;
       document.querySelector('#case-title').textContent = `${entry.instance} · ${entry.exam}`;
       document.querySelector('#case-summary').replaceChildren();
       document.querySelector('#case-json').replaceChildren();
@@ -655,6 +663,12 @@
         const response = await fetch(`/api/v1/tests/${encodeURIComponent(entry.latest_job_id)}`, {signal: AbortSignal.timeout(10000)});
         if (!response.ok) throw new Error(response.status);
         const job = await response.json();
+        rerunCase.options = job.options || {};
+        rerunCase.active = job.state === 'queued' || job.state === 'running';
+        rerunCaseButton.disabled = rerunCase.active;
+        if (rerunCase.active) {
+          rerunCaseButton.textContent = 'Déjà en attente ou en cours';
+        }
         let liveProgress = null;
         if (job.state === 'running') {
           try {
@@ -705,6 +719,31 @@
         addJsonSection('Problème du catalogue', entry, true);
       }
     }
+
+    rerunCaseButton.addEventListener('click', async () => {
+      if (!rerunCase || rerunCase.active) return;
+      const status = document.querySelector('#rerun-case-status');
+      rerunCaseButton.disabled = true;
+      status.hidden = false;
+      status.textContent = 'Mise en file…';
+      try {
+        const response = await fetch('/api/v1/tests', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({instance: rerunCase.instance, exam: rerunCase.exam, options: rerunCase.options}),
+          signal: AbortSignal.timeout(10000)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || response.status);
+        status.textContent = `Nouvel essai mis en attente · ${result.id}`;
+        rerunCase.active = true;
+        rerunCaseButton.textContent = 'Essai en attente';
+        await refresh();
+      } catch (error) {
+        status.textContent = `Impossible de relancer ce test${error?.message ? ` : ${error.message}` : '.'}`;
+        rerunCaseButton.disabled = false;
+      }
+    });
 
     document.querySelectorAll('.coverage-item .count-button').forEach(button => {
       button.addEventListener('click', () => openCases(button.dataset.outcome));

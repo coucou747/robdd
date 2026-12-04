@@ -1514,8 +1514,21 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       ?on_frontier ?on_bound_exceeded ?profile ?and_exists_bounded model =
     let visit states=on_states states;observe model states in
     let measure_overflow f=measure_bfs profile (fun p->p.overflow_checks) f in
+    (* Every strategy presents monotonically accumulated states or disjoint
+       frontier batches here. Checking an already checked marking against all
+       overflow guards at every block-closure sub-round is redundant. *)
+    let checked_overflow_states=ref f and incremental_overflow=ref true in
+    let overflow_report=Option.map(fun callback witness->
+      callback witness;
+      (* A caller that accepts an overflow may have changed the usable bounds. *)
+      incremental_overflow:=false)on_bound_exceeded in
     let tick states=check();
-      measure_overflow (fun()->check_overflow ~check ?on_bound_exceeded model states);
+      let candidates=if !incremental_overflow then states &&& not' !checked_overflow_states else states in
+      if not(equals f candidates) then begin
+        measure_overflow (fun()->check_overflow ~check ?on_bound_exceeded:overflow_report model candidates);
+        if !incremental_overflow then
+          checked_overflow_states:= !checked_overflow_states ||| candidates
+      end;
       visit states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in
     let apply event states=
