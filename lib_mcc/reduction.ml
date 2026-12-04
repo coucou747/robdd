@@ -147,6 +147,8 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    if invariant then invariant_limits.(i)<-Some(match invariant_limits.(i) with None->limit | Some b->Z.min b limit);
    bounds.(i)<-(if known.(i) || config.bounds="uniform" then Z.min bounds.(i) limit else limit);
    known.(i)<-true in
+ if config.bounds="certified" then
+   Option.iter (Array.iteri (certify_bound ~invariant:true)) (Petri.acyclic_bounds ~check net);
  let counters=Array.mapi(fun i changes->
    let initial=net.places.(i).initial in
    (* Every firing preserves the initial remainder. A place with only
@@ -275,6 +277,12 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
      Status.fail Internal_error "invalid constant place certificate")fixed)constants;
  let vectors=Array.of_list(alias_vectors @ exact_sums @ Array.to_list invariant_vectors) in
  let equations,residual,limited=E.eliminate ~check ~initial ~constants ~columns vectors in
+ let equations=if config.auto_strat && config.exam="ReachabilityDeadlock" then
+   (* Keep large fan-in guards local. The retained pivot is updated by
+      the original events, so the discarded equality stays inductive. *)
+   List.filter(fun (place,(equation:E.affine))->
+     consumption.(place)=0 || List.length equation.terms<=64)equations
+   else equations in
  if limited then truncated:=true;
  List.iter(fun (i,eq)->
    if not(verify (Some i) eq) then Status.fail Internal_error "invalid place reconstruction";

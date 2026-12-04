@@ -9,6 +9,43 @@ let touches tr i=Z.sign(pre tr i)<>0 || Z.sign(Arcs.weight i tr.post)<>0
 let transition_of_arrays id pre post=Arcs.of_dense id pre post
 let enabled tr marking = List.for_all(fun (i,n)->Z.geq marking.(i) n)tr.pre
 
+(* Over a topological prefix, total arrivals bound both the live tokens
+   and the total consumption of each place over any execution. *)
+let acyclic_bounds ~check net =
+  let places=Array.length net.places and transitions=Array.length net.transitions in
+  let producers=Array.make places 0 and consumers=Array.make places [] in
+  let waiting=Array.make transitions 0 and ready=Queue.create () in
+  let exception Unbounded_source in
+  try
+    Array.iteri(fun event tr->
+      check();
+      if tr.pre=[] && tr.post<>[] then raise Unbounded_source;
+      List.iter(fun (place,_)->producers.(place)<-producers.(place)+1)tr.post;
+      List.iter(fun (place,_)->consumers.(place)<-event::consumers.(place))tr.pre;
+      waiting.(event)<-List.length tr.pre;
+      if waiting.(event)=0 then Queue.add event ready)net.transitions;
+    let release place=List.iter(fun event->
+      waiting.(event)<-waiting.(event)-1;
+      if waiting.(event)=0 then Queue.add event ready)consumers.(place) in
+    Array.iteri(fun place count->if count=0 then release place)producers;
+    let bounds=initial net and visited=ref 0 in
+    while not(Queue.is_empty ready) do
+      check();
+      let tr=net.transitions.(Queue.take ready) in
+      incr visited;
+      match tr.pre with
+      | []->()
+      | (place,weight)::rest->
+        let count=List.fold_left(fun limit (p,w)->Z.min limit (Z.div bounds.(p) w))
+          (Z.div bounds.(place) weight)rest in
+        List.iter(fun (p,w)->
+          bounds.(p)<-Z.add bounds.(p) (Z.mul count w);
+          producers.(p)<-producers.(p)-1;
+          if producers.(p)=0 then release p)tr.post
+    done;
+    if !visited=transitions then Some bounds else None
+  with Unbounded_source->None
+
 let unit_marked_graph ~check net =
   let places=Array.length net.places in
   let producer=Array.make places (-1) and consumer=Array.make places (-1) in

@@ -42,6 +42,60 @@ let sample_deadlocks ~check ~samples ~steps net =
   Seq.init samples (fun _->play steps (Petri.initial net) [])
   |> Seq.filter_map Fun.id
 
+(* Keep an indexed set of enabled firings. Only guards reading a changed
+   place need reevaluation after a concrete step. *)
+let find_deadlock ~check ~samples ~steps (net:Petri.t) =
+  let events=net.transitions and initial=Petri.initial net in
+  let readers=Array.make (Array.length initial) [] in
+  Array.iteri(fun event (tr:Petri.transition)->
+    check();
+    List.iter(fun (place,_)->readers.(place)<-event::readers.(place))tr.pre)events;
+  let random=Random.State.make [|1270|] in
+  let enabled=Array.make (Array.length events) 0 and index=Array.make (Array.length events) (-1) in
+  let size=ref 0 in
+  let refresh marking event =
+    let position=index.(event) in
+    if Petri.enabled events.(event) marking then begin
+      if position<0 then begin
+        index.(event)<- !size;
+        enabled.(!size)<-event;
+        incr size
+      end
+    end else if position>=0 then begin
+      decr size;
+      let moved=enabled.(!size) in
+      enabled.(position)<-moved;
+      index.(moved)<-position;
+      index.(event)<- -1
+    end in
+  let rec walk marking remaining path =
+    check();
+    if !size=0 then Some(List.rev path)
+    else if remaining=0 then None
+    else begin
+      let event=enabled.(Random.State.int random !size) in
+      let effects=events.(event).delta in
+      List.iter(fun (p,delta)->marking.(p)<-Z.add marking.(p) delta)effects;
+      List.iter(fun (p,_)->List.iter (refresh marking) readers.(p))effects;
+      walk marking (remaining-1) (event::path)
+    end in
+  Seq.init samples (fun _->
+    check();
+    let marking=Array.copy initial in
+    size:=0;
+    Array.fill index 0 (Array.length index) (-1);
+    Array.iteri(fun event _->refresh marking event)events;
+    walk marking steps [])
+  |> Seq.find_map Fun.id
+  |> Option.map(fun path->
+    let markings,final=List.fold_left(fun (markings,marking) event->
+      check();
+      let next=Petri.fire events.(event) marking in
+      next::markings,next)([initial],initial)path in
+    if Array.exists(fun event->Petri.enabled event final)events then
+      Status.fail Internal_error "concrete deadlock witness has an enabled transition";
+    List.map(fun event->events.(event).id)path,List.rev markings)
+
 let upper_bound_witnesses ~check ~on_result net reduction queries =
   let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
   let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in

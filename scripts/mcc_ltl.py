@@ -23,7 +23,13 @@ def atomic(n):
 def translate(n,atoms):
     name=tag(n)
     if name=='all-paths': return translate(n[0],atoms)
-    if name in ('deadlock','is-fireable','integer-le','true','false'):
+    if name in ('true','false'):
+        return '1' if name=='true' else '0'
+    if name in ('deadlock','is-fireable','integer-le'):
+        predicate=atomic(n)
+        for i,previous in enumerate(atoms):
+            if atomic(previous)==predicate:
+                return 'p'+str(i)
         atoms.append(n);return 'p'+str(len(atoms)-1)
     if name=='negation':return '!('+translate(n[0],atoms)+')'
     operators={'conjunction':' & ','disjunction':' | ','implication':' -> ','equivalence':' <-> ','exclusive-disjunction':' xor '}

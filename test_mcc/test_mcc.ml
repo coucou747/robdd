@@ -564,15 +564,15 @@ let () =
    Petri.Arcs.transition "grow" [1,Z.one] [2,Z.one]
  |] in
  let net=Petri.{places;transitions;metadata=[]} in
- List.iter(fun reduction->
-     let config={Config.defaults with strategy="chaining";reduction;bounds="uniform";workers=1} in
+ List.iter(fun strategy->List.iter(fun reduction->
+     let config={Config.defaults with strategy;reduction;exam="ReachabilityDeadlock";bounds="uniform";workers=1} in
      let too_small=S.compile net config in
      (* Entering ready changes the guard of grow, while the full counter is
         untouched until grow itself fires. *)
      let exception Overflow of Bound.witness in
      (try
         ignore(S.explore ~on_bound_exceeded:(fun witness->raise(Overflow witness)) too_small);
-        failwith "chaining missed an overflow in a successor"
+        failwith "overflow check missed a newly enabled transition"
       with Overflow witness->
         assert(witness.transition="grow");
         assert((List.map(fun (v:Bound.violation)->v.place,v.required)witness.violations)
@@ -581,8 +581,9 @@ let () =
      let graph=Explicit.explore ~bound net in
      let model=S.compile net {config with bound} in
      let expected=S.any(Array.to_list(Array.map(S.marking model)graph.states)) in
-     assert(B.equals expected (S.explore model)))["none";"structural"];
- print_endline "Chaining checks successor overflow when a newly enabled guard changes"
+     assert(B.equals expected (S.explore model)))["none";"structural"])
+   ["chaining";"bfs-frontier"];
+ print_endline "Local exploration checks successor overflow when a newly enabled guard changes"
 
 let () =
  let net={Petri.places=[|{id="stock";initial=Z.of_int 3};{id="empty";initial=Z.zero}|];
@@ -856,10 +857,14 @@ let () =
 
 let () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in
+ (* An inert self-loop keeps this fixture cyclic so it still exercises
+    widening after the acyclic bound pass. *)
  let body="<place id='p'/><place id='start'><initialMarking><text>1</text></initialMarking></place>\
  <transition id='fill'/><arc id='a' source='fill' target='p'><inscription><text>"^huge^"</text></inscription></arc>\
  <transition id='small'/><arc id='b' source='small' target='p'/>\
- <arc id='c' source='start' target='fill'/><arc id='d' source='start' target='small'/>" in
+ <arc id='c' source='start' target='fill'/><arc id='d' source='start' target='small'/>\
+ <transition id='stutter'/><arc id='loop-in' source='p' target='stutter'/>\
+ <arc id='loop-out' source='stutter' target='p'/>" in
  temp (wrap body)(fun model_path->
    let result=Solver.run_pt model_path {Config.defaults with workers=1;timeout=5.} in
    let automatic=Solver.run_pt model_path {Config.defaults with auto_strat=true;workers=1;timeout=5.} in

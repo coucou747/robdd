@@ -26,6 +26,45 @@ let compare_explicit net blocks =
   result
 
 let () =
+  let base=net (Array.init 24(fun i->if i mod 3=0 then 1 else 0))
+    (List.init 8(fun i->move ("split_"^string_of_int i) [3*i,1] [3*i+1,1;3*i+2,1])) in
+  let places=Array.mapi(fun i (place:Petri.place)->
+    {place with id=(List.nth ["idle";"left";"right"] (i mod 3))^"_"^string_of_int(i/3)})base.places in
+  let plan=Option.get (Interface_space.discover ~check {base with places}) in
+  assert(List.assoc "exchangeable_classes" (Interface_space.diagnostics plan)=`List[`Int 8]);
+  let result=Interface_space.solve ~encoding:Histograms ~check ~memory:(100*1024*1024)
+    ~progress:ignore plan in
+  assert(Z.equal result.states (z 256) && Z.equal result.deadlocks Z.one)
+
+let () =
+  let base=net (Array.init 8(fun i->if i mod 2=0 then 1 else 0))
+    (List.init 4(fun i->move ("set_"^string_of_int i) [2*i,1] [2*i+1,1])) in
+  let places=Array.mapi(fun i (place:Petri.place)->
+    {place with id=Printf.sprintf "%s_%d_%d" (if i mod 2=0 then "idle" else "done") (i/4) (i/2 mod 2)})base.places in
+  let model={base with places} in
+  let group=Option.get(Grid_symmetry.detect ~check ~prefer_axes:true model) in
+  assert(List.length group.permutations=8);
+  let stats=Grid_symmetry.metrics () in
+  let explore stop_at_deadlock metrics=Grid_symmetry.explore ~check ~deadline:infinity
+    ~limit:32 ~stop_at_deadlock metrics group model in
+  assert(explore false stats=Grid_symmetry.Complete(z 16,Z.one));
+  assert(stats.initial_enabled=4 && stats.initial_orbits=1 && stats.states<16);
+  match explore true (Grid_symmetry.metrics ()) with
+  | Grid_symmetry.Deadlock(path,markings)->assert(List.length path=4 && List.length markings=5)
+  | _->assert false
+
+let () =
+  let net=net [|1;0;0;0;0|] [
+    move "left" [0,1] [1,1];
+    move "right" [0,1] [2,2];
+  ] in
+  let result=compare_explicit net [|0;0;0;1;2|] in
+  assert(Z.equal result.states (z 3));
+  assert(Z.equal result.deadlocks (z 2));
+  assert(result.action_profiles_built=2);
+  assert(result.action_profiles_reused>=1)
+
+let () =
   let acquire=[
     move "acquire_a" [0,1] [1,2];
     move "acquire_b" [0,1] [2,2];
@@ -56,6 +95,8 @@ let () =
   assert (Z.equal result.states (Z.shift_left Z.one n));
   assert (Z.equal result.deadlocks Z.one);
   assert (result.rounds=1);
+  assert (List.exists(fun entry->
+    Yojson.Safe.Util.member "markings_examined" entry=`Int 2)result.local_closures);
   let plan=Option.get (Interface_space.prepare ~check (net places events) blocks) in
   let compressed=Interface_space.solve ~encoding:Histograms ~check ~memory:(100*1024*1024)
     ~progress:ignore plan in

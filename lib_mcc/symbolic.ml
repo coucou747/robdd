@@ -744,6 +744,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type bfs_profile={and_exists:bfs_timing;unions:bfs_timing;overflow_checks:bfs_timing;
                     local_images:bfs_timing;global_images:bfs_timing;
                     rename:bfs_timing;domain_filter:bfs_timing;frontier_filter:bfs_timing;
+                    guards:bfs_timing;frontier_probe:bfs_timing;
                     started:float;mutable next_sample:float;sample:(string * Yojson.Safe.t) list -> unit}
   let create_bfs_profile sample =
     let counter name={name;calls=0;seconds=0.} in
@@ -751,6 +752,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     {and_exists=counter "and_exists";unions=counter "unions";overflow_checks=counter "overflow";
      local_images=counter "local_images";global_images=counter "global_images";
      rename=counter "rename";domain_filter=counter "domain_filter";frontier_filter=counter "frontier_filter";
+     guards=counter "guards";frontier_probe=counter "frontier_probe";
      started;next_sample=started;sample}
   let rename_calls profile = profile.rename.calls
 
@@ -761,7 +763,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     profile.sample (("profiled_seconds",`Float(now-.profile.started))::("active_operation",active)::
       List.map json [profile.and_exists;profile.unions;profile.overflow_checks;
                      profile.rename;profile.domain_filter;profile.frontier_filter;
-                     profile.local_images;profile.global_images])
+                     profile.local_images;profile.global_images;profile.guards;profile.frontier_probe])
   let measure_bfs profile select f =
     match profile with None->f ()
     | Some profile->
@@ -810,15 +812,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       active:=and_exists (VarsSet.from_list(Symbolic_plan.Int_set.elements schedule.quantify_after.(step))) !active (Lazy.force factor)
     )schedule.order;
     and_exists (VarsSet.from_list(Symbolic_plan.Int_set.elements schedule.final_quantify)) !active t
-  let post_valid ?profile ?group_guards model states=
-    let combine relations=measure_bfs profile (fun p->p.unions) (fun()->any relations) in
+  let post_valid ?profile ?group_guards ?(check=ignore) ?(on_image=fun _ _->()) model states=
+    let combine relations=check();measure_bfs profile (fun p->p.unions) (fun()->any relations) in
     let skip count=
       model.metrics.skipped_images<-model.metrics.skipped_images+count;
       f in
     let local_image event source guarded=
+      check();
       let out=measure_bfs profile (fun p->p.local_images)
           (fun()->image ~guarded model event source) in
+      on_image event out;
       observe model out;out in
+    let guard f=check();measure_bfs profile (fun p->p.guards) f in
     let local_group index group=
       match group_guards with
       | None->grouped ~combine model.config.group
@@ -826,9 +831,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       | Some guards->
         (* A group is a disjunction, and each surviving event still sees the
            whole part of the frontier where it can fire. *)
-        if equals f (states &&& Lazy.force guards.(index)) then skip (Array.length group)
+        if equals f (guard (fun()->states &&& Lazy.force guards.(index))) then skip (Array.length group)
         else grouped ~combine model.config.group (fun event->
-          let enabled=states &&& event.guard in
+          let enabled=guard (fun()->states &&& event.guard) in
           if equals f enabled then skip 1 else local_image event enabled true)
           (Array.to_list group) in
     let result=match model.relation_partitions with
@@ -850,9 +855,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     end
     | None->combine(Array.to_list(Array.mapi local_group model.event_groups)) in
     observe model result;result
-  let post ?profile ?group_guards model states=
+  let post ?profile ?group_guards ?check model states=
     let filter states=measure_bfs profile (fun p->p.domain_filter) (fun()->states &&& domain model) in
-    filter(post_valid ?profile ?group_guards model (filter states))
+    filter(post_valid ?profile ?group_guards ?check model (filter states))
   let pre ?source model states=
     let states=states &&& domain model in
     let predecessors=domain model &&& (match model.relation_partitions with
@@ -899,9 +904,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       end
     end
 
-  let check_overflow ?on_bound_exceeded model states =
+  let check_overflow ?(check=ignore) ?on_bound_exceeded model states =
     if not(equals f states) then
-      Array.iter (check_event_overflow ?on_bound_exceeded model states) model.explore_events
+      Array.iter(fun event->
+        if not(equals f event.overflow) then begin
+          check();check_event_overflow ?on_bound_exceeded model states event
+        end)model.explore_events
 
   let overflow_after_image ~check ?on_bound_exceeded model =
     let readers=Hashtbl.create 32 in
@@ -920,6 +928,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             List.iter(fun (i,reader)->
                 if seen.(i)<> !stamp then begin
                   seen.(i)<- !stamp;
+                  check();
                   check_event_overflow ?on_bound_exceeded model successor reader
                 end)(Option.value ~default:[] (Hashtbl.find_opt readers variable)))event.write_set
       end
@@ -1331,7 +1340,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       | Reduced(_,layout,_)->layout.required in
     Config.check_symbolic_variables planned_variables;
     let filter_frontier=config.Config.strategy="bfs-frontier" && config.relation="local"
-        && (config.exam="ReachabilityDeadlock" || Petri.is_unit_marked_graph ~check net) in
+        && (config.exam="ReachabilityDeadlock" ||
+            (backend=Config.Table && config.exam="StateSpace" && Array.length net.Petri.transitions>=128) ||
+            Petri.is_unit_marked_graph ~check net) in
     let defer_relations=config.relation="partitioned" ||
       (filter_frontier && Option.is_none profile_events) in
     let model=match plan with
@@ -1504,7 +1515,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let visit states=on_states states;observe model states in
     let measure_overflow f=measure_bfs profile (fun p->p.overflow_checks) f in
     let tick states=check();
-      measure_overflow (fun()->check_overflow ?on_bound_exceeded model states);
+      measure_overflow (fun()->check_overflow ~check ?on_bound_exceeded model states);
       visit states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in
     let apply event states=
@@ -1539,7 +1550,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let check_successor=overflow_after_image ~check ?on_bound_exceeded:report model in
       let before states =
         check();
-        if not !incremental then measure_overflow (fun()->check_overflow ?on_bound_exceeded model states);
+        if not !incremental then measure_overflow (fun()->check_overflow ~check ?on_bound_exceeded model states);
         visit states in
       let rec loop old=
         let next=Array.fold_left(fun reached event->
@@ -1550,7 +1561,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         if equals old next then old else begin round();before next;loop next end in
       round();
       check();
-      measure_overflow (fun()->check_overflow ?on_bound_exceeded:report model model.initial);
+      measure_overflow (fun()->check_overflow ~check ?on_bound_exceeded:report model model.initial);
       visit model.initial;
       loop model.initial
     | "chaining"->
@@ -1579,6 +1590,18 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       done; !reached
     | _->
       let reached=ref model.initial and frontier=ref model.initial in
+      (* An image of a checked frontier can only introduce an overflow
+         predicate through variables that its firing writes. Dense rounds
+         go back to one full check on the next frontier. Native shortcuts
+         can add images outside this callback, so keep their full checks. *)
+      let incremental=ref(model.filter_frontier && Option.is_none and_exists_bounded &&
+        Option.is_some model.reduction && Option.is_none model.relation_partitions) in
+      let frontier_checked=ref false in
+      let report=Option.map(fun callback witness->callback witness;incremental:=false)on_bound_exceeded in
+      let check_successor=if !incremental then overflow_after_image ~check ?on_bound_exceeded:report model
+        else fun _ _->() in
+      let incremental_budget=Array.fold_left(fun n event->
+        if equals f event.overflow then n else n+1)0 model.explore_events / 2 in
       let group_guards=if model.filter_frontier then
         Some(Array.map(fun group->
           lazy (check(); any (Array.to_list(Array.map(fun event->event.guard)group))))
@@ -1619,12 +1642,24 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                 | None -> successors
               with Out_of_memory -> successors) successors (jump states) in
       while not(equals !frontier f) do
-        round();tick !frontier;
-        Option.iter(fun sample->sample !reached !frontier)on_frontier;
+        round();check();
+        if not !frontier_checked then
+          measure_overflow(fun()->check_overflow ~check ?on_bound_exceeded:report model !frontier);
+        visit !frontier;
+        Option.iter(fun sample->measure_bfs profile (fun p->p.frontier_probe)
+          (fun()->sample !reached !frontier))on_frontier;
         let source=if model.config.strategy="bfs-reached" then !reached else !frontier in
+        let all_images_checked=ref !incremental and checked_before=model.metrics.overflow_predicates in
+        let on_image event states=
+          if !all_images_checked then begin
+            measure_overflow(fun()->check_successor event states);
+            if not !incremental || model.metrics.overflow_predicates-checked_before>incremental_budget then
+              all_images_checked:=false
+          end in
         let successors=match model.reduction with
-          | None->post ?profile ?group_guards model source
-          | Some _->post_valid ?profile ?group_guards model source in
+          | None->post ?profile ?group_guards ~check model source
+          | Some _->post_valid ?profile ?group_guards ~check ~on_image model source in
+        frontier_checked:= !all_images_checked;
         let successors=
           if model.metrics.rounds<=4 || model.metrics.rounds mod 32=0 then
             add_shortcuts successors !frontier

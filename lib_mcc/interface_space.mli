@@ -11,8 +11,9 @@ val from_colored : check:(unit -> unit) -> Petri.t -> string -> plan option
 
 (** Discover a partition from incidence, optionally using colored coordinates
     as a hint. Every applied renaming is checked on guards and effects. *)
-val discover : check:(unit -> unit) -> ?colored:string -> Petri.t -> plan option
+val discover : check:(unit -> unit) -> ?colored:string -> ?permutations:int array list -> Petri.t -> plan option
 val profitable : plan -> bool
+val prefer_histograms : plan -> bool
 
 val diagnostics : plan -> (string * Yojson.Safe.t) list
 
@@ -28,6 +29,9 @@ type result = {
   saturation_fallback : string option;
   histogram_classes : int list;
   encoding_trials : Yojson.Safe.t list;
+  local_closures : Yojson.Safe.t list;
+  action_profiles_built : int;
+  action_profiles_reused : int;
 }
 
 type checkpoint = {
@@ -43,6 +47,9 @@ type checkpoint = {
   saturation_fallback : string option;
   histogram_classes : int list;
   encoding_trials : Yojson.Safe.t list;
+  local_closures : Yojson.Safe.t list;
+  action_profiles_built : int;
+  action_profiles_reused : int;
 }
 
 val solve :

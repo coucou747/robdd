@@ -133,12 +133,17 @@ let verifies_renaming ~check plan slots =
 let project_renaming ~check plan coordinates permutation =
   let exception Invalid in
   let slots=Array.map (fun width->Array.make width (-1)) plan.widths in
+  let classes=Array.make (Array.length plan.widths) 0 in
+  Array.iter(fun class_->
+    Array.fill classes class_.first (class_.after-class_.first) class_.first)plan.classes;
   try
     Array.iteri (fun p q->
       check ();
       if q<0 || q>=Array.length coordinates then raise Invalid;
       let block,slot=coordinates.(p) and other,dst=coordinates.(q) in
-      if block<>other || permutation.(q)<>p then raise Invalid;
+      (* A permutation of complete residents inside an exchangeable
+         class is already absorbed by its sorted tuple or histogram. *)
+      if classes.(block)<>classes.(other) || permutation.(q)<>p then raise Invalid;
       slots.(block).(slot)<-dst
     ) permutation;
     if Array.for_all2 (=) slots.(0) (Array.init plan.widths.(0) Fun.id) ||
@@ -412,7 +417,43 @@ let from_colored ~check (net : Petri.t) path =
       | None -> None)
   with Colored_pnml.Model.Unsupported _ | Status.Error((Status.Invalid_input | Status.Unsupported),_) -> None
 
-let discover ~check ?colored (net : Petri.t) =
+let discover_residents ~check (net : Petri.t) =
+  let templates=Hashtbl.create 32 in
+  let parts=Array.map(fun (place:Petri.place)->
+    check();
+    let literals,numbers=Symmetry.identifier_parts place.id in
+    let columns=match Hashtbl.find_opt templates literals with
+      | Some cols->cols
+      | None->
+        let cols=Array.make (Array.length numbers) [] in
+        Hashtbl.add templates literals cols;cols in
+    Array.iteri(fun i value->columns.(i)<-value::columns.(i))numbers;
+    columns,numbers)net.places in
+  let candidates=Hashtbl.create 16 in
+  Hashtbl.iter(fun _ columns->Array.iteri(fun i values->
+    let labels=List.sort_uniq String.compare values in
+    columns.(i)<-labels;
+    if List.length labels>=8 then
+      Hashtbl.replace candidates labels
+        (List.length values+Option.value ~default:0 (Hashtbl.find_opt candidates labels)))columns)templates;
+  Hashtbl.to_seq candidates |> List.of_seq
+  |> List.sort(fun (a,n) (b,m)->match Int.compare m n with 0->compare a b | order->order)
+  |> List.filteri(fun i _->i<6)
+  |> List.find_map(fun (labels,_)->
+    let indices=Hashtbl.create (List.length labels) in
+    List.iteri(fun i label->Hashtbl.add indices label (i+1))labels;
+    let blocks=Array.map(fun (columns,values)->
+      let matches=Array.to_list(Array.mapi(fun i column->
+        if column=labels then Some(Hashtbl.find indices values.(i)) else None)columns)
+        |> List.filter_map Fun.id |> List.sort_uniq Int.compare in
+      match matches with [block]->block | _->0)parts in
+    match prepare_frames ~check net blocks with
+    | Some(plan,_) when Array.exists(fun c->c.after-c.first>=8)plan.classes &&
+        plan.widths.(0)+Array.fold_left max 0 (Array.sub plan.widths 1 (Array.length plan.widths-1))
+          <= Array.length blocks / 2 ->Some plan
+    | _->None)
+
+let discover ~check ?colored ?(permutations=[]) (net : Petri.t) =
   let structural () =
     let n=Array.length net.places in
     let graph=Symmetry.graph ~check ~observed:(Array.make n false) net in
@@ -421,12 +462,14 @@ let discover ~check ?colored (net : Petri.t) =
       let color=graph.colors.(p) in
       Hashtbl.replace counts color (1+Option.value ~default:0 (Hashtbl.find_opt counts color))
     done;
-    let partition extra =
+    let partition extra promoted =
       let blocks=Array.init n (fun p->
         let color=graph.colors.(p) in
         if Hashtbl.find counts color=1 || List.mem color extra then 0 else -1) in
+      List.iter(fun p->blocks.(p)<-0)promoted;
       let seen_transitions=Array.make (Array.length net.transitions) false and block=ref 0 in
-      let largest=ref 0 and shared=Array.fold_left (fun k b->if b=0 then k+1 else k) 0 blocks in
+      let largest=ref 0 and widest=ref 0
+      and shared=Array.fold_left (fun k b->if b=0 then k+1 else k) 0 blocks in
       for seed=0 to n-1 do
         check ();
         if blocks.(seed)= -1 then begin
@@ -445,10 +488,11 @@ let discover ~check ?colored (net : Petri.t) =
               end
             ) graph.edges.(Queue.take pending)
           done;
-          largest:=max !largest !size
+          if !size> !largest then begin largest:= !size;widest:= !block end
         end
       done;
-      if !block<2 || shared+ !largest>=n then None else Some (shared+ !largest,blocks) in
+      if !block<2 || shared+ !largest>=n then None
+      else Some((shared+ !largest,!largest),blocks,!widest,extra,promoted) in
     let frequency=Hashtbl.create 32 in
     for p=0 to n-1 do
       let color=graph.colors.(p) in
@@ -460,19 +504,60 @@ let discover ~check ?colored (net : Petri.t) =
       |> List.sort (fun (a,n) (b,m)->let cmp=Int.compare m n in if cmp=0 then Int.compare a b else cmp)
       |> List.filteri (fun i _->i<6) |> List.map fst in
     let combinations=[] :: List.map (fun color->[color]) extra @ [extra] in
-    let partitions=List.filter_map partition combinations |> List.sort (fun (a,_) (b,_)->Int.compare a b) in
-    List.find_map (fun (_,blocks)->
+    let rank (a,_,_,_,_) (b,_,_,_,_) = compare a b in
+    let partitions=List.filter_map(fun extra->partition extra [])combinations |> List.sort rank in
+    (* Promote separator candidates only inside the largest block. Moving
+       places to the interface retains guards and effects for every marking,
+       including after the interface changes. *)
+    let refine ((_,width),blocks,widest,extra,promoted) =
+      if width<64 then [] else
+      let classes=Hashtbl.create 32 in
+      Array.iteri(fun p block->if block=widest then
+        let color=graph.colors.(p) in
+        let places,degree=Option.value ~default:([],0)(Hashtbl.find_opt classes color) in
+        Hashtbl.replace classes color (p::places,degree+List.length graph.edges.(p)))blocks;
+      Hashtbl.fold(fun color (places,degree) candidates->
+        if List.length places>width/4 then candidates else (degree,color,places)::candidates)classes []
+      |> List.sort(fun (a,c,_) (b,d,_)->let ranked=Int.compare b a in if ranked=0 then Int.compare c d else ranked)
+      |> List.filteri(fun i _->i<6)
+      |> List.filter_map(fun (_,_,separator)->partition extra (separator @ promoted)) in
+    let refined=List.filteri(fun i _->i<3)partitions |> List.concat_map refine |> List.sort rank in
+    let refined_again=List.filteri(fun i _->i<2)refined |> List.concat_map refine in
+    let partitions=List.sort rank (partitions @ refined @ refined_again) in
+    let with_interface_symmetry (_,blocks,_,extra,promoted)=
+      List.filter_map(fun map->
+        let promoted=Array.fold_left(fun (i,places) block->
+          i+1,(if block=0 && blocks.(map.(i))<>0 then map.(i)::places else places))
+          (0,promoted)blocks |> snd in
+        partition extra promoted)permutations in
+    let symmetrical=List.filteri(fun i _->i<2)partitions |> List.concat_map with_interface_symmetry in
+    let partitions=List.sort rank (partitions @ symmetrical) in
+    let make_plan blocks=
       let observed=Array.map ((=) 0) blocks in
       let graph=Symmetry.graph ~check ~observed net in
+      prepare_frames ~check ~roles:graph.colors net blocks in
+    let best_frame=match partitions with ((frame,_),_,_,_,_)::_->frame | []->n in
+    let certified=List.filteri(fun i _->i<8)partitions |> List.find_map(fun ((frame,_),blocks,_,_,_)->
+      if permutations=[] || frame>best_frame+best_frame/4 then None else
+      Option.bind (make_plan blocks)(fun (plan,frames)->
+        let maps=List.filter_map(project_renaming ~check plan frames)permutations in
+        if maps=[] then None else Some(single_swaps ~check plan maps))) in
+    match certified with Some _->certified | None->
+    List.find_map (fun (_,blocks,_,_,_)->
       Option.map (fun (plan,frames)->detect_renamings ~check net plan frames)
-        (prepare_frames ~check ~roles:graph.colors net blocks)
+        (make_plan blocks)
     ) partitions in
-  match Option.bind colored (from_colored ~check net) with
+  match discover_residents ~check net with
   | Some _ as result->result
-  | None->structural ()
+  | None->match Option.bind colored (from_colored ~check net) with
+    | Some _ as result->result
+    | None->structural ()
 
 let max_local_width plan =
   Array.fold_left max 0 (Array.sub plan.widths 1 (Array.length plan.widths-1))
+
+let prefer_histograms plan =
+  Array.exists(fun c->c.after-c.first>=32)plan.classes
 
 let profitable plan =
   plan.widths.(0)+max_local_width plan <= Array.fold_left (+) 0 plan.widths / 2 &&
@@ -527,6 +612,9 @@ type result = {
   saturation_fallback : string option;
   histogram_classes : int list;
   encoding_trials : Yojson.Safe.t list;
+  local_closures : Yojson.Safe.t list;
+  action_profiles_built : int;
+  action_profiles_reused : int;
 }
 
 type checkpoint = {
@@ -542,7 +630,12 @@ type checkpoint = {
   saturation_fallback : string option;
   histogram_classes : int list;
   encoding_trials : Yojson.Safe.t list;
+  local_closures : Yojson.Safe.t list;
+  action_profiles_built : int;
+  action_profiles_reused : int;
 }
+
+type closure_cost = { mutable searches : int; mutable markings : int; mutable elapsed : float }
 
 type relation = {
   index : int;
@@ -899,12 +992,77 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
     intern 0 (Int_map.bindings !output) in
   let local_actions=Array.map (List.filter (fun (shared,r)->shared.delta=[] && r.changes)) actions in
   let shared_actions=Array.map (List.filter (fun (shared,_)->shared.delta<>[])) actions in
+  (* Index distinct interface guards by one required nonzero slot. At a
+     fixed marking, actions with the same delta have the same destination,
+     so their local relations can be grouped before evaluating any slice. *)
+  let action_guards=Hashtbl.create 128 in
+  let index_actions level row=
+    List.iter(fun (shared,r)->
+      check ();
+      if shared.delta<>[] || (level<>0 && r.changes) then begin
+        let previous=Option.value ~default:[] (Hashtbl.find_opt action_guards shared.guard) in
+        Hashtbl.replace action_guards shared.guard ((level,shared.delta,r)::previous)
+      end)row in
+  index_actions 0 shared_actions.(0);
+  Array.iter(fun class_->index_actions class_.first actions.(class_.first))plan.classes;
+  let guards=Hashtbl.to_seq action_guards |> List.of_seq |> List.sort compare |> Array.of_list in
+  let guard_slots=Array.make plan.widths.(0) [] and unguarded=ref [] in
+  Array.iteri(fun id (guard,_)->match guard with
+    | []->unguarded:=id::!unguarded
+    | (slot,needed)::_ ->guard_slots.(slot)<-(needed,id)::guard_slots.(slot))guards;
+  let classes_by_level=Array.make last None in
+  Array.iter(fun class_->classes_by_level.(class_.first)<-Some class_)plan.classes;
+  let action_profiles=Hashtbl.create 32 and action_profiles_built=ref 0 and action_profiles_reused=ref 0 in
+  let image_actions ~local_steps marking =
+    let active=List.fold_left(fun active (slot,tokens)->
+      List.fold_left(fun active (needed,id)->
+        tick ();
+        let guard,_=guards.(id) in
+        if Z.geq tokens needed && enabled {guard;delta=[]} marking then id::active else active
+      )active guard_slots.(slot)) !unguarded marking |> List.sort Int.compare in
+    let key=local_steps,active in
+    match Hashtbl.find_opt action_profiles key with
+    | Some profile->incr action_profiles_reused;profile
+    | None->
+      if Hashtbl.length action_profiles>=128 then Hashtbl.reset action_profiles;
+      incr action_profiles_built;
+      let grouped=Hashtbl.create 32 in
+      List.iter(fun id->
+        List.iter(fun (level,delta,r)->
+          tick ();
+          if local_steps || delta<>[] then begin
+            let key=level,delta in
+            let previous=Option.value ~default:[] (Hashtbl.find_opt grouped key) in
+            Hashtbl.replace grouped key (r::previous)
+          end)(snd guards.(id)))active;
+      let profile=Hashtbl.to_seq grouped |> List.of_seq |> List.sort(fun (a,_) (b,_)->compare a b)
+        |> List.map(fun ((level,delta),rs)->
+          let class_=classes_by_level.(level) in
+          let r=match class_,rs with
+            | None,r::_ | Some _,[r]->r
+            | _->List.concat_map (fun r->r.effects) rs |> List.sort_uniq compare |> relation in
+          class_,delta,r) in
+      Hashtbl.add action_profiles key profile;
+      profile in
+  let closure_costs=Array.init last (fun _->{searches=0;markings=0;elapsed=0.}) in
+  let active_closure=ref None in
+  let closure_profile () =
+    let active=Option.map(fun (level,started)->level,Unix.gettimeofday()-.started) !active_closure in
+    Array.to_list (Array.mapi(fun level cost->level,cost)closure_costs)
+    |> List.filter(fun (_,cost)->cost.searches>0)
+    |> List.sort(fun (_,a) (_,b)->Int.compare b.markings a.markings)
+    |> List.filteri(fun i (level,_)->i<8 || Option.fold ~none:false ~some:(fun (p,_)->p=level)active)
+    |> List.map(fun (level,cost)->
+      let running=match active with Some(p,seconds) when p=level->seconds | _->0. in
+      `Assoc["block",`Int level;"places",`Int plan.widths.(level);
+        "searches",`Int cost.searches;"markings_examined",`Int cost.markings;
+        "seconds",`Float(cost.elapsed+.running)]) in
   let local_closures=Hashtbl.create 16 in
   let closure relations =
     let key=List.map (fun r->r.index) relations |> List.sort_uniq Int.compare in
     memo local_closures key (fun ()->
       let cache=Hashtbl.create 128 in
-      fun source->
+      fun level source->
         if relations=[] then [source] else
           memo cache source (fun ()->
             let seen=Hashtbl.create 16 and pending=Queue.create () in
@@ -913,13 +1071,20 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
                 Hashtbl.add seen target ();
                 Queue.add target pending
               end in
-            push source;
-            while not(Queue.is_empty pending) do
-              tick ();
-              let current=Queue.take pending in
-              List.iter (fun r->List.iter push (targets r current)) relations
-            done;
-            Hashtbl.to_seq_keys seen |> List.of_seq |> List.sort Int.compare)) in
+            let cost=closure_costs.(level) and started=Unix.gettimeofday() in
+            cost.searches<-cost.searches+1;
+            active_closure:=Some(level,started);
+            Fun.protect ~finally:(fun ()->
+              cost.elapsed<-cost.elapsed+.Unix.gettimeofday()-.started;
+              active_closure:=None) (fun ()->
+              push source;
+              while not(Queue.is_empty pending) do
+                tick ();
+                let current=Queue.take pending in
+                cost.markings<-cost.markings+1;
+                List.iter (fun r->List.iter push (targets r current)) relations
+              done;
+              Hashtbl.to_seq_keys seen |> List.of_seq |> List.sort Int.compare))) in
   let profiles=Hashtbl.create 16 and shared_profiles=Hashtbl.create 128 in
   let saturate frontier =
     if frontier.id=0 then empty else
@@ -958,7 +1123,7 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
                 List.fold_left (fun result (label,child)->
                   let label,count=unpack node.level label in
                   let tail=visit child in
-                  union result (copies ends.(node.level) (local label) count tail)
+                  union result (copies ends.(node.level) (local node.level label) count tail)
                 ) empty node.edges) in
         visit suffix in
       (* At fixed interface, independently close each local value of each
@@ -1028,30 +1193,13 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
             List.for_all (fun (a,b)->ordered a b 0) tied) in
           if not keep then incr skipped_outputs;
           keep in
-      List.iter (fun (shared,_) ->
-        if enabled shared marking then begin
-          let dest=value (update marking shared.delta) in
-          if representative dest then emit dest suffix
-        end
-      ) shared_actions.(0);
-      Array.iter (fun class_ ->
-        let grouped=ref Int_map.empty in
-        List.iter (fun (shared,r) ->
-          tick ();
-          if (shared.delta<>[] || r.changes) && enabled shared marking then begin
-            let destination=value (update marking shared.delta) in
-            if representative destination then
-              grouped:=Int_map.update destination (fun previous->
-                Some (r::Option.value ~default:[] previous)) !grouped
-          end
-        ) (if local_steps then actions.(class_.first) else shared_actions.(class_.first));
-        Int_map.iter (fun destination rs->
-          let r=match rs with
-            | [r]->r
-            | _->List.concat_map (fun r->r.effects) rs |> List.sort_uniq compare |> relation in
-          emit destination (move class_ r suffix)
-        ) !grouped
-      ) plan.classes;
+      List.iter(fun (class_,delta,r)->
+        tick ();
+        let destination=value (update marking delta) in
+        if representative destination then
+          let branch=match class_ with None->suffix | Some class_->move class_ r suffix in
+          emit destination branch
+      )(image_actions ~local_steps marking);
       !output) in
   (* Collapse runs in the source tuple DAG without enumerating its paths.
      Temporary tails remain in the source encoding until recursively copied. *)
@@ -1102,7 +1250,8 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
           reused_interface_slices= !reused_slices;canonicalized_interface_outputs= !canonicalized_outputs;
           skipped_symmetric_outputs= !skipped_outputs;
           saturation_fallback= !fallback;histogram_classes=histogram_classes ();
-          encoding_trials=List.rev !trials}
+          encoding_trials=List.rev !trials;local_closures=closure_profile ();
+          action_profiles_built= !action_profiles_built;action_profiles_reused= !action_profiles_reused}
       end in
     if sample_peak then peak:=max !peak (Nodes.count nodes);
     heartbeat:=report;
@@ -1116,9 +1265,9 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
   let bounded ~nodes ~work ~deadline run =
     expansion_limit:=Some (!next_id+nodes,!operations+work,deadline);
     Fun.protect ~finally:(fun ()->expansion_limit:=None) run in
-  let saturated run =
+  let saturated ?(deadline=infinity) run =
     let budget=max 0 (min saturation_budget (max 1 (memory / 1024))) in
-    bounded ~nodes:budget ~work:(8*budget) ~deadline:infinity run in
+    bounded ~nodes:budget ~work:(8*budget) ~deadline run in
   let probes=if encoding<>Auto then [] else
     Array.to_list plan.classes |> List.filter (fun c->c.after-c.first>=8)
     |> List.sort (fun a b->Int.compare (b.after-b.first) (a.after-a.first))
@@ -1242,7 +1391,7 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
     end else
       try
         checkpoint ~sample_peak:true initial "initial_local_closure";
-        let seed=saturated (fun ()->saturate initial) in
+        let seed=saturated ~deadline:(Unix.gettimeofday()+.60.) (fun ()->saturate initial) in
         close ~local_steps:false seed seed
       with Saturation_budget->
         (* The speculative traversal may have materialized a very broad
@@ -1328,4 +1477,6 @@ let solve ?(saturation_budget=300_000) ?(encoding=Auto) ?(probe_round=8) ~check 
   {states;deadlocks;rounds= !started;nodes=Hashtbl.length visited;
    peak_interned_nodes=max !peak (Nodes.count nodes);reused_interface_slices= !reused_slices;
    canonicalized_interface_outputs= !canonicalized_outputs;skipped_symmetric_outputs= !skipped_outputs;
-   saturation_fallback= !fallback;histogram_classes=histogram_classes ();encoding_trials=List.rev !trials}
+   saturation_fallback= !fallback;histogram_classes=histogram_classes ();encoding_trials=List.rev !trials;
+   local_closures=closure_profile ();
+   action_profiles_built= !action_profiles_built;action_profiles_reused= !action_profiles_reused}

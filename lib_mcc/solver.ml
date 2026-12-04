@@ -43,6 +43,11 @@ exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let initial_floors net (config:Config.t) =
  Array.map(fun (place:Petri.place)->Z.max config.bound place.initial)net.Petri.places
 
+let deadlock_trace transitions markings =
+ `Assoc["transitions",`List(List.map(fun id->`String id)transitions);
+   "markings",`List(List.map(fun marking->
+     `List(Array.to_list(Array.map(fun n->`String(Z.to_string n))marking)))markings)]
+
 let initial_onesafe_eligible (config:Config.t) =
  config.exam="OneSafe" && config.bounds="certified" && not config.diagnostics
  && (config.auto_strat || config.strategy<>"explicit")
@@ -402,6 +407,51 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let grid_group=if config.auto_strat && config.bounds="certified" && not config.diagnostics
+    && generic_formula=None && Array.length net.places>=256
+    && List.mem config.exam ["ReachabilityDeadlock";"StateSpace"] then begin
+   progress "prepare" (Some "coordinate_symmetry");
+   let exception Detection_budget in
+   let deadline=Unix.gettimeofday()+.12. in
+   let check_detection ()=check();if Unix.gettimeofday()>=deadline then raise Detection_budget in
+   try Grid_symmetry.detect ~check:check_detection ~prefer_axes:(config.exam="StateSpace") net
+   with Detection_budget->None
+ end else None in
+ let grid_result,grid_details=match grid_group with
+   | None->Grid_symmetry.Incomplete,[]
+   | Some group->
+     let metrics=Grid_symmetry.metrics () in
+     let start_probe=Unix.gettimeofday() in
+     progress "solve" (Some "coordinate_orbits");
+     let result=Grid_symmetry.explore ~check ~deadline:(start_probe+.10.) ~limit:4096
+       ~stop_at_deadlock:(config.exam="ReachabilityDeadlock") metrics group net in
+     result,["coordinate_orbits",`Assoc[
+       "generators",`Int(List.length group.generators);"group_order",`Int(List.length group.permutations);
+       "orbits_discovered",`Int metrics.states;"orbits_examined",`Int metrics.examined;
+       "initial_enabled",`Int metrics.initial_enabled;"initial_successor_orbits",`Int metrics.initial_orbits;
+       "seconds",`Float(Unix.gettimeofday()-.start_probe);
+       "complete",`Bool(match result with Grid_symmetry.Complete _->true | _->false)]] in
+ let grid_permutations=match grid_group with None->[] | Some group->group.generators in
+ let grid_answer=match grid_result with
+   | Grid_symmetry.Incomplete->None
+   | Grid_symmetry.Deadlock(path,markings)->
+     Some(["deadlock",`Bool true],`Null,`Null,deadlock_trace path markings,false)
+   | Grid_symmetry.Complete(states,deadlocks)->
+     let verdicts=if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(Z.sign deadlocks>0)] else [] in
+     Some(verdicts,`String(Z.to_string states),`String(Z.to_string deadlocks),`Null,true) in
+ match grid_answer with
+ | Some(verdicts,states,deadlocks,trace,complete)->
+   List.iter Progress.verdict verdicts;
+   if config.exam="StateSpace" then begin
+     Progress.exact_metric "states" states;Progress.exact_metric "deadlocks" deadlocks
+   end;
+   `Assoc(grid_details @ [
+     "implementation",`String "coordinate_orbits";"states",states;"deadlocks",deadlocks;
+     "variables",`Null;"nodes",`Null;
+     "verdicts",`Assoc verdicts;"trace",trace;"reachability_complete",`Bool complete;
+     "timings",`Assoc["parse",`Float(parsed-.start);
+       "solve",`Float(Unix.gettimeofday()-.parsed)]])
+ | None->
  let request_plan = if not config.requests_ast then None else begin
    let dag=Request_ast.create() in
    let submitted=ref 0 in
@@ -539,7 +589,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
         ["request_plan",`Assoc(("execution",List.assoc "implementation" fields)::List.remove_assoc "execution" summary)]
       | Some(summary,_)->["request_plan",summary] in
     let multispace=match !multispace_report with None->[] | Some info->["multispace",info] in
-    `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan @ multispace)
+    `Assoc(fields @ ["bound_history",history_json()] @ automatic @ request_plan @ multispace @ grid_details)
   | _->result in
  let report_multispace info =
    multispace_report:=Some info;
@@ -626,6 +676,28 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        progress "properties" (Some "certified_deadlock_cover");
        Deadlock_proof.prove ~check net reduction
      | _ -> None in
+   let concrete_deadlock=if config.exam="ReachabilityDeadlock" && backend=Config.Table
+        && Option.is_none deadlock_proof && Option.is_none population && Option.is_none generic_formula
+        && not config.diagnostics && config.bounds="certified" then begin
+     progress "properties" (Some "concrete_deadlock_probe");
+     let exception Probe_budget in
+     let deadline=Unix.gettimeofday()+.5. in
+     let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_budget in
+     try Explicit.find_deadlock ~check:check_probe ~samples:1024 ~steps:192 net
+     with Probe_budget->None
+   end else None in
+   match concrete_deadlock with
+   | Some(transitions,markings)->
+     Progress.verdict ("deadlock",`Bool true);
+     with_history (`Assoc(selection @ [
+       "implementation",`String "explicit_witness";"states",`Null;"deadlocks",`Null;"nodes",`Null;
+       "verdicts",`Assoc["deadlock",`Bool true];"reachability_complete",`Bool false;
+       "proof",`Assoc["kind",`String "concrete_deadlock_witness"];
+       "trace",deadlock_trace transitions markings;
+       "variables",`Int(Z.to_int(Symbolic.required_variables plan));
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
+         "solve",`Float 0.;"properties",`Float(Unix.gettimeofday()-.proof_start);"count_exact",`Float 0.]]))
+   | None->
    match Lazy.force stable_witnesses,deadlock_proof,plan with
    | None,None,Symbolic.Reduced(_,layout,stages)
      when bound_witnesses<>[] && List.length bound_witnesses=List.length(Lazy.force bound_queries) ->
@@ -909,11 +981,16 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
           "symbolic_skipped_images",`Int (S.skipped_images model)] @ fusion @ relation_groups)
          "solve" (Some ("round "^string_of_int round));
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
-   let profile=if Sys.getenv_opt "MCC_PROFILE_BFS"=Some "1" then
+   let bfs_profile=match Sys.getenv_opt "MCC_PROFILE_BFS" with
+     | Some value->value="1"
+     | None->config.exam="ReachabilityDeadlock" && Option.is_some(Progress.destination "bfs-profile.json") in
+   let profile=if bfs_profile then
      let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in
      Some(S.create_bfs_profile(fun details->
        let native_details=match native_start with
-         | None->[]
+         | None->
+           let heap=(Gc.quick_stat()).heap_words in
+           ["ocaml_heap_bytes",`Int(heap*(Sys.word_size/8))]
          | Some before->["native",native_phase before (Robdds.C68MT.stats())] in
        let details=("round",`Int (S.rounds model))::("symbolic_images",`Int (S.images model))::
          ("symbolic_skipped_images",`Int (S.skipped_images model))::
@@ -1095,9 +1172,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        let final=List.hd(List.rev markings) in
        if Array.exists(fun event->check();Petri.enabled event final)original.transitions then
          fail Internal_error "deadlock witness has an enabled transition";
-       `Assoc[
-       "transitions",`List(List.map(fun id->`String id)transitions);
-       "markings",`List(List.map(fun m->`List(Array.to_list(Array.map(fun n->`String(Z.to_string n))m)))markings)]);
+       deadlock_trace transitions markings);
      diagnostics_seconds:=Unix.gettimeofday()-.started;
      ["deadlock",`Bool(Option.is_some witness)] in
    progress "properties" None;
@@ -1264,7 +1339,8 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        end else [] in
      let live_variables=if Z.sign selected_variables>0 && Z.fits_int selected_variables then
        ["variables",`Int(Z.to_int selected_variables)] else [] in
-     let report ?(details=[]) phase step=progress ~details:(selection @ live_variables @ details) phase step in
+     let report ?(details=[]) phase step=
+       progress ~details:(selection @ live_variables @ grid_details @ details) phase step in
      if config.auto_strat then report "prepare" (Some "strategy_selected");
      match selected with
      | Auto_strategy.Marked_graph(_,certificate) ->
@@ -1304,7 +1380,8 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
                 Option.is_none population && Option.is_none generic_formula &&
                 not(Config.fits Config.C68mt selected_variables) then
                (report "prepare" (Some "interface_partition");
-                Interface_space.discover ~check ?colored:(paired_colored_model path) net)
+                Interface_space.discover ~check ?colored:(paired_colored_model path)
+                  ~permutations:grid_permutations net)
              else None in
            match interface with
            | Some interface when Z.gt selected_variables Config.symbolic_variable_limit ||
@@ -1313,7 +1390,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
              let prepared=Unix.gettimeofday() in
              let fallback_json=Option.fold ~none:`Null ~some:(fun step->`String step) in
              let interface_progress (checkpoint:Interface_space.checkpoint) =
-               progress ~details:(live_variables @ ["interface",`Assoc(layout @
+               progress ~details:(live_variables @ grid_details @ ["interface",`Assoc(layout @
                  ["round",`Int checkpoint.round;"phase",`String checkpoint.phase;
                   "peak_interned_nodes",`Int checkpoint.peak_interned_nodes;
                   "nodes_allocated",`Int checkpoint.nodes_allocated;
@@ -1324,9 +1401,13 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
                   "skipped_symmetric_outputs",`Int checkpoint.skipped_symmetric_outputs;
                   "histogram_classes",`List(List.map (fun size->`Int size) checkpoint.histogram_classes);
                   "encoding_trials",`List checkpoint.encoding_trials;
+                  "local_closures",`List checkpoint.local_closures;
+                  "action_profiles_built",`Int checkpoint.action_profiles_built;
+                  "action_profiles_reused",`Int checkpoint.action_profiles_reused;
                   "saturation_fallback",fallback_json checkpoint.saturation_fallback])])
                  "solve" (Some "interface_decision_diagram") in
              let result=Interface_space.solve ~check ~memory:(Config.memory_bytes config.memory)
+               ~encoding:(if Interface_space.prefer_histograms interface then Histograms else Auto)
                ~progress:interface_progress interface in
              with_history (`Assoc(selection @ [
                "implementation",`String "interface_mdd";
@@ -1339,6 +1420,9 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
                  "skipped_symmetric_outputs",`Int result.skipped_symmetric_outputs;
                  "histogram_classes",`List(List.map (fun size->`Int size) result.histogram_classes);
                  "encoding_trials",`List result.encoding_trials;
+                 "local_closures",`List result.local_closures;
+                 "action_profiles_built",`Int result.action_profiles_built;
+                 "action_profiles_reused",`Int result.action_profiles_reused;
                  "saturation_fallback",fallback_json result.saturation_fallback]);
                "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);
                  "solve",`Float(Unix.gettimeofday()-.prepared)]]))

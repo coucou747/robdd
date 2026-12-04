@@ -134,7 +134,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val pre_simple : B.t -> simple_update -> B.t
   val image : ?guarded:bool -> model -> event -> B.t -> B.t
   val preimage : ?source:B.t -> model -> event -> B.t -> B.t
-  val post : ?profile:bfs_profile -> ?group_guards:B.t Lazy.t array -> model -> B.t -> B.t
+  val post : ?profile:bfs_profile -> ?group_guards:B.t Lazy.t array -> ?check:(unit -> unit) -> model -> B.t -> B.t
   val pre : ?source:B.t -> model -> B.t -> B.t
   val deadlocks : ?check:(unit -> unit) -> model -> B.t -> B.t
   val decode : model -> (int -> bool) -> Z.t array
@@ -149,7 +149,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?check:(unit -> unit) -> ?allow_incomplete:bool -> model -> reached:B.t -> target:B.t ->
     (string list * Z.t array list) option
 
-  val check_overflow : ?on_bound_exceeded:(Bound.witness -> unit) -> model -> B.t -> unit
+  val check_overflow : ?check:(unit -> unit) -> ?on_bound_exceeded:(Bound.witness -> unit) -> model -> B.t -> unit
 
   val create_bfs_profile : ((string * Yojson.Safe.t) list -> unit) -> bfs_profile
   val sample_bfs_profile : ?active:string -> bfs_profile -> float -> unit

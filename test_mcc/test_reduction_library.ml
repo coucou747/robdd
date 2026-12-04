@@ -9,6 +9,35 @@ let transition id pre post : Petri.transition =
 let net places transitions : Petri.t = {places;transitions;metadata=[]}
 
 let () =
+  let places=[|place "start" 1;place "ready" 0;place "done" 0|] in
+  let disabled=Array.init 300 (fun i->
+    transition ("blocked"^string_of_int i) [|2;0;0|] [|0;0;2|]) in
+  let first=[|transition "prepare" [|1;0;0|] [|0;1;0|];
+    transition "finish" [|0;1;0|] [|0;0;1|]|] in
+  let model=net places (Array.append first disabled) in
+  let trace=Explicit.find_deadlock ~check:ignore ~samples:1 ~steps:2 model in
+  let path,markings=Option.get trace in
+  assert(path=["prepare";"finish"]);
+  assert(List.map (fun marking->Array.to_list(Array.map Z.to_int marking))markings=
+    [[1;0;0];[0;1;0];[0;0;1]]);
+  assert(Explicit.find_deadlock ~check:ignore ~samples:2 ~steps:1 model=None)
+
+let () =
+  let places=[|place "stock" 10;place "left" 0;place "right" 0;place "finish" 0|] in
+  let events=[|transition "join" [|0;2;3;0|] [|0;0;0;4|];
+    transition "fork" [|2;0;0;0|] [|0;2;3;0|]|] in
+  let model=net places events in
+  let expected=Array.map Z.of_int [|10;10;15;20|] in
+  assert(Petri.acyclic_bounds ~check:ignore model=Some expected);
+  let reduction=Reduction.analyze model Config.defaults in
+  assert(Array.for_all Fun.id (Reduction.certified reduction));
+  assert(Array.for_all2 Z.leq (Reduction.bounds reduction) expected);
+  let source=transition "source" [|0;0;0;0|] [|1;0;0;0|] in
+  assert(Petri.acyclic_bounds ~check:ignore (net places (Array.append events [|source|]))=None);
+  let cycle=transition "cycle" [|0;0;0;1|] [|1;0;0;0|] in
+  assert(Petri.acyclic_bounds ~check:ignore (net places (Array.append events [|cycle|]))=None)
+
+let () =
   let net=net [|place "slots" 3;place "a" 0;place "b" 0|]
     [|transition "put_a" [|1;0;0|] [|0;1;0|];
       transition "put_b" [|1;0;0|] [|0;0;1|];

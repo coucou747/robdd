@@ -296,6 +296,15 @@ State: 1
   # No accepting cycle: a branching DAG, including cross edges between siblings.
   dag=(0,{1},{0:[(('constant',True),1),(('constant',True),2)],1:[],2:[(('constant',True),1)]})
   self.assertFalse(ltl.accepting_cycle([[0]],dag,[{}]))
+ def test_ltl_reuses_identical_atomic_predicates(self):
+  node=ET.fromstring('''<conjunction>
+   <is-fireable><transition>go</transition></is-fireable>
+   <finally><is-fireable><transition>go</transition></is-fireable></finally>
+   <true/>
+  </conjunction>''')
+  atoms=[]
+  self.assertEqual(ltl.translate(node,atoms),'(p0 & F(p0) & 1)')
+  self.assertEqual([ltl.atomic(atom) for atom in atoms],[('fireable',['go'])])
  def test_cli(self):
   def run(*args):
    p=subprocess.run([EXE,'--child',FIXTURE,*args],capture_output=True,text=True);return json.loads(p.stdout)
