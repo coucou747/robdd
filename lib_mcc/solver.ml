@@ -57,6 +57,48 @@ let pt_initial_unsafe_place ~check net =
    check();
    if Z.gt place.initial Z.one then Some(place.id,place.initial) else None)net.Petri.places
 
+(* StableMarking is existential in the MCC exam semantics used below: one
+   reachable marking that changes a place is enough for a positive verdict.
+   A one-step witness can therefore answer some large instances before we
+   allocate a symbolic layout.  Failure to find one is inconclusive. *)
+let initial_stable_marking_change ~check (net:Petri.t) =
+ let initial=Array.map(fun (place:Petri.place)->place.initial)net.places in
+ Array.find_map(fun (transition:Petri.transition)->
+   check();
+   if not(Petri.enabled transition initial)
+      || not(List.exists(fun (_,delta)->not(Z.equal delta Z.zero))transition.delta)
+   then None
+   else
+     let next=Petri.fire transition initial in
+     if Array.for_all2 Z.equal initial next then None
+     else Some(transition,next)
+ )net.transitions
+
+let initial_stable_marking_result ~start ~parsed
+    ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
+    ~check net witness =
+ let (transition:Petri.transition),next=witness in
+ check();
+ let initial=Array.map(fun (place:Petri.place)->place.initial)net.Petri.places in
+ let changed=Array.to_list(Array.mapi(fun i (place:Petri.place)->
+   if Z.equal place.initial next.(i) then None else
+   Some(`Assoc["place",`String place.id;
+     "initial",`String(Z.to_string place.initial);
+     "reached",`String(Z.to_string next.(i))]))net.Petri.places)
+   |>List.filter_map Fun.id in
+ let proof=`Assoc["kind",`String "initial_stable_marking_change";
+   "transition",`String transition.id;"changed_places",`List changed] in
+ progress ~details:["proof",proof] "properties" (Some "initial_stable_marking_change");
+ Progress.verdict("StableMarking",`Bool true);
+ let finished=Unix.gettimeofday() in
+ `Assoc["implementation",`String "explicit_witness";"states",`Null;
+   "deadlocks",`Null;"nodes",`Null;"variables",`Int 0;
+   "verdicts",`Assoc["StableMarking",`Bool true];
+   "reachability_complete",`Bool false;"proof",proof;
+   "trace",deadlock_trace [transition.id] [initial; next];
+   "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;
+     "solve",`Float 0.;"properties",`Float(finished-.parsed);"count_exact",`Float 0.]]
+
 let initial_unsafe_kind="initial_unsafe_marking"
 let initial_unsafe_proof (place,tokens) =
  `Assoc["kind",`String initial_unsafe_kind;"place",`String place;"tokens",`String(Z.to_string tokens)]
@@ -416,6 +458,11 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let stable_change=if config.exam="StableMarking" && generic_formula=None
+      && config.bounds="certified" && not config.diagnostics then begin
+   progress "prepare" (Some "stable_marking_initial_witness");
+   initial_stable_marking_change ~check net
+ end else None in
  let grid_group=if config.auto_strat && config.bounds="certified" && not config.diagnostics
     && generic_formula=None && Array.length net.places>=256
     && config.exam="ReachabilityDeadlock" then begin
@@ -447,8 +494,10 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
    | Grid_symmetry.Complete(states,deadlocks)->
      let verdicts=if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(Z.sign deadlocks>0)] else [] in
      Some(verdicts,`String(Z.to_string states),`String(Z.to_string deadlocks),`Null,true) in
- match grid_answer with
- | Some(verdicts,states,deadlocks,trace,complete)->
+ match stable_change,grid_answer with
+ | Some witness,_->
+   initial_stable_marking_result ~start ~parsed ~progress ~check net witness
+ | None,Some(verdicts,states,deadlocks,trace,complete)->
    List.iter Progress.verdict verdicts;
    if config.exam="StateSpace" then begin
      Progress.exact_metric "states" states;Progress.exact_metric "deadlocks" deadlocks
@@ -459,7 +508,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      "verdicts",`Assoc verdicts;"trace",trace;"reachability_complete",`Bool complete;
      "timings",`Assoc["parse",`Float(parsed-.start);
        "solve",`Float(Unix.gettimeofday()-.parsed)]])
- | None->
+ | None,None->
  let request_plan = if not config.requests_ast then None else begin
    let dag=Request_ast.create() in
    let submitted=ref 0 in
