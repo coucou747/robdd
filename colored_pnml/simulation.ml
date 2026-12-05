@@ -99,11 +99,14 @@ let each_binding ~check model plan marking emit =
       scan(Int_map.to_seq_from first marking.bags.(p)) in
   join plan.required
 
-let each_successor ~check model plan marking emit =
+let each_firing ~check model plan marking emit =
   each_binding ~check model plan marking (fun env->
       let pre=Bindings.bags ~check env plan.event.inputs in
       let post=Bindings.bags ~check env plan.event.outputs in
-      Option.iter emit (successor marking pre post))
+      Option.iter(fun next->emit env next)(successor marking pre post))
+
+let each_successor ~check model plan marking emit =
+  each_firing ~check model plan marking (fun _ next->emit next)
 
 let token_total marking p=Int_map.fold(fun _ n sum->Z.add sum n)marking.bags.(p) Z.zero
 

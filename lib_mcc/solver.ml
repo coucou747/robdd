@@ -1750,6 +1750,24 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
 
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
+ let colored_liveness=if config.Config.auto_strat && config.exam="Liveness"
+      && config.bounds="certified" && not config.diagnostics then begin
+   let progress=Progress.create ~started:start () in
+   let check()=if Unix.gettimeofday()-.start>config.Config.timeout then
+       fail Timeout "solver wall time exceeded" in
+   try
+     progress "prepare" (Some "colored_symmetry_detection");
+     let model=Colored_input.load ~check path in
+     let parsed=Unix.gettimeofday() in
+     Colored_liveness.solve ~start ~parsed ~check ~progress
+       ~memory_bytes:(Config.memory_bytes config.memory) model
+   with
+   | Colored_pnml.Model.Unsupported _
+   | Error((Unsupported | Invalid_input),_)->None
+ end else None in
+ match colored_liveness with
+ | Some result->result
+ | None->
  let paired_colored =
    if config.Config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then
      Option.map(fun model->model,None)(paired_colored_model path)
