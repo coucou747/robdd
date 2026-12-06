@@ -453,7 +453,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let transition_index=Hashtbl.create(Array.length net.transitions) in
    Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add transition_index tr.id i)net.transitions;
    let support=Array.init(Array.length net.places)(fun i->[i]) in
-   let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support in
+   let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support () in
    let seeds=ref [] in
    Hashtbl.iter(fun id ()->Option.iter(fun i->seeds:=i::!seeds)(Hashtbl.find_opt transition_index id))transition_ids;
    Hashtbl.iter(fun id ()->match Hashtbl.find_opt place_index id with

@@ -263,6 +263,12 @@ accepte les réglages suivants.
 | `"auto"`, entier positif ou nul, ou chaîne décimale équivalente | `bound` |
 | Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction` |
 
+L’ordre ROBDD par défaut est `transition-interleaved` : il rapproche les
+groupes qui coapparaissent dans les supports de transition, puis entrelace
+leurs bits. La valeur de configuration `order=pnml` n’est plus acceptée ; les
+références aux ordres PNML dans les résultats archivés décrivent les anciens
+essais et restent inchangées.
+
 Un réglage de stratégie ou de représentation sélectionne le profil manuel,
 sauf si `auto-strat` est explicitement activé. Les limites de temps, de
 mémoire et de cœurs sont fixées par le service. Pour essayer chaining avec
@@ -439,7 +445,8 @@ Les mesures sur les relations globales proviennent de comparaisons
 après essai du BFS local. Leur choix reste manuel.
 
 **Pour un premier essai manuel, partir du BFS local binaire avec
-réduction structurelle, bornes automatiques et temporaires partagés.**
+réduction structurelle, bornes automatiques, ordre dérivé des interactions
+de transition puis entrelacement des bits, et temporaires partagés.**
 C’est le profil le mieux éprouvé sur des familles et des examens variés
 dans la campagne de rattrapage.
 
@@ -447,7 +454,7 @@ dans la campagne de rattrapage.
 _build/default/bin/mcc.exe "$model" --exam StateSpace \
   --encoding binary --bound auto --reduction structural \
   --strategy bfs-frontier --relation local --transition-repr auto \
-  --temporaries shared --order pnml --workers 4 --memory 16GiB --timeout 120
+  --temporaries shared --order transition-interleaved --workers 4 --memory 16GiB --timeout 120
 ```
 
 Pour préparer le choix, `_build/default/bin/mcc.exe --analyze "$model"`
@@ -466,7 +473,7 @@ sur un seul thread.
 |---|---|---|
 | L’examen est `StateSpace` et `layouts.nupn` annonce `PREPARED` avec C68MT. | Passer à `--encoding nupn --order force --relation groups-fixed-mask --relation-group-divisor 4 --temporaries auto`. | 8 comptes vérifiés sur 12, dont 6 nouveaux pour le panel. |
 | Les événements se répartissent en composants indépendants après réduction. | Activer `--auto-strat` pour choisir `block-closure` avec un groupe entier par composant. | BART-060 trouve ses 16 verdicts en 63,4 s avec le choix automatique. |
-| La préparation reste dans une garde affine sur plusieurs compteurs binaires. | Garder le profil local et remplacer `--order pnml` par `--order bit-interleaved`. | CloudOps et CircularTrains-192 terminent leur préparation et passent à l’exploration. |
+| La préparation reste dans une garde affine sur plusieurs compteurs binaires. | Le profil actuel `transition-interleaved` ordonne les groupes par interactions de transition puis entrelace leurs bits. Comparer un autre ordre seulement si le profilage indique encore un coût de préparation élevé. | Les anciens essais bit-interleaved donnent un point de comparaison, mais ne mesurent pas le nouvel ordre combiné. |
 | La préparation termine, mais le BFS local expire pendant `solve`, en particulier après une extension de bornes. | Comparer à `--strategy chaining --temporaries auto`, en gardant le même budget. | Sur les anciens dépassements de borne, chaining a résolu 16 cas que BFS ne résolvait pas, et BFS en a résolu 4 que chaining ne résolvait pas. |
 | Le BFS local expire et `layouts.binary.relation_layout.implementation` indique encore C68MT. | En second essai, comparer au BFS avec `--relation global --temporaries auto`. Commencer avec `bfs-frontier` ou rejouer `bfs-reached` sur une famille où il a déjà réussi. | Le pilote global a débloqué notamment CSRepetitions-03 et CircadianClock-000100. Le cadre complet peut coûter davantage en variables et en mémoire. |
 
@@ -690,11 +697,13 @@ isolation, avec les options actuelles.
 ```text
 --encoding binary --bound auto --reduction structural
 --strategy bfs-frontier --relation local --transition-repr auto --temporaries shared
---order pnml --event-order pnml --event-groups size --group 8 --workers 4 --memory 16GiB
+--order transition-interleaved --event-order pnml --event-groups size --group 8 --workers 4 --memory 16GiB
 ```
 
-C’est le profil qui a fourni 153 succès sur les 333 essais C68MT de la
-campagne de rattrapage. Par exemple, TwoPhaseLocking-nC00010vN termine
+C’est la configuration actuelle correspondant au profil qui avait fourni
+153 succès sur les 333 essais C68MT de la campagne de rattrapage. Ces mesures
+utilisaient l’ancien ordre PNML et ne valident pas encore l’ordre combiné.
+Par exemple, TwoPhaseLocking-nC00010vN terminait
 `StateSpace` en 0,19 s et Parking-208 résout `ReachabilityDeadlock` en 8,29 s.
 Le budget par essai figure dans le rapport. [Campagne de rattrapage](runs/recovery-2026-9h-v1/summary.json)
 
@@ -788,10 +797,11 @@ calculées dans `overflow_predicates`.
 [Vérifications de débordement](../lib_mcc/symbolic.ml)
 
 Le profil historique **BFS sur l’atteint avec une relation globale**
-utilisait `--strategy bfs-reached --relation global --encoding binary
---order pnml --event-order pnml --event-groups support --group 8
+utilisait l’ordre PNML, avec `--strategy bfs-reached --relation global
+--encoding binary --event-order pnml --event-groups support --group 8
 --transition-repr auto --batch-limit 64 --workers 4 --timeout 30
---memory 16GiB`, avec C68MT et les bornes automatiques. Le moteur
+--memory 16GiB`, C68MT et les bornes automatiques. Pour le rejouer avec le
+moteur actuel, utiliser `--order transition-interleaved`. Le moteur
 complète chaque transition par les égalités courant–suivant des places
 inchangées et prend la disjonction des relations. Une seule image par
 tour s’applique alors à l’ensemble atteint. Ce profil termine
@@ -802,8 +812,10 @@ la même relation globale qui termine, en 25,30 s.
 
 ### Entrelacement des bits pour les gardes affines
 
-Reprendre le profil binaire local et remplacer `--order pnml` par
-`--order bit-interleaved`. Les deux essais utilisent `--exam StateSpace
+L’ordre actuel `transition-interleaved` rapproche d’abord les groupes qui
+coapparaissent dans les supports de transition, puis entrelace leurs bits.
+Les mesures ci-dessous comparent les anciens ordres PNML et bit-interleaved ;
+elles ne mesurent pas encore ce nouvel ordre. Les deux essais utilisent `--exam StateSpace
 --timeout 120 --memory 16GiB`, le moteur Table et un cgroup par modèle. Le mode
 entrelacé visite les bits de même poids de tous les champs avant de
 passer au poids inférieur. Dans chaque cadre de transition, les bits

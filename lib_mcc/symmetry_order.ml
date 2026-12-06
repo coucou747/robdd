@@ -22,14 +22,15 @@ let candidate net (config:Config.t) plan families =
     let groups=Array.init(Array.length (Reduction.groups reduction))Fun.id in
     let priorities=Array.map(fun g->by_rank g.Reduction.places)(Reduction.groups reduction) in
     Array.stable_sort(fun a b->Int.compare priorities.(a) priorities.(b))groups;
-    let fields=Array.to_list groups
-      |> List.concat_map(fun g->List.init(Z.to_int layout.widths.(g))(fun b->g,b)) in
     let baseline,positions=
-      if config.order="bit-interleaved" then
-        Layout.bit_order layout,List.stable_sort(fun (_,a) (_,b)->Int.compare a b)fields
+      if List.mem config.order ["bit-interleaved";"transition-interleaved"] then
+        Layout.bit_order layout,Transition_order.bit_interleave
+          (Array.map Z.to_int layout.Layout.widths) groups
       else
+        let positions=Array.to_list groups |> List.concat_map(fun g->
+          List.init(Z.to_int layout.widths.(g))(fun b->g,b)) in
         (Array.to_list(Array.mapi(fun g width->List.init(Z.to_int width)(fun b->g,b))layout.widths)
-         |> List.concat),fields in
+         |> List.concat),positions in
     if positions=baseline then None
     else Some(Symbolic.Reduced(reduction,{layout with positions=Some positions},timings))
 

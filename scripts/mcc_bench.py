@@ -46,7 +46,7 @@ DIAGNOSTICS = (
 ENUM_OPTIONS = {
     'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure hierarchical-closure explicit',
     'encoding': 'binary one-hot nupn',
-    'order': 'pnml interaction nupn leaf-6 hybrid force bit-interleaved',
+    'order': 'transition-interleaved interaction nupn leaf-6 hybrid force bit-interleaved',
     'relation': 'local partitioned global groups-same-write groups groups-fixed-mask',
     'transition-repr': 'auto relation',
     'temporaries': 'auto shared',

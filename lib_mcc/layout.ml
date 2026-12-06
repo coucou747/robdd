@@ -5,7 +5,8 @@ type frame = { source:int array array; target:int array array }
 type t = { state:Z.t; temporary:Z.t; required:Z.t;
            assignments:(int * assignment option) list array; widths:Z.t array;
            affected:int list array; compact:bool; copied:bool array; shared_temporaries:bool;
-           positions:(int * int) list option }
+           positions:(int * int) list option;
+           ordering:Transition_order.report option }
 let group_width config (reduction:Reduction.t) g =
  match g.Reduction.kind with
  | Reduction.Exclusive->Z.of_int(Z.numbits(Z.of_int(Array.length g.places-(if g.exact then 1 else 0))))
@@ -69,19 +70,13 @@ let make ?(check=(fun()->())) net config reduction =
      Z.lt !shared dedicated,!shared
    else false,dedicated in
  let required=Z.add state temporary in
- {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries;positions=None}
+ {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries;positions=None;ordering=None}
 
 (* List fields by increasing bit significance. The ROBDD visits the
    resulting variable indices in reverse, so high bits are tested first. *)
 let bit_order plan =
  let widths=Array.map Z.to_int plan.widths in
- let columns=Array.make (Array.fold_left max 0 widths) [] in
- for group=Array.length widths-1 downto 0 do
-   for bit=0 to widths.(group)-1 do
-     columns.(bit)<-(group,bit)::columns.(bit)
-   done
- done;
- Array.to_list columns |> List.concat
+ Transition_order.bit_interleave widths (Array.init (Array.length widths) Fun.id)
 
 (* Shared frames preserve the chosen state order and insert a scratch
    bit next to each touched state bit. *)
@@ -112,7 +107,8 @@ let reduce ?(check=(fun()->())) ?floor_bounds net config =
    ~accept:(fun candidate->Z.leq (make ~check net config candidate).required (Lazy.force required))
    net config original
 
-let to_json plan =`Assoc["state_variables",`String(Z.to_string plan.state);
+let to_json plan =`Assoc(["state_variables",`String(Z.to_string plan.state);
  "temporary_variables",`String(Z.to_string plan.temporary);
  "required_variables",`String(Z.to_string plan.required);"compact",`Bool plan.compact;
- "shared_temporaries",`Bool plan.shared_temporaries]
+ "shared_temporaries",`Bool plan.shared_temporaries] @
+ (match plan.ordering with None->[] | Some report->["variable_order",Transition_order.report_json report]))

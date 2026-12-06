@@ -22,7 +22,7 @@ EXAMS = ('StateSpace', 'ReachabilityDeadlock', 'OneSafe', 'StableMarking',
          'ReachabilityFireability', 'CTLCardinality', 'CTLFireability',
          'LTLCardinality', 'LTLFireability')
 BASELINE = dict(strategy='bfs-frontier', relation='local', encoding='binary',
-                order='pnml', group=8, **{'transition-repr': 'auto',
+                order='transition-interleaved', group=8, **{'transition-repr': 'auto',
                                        'event-order': 'pnml', 'event-groups': 'size'})
 
 
@@ -48,7 +48,7 @@ def grid():
     for strategy, relation, encoding, order, group in itertools.product(
             ['bfs-frontier', 'bfs-reached', 'chaining', 'delta-worklist', 'block-closure', 'hierarchical-closure'],
             ['local', 'partitioned', 'global'], ['binary', 'one-hot', 'nupn'],
-            ['pnml', 'interaction', 'nupn', 'leaf-6', 'hybrid'], [1, 8, 32]):
+            ['transition-interleaved', 'interaction', 'nupn', 'leaf-6', 'hybrid'], [1, 8, 32]):
         if strategy not in ('bfs-frontier', 'bfs-reached') and relation == 'global':
             continue
         if (strategy in ('chaining', 'delta-worklist') or relation == 'global') and group != 8:

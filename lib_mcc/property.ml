@@ -419,7 +419,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let found=ref None in Array.iteri(fun i (tr:Petri.transition)->if tr.id=id then found:=Some i)net.transitions;
        Option.get !found)transition_ids in
      let support=Array.init(Array.length net.places)(fun i->[i]) in
-     let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support in
+     let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support () in
      let events=S.events model in
      let universe=S.domain model in
      let selected_events indices=

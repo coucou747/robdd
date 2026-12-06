@@ -9,6 +9,7 @@ val required_variables : plan -> Z.t
 val legacy_required : legacy_layout -> Z.t
 val legacy_bounds : legacy_layout -> Z.t array
 val legacy_groups : legacy_layout -> int array list
+val legacy_ordering : legacy_layout -> Transition_order.report option
 
 (** Replace the order of the same legacy groups. *)
 val with_legacy_group_order : legacy_layout -> int array list -> legacy_layout

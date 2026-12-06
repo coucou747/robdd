@@ -174,7 +174,7 @@ let prepare ~check (net : Petri.t) (config : Config.t) global =
       | None -> None
     ) (Reduction.constants reduction) in
     let global_upper i = match known.(i) with Some _ as value -> value | None -> upper i in
-    let config_local = { config with reduction = "none"; encoding = "binary"; order = "pnml";
+    let config_local = { config with reduction = "none"; encoding = "binary"; order = "transition-interleaved";
       relation = "local"; representation = "relation"; temporaries = "auto";
       strategy = "bfs-frontier"; event_groups = "size" } in
     let build (a, b, crossing) =

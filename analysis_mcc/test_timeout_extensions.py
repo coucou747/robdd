@@ -20,7 +20,7 @@ class TimeoutExtensionTests(unittest.TestCase):
         executable.write_bytes(b'fixture executable')
         (source / 'mcc.exe').write_bytes(executable.read_bytes())
         options = {'strategy': 'bfs-frontier', 'relation': 'local', 'encoding': 'binary',
-                   'order': 'pnml', 'group': 8, 'transition-repr': 'auto',
+                   'order': 'transition-interleaved', 'group': 8, 'transition-repr': 'auto',
                    'event-order': 'pnml', 'event-groups': 'size'}
         entries, trials, completed = [], [], []
         for index in range(10):

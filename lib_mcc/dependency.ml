@@ -28,11 +28,12 @@ type cone = {
 let unique xs = List.sort_uniq Int.compare xs
 let union xs ys = unique (xs @ ys)
 
-let make ~net ~place_support ~place_variables =
+let make ?(check=(fun () -> ())) ~net ~place_support ~place_variables () =
   if Array.length place_support <> Array.length net.Petri.places
      || Array.length place_variables <> Array.length net.places then
     invalid_arg "Dependency.make: place array length mismatch";
   let transitions = Array.map (fun (tr : Petri.transition) ->
+    check();
     let pre_places = List.map fst tr.pre
     and post_places = List.map fst tr.post
     and write_places = List.filter_map (fun (i, delta) ->
@@ -48,6 +49,7 @@ let make ~net ~place_support ~place_variables =
      write_places;read_support;write_support;support}
   ) net.transitions in
   let material = Array.to_list transitions |> List.map (fun tr ->
+    check();
     String.concat "," [tr.id;String.concat "," (List.map string_of_int tr.read_support);
       String.concat "," (List.map string_of_int tr.write_support)])
     |> String.concat ";" in

@@ -6,7 +6,7 @@ let expect_status status f=try ignore(f());failwith "expected failure" with Stat
 let temp text f=let p=Filename.temp_file "mcc-test" ".xml" in
  Fun.protect ~finally:(fun()->Sys.remove p) (fun()->let ch=open_out p in output_string ch text;close_out ch;f p)
 let wrap body="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='page'>"^body^"</page></net></pnml>"
-let compare ?(encodings=["binary";"one-hot"]) ?(order="pnml")
+let compare ?(encodings=["binary";"one-hot"]) ?(order="transition-interleaved")
  ?(relations=["local";"partitioned";"global"]) ?(relation_group_divisor=2) net bound =
  let graph=Explicit.explore ~bound net in
  List.iter(fun representation->List.iter(fun encoding->List.iter(fun relation->List.iter(fun strategy->
@@ -112,15 +112,17 @@ let test_loop_shortcuts padding =
         Printf.printf "Shared loop frames (%s, %s): %d state bits, %d composition variables\n"
           relation order state_bits shortcut.variables
       end)
-    ["local","auto","pnml";"local","shared","bit-interleaved";"global","auto","pnml"]
+    ["local","auto","transition-interleaved";"local","shared","bit-interleaved";"global","auto","pnml"]
 
 let () =
  test_loop_shortcuts 0;
  test_loop_shortcuts 6;
  let net=Pnml.parse "../data_mcc/fixtures/cycle.pnml" in compare net Z.one;
+ Config.validate Config.defaults;
+ expect_status Unsupported(fun()->Config.validate {Config.defaults with order="pnml"});
  let body="<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'/><place id='d'/><transition id='ab'/><transition id='bc'/><transition id='cd'/><transition id='da'/><transition id='sink'/><arc id='a1' source='a' target='ab'/><arc id='a2' source='ab' target='b'/><arc id='a3' source='b' target='bc'/><arc id='a4' source='bc' target='c'/><arc id='a5' source='c' target='cd'/><arc id='a6' source='cd' target='d'/><arc id='a7' source='d' target='da'/><arc id='a8' source='da' target='a'/><arc id='a9' source='a' target='sink'/><toolspecific tool='nupn' version='1.1'><structure units='1' root='u' safe='true'><unit id='u'><places>a b c d</places><subunits/></unit></structure></toolspecific>" in
  temp (wrap body)(fun path->let net=Pnml.parse path in compare ~encodings:["binary";"one-hot";"nupn"] net Z.one;
-   List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact (S.vars model) (S.explore model)="5"))["pnml";"interaction";"nupn";"leaf-6";"hybrid"];
+   List.iter(fun order->let model=S.compile net {Config.defaults with workers=1;encoding="nupn";order} in assert(B.count_exact (S.vars model) (S.explore model)="5"))["transition-interleaved";"interaction";"nupn";"leaf-6";"hybrid"];
    let result=Solver.run_pt path {Config.defaults with auto_strat=true;workers=1} in
    let open Yojson.Safe.Util in
    let selected=member "auto_strategy" result in
@@ -527,7 +529,7 @@ let () =
      assert(B.equals initial (S.preimage model event encoded))
    )(S.events model);
    assert(B.count_exact (S.vars model)(S.post model initial)="81")
- )["pnml";"bit-interleaved"];
+ )["transition-interleaved";"bit-interleaved"];
  print_endline "Local relations reuse scratch bits and preserve images and preimages across events"
 
 let () =
@@ -553,7 +555,7 @@ let () =
              |> S.any in
          assert(B.equals successors (S.post model marking));
          assert(B.equals predecessors (S.pre ~source:reached model marking)))markings)
-   ["pnml";"bit-interleaved"];
+   ["transition-interleaved";"bit-interleaved"];
  print_endline "Mixed local updates preserve constant targets, forward images and guarded preimages"
 
 let () =
@@ -714,7 +716,7 @@ let () =
        )!markings
      )(S.events model)
    )!markings
- ) ["local";"partitioned";"global"]) ["binary","pnml";"one-hot","pnml";"binary","bit-interleaved"];
+ ) ["local";"partitioned";"global"]) ["binary","transition-interleaved";"one-hot","transition-interleaved";"binary","bit-interleaved"];
  print_endline "Conserved pivots: exact images and preimages on all valid, including unreachable, markings"
 
 let () =

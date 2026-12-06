@@ -8,7 +8,7 @@ let component_block_size ~check net (reduction:Reduction.t) (layout:Layout.t) =
   List.iter(fun (place,(expression:Petri_reduction.Equations.affine))->
     support.(place)<-List.concat_map(fun (stored,_)->support.(stored))expression.terms
   )(Reduction.equations reduction);
-  let dependency=Dependency.make ~net ~place_support:support ~place_variables:support in
+  let dependency=Dependency.make ~net ~place_support:support ~place_variables:support () in
   let supports=Array.mapi(fun t (_tr:Petri.transition)->
     check();
     if (Reduction.disabled_transitions reduction).(t) || (Reduction.transition_representative reduction).(t)<>t then []
@@ -40,7 +40,7 @@ let support_band_block_size ~check net config (reduction:Reduction.t) (layout:La
   List.iter(fun (place,(expression:Petri_reduction.Equations.affine))->
     place_support.(place)<-List.concat_map(fun (stored,_)->place_support.(stored))expression.terms
   )(Reduction.equations reduction);
-  let dependency=Dependency.make ~net ~place_support ~place_variables:place_support in
+  let dependency=Dependency.make ~net ~place_support ~place_variables:place_support () in
   let interleaved=if config.Config.order="bit-interleaved" then Some(Layout.bit_order layout) else None in
   let frame=Layout.frame ?interleaved layout ~changed:[] in
   let total=ref Z.zero in
@@ -83,7 +83,7 @@ let prepare ~check ?progress ?floor_bounds net config =
   let factor_transition_relations =
     config.Config.exam="ReachabilityFireability" && Array.length net.Petri.transitions>100 in
   let binary={config with Config.auto_strat=false; seed_repeated_bounds=Some false;
-    encoding="binary"; order="pnml";
+    encoding="binary"; order="transition-interleaved";
     relation=(if factor_transition_relations then "partitioned" else "local");
     representation="auto"; reduction="structural";
     strategy="bfs-frontier";
@@ -92,7 +92,7 @@ let prepare ~check ?progress ?floor_bounds net config =
     if config.exam<>"StateSpace" || Option.is_some floor_bounds || not(Z.equal config.bound Z.one)
     then None
     else
-      let profile={binary with encoding="nupn"; order="force"; relation="groups-fixed-mask";
+      let profile={binary with encoding="nupn"; order="transition-interleaved"; relation="groups-fixed-mask";
         relation_group_divisor=4; temporaries="auto"} in
       try
         let plan=Symbolic.prepare ~check ?progress net profile in
@@ -123,15 +123,15 @@ let prepare ~check ?progress ?floor_bounds net config =
           match equation.terms with
           | _::_::_ ->fst(estimate place equation)>=Reduction.guard_work_limit
           | _->false)(Reduction.equations reduction) in
-    let profile=if expensive_guard then {binary with order="bit-interleaved"} else binary in
+    let profile=binary in
     let reason=if factor_transition_relations then
         if expensive_guard then "transition_relation_factorization_and_affine_guard"
         else "transition_relation_factorization"
       else match adaptive,expensive_guard with
-      | true,true->"adaptive_bounds_and_affine_guard"
-      | true,false->"adaptive_bounds"
-      | false,true->"affine_guard"
-      | false,false->"binary_default" in
+      | true,true->"adaptive_bounds_affine_guard_and_transition_interactions"
+      | true,false->"adaptive_bounds_and_transition_interactions"
+      | false,true->"affine_guard_and_transition_interactions"
+      | false,false->"binary_transition_interactions" in
     let block_size=match plan with
       | Symbolic.Legacy _->None
       | Symbolic.Reduced(reduction,layout,_)->component_block_size ~check net reduction layout in
@@ -505,9 +505,11 @@ let plan_layout_json net profile plan =
         "bit_width",`String(Z.to_string(width places))])groups) in
     let place_bounds=`List(Array.to_list(Array.mapi(fun i bound->
       `Assoc["place",`String net.Petri.places.(i).id;"bound",`String(Z.to_string bound)])bounds)) in
-    ["layout",`Assoc["paired_variables",`String(Z.to_string(Symbolic.legacy_required legacy));
+    ["layout",`Assoc(["paired_variables",`String(Z.to_string(Symbolic.legacy_required legacy));
        "state_variables",`String(Z.to_string(Z.div (Symbolic.legacy_required legacy) (Z.of_int 2)));
-       "compressed_nupn",`Bool compressed];"place_groups",groups;"place_bounds",place_bounds]
+       "compressed_nupn",`Bool compressed] @
+       (match Symbolic.legacy_ordering legacy with None->[] | Some report->["variable_order",Transition_order.report_json report]));
+     "place_groups",groups;"place_bounds",place_bounds]
 
 let model_shape_json net =
   let pre_arcs=Array.fold_left(fun total tr->total+List.length tr.Petri.pre)0 net.Petri.transitions in

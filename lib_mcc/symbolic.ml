@@ -8,6 +8,7 @@ end
 type legacy_layout = {
   compressed:bool; bounds:Z.t array; groups:int array list;
   width_z:int array -> Z.t; legacy_required:Z.t;
+  ordering:Transition_order.report option;
 }
 
 type plan =
@@ -17,13 +18,39 @@ type plan =
 let legacy_required layout = layout.legacy_required
 let legacy_bounds layout = layout.bounds
 let legacy_groups layout = layout.groups
+let legacy_ordering layout = layout.ordering
 let with_legacy_group_order layout groups = { layout with groups }
+
+let transition_supports ?check ?reduction (net:Petri.t) groups =
+ let group_of_place=Array.make (Array.length net.places) (-1) in
+ Array.iteri(fun group places->Array.iter(fun place->group_of_place.(place)<-group)places)groups;
+ let place_support=Array.map(fun group->if group<0 then [] else [group])group_of_place in
+ Option.iter(fun reduction->List.iter(fun (place,(equation:Petri_reduction.Equations.affine))->
+   place_support.(place)<-List.concat_map(fun (stored,_)->place_support.(stored))equation.terms
+ ) (Reduction.equations reduction))reduction;
+ let dependency=Dependency.make ?check ~net ~place_support ~place_variables:place_support () in
+ Array.mapi(fun index _->
+   match reduction with
+   | Some reduction when (Reduction.disabled_transitions reduction).(index)
+       || (Reduction.transition_representative reduction).(index)<>index -> []
+   | _->(Dependency.transition dependency index).support
+ )net.transitions
+
+let transition_permutation ?check ?reduction (net:Petri.t) groups =
+ let keys=Array.map(fun places->Array.to_list(Array.map(fun place->net.places.(place).id)places)
+   |> List.sort String.compare |> String.concat "\000")groups in
+ let supports=Array.map Array.of_list (transition_supports ?check ?reduction net groups) in
+ Transition_order.order ?check ~keys ~supports ()
+
+let transition_order ?check ?reduction (net:Petri.t) groups =
+ let permutation,report=transition_permutation ?check ?reduction net groups in
+ Array.map(Array.get groups)permutation,report
 
 let bounded_binary bounds =
   let groups=List.init (Array.length bounds) (fun i->[|i|]) in
   let width_z group=Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) in
   let legacy_required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
-  {compressed=false;bounds=Array.copy bounds;groups;width_z;legacy_required}
+  {compressed=false;bounds=Array.copy bounds;groups;width_z;legacy_required;ordering=None}
 
 let required_variables = function
   | Legacy layout->layout.legacy_required
@@ -49,8 +76,12 @@ let prepare_legacy ?check ?floor_bounds (net:Petri.t) (config:Config.t) =
     Array.to_list(Array.init (Array.length net.Petri.places) (fun i->[|i|])) in
   let width_z group=if compressed then Z.of_int(max 1 (Z.numbits(Z.of_int(Array.length group)))) else
     if config.encoding="binary" then Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) else Z.succ bounds.(group.(0)) in
+  let groups,ordering=if config.order="transition-interleaved" then
+    let ordered,report=transition_order ?check net (Array.of_list groups) in
+    Array.to_list ordered,Some report
+   else groups,None in
   let required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
-  {compressed;bounds;groups;width_z;legacy_required=required}
+  {compressed;bounds;groups;width_z;legacy_required=required;ordering}
 
 let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petri.t) (config:Config.t) =
   progress "legacy";
@@ -66,7 +97,14 @@ let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petr
     let groups=Array.copy (Reduction.groups reduction) in
     let touches tr g=Array.exists(fun i->Petri.touches tr i)g.Reduction.places in
     let degree g=Array.fold_left(fun n tr->if touches tr g then n+1 else n)0 net.transitions in
-    if config.order="nupn" then begin
+    let ordering=ref None in
+    if config.order="transition-interleaved" then begin
+      let permutation,report=transition_permutation ~check ~reduction net
+        (Array.map(fun (group:Reduction.group)->group.places)groups) in
+      let ordered=Array.map(Array.get groups)permutation in
+      Array.blit ordered 0 groups 0 (Array.length groups);
+      ordering:=Some report
+    end else if config.order="nupn" then begin
       let rank=Array.make (Array.length net.places)0 in
       List.concat_map Array.to_list (Nupn.groups net) |> List.iteri(fun r i->rank.(i)<-r);
       Array.sort(fun a b->Int.compare rank.(a.Reduction.places.(0)) rank.(b.Reduction.places.(0)))groups
@@ -91,6 +129,7 @@ let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petr
     mark "ordering";progress "layout";
     let reduction=Reduction.with_group_order reduction groups in
     let layout=Layout.make ~check net config reduction in mark "layout";
+    let layout={layout with Layout.ordering= !ordering} in
     Reduced(reduction,layout,!timings)
   end
 
@@ -201,7 +240,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     if config.Config.encoding="binary" then le bits n
     else Array.to_list(Array.mapi(fun i v->if Z.leq (Z.of_int i) n then asserttrue v else f) bits) |> any
   let compile_legacy ~backend plan (net:Petri.t) (config:Config.t) =
-    let {compressed;bounds;groups;width_z;legacy_required=required}=plan in
+    let {compressed;bounds;groups;width_z;legacy_required=required;_}=plan in
     check_capacity backend "" required;
     let width group=Z.to_int(width_z group) in
     let groups=Array.of_list groups in
@@ -237,11 +276,16 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       Array.blit (Array.of_list !result) 0 groups 0 (Array.length groups)
     end;
     let fields=Array.make (Array.length net.places) {current=[||];next=[||];slot=None} in
-    let offset=ref 0 in
-    Array.iter(fun group->let w=width group in
-      let current=Array.init w(fun b->2*(!offset+b)) and next=Array.init w(fun b->2*(!offset+b)+1) in
-      Array.iteri(fun slot i->fields.(i)<-{current;next;slot=if compressed then Some(slot+1) else None})group;
-      offset:= !offset+w)groups;
+    let widths=Array.map width groups in
+    let bit_order=if List.mem config.order ["bit-interleaved";"transition-interleaved"] then
+      Transition_order.bit_interleave widths (Array.init (Array.length groups) Fun.id)
+      else Array.to_list(Array.mapi(fun group w->List.init w(fun bit->group,bit))widths)|>List.concat in
+    let positions=Array.map(fun w->Array.make w 0)widths in
+    List.iteri(fun position (group,bit)->positions.(group).(bit)<-position)bit_order;
+    Array.iteri(fun group places->let w=widths.(group) in
+      let current=Array.init w(fun b->2*positions.(group).(b))
+      and next=Array.init w(fun b->2*positions.(group).(b)+1) in
+      Array.iteri(fun slot i->fields.(i)<-{current;next;slot=if compressed then Some(slot+1) else None})places)groups;
     let vars=Array.to_list fields |> List.concat_map(fun x->Array.to_list x.current) |> List.sort_uniq Int.compare in
     let base_config=if compressed then {config with encoding="binary"} else config in
     let place_value fld bits n=match fld.slot with
@@ -446,7 +490,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     progress "fields";
     let interleaved=match layout.positions with
       | Some _ as positions->positions
-      | None when config.order="bit-interleaved"->Some(Layout.bit_order layout)
+      | None when List.mem config.order ["bit-interleaved";"transition-interleaved"]->Some(Layout.bit_order layout)
       | None->None in
     let stable=Layout.frame ?interleaved layout ~changed:[] in
     let n=Array.length net.places in
@@ -1329,7 +1373,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     (* The generic partitioned mode keeps one union relation for exploration;
        original events and guards remain available to property evaluation. *)
     let dependency=Dependency.make ~net:model.net ~place_support:model.place_support
-      ~place_variables:(Array.map(fun field->Array.to_list field.current)model.fields) in
+      ~place_variables:(Array.map(fun field->Array.to_list field.current)model.fields) () in
     let planning_model={model with dependency=Some dependency;events} in
     let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
       Some(build_relation_partitions ~check planning_model explore_events) else None in

@@ -1,5 +1,5 @@
 type t = { auto_strat:bool; multispace:string; requests_ast:bool; seed_repeated_bounds:bool option; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={auto_strat=false;multispace="auto";requests_ast=true;seed_repeated_bounds=None;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="pnml";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+let defaults={auto_strat=false;multispace="auto";requests_ast=true;seed_repeated_bounds=None;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="transition-interleaved";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 type backend = C68mt | Table
 let backend_name = function C68mt->"c68mt" | Table->"table"
 let variable_capacity = function C68mt->256 | Table->Sys.max_array_length
@@ -86,7 +86,7 @@ let validate c =
      (c.relation<>"local" || c.representation<>"auto" || c.reduction<>"structural" ||
       c.encoding="nupn" || c.strategy="explicit") then
     Status.fail Unsupported "shared temporaries require a structurally reduced local symbolic layout with transition-repr auto";
-  if not(List.mem c.order ["pnml";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);
+  if not(List.mem c.order ["transition-interleaved";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);
   if c.order="bit-interleaved" && (c.encoding<>"binary" || c.reduction<>"structural" || c.strategy="explicit") then
     Status.fail Unsupported "bit-interleaved order requires structurally reduced binary symbolic encoding";
   if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
