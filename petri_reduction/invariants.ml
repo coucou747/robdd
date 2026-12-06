@@ -52,77 +52,83 @@ let family_rows ?(check=fun () -> ()) (inc : Incidence.t) =
       ) rest
   )
 
-(* Keep only a row-space basis while streaming the transition incidence rows.
-   This avoids allocating the transitions-by-places dense matrix. *)
+module Sparse_row = Map.Make (Int)
+
+exception Sparse_invariant_limit
+
+(* Keep an exact row-echelon basis without expanding sparse incidence rows to
+   dense place vectors. For large nets, fill-in is bounded explicitly; on
+   exhaustion the caller safely falls back to structural certificates only. *)
 let sparse_row_basis ?(check=fun () -> ()) cols rows =
-  let pivots = Hashtbl.create cols in
-  let pivot_columns = ref [] in
-  let reduce sparse =
-    let row = Array.make cols Z.zero in
-    List.iter (fun (i, d) -> row.(i) <- d) sparse;
-    List.sort Int.compare !pivot_columns |> List.iter (fun col ->
-      let pivot = Hashtbl.find pivots col in
-      let factor = row.(col) in
-      if not (Z.equal factor Z.zero) then begin
-        let divisor = pivot.(col) in
-        (* The incoming row can have nonzero entries before this pivot,
-           since pivot columns are discovered in transition order. Scale
-           the entire row to preserve its span with the pivot. *)
-        for j = 0 to cols - 1 do
-          row.(j) <- Z.sub (Z.mul divisor row.(j)) (Z.mul factor pivot.(j))
-        done;
-        let gcd = gcd_array row in
-        if not (Z.equal gcd Z.zero) && not (Z.equal gcd Z.one) then
-          for j = 0 to cols - 1 do row.(j) <- Z.divexact row.(j) gcd done
-      end);
-    let first = ref (-1) in
-    for i = 0 to cols - 1 do
-      if !first < 0 && not (Z.equal row.(i) Z.zero) then first := i
-    done;
-    if !first >= 0 then begin
-      let sign = Z.sign row.(!first) in
-      if sign < 0 then for j = !first to cols - 1 do row.(j) <- Z.neg row.(j) done;
-      Hashtbl.add pivots !first row;
-      pivot_columns := !first :: !pivot_columns
-    end
-  in
-  List.iter (fun row -> check (); reduce row) rows;
-  Hashtbl.fold (fun _ row acc -> row :: acc) pivots []
+  let pivots = Hashtbl.create (min cols 16_384) in
+  let pivot_columns = ref [] and stored_entries = ref 0 in
+  let max_entries = 1_000_000 in
+  let eliminate row pivot factor =
+    Sparse_row.merge (fun _ left right ->
+      let value = Q.sub (Option.value ~default:Q.zero left)
+          (Q.mul factor (Option.value ~default:Q.zero right)) in
+      if Q.sign value = 0 then None else Some value
+    ) row pivot in
+  List.iter (fun sparse ->
+    check ();
+    let row = List.fold_left (fun row (column, value) ->
+      if Z.equal value Z.zero then row
+      else
+        let next = Q.add (Option.value ~default:Q.zero (Sparse_row.find_opt column row))
+            (Q.of_bigint value) in
+        if Q.sign next = 0 then Sparse_row.remove column row
+        else Sparse_row.add column next row
+    ) Sparse_row.empty sparse in
+    let rec reduce row =
+      check ();
+      match Sparse_row.min_binding_opt row with
+      | None -> ()
+      | Some (column, factor) ->
+        (match Hashtbl.find_opt pivots column with
+         | Some pivot -> reduce (eliminate row pivot factor)
+         | None ->
+           let pivot = Sparse_row.map (fun value -> Q.div value factor) row in
+           let entries = Sparse_row.cardinal pivot in
+           if !stored_entries + entries > max_entries then raise Sparse_invariant_limit;
+           stored_entries := !stored_entries + entries;
+           Hashtbl.add pivots column pivot;
+           pivot_columns := column :: !pivot_columns)
+    in
+    reduce row
+  ) rows;
+  pivots, !pivot_columns
 
 let basis ?(check=fun () -> ()) (inc : Incidence.t) =
   let cols = Array.length inc.incoming in
-  let sparse_basis = sparse_row_basis ~check cols (family_rows ~check inc) in
-  let rows = List.length sparse_basis in
-  let a=Array.of_list (List.map (fun sparse -> Array.map Q.of_bigint sparse) sparse_basis) in
-  let pivot_cols = ref [] and rank = ref 0 in
-  for col = 0 to cols - 1 do
+  let pivots, pivot_columns =
+    sparse_row_basis ~check cols (family_rows ~check inc) in
+  let pivot_columns = List.sort Int.compare pivot_columns in
+  let is_pivot = Array.make cols false in
+  List.iter (fun column -> is_pivot.(column) <- true) pivot_columns;
+  let free = List.init cols Fun.id |> List.filter (fun column -> not is_pivot.(column)) in
+  (* The public representation is dense vectors, so cap only that output, not
+     the sparse elimination. This admits the 10k-place case (about 85 MiB of
+     zero-heavy arrays) while preventing quadratic allocation on much larger
+     nets. *)
+  let max_basis_cells = 32_000_000 in
+  if cols > 0 && List.length free > max_basis_cells / cols then
+    raise Sparse_invariant_limit;
+  let descending_pivots = List.rev pivot_columns in
+  let backsubstitutions = ref 0 in
+  Array.of_list (List.map (fun free_column ->
     check ();
-    let pivot = ref None in
-    for row = !rank to rows - 1 do
-      if !pivot = None && not (Q.equal a.(row).(col) Q.zero) then pivot := Some row
-    done;
-    match !pivot with
-    | None -> ()
-    | Some p ->
-      let swap = a.(!rank) in a.(!rank) <- a.(p); a.(p) <- swap;
-      let divisor = a.(!rank).(col) in
-      for j = col to cols - 1 do a.(!rank).(j) <- Q.div a.(!rank).(j) divisor done;
-      for row = 0 to rows - 1 do
-        if row <> !rank then begin
-          let factor = a.(row).(col) in
-          if not (Q.equal factor Q.zero) then
-            for j = col to cols - 1 do a.(row).(j) <- Q.sub a.(row).(j) (Q.mul factor a.(!rank).(j)) done
-        end
-      done;
-      pivot_cols := col :: !pivot_cols;
-      incr rank
-  done;
-  let pivots = List.rev !pivot_cols in
-  let free = List.init cols Fun.id |> List.filter (fun c -> not (List.mem c pivots)) in
-  Array.of_list (List.map (fun f ->
     let q = Array.make cols Q.zero in
-    q.(f) <- Q.one;
-    List.iteri (fun row c -> q.(c) <- Q.neg a.(row).(f)) pivots;
+    q.(free_column) <- Q.one;
+    List.iter (fun column ->
+      incr backsubstitutions;
+      if !backsubstitutions land 255 = 0 then check ();
+      let pivot = Hashtbl.find pivots column in
+      let value = Sparse_row.fold (fun other coefficient total ->
+        if other = column then total
+        else Q.add total (Q.mul coefficient q.(other))
+      ) pivot Q.zero in
+      if Q.sign value <> 0 then q.(column) <- Q.neg value
+    ) descending_pivots;
     let vector = primitive q in
     if not (verify inc vector) then failwith "internal error: invalid P-invariant basis vector";
     vector
@@ -132,18 +138,31 @@ let nonnegative_vectors ?(max_candidates=4096) vectors =
   let n = Array.length vectors in
   if n = 0 then [||] else
   let seen = Hashtbl.create 32 and result = ref [] and attempts = ref 0 in
+  let remember v =
+    let key = Array.to_list v |> List.map Z.to_string |> String.concat "," in
+    if not (Hashtbl.mem seen key) then (Hashtbl.add seen key (); result := v :: !result)
+  in
   let add q =
     if !attempts < max_candidates then begin
       incr attempts;
       let v = primitive (Array.map Q.of_bigint q) in
       if Array.exists (fun x -> Z.sign x < 0) v then ()
       else if Array.for_all (fun x -> Z.equal x Z.zero) v then ()
-      else
-        let key = Array.to_list v |> List.map Z.to_string |> String.concat "," in
-        if not (Hashtbl.mem seen key) then (Hashtbl.add seen key (); result := v :: !result)
+      else remember v
     end
   in
-  Array.iter add vectors;
+  (* Test basis vectors directly. Converting every dense vector through Q
+     creates substantial temporary garbage on large sparse models. *)
+  Array.iter (fun vector ->
+    if !attempts < max_candidates then begin
+      incr attempts;
+      let minimum = Array.fold_left Z.min Z.zero vector
+      and maximum = Array.fold_left Z.max Z.zero vector in
+      if Z.sign minimum >= 0 && Z.sign maximum > 0 then remember vector
+      else if Z.sign maximum <= 0 && Z.sign minimum < 0 then
+        remember (Array.map Z.neg vector)
+    end
+  ) vectors;
   (* The positive cone may not contain a nullspace basis vector. Bounded
      pairwise combinations find useful certificates without trusting them. *)
   for i = 0 to n - 1 do
@@ -262,18 +281,18 @@ let find_dense ?(check=fun () -> ()) inc =
   List.iter (fun (places, rows) ->
     if not (enumerate ~check inc places rows accept) then complete := false
   ) (components inc);
-  if not !complete then Array.iter (fun v ->
-    check ();
-    if verify inc v then accept v
-  ) (nonnegative_vectors basis);
+  if not !complete then begin
+    (* Pairwise cone search costs O(rank^2 * places). For large sparse nets,
+       still retain any nonnegative basis vectors, but avoid allocating
+       thousands of full-width candidate vectors. *)
+    let cells = Array.length basis * Array.length inc.incoming in
+    let max_candidates = if cells > 4_000_000 then Array.length basis else 4096 in
+    Array.iter (fun v -> check (); if verify inc v then accept v)
+      (nonnegative_vectors ~max_candidates basis)
+  end;
   { basis; nonnegative=Array.of_list (List.rev !vectors); nonnegative_complete= !complete }
 
 let find ?(check=fun () -> ()) (inc:Incidence.t) =
-  let places=Array.length inc.incoming in
-  let max_dense_cells=4_000_000 in
-  (* The incidence rows are sparse, but the pivot rows and the nullspace
-     vectors are dense and can each occupy a quadratic number of cells.
-     The solver can still use its sparse structural certificates. *)
-  if places>0 && places>max_dense_cells/places then
+  try find_dense ~check inc with
+  | Sparse_invariant_limit ->
     {basis=[||];nonnegative=[||];nonnegative_complete=false}
-  else find_dense ~check inc

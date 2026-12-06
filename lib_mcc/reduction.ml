@@ -246,9 +246,11 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let used=Array.map Option.is_some constants and groups=ref [] in
  List.iter(fun (g,saving)->if Z.sign saving>0 && Array.for_all(fun i->not used.(i))g.places then
    (groups:=g::!groups;Array.iter(fun i->used.(i)<-true)g.places))options;
- let exact_vectors=Hashtbl.create (Array.length invariants.nonnegative) in
+ let exact_vectors=Hashtbl.create (Array.length invariants.nonnegative + Array.length invariants.basis) in
  let invariant_vectors=Array.map Petri.Arcs.dense_arcs invariants.nonnegative in
- Array.iter(fun vector->Hashtbl.add exact_vectors vector ())invariant_vectors;
+ let basis_vectors=Array.map Petri.Arcs.dense_arcs invariants.basis in
+ Array.iter(fun vector->Hashtbl.replace exact_vectors vector ())invariant_vectors;
+ Array.iter(fun vector->Hashtbl.replace exact_vectors vector ())basis_vectors;
  let exact_sums=List.filter_map(fun (ids,_,exact)->
    if not exact then None else begin
      let vector=Array.to_list(Array.map(fun i->i,Z.one)ids) in
@@ -275,7 +277,12 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
  Array.iteri(fun i fixed->Option.iter(fun v->
    if not(verify (Some i) E.{constant=Q.of_bigint v;terms=[]}) then
      Status.fail Internal_error "invalid constant place certificate")fixed)constants;
- let vectors=Array.of_list(alias_vectors @ exact_sums @ Array.to_list invariant_vectors) in
+ (* Signed P-invariants are state equalities too. They need not be
+    nonnegative to reconstruct a place from the remaining coordinates, and
+    on large nets they are often the only invariants available because the
+    nonnegative-cone enumerator is deliberately bounded. *)
+ let vectors=Array.of_list(alias_vectors @ exact_sums
+   @ Array.to_list basis_vectors @ Array.to_list invariant_vectors) in
  let equations,residual,limited=E.eliminate ~check ~initial ~constants ~columns vectors in
  let equations=if config.auto_strat && config.exam="ReachabilityDeadlock" then
    (* Keep large fan-in guards local. The retained pivot is updated by
