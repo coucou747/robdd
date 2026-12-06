@@ -76,7 +76,10 @@ let () =
          prerr_endline message;exit 3
        | Colored_pnml.Unfold.Output_limit | Out_of_memory->
          prerr_endline "native unfolding exceeds its resource budget";exit 4
-       | Status.Error(Timeout,message)->prerr_endline message;exit 5)
+       | Status.Error(Timeout,message)->prerr_endline message;exit 5
+       | exn->
+         prerr_endline ("native colored unfolding internal error: "^Printexc.to_string exn);
+         exit 2)
     | ["--inspect-colored";path]->
       (try
          let net=Colored_input.load ~check:ignore path in

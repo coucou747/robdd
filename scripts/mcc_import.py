@@ -12,6 +12,15 @@ def digest(path):
     with open(path,'rb') as f:
         for block in iter(lambda:f.read(65536),b''):h.update(block)
     return h.hexdigest()
+
+def tail(path,limit=8192):
+    try:
+        with open(path,'rb') as f:
+            f.seek(0,os.SEEK_END);size=f.tell();f.seek(max(0,size-limit))
+            return f.read().decode(errors='replace').strip()
+    except OSError:
+        return ''
+
 GENERIC_EXAMS=('OneSafe','StableMarking','QuasiLiveness','Liveness')
 
 def declarations(net, member):
@@ -185,7 +194,12 @@ def convert(path,properties,exam,out,native=None):
     if proc.returncode in failures:
         raise failures[proc.returncode](proc.stderr.strip())
     if proc.returncode:
-        raise ValueError('native unfolding failed: '+proc.stderr)
+        details=[]
+        if proc.stderr.strip():details.append('stderr: '+proc.stderr.strip())
+        output_tail=tail(model)
+        if output_tail:details.append('stdout tail: '+output_tail)
+        raise ValueError('native unfolding failed (exit '+str(proc.returncode)+'): '+
+                         ('\n'.join(details) if details else 'no child diagnostic'))
     provenance=dict(kind='native_colored_pnml',binary_sha256=digest(executable))
     progress('colored_mapping')
     unfolded=unfolding_declarations(model);ptnet=next(x for x in unfolded if tag(x)=='net')

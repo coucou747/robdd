@@ -1770,13 +1770,10 @@ let run ?native_unfolder ?properties path config =
  | None->
  let paired_colored =
    if config.Config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then
-     Option.map(fun model->model,None)(paired_colored_model path)
-   else if config.Config.auto_strat &&
-      List.mem config.Config.exam ["ReachabilityFireability";"CTLFireability"] then
      match paired_colored_model path,properties with
      | Some model,Some properties->
-       Option.bind (replace_pt_variant properties) (fun properties->
-         if Sys.file_exists properties then Some(model,Some properties) else None)
+       Option.bind (replace_pt_variant properties) (fun colored_properties->
+         if Sys.file_exists colored_properties then Some(model,Some colored_properties) else None)
      | _->None
    else None in
  match paired_colored with
