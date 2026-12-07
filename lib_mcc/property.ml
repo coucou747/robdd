@@ -304,19 +304,75 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     on_result id maximum;
     id,maximum)queries
 
+ let state_predicate =
+   let rec formula = function
+     | True|False|Fireable _|Le _->true
+     | Neg f->formula f
+     | And fs|Or fs->List.for_all formula fs
+     | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->false in
+   formula
+
+ let rec places_in_integer = function
+   | Constant _->[] | Tokens ids->ids | Sum xs|Product xs->List.concat_map places_in_integer xs
+   | Difference(a,b)->places_in_integer a @ places_in_integer b
+
+ let rec atoms_in_state_formula = function
+   | True|False->[],[] | Fireable ids->[],ids | Le(a,b)->places_in_integer a @ places_in_integer b,[]
+   | Neg f->atoms_in_state_formula f
+   | And fs|Or fs->List.fold_left(fun(places,transitions) f->
+       let p,t=atoms_in_state_formula f in p@places,t@transitions)([],[])fs
+   | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->invalid_arg "not a state predicate"
+
  let evaluate ?events ~check model reached formula =
   let dead=lazy(S.deadlocks ~check model reached) in
   (* EX has no successor at a deadlock; AX is vacuously true.
      Strong eventuality/until still require progress before their target. *)
-  let pre states=(match events with
+  let pre_with selected states=(match selected with
     | None->S.pre model states
     | Some events->S.any(Array.to_list(Array.map(fun event->S.preimage model event states)events))) &&& reached in
+  let pre states=pre_with events states in
   let neg states=reached &&& not' states in
   let ax states=neg(pre(neg states)) in
   let strong_ax states=neg(Lazy.force dead) &&& ax states in
   let fix init step=let rec loop old=check();let next=step old in if equals old next then next else loop next in loop init in
   let lookup=place_lookup (S.net model) in
   let compile=sum_compiler model in
+  (* For existential reachability subformulas, transitions that cannot change
+     any predicate in the formula's dependency cone only add stuttering steps.
+     Removing those steps preserves EF/EU truth.  The closed cone also pulls in
+     every guard and update that can affect a selected transition. *)
+  let net=S.net model in
+  let dependency_support=Array.init(Array.length net.places)(fun i->[i]) in
+  let dependencies=Dependency.make ~check ~net ~place_support:dependency_support
+      ~place_variables:dependency_support () in
+  let all_events=S.events model in
+  let coi_cache=Hashtbl.create 16 in
+  let reachability_events formula =
+    if not(state_predicate formula) then None else
+    let places,transition_ids=atoms_in_state_formula formula in
+    let seed_places=List.map lookup places in
+    let seed_transitions=List.map(fun id->
+      ignore(Petri.transition net id);
+      let found=ref None in Array.iteri(fun i (tr:Petri.transition)->if tr.id=id then found:=Some i)net.transitions;
+      Option.get !found)transition_ids in
+    let key=List.sort_uniq Int.compare seed_places,List.sort_uniq Int.compare seed_transitions in
+    match Hashtbl.find_opt coi_cache key with
+    | Some selected->selected
+    | None->
+      let cone=Dependency.cone_prefix ~check ~layers:(Array.length net.places+1)
+          ~seed_places ~seed_transitions dependencies in
+      let indices=Dependency.cone_transitions cone in
+      let base=Option.fold ~none:all_events ~some:(fun selected->selected)events in
+      let allowed=Hashtbl.create(List.length indices) in
+      List.iter(fun i->Hashtbl.replace allowed (Dependency.transition dependencies i).id ())indices;
+      let selected=Array.of_list(Array.to_list base |> List.filter(fun event->Hashtbl.mem allowed(S.event_id event))) in
+      (* A nearly global cone costs more to prepare than it can save. *)
+      let result=if Array.length selected*5 >= Array.length base*4 then None else Some selected in
+      Hashtbl.add coi_cache key result;
+      result in
+  let reach_pre formula states = match reachability_events formula with
+    | None->pre states
+    | Some selected->pre_with (Some selected) states in
   let atom formula=match formula with
    | True->reached | False->f | Deadlock->Lazy.force dead
    | Fireable ids->
@@ -345,11 +401,14 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   | Neg f->neg(evaluate f) | And fs->S.all(List.map evaluate fs) &&& reached
   | Or fs->S.any(List.map evaluate fs)
   | EX f->pre(evaluate f) | AX f->ax(evaluate f)
-  | EF f->let p=evaluate f in fix p (fun z->p ||| pre z)
+  | EF f->let p=evaluate f in fix p (fun z->p ||| reach_pre f z)
   | AF f->let p=evaluate f in fix p (fun z->p ||| strong_ax z)
   | EG f->let p=evaluate f in fix reached (fun z->p &&& (pre z ||| Lazy.force dead))
   | AG f->let p=evaluate f in fix reached (fun z->p &&& (ax z ||| Lazy.force dead))
-  | EU(a,b)->let a=evaluate a and b=evaluate b in fix b (fun z->b ||| (a &&& pre z))
+  | EU(left,right)->let a=evaluate left and b=evaluate right in
+      let predecessors=match reachability_events (And[left;right]) with
+        | None->pre | Some selected->pre_with (Some selected) in
+      fix b (fun z->b ||| (a &&& predecessors z))
   | AU(a,b)->let a=evaluate a and b=evaluate b in fix b (fun z->b ||| (a &&& strong_ax z)) in
   evaluate formula
 
@@ -366,13 +425,44 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     Evaluating CTL over the complete valid domain therefore gives the same
     truth value at the initial states, while allowing backward fixed points
     to avoid constructing the forward reachability closure. *)
- let holds_initial_from_domain ~check model formula =
+ let holds_initial_from_domain ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
    let universe=S.domain model in
+   let deadlocks=lazy(S.deadlocks ~check model universe) in
+   let decided demand states = equals f (demand &&& not' states) in
+   let refuted demand states = equals f (demand &&& states) in
+   let state_cache=Hashtbl.create 32 in
+   let state_set formula = match Hashtbl.find_opt state_cache formula with
+     | Some states->states
+     | None->let states=evaluate ~check model universe formula in
+       Hashtbl.add state_cache formula states;states in
+   let existential_fixpoint operator demand initial step =
+     let rec loop iteration states =
+       check();
+       if decided demand states then (on_fixedpoint operator iteration "demand_satisfied";demand)
+       else begin
+         if iteration mod 16=0 then on_fixedpoint operator iteration "running";
+         let next=step states in
+         if equals states next then (on_fixedpoint operator iteration "stable";demand &&& states)
+         else loop (iteration+1) next
+       end
+     in loop 0 initial in
+   let universal_fixpoint operator demand initial step =
+     let rec loop iteration states =
+       check();
+       if refuted demand states then (on_fixedpoint operator iteration "demand_refuted";f)
+       else begin
+         if iteration mod 16=0 then on_fixedpoint operator iteration "running";
+         let next=step states in
+         if equals states next then (on_fixedpoint operator iteration "stable";demand &&& states)
+         else loop (iteration+1) next
+       end
+     in loop 0 initial in
    let rec satisfying demand formula =
      check();
      if equals demand f then f else
      match formula with
      | True->demand | False->f
+     | (Deadlock|Fireable _|Le _) as atom->demand &&& state_set atom
      | Neg sub->demand &&& not'(satisfying demand sub)
      | And parts->List.fold_left satisfying demand parts
      | Or parts->List.fold_left(fun found sub->
@@ -383,27 +473,34 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let successors=S.post model demand in
        let failures=successors &&& not'(satisfying successors sub) in
        demand &&& not'(S.pre ~source:demand model failures)
-     | _->demand &&& evaluate ~check model universe formula in
+     | EF sub ->
+       let target=satisfying universe sub in
+       existential_fixpoint "EF" demand target (fun states->target ||| S.pre model states)
+     | AF sub ->
+       let target=satisfying universe sub in
+       existential_fixpoint "AF" demand target (fun states->target ||| (demand_strong_ax universe states))
+     | EG sub ->
+       let allowed=satisfying universe sub in
+       universal_fixpoint "EG" demand universe (fun states->
+         allowed &&& (S.pre model states ||| Lazy.force deadlocks))
+     | AG sub ->
+       let allowed=satisfying universe sub in
+       universal_fixpoint "AG" demand universe (fun states->
+         allowed &&& (demand_ax universe states ||| Lazy.force deadlocks))
+     | EU(left,right) ->
+       let allowed=satisfying universe left and target=satisfying universe right in
+       existential_fixpoint "EU" demand target (fun states->target ||| (allowed &&& S.pre model states))
+     | AU(left,right) ->
+       let allowed=satisfying universe left and target=satisfying universe right in
+       existential_fixpoint "AU" demand target (fun states->target ||| (allowed &&& demand_strong_ax universe states))
+   and demand_ax source states =
+     let failures=universe &&& not' states in
+     source &&& not'(S.pre ~source model failures)
+   and demand_strong_ax source states =
+     let failures=universe &&& not' states in
+     let dead=if equals source universe then Lazy.force deadlocks else S.deadlocks ~check model source in
+     source &&& not' dead &&& not'(S.pre ~source model failures) in
    not(equals f (satisfying (S.initial model) formula))
-
- let state_predicate =
-   let rec formula = function
-     | True|False|Fireable _|Le _->true
-     | Neg f->formula f
-     | And fs|Or fs->List.for_all formula fs
-     | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->false in
-   formula
-
- let rec places_in_integer = function
-   | Constant _->[] | Tokens ids->ids | Sum xs|Product xs->List.concat_map places_in_integer xs
-   | Difference(a,b)->places_in_integer a @ places_in_integer b
-
- let rec atoms_in_state_formula = function
-   | True|False->[],[] | Fireable ids->[],ids | Le(a,b)->places_in_integer a @ places_in_integer b,[]
-   | Neg f->atoms_in_state_formula f
-   | And fs|Or fs->List.fold_left(fun(places,transitions) f->
-       let p,t=atoms_in_state_formula f in p@places,t@transitions)([],[])fs
-   | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->invalid_arg "not a state predicate"
 
  (* CEGAR over an under-approximation made only of concrete transitions.
     Positive answers are therefore witnessed by real executions. A negative

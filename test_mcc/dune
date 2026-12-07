@@ -25,6 +25,16 @@
  (libraries lib_mcc zarith))
 
 (test
+ (name test_effect_fusion)
+ (modules test_effect_fusion)
+ (libraries lib_mcc robdds zarith))
+
+(test
+ (name test_property_coi)
+ (modules test_property_coi)
+ (libraries lib_mcc robdds zarith))
+
+(test
  (name test_reduction_library)
  (modules test_reduction_library)
  (libraries lib_mcc petri_reduction robdds zarith))

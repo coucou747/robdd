@@ -258,7 +258,7 @@ accepte les réglages suivants.
 
 | Valeurs | Options |
 | --- | --- |
-| Booléens JSON | `auto-strat`, `diagnostics`, `seed-repeated-bounds` |
+| Booléens JSON | `auto-strat`, `diagnostics`, `seed-repeated-bounds`, `effect-fusion` |
 | Entiers positifs | `group`, `batch-limit`, `relation-group-divisor` |
 | `"auto"`, entier positif ou nul, ou chaîne décimale équivalente | `bound` |
 | Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction` |
@@ -268,6 +268,12 @@ groupes qui coapparaissent dans les supports de transition, puis entrelace
 leurs bits. La valeur de configuration `order=pnml` n’est plus acceptée ; les
 références aux ordres PNML dans les résultats archivés décrivent les anciens
 essais et restent inchangées.
+
+`effect-fusion` (activé par défaut) regroupe, pour les préimages CTL locales,
+les transitions ayant le même effet exact sur le marquage et disjoint leurs
+gardes avant le produit relationnel. Les gardes et identifiants originaux
+restent disponibles pour les prédicats `fireable` et les témoins. Le mettre à
+`false` permet une comparaison A/B avec le même profil et le même binaire.
 
 Un réglage de stratégie ou de représentation sélectionne le profil manuel,
 sauf si `auto-strat` est explicitement activé. Les limites de temps, de

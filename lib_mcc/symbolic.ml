@@ -176,7 +176,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                   loop_shortcuts=[];shortcut_images=0}
   type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t Lazy.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
   type relation_partition={movement:transfer;factors:(B.t Lazy.t * VarsSet.t) array;written:VarsSet.t;relation:B.t Lazy.t;schedule:Symbolic_plan.schedule;expression:Symbolic_plan.relation;state_plan:Symbolic_plan.states;cache_key:string}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:relation_partition list option;explore_events:event array;image_events:event array;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;place_support:int list array;dependency:Dependency.t option;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
+  type effect_fusion_stats={before:int;after:int;families:int;fused_transitions:int}
+  type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:relation_partition list option;explore_events:event array;image_events:event array;preimage_events:event array;effect_fusion_stats:effect_fusion_stats;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;place_support:int list array;dependency:Dependency.t option;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
 
   let current_bits field = field.current
   let transfer_source transfer = transfer.source
@@ -346,7 +347,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
     let place_support=Array.map(fun field->Array.to_list field.current)fields in
-    {preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=2*List.length vars;net;config;fields;place_support;dependency=None;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
+    {preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;preimage_events=events;effect_fusion_stats={before=Array.length events;after=Array.length events;families=0;fused_transitions=0};metrics=metrics();required_variables=2*List.length vars;net;config;fields;place_support;dependency=None;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
   (* Logical token bits keep the original places visible after elimination. *)
   let domain model=Lazy.force model.domain
   let token_bits_cached model i =
@@ -722,7 +723,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let global=lazy(any(Array.to_list(Array.map(fun (e:event)->Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
     let place_support=Array.map(List.sort_uniq Int.compare)token_support in
-    {preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;place_support;dependency=None;tokens=Some now;reduction=Some reduction;bounds;certified=Reduction.certified reduction;vars;domain;initial;events;global}
+    {preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;preimage_events=events;effect_fusion_stats={before=Array.length events;after=Array.length events;families=0;fused_transitions=0};metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;place_support;dependency=None;tokens=Some now;reduction=Some reduction;bounds;certified=Reduction.certified reduction;vars;domain;initial;events;global}
   let full_relation model (e:event)=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
@@ -784,6 +785,43 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     match model.reduction with
     | None->predecessors
     | Some _->predecessors &&& event.guard &&& not' event.overflow
+  (* Transitions with the same exact P/T delta have the same encoded
+     assignment. For local relations, factor that assignment once and OR the
+     valid enabling guards. Keep original events separately for fireability
+     predicates and witness reconstruction. *)
+  let fuse_preimage_effects ~check net events =
+    let transition_by_id=Hashtbl.create(Array.length net.Petri.transitions) in
+    Array.iter(fun (tr:Petri.transition)->Hashtbl.replace transition_by_id tr.id tr)net.transitions;
+    let buckets=Hashtbl.create 128 and order=ref [] in
+    Array.iteri(fun i (event:event)->
+      check();
+      match event.update with
+      | Local_relation movement->
+        let tr=Hashtbl.find transition_by_id event.id in
+        let key=(List.sort compare tr.delta,List.sort_uniq Int.compare event.affected,movement) in
+        (match Hashtbl.find_opt buckets key with
+         | None->Hashtbl.add buckets key (i,[i,event]);order:=key::!order
+         | Some(first,peers)->Hashtbl.replace buckets key (first,(i,event)::peers))
+      | Simple _ | Mixed _->())events;
+    let replacement=Hashtbl.create(Hashtbl.length buckets) in
+    let removed=Array.make(Array.length events)false and families=ref 0 and transitions=ref 0 in
+    List.iter(fun key->
+      let first,peers=Hashtbl.find buckets key in
+      match List.rev peers with
+      | _::_::_ as peers->
+        let representative=snd(List.hd peers) in
+        let enabled=List.map(fun (_, (event:event))->event.guard &&& not' event.overflow)peers |> any in
+        let read_support=List.concat_map(fun (_, (event:event))->event.read_support)peers
+          |> List.sort_uniq Int.compare in
+        let combined={representative with guard=enabled;overflow=f;read_support} in
+        Hashtbl.add replacement first combined;
+        List.iter(fun (index,_)->if index<>first then removed.(index)<-true)peers;
+        incr families;transitions:= !transitions+List.length peers
+      | _->())(List.rev !order);
+    let fused=Array.to_list(Array.mapi(fun i event->
+      if removed.(i) then None else Some(Option.value ~default:event(Hashtbl.find_opt replacement i)))events)
+      |> List.filter_map Fun.id |> Array.of_list in
+    fused,{before=Array.length events;after=Array.length fused;families= !families;fused_transitions= !transitions}
   type bfs_timing={name:string;mutable calls:int;mutable seconds:float}
   type bfs_profile={and_exists:bfs_timing;unions:bfs_timing;overflow_checks:bfs_timing;
                     local_images:bfs_timing;global_images:bfs_timing;
@@ -912,7 +950,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     | None when model.config.relation="global"->begin
       model.metrics.preimages<-model.metrics.preimages+1;full_preimage model (Lazy.force model.global) states
     end
-    | None->grouped model.config.group (fun e->preimage ?source model e states) (Array.to_list model.explore_events)) in
+    | None->grouped model.config.group (fun e->preimage ?source model e states) (Array.to_list model.preimage_events)) in
     match source with
     | Some guard when model.config.relation<>"local"->guard &&& predecessors
     | _->predecessors
@@ -1351,6 +1389,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           (Reduction.transition_representative reduction).(i)=i && not (Reduction.disabled_transitions reduction).(i))) in
     let within_components=model.config.event_groups="component" in
     let image_events=fuse_assignments ~check ~within_components explore_events in
+    let preimage_events,effect_fusion_stats=if model.config.effect_fusion && model.config.relation="local" then
+      fuse_preimage_effects ~check model.net image_events
+    else image_events,{before=Array.length image_events;after=Array.length image_events;families=0;fused_transitions=0} in
     let event_groups=if model.config.event_groups="size" then chunks model.config.group image_events
       else if model.config.event_groups="overlap" then
         overlap_groups ~check ~variables:model.required_variables ~limit:model.config.group image_events
@@ -1377,7 +1418,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let planning_model={model with dependency=Some dependency;events} in
     let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
       Some(build_relation_partitions ~check planning_model explore_events) else None in
-    {model with events;explore_events;image_events;event_groups;relation_partitions;dependency=Some dependency}
+    {model with events;explore_events;image_events;preimage_events;effect_fusion_stats;event_groups;relation_partitions;dependency=Some dependency}
   let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ~backend plan net config =
     let planned_variables=match plan with
       | Legacy layout->layout.legacy_required
@@ -1422,7 +1463,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "planning_budget_exhausted",`Bool model.metrics.planning_budget_exhausted;
       "dependency_version",(match model.dependency with None->`Null | Some dependency->`String(Dependency.version dependency));
       "plans",`List plans;
-      "transformations",`List(List.rev_map Transform_contract.to_json model.metrics.transform_certificates)]
+      "transformations",`List(List.rev_map Transform_contract.to_json model.metrics.transform_certificates);
+      "preimage_effect_fusion",`Assoc["enabled",`Bool model.config.effect_fusion;
+        "events_before",`Int model.effect_fusion_stats.before;"events_after",`Int model.effect_fusion_stats.after;
+        "families",`Int model.effect_fusion_stats.families;"transitions",`Int model.effect_fusion_stats.fused_transitions]]
 
   let shortcut_node_limit=100_000
   let shortcut_work_limit=100_000

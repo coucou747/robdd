@@ -1372,8 +1372,15 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
               | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
                 Property_result.publish (property.id,`Bool answer)
               | None->strategies:=`Assoc["property",`String property.id;
-                  "strategy",`String "certified-domain-backward-fixpoint"]::!strategies;
-                Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~check model formula)))) in
+                  "strategy",`String "demand-directed-ctl-fixedpoint"]::!strategies;
+                Property_result.publish (property.id,`Bool(P.holds_initial_from_domain
+                  ~check
+                  ~on_fixedpoint:(fun operator iteration resolution->
+                    progress ~details:["fixedpoint_operator",`String operator;
+                      "fixedpoint_iteration",`Int iteration;
+                      "fixedpoint_resolution",`String resolution]
+                      "properties" (Some property.id))
+                  model formula)))) in
        Some (verdicts,`List(List.rev !strategies))
      | _->None in
    let reached,early=if ltl_on_the_fly then begin
