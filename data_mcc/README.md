@@ -151,10 +151,18 @@ réutiliser les résultats d’un arbre de couverture selon l’examen.
 `--workers` fixe aussi le nombre maximal de domaines OCaml pendant la
 préparation et les recherches hors ROBDD. Sur les gros réseaux, les
 passes indépendantes de réduction et le calcul des affectations du plan
-peuvent se chevaucher. Apron reste sur le domaine appelant. Le dépliage
-coloré prépare des fragments par transition puis les écrit dans l’ordre
-du PNML. Le moteur repasse à l’écriture directe si un lot atteint le
-plafond des fichiers temporaires.
+peuvent se chevaucher. L’élimination creuse établit d’abord les pivots,
+puis les colonnes libres sont résolues en parallèle. Apron reste sur le
+domaine appelant. La normalisation enchaîne ses tours, en parallèle à
+l’intérieur de chaque tour pour les projections, les doublons et les
+correspondances. Les candidats de garde sont évalués par lots et le
+solveur accepte les améliorations dans l’ordre de recherche.
+
+Le dépliage coloré prépare des fragments par transition ou par plage de
+liaisons pour une transition large. Le domaine appelant attribue les
+identifiants et écrit les fragments dans l’ordre de parcours du PNML.
+Le moteur repasse à l’écriture directe si un lot atteint le plafond des
+fichiers temporaires.
 
 Les recherches arrière partagent leurs index en lecture seule. Chaque
 domaine garde ses files et ses mémos, et le domaine principal publie les
@@ -175,7 +183,9 @@ points fixes CTL avec arrêt dès que le verdict à l’initial est établi.
 Une première passe bornée essaie chaque formule avant de reprendre les
 points fixes restants. En LTL, le compilateur transmet chaque automate
 au solveur dès sa construction pour permettre cette première passe
-pendant que les automates suivants sont compilés.
+pendant que les automates suivants sont compilés. Avec quatre workers,
+Spot peut compiler jusqu’à trois formules à la fois. Le résultat final
+conserve l’ordre des propriétés dans le fichier d’entrée.
 Les checkpoints indiquent l’opérateur, l’itération et le mode de
 résolution sous `fixedpoint_operator`, `fixedpoint_iteration` et
 `fixedpoint_resolution`. [Propriétés et cône d’influence](../lib_mcc/property.ml)

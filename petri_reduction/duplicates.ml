@@ -12,9 +12,11 @@ let classes count key =
   |> List.filter_map (function _ :: _ :: _ as xs -> Some (Array.of_list (List.rev xs)) | _ -> None)
   |> List.sort (fun a b -> Int.compare a.(0) b.(0))
 
-let find (net : Net.t) (inc : Incidence.t) =
-  let places=classes (Array.length net.places) (fun i->
-    net.places.(i).initial,inc.incoming.(i),inc.outgoing.(i)) in
-  let transitions=classes (Array.length net.transitions) (fun i->
-    let tr=net.transitions.(i) in tr.pre,tr.post) in
-  {places;transitions}
+let find ?(workers=1) (net : Net.t) (inc : Incidence.t) =
+  let workers=if Array.length net.places+Array.length net.transitions>=1024 then workers else 1 in
+  let results=Mcc_domains.init ~workers 2 (function
+    | 0->classes (Array.length net.places) (fun i->
+        net.places.(i).initial,inc.incoming.(i),inc.outgoing.(i))
+    | _->classes (Array.length net.transitions) (fun i->
+        let tr=net.transitions.(i) in tr.pre,tr.post)) in
+  {places=results.(0);transitions=results.(1)}

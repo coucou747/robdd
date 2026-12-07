@@ -42,8 +42,18 @@ let write ?(workers=1) ~check ~max_bytes model channel =
           match Int_map.find_opt rank place.initial with
           | None->fmt "<place id=\"%s\"/>\n" id
           | Some n->fmt "<place id=\"%s\"><initialMarking><text>%s</text></initialMarking></place>\n" id (Z.to_string n));
-      let emit_event ~check index emit map =
-        let event=model.events.(index) in
+      let plans=Array.map(fun (plan:Simulation.event_plan)->
+        let required=List.filter(fun (p,_,_)->static.(p))plan.required
+          |> List.stable_sort(fun (p,_,_) (q,_,_)->Int.compare counts.(p) counts.(q)) in
+        {plan with required})plans in
+      let firings ?range ~check index emit =
+        let plan=plans.(index) in
+        Simulation.each_binding ?range ~check model plan initial (fun env->
+          let pre=Bindings.bags ~check env plan.event.inputs in
+          let static_pre=Int_map.filter(fun p _->static.(p))pre in
+          if Simulation.enabled initial static_pre then
+            emit pre (Bindings.bags ~check env plan.event.outputs)) in
+      let emit_event index emit map run =
         let next_arc=ref 0 in
         let arc from into weight =
           incr next_arc;
@@ -51,33 +61,26 @@ let write ?(workers=1) ~check ~max_bytes model channel =
             "<inscription><text>"^Z.to_string weight^"</text></inscription>" in
           Printf.ksprintf emit "<arc id=\"a%d_%d\" source=\"%s\" target=\"%s\">%s</arc>\n"
             index !next_arc from into inscription in
-        Printf.ksprintf map "<transition id=\"%s\">\n" (escape event.id);
+        Printf.ksprintf map "<transition id=\"%s\">\n" (escape model.events.(index).id);
         let binding=ref 0 in
-        let plan=plans.(index) in
-        let required=List.filter(fun (p,_,_)->static.(p))plan.required
-          |> List.stable_sort(fun (p,_,_) (q,_,_)->Int.compare counts.(p) counts.(q)) in
-        Simulation.each_binding ~check model {plan with required} initial (fun env->
-          let pre=Bindings.bags ~check env event.inputs in
-          let static_pre=Int_map.filter(fun p _->static.(p))pre in
-          if Simulation.enabled initial static_pre then begin
-            let id=transition_id index !binding in
-            incr binding;
-            Printf.ksprintf emit "<transition id=\"%s\"/>\n" id;
-            Printf.ksprintf map "<name>%s</name>\n" id;
-            Int_map.iter(fun p->Int_map.iter(fun rank w->arc (place_id p rank) id w))pre;
-            Int_map.iter(fun p->Int_map.iter(fun rank w->arc id (place_id p rank) w))
-              (Bindings.bags ~check env event.outputs)
-          end);
+        run (fun pre post->
+          let id=transition_id index !binding in
+          incr binding;
+          Printf.ksprintf emit "<transition id=\"%s\"/>\n" id;
+          Printf.ksprintf map "<name>%s</name>\n" id;
+          Int_map.iter(fun p->Int_map.iter(fun rank w->arc (place_id p rank) id w))pre;
+          Int_map.iter(fun p->Int_map.iter(fun rank w->arc id (place_id p rank) w))post);
         map "</transition>\n" in
       Out_channel.with_open_bin spool (fun mapping->
         let size=Array.length model.events in
-        let lanes=Mcc_domains.count ~workers ~jobs:size in
-        if lanes=1 then
-          for index=0 to size-1 do emit_event ~check index emit (output mapping) done
+        let lanes=Mcc_domains.count ~workers ~jobs:workers in
+        let sequential index=emit_event index emit (output mapping) (firings ~check index) in
+        if lanes=1 || size=0 then
+          for index=0 to size-1 do sequential index done
         else begin
           let paths=ref [] in
           let fragment () =
-            let path=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "colored-event" ".xml" in
+            let path=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "colored-event" ".part" in
             paths:=path::!paths;
             path in
           Fun.protect ~finally:(fun()->List.iter Sys.remove !paths) (fun()->
@@ -90,43 +93,82 @@ let write ?(workers=1) ~check ~max_bytes model channel =
                   let n=input source buffer 0 (Bytes.length buffer) in
                   if n>0 then begin output channel (Bytes.sub_string buffer 0 n);copy () end in
                 copy ()) in
-            let rec batches first =
-              if first<size then begin
-                let jobs=min lanes (size-first) in
-                let written_at_start= !written in
-                (* Fragments and their copies coexist during the merge. Leave
-                   room for both and revert to streaming if a batch is large. *)
-                let allowance=min (512*1024*1024) ((max_bytes-written_at_start)/2) in
-                let reserved=Atomic.make 0 in
-                let full=Atomic.make false in
-                let exception Fragment_limit in
-                let check_fragment ()=check();if Atomic.get full then raise Fragment_limit in
-                let write channel text =
-                  let length=String.length text in
-                  let previous=Atomic.fetch_and_add reserved length in
-                  if length>allowance-previous then begin
-                    Atomic.set full true;
-                    raise Fragment_limit
-                  end;
-                  output_string channel text in
-                let prepared=try
-                  Mcc_domains.iter ~workers:lanes jobs (fun i->
-                    let body,map=fragments.(i) in
-                    Out_channel.with_open_bin body (fun body->
-                      Out_channel.with_open_bin map (fun map->
-                        emit_event ~check:check_fragment (first+i) (write body) (write map))));
-                  true
-                with Fragment_limit->false in
-                for i=0 to jobs-1 do
+            let run_fragments jobs build consume =
+              (* Fragments and their copies coexist during the merge. Leave
+                 room for both and revert to streaming if a batch is large. *)
+              let allowance=min (512*1024*1024) ((max_bytes- !written)/2) in
+              let reserved=Atomic.make 0 in
+              let full=Atomic.make false in
+              let exception Fragment_limit in
+              let check_fragment ()=check();if Atomic.get full then raise Fragment_limit in
+              let write channel text =
+                let length=String.length text in
+                let previous=Atomic.fetch_and_add reserved length in
+                if length>allowance-previous then begin
+                  Atomic.set full true;
+                  raise Fragment_limit
+                end;
+                output_string channel text in
+              let prepared=try
+                Mcc_domains.iter ~workers:lanes jobs (fun i->build ~check:check_fragment ~write i);
+                true
+              with Fragment_limit->false in
+              if prepared then consume ();
+              for i=0 to jobs-1 do
+                let body,map=fragments.(i) in
+                Out_channel.with_open_bin body ignore;
+                Out_channel.with_open_bin map ignore
+              done;
+              prepared in
+            let split first last =
+              let width=last-first in
+              let base,extra=width/lanes,width mod lanes in
+              Array.init lanes (fun i->
+                let start=first+i*base+min i extra in
+                start,start+base+Bool.to_int(i<extra)) in
+            let ranges=Array.map(fun plan->
+              let first,last=Simulation.binding_range ~check model plan initial in
+              (* Split wide outer loops. Narrow events are still batched by
+                 event so generating a few bindings never needs its own wave. *)
+              if last-first>=64 then Some(split first last) else None)plans in
+            let split_event index ranges =
+              let prepared=run_fragments (Array.length ranges)
+                (fun ~check ~write i->
+                  let body,_=fragments.(i) in
+                  Out_channel.with_open_bin body (fun out->
+                    firings ~range:ranges.(i) ~check index (fun pre post->
+                      write out (Marshal.to_string (pre,post) []))))
+                (fun()->emit_event index emit (output mapping) (fun add->
+                  (* Only private fragments written above are decoded. Assign
+                     binding and arc IDs here, in the original visit order. *)
+                  Array.iteri(fun i _->
+                    let body,_=fragments.(i) in
+                    In_channel.with_open_bin body (fun input->
+                      let rec read () =
+                        check();
+                        match (Marshal.from_channel input : tokens Int_map.t * tokens Int_map.t) with
+                        | pre,post->add pre post;read ()
+                        | exception End_of_file->() in
+                      read ()))ranges)) in
+              if not prepared then sequential index in
+            let batch first jobs =
+              let prepared=run_fragments jobs
+                (fun ~check ~write i->
                   let body,map=fragments.(i) in
-                  if prepared then begin append body channel;append map mapping end;
-                  Out_channel.with_open_bin body ignore;
-                  Out_channel.with_open_bin map ignore
-                done;
-                if not prepared then
-                  for i=0 to jobs-1 do emit_event ~check (first+i) emit (output mapping) done;
-                batches (first+jobs)
-              end in
+                  Out_channel.with_open_bin body (fun body->
+                    Out_channel.with_open_bin map (fun map->
+                      emit_event (first+i) (write body) (write map) (firings ~check (first+i)))))
+                (fun()->for i=0 to jobs-1 do
+                  let body,map=fragments.(i) in append body channel;append map mapping
+                 done) in
+              if not prepared then for i=0 to jobs-1 do sequential (first+i) done in
+            let rec batches first =
+              if first<size then match ranges.(first) with
+              | Some ranges->split_event first ranges;batches (first+1)
+              | None->
+                let jobs=ref 1 in
+                while !jobs<lanes && first+ !jobs<size && ranges.(first+ !jobs)=None do incr jobs done;
+                batch first !jobs;batches (first+ !jobs) in
             batches 0)
         end);
       emit "</page><toolspecific tool=\"mcc-unfolder\" version=\"native\"><places>\n";

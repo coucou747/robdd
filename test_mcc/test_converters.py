@@ -1,11 +1,11 @@
 """Optional real pinned-converter integration; run from the repository root."""
 import json,os,pathlib,subprocess,tempfile,unittest,sys
 sys.path.insert(0,str(pathlib.Path("scripts").resolve()))
-import mcc_import
+import mcc_import,mcc_ltl
 EXE=str(pathlib.Path('_build/default/bin/mcc.exe').resolve())
 class Converters(unittest.TestCase):
- def run_model(self,model,*args):
-  proc=subprocess.run([EXE,str(model),'--workers','1',*args],capture_output=True,text=True)
+ def run_model(self,model,*args,workers=1):
+  proc=subprocess.run([EXE,str(model),'--workers',str(workers),*args],capture_output=True,text=True)
   result=json.loads(proc.stdout);self.assertEqual(result['status'],'SOLVED',result);return result['result']
  def test_colored(self):
   r=self.run_model('data_mcc/fixtures/colored.pnml','--exam','ReachabilityFireability','--properties','data_mcc/fixtures/colored-properties.xml')
@@ -65,6 +65,19 @@ class Converters(unittest.TestCase):
    self.assertTrue(all(step['transition'] is None for step in stutter['steps']))
    self.assertEqual(stutter['steps'][stutter['loop_start']]['automaton_source'],
                     stutter['steps'][-1]['automaton_target'])
+
+ def test_parallel_spot_compilation(self):
+  properties='data_mcc/fixtures/cycle-ltl.xml'
+  expected=mcc_ltl.compile_properties(properties)
+  stream=[]
+  mcc_ltl.compile_properties(properties,emit=stream.append,workers=3)
+  self.assertEqual(stream[0],{'converter':expected['converter']})
+  ordered=sorted(stream[1:],key=lambda row:row['index'])
+  self.assertEqual([row['automaton'] for row in ordered],expected['automata'])
+  result=self.run_model('data_mcc/fixtures/cycle.pnml','--exam','LTLFireability',
+                        '--properties',properties,workers=4)
+  self.assertEqual(list(result['verdicts'].items()),
+                   [('repeated',True),('deadlock',False),('next',True)])
 
  def test_ltl_ranked_prefix_and_wide_backend(self):
   with tempfile.TemporaryDirectory() as d:

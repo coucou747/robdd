@@ -39,3 +39,21 @@ let () =
     let graph=Explicit.explore ~bound:Z.one unfolded in
     let deadlocks=Array.fold_left(fun n edges->if edges=[] then n+1 else n)0 graph.edges in
     assert(actual=(Array.length graph.states,deadlocks)))
+
+let () =
+  let sort={name="wide";size=128;domain=Enumeration true} in
+  let place={id="out";sort;initial=Int_map.empty} in
+  let event={id="produce";inputs=[];guard=True;variables=[0];
+    outputs=[{place=0;inscription=Number(Z.one,{sort;value=Variable 0})}]} in
+  let model={places=[|place|];events=[|event|];variables=[|sort|]} in
+  let serial=Filename.temp_file "wide-colored-serial" ".pnml" in
+  let parallel=Filename.temp_file "wide-colored-parallel" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove serial;Sys.remove parallel)(fun()->
+    let parent=Domain.self () and parallel_check=Atomic.make false in
+    let check ()=if Domain.self ()<>parent then Atomic.set parallel_check true in
+    Out_channel.with_open_bin serial (Unfold.write ~workers:1 ~check ~max_bytes:262144 model);
+    Out_channel.with_open_bin parallel (Unfold.write ~workers:4 ~check ~max_bytes:262144 model);
+    let load path=In_channel.with_open_bin path In_channel.input_all in
+    assert(load serial=load parallel);
+    assert(Array.length (Pnml.parse parallel).Petri.transitions=128);
+    if Domain.recommended_domain_count ()>1 then assert(Atomic.get parallel_check))

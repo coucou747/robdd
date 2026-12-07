@@ -433,15 +433,11 @@ let guard_inputs net config reduction =
  Array.iter(fun g->if g.kind=Exclusive then Array.iter(fun i->exclusive.(i)<-true)g.places)reduction.groups;
  cost,exclusive
 
-let guard_estimator ~check ~thresholds net config reduction =
+let guard_cost ~check ~thresholds net config reduction =
  let module E=Petri_reduction.Equations in
  let cost,exclusive=guard_inputs net config reduction in
- let estimates=Hashtbl.create 64 in
- let estimate i (equation:E.affine) =
-   if thresholds.(i)=[] then 0,0 else
-   match Hashtbl.find_opt estimates (i,equation) with
-   | Some value->value
-   | None->
+ fun i (equation:E.affine) ->
+   if thresholds.(i)=[] then 0,0 else begin
      check();
      let constant,terms,denominator=E.numerator equation in
      let value=
@@ -467,35 +463,67 @@ let guard_estimator ~check ~thresholds net config reduction =
          List.fold_left(fun (worst,total) threshold->
            let work=guard_work weights (Z.sub (Z.mul threshold denominator) !offset) in
            max worst work,total+work)(0,0)thresholds.(i) in
-     Hashtbl.add estimates (i,equation) value;
-     value in
- estimate
+     value
+   end
+
+let guard_estimator ~check ~thresholds net config reduction =
+ let calculate=guard_cost ~check ~thresholds net config reduction in
+ let estimates=Hashtbl.create 64 in
+ fun i equation->
+   match Hashtbl.find_opt estimates (i,equation) with
+   | Some value->value
+   | None->let value=calculate i equation in Hashtbl.add estimates (i,equation) value;value
 
 let optimize_guards ~check ~accept ~thresholds net config reduction =
  let module E=Petri_reduction.Equations in
- let estimate=guard_estimator ~check ~thresholds net config reduction in
+ let calculate=guard_cost ~check ~thresholds net config reduction in
  let cost,exclusive=guard_inputs net config reduction in
- let score equations=List.fold_left(fun (worst,total) (i,e)->
-   let w,t=estimate i e in max worst w,total+t)(0,0)equations in
- let baseline=score reduction.equations in
+ let equations=Array.of_list reduction.equations in
+ let workers=config.Config.workers in
+ let estimates=Mcc_domains.init ~workers (Array.length equations) (fun index->
+   let i,equation=equations.(index) in calculate i equation) in
+ let baseline_estimates=Hashtbl.create (Array.length equations) in
+ Array.iteri(fun index equation->Hashtbl.replace baseline_estimates equation estimates.(index))equations;
+ let estimate i equation=match Hashtbl.find_opt baseline_estimates (i,equation) with
+   | Some value->value
+   | None->calculate i equation in
+ let accumulate (worst,total) (w,t)=max worst w,total+t in
+ let score equations=List.fold_left(fun previous (i,e)->accumulate previous (estimate i e))
+   (0,0)equations in
+ let baseline=Array.fold_left accumulate (0,0) estimates in
  if fst baseline<64 then reduction else begin
    let candidates=List.stable_sort(fun (i,a) (j,b)->compare (estimate j b) (estimate i a))reduction.equations in
-   let best=ref reduction and best_score=ref baseline and left=ref 24 in
-   List.iter(fun (keep,(equation:E.affine))->
-     if fst(estimate keep equation)>=64 then List.iter(fun (remove,_)->
-       if !left>0 && not exclusive.(remove) && Z.equal (cost keep) (cost remove) then begin
-         decr left;
+   let candidates=List.to_seq candidates |> Seq.concat_map(fun (keep,(equation:E.affine))->
+     if fst(estimate keep equation)<64 then Seq.empty else
+     List.to_seq equation.terms |> Seq.filter_map(fun (remove,_)->
+       if not exclusive.(remove) && Z.equal (cost keep) (cost remove)
+       then Some(keep,remove) else None)) |> Seq.take 24 |> Array.of_seq in
+   (* A candidate always starts from the original equations. Only scoring
+      uses the frozen cache. The caller accepts improvements in the old order. *)
+   let best=ref reduction and best_score=ref baseline in
+   let consider (keep,remove,equations,residual,quality) =
+     if quality < !best_score then begin
+       let groups=Array.map(fun g->
+         if g.kind=Counter && g.places.(0)=remove then {g with places=[|keep|];total=reduction.bounds.(keep)}
+         else g)reduction.groups in
+       Array.sort(fun a b->Int.compare a.places.(0) b.places.(0))groups;
+       let candidate={reduction with groups;equations;residual} in
+       if accept candidate then begin best:=candidate;best_score:=quality end
+     end in
+   let jobs=Array.length candidates in
+   let lanes=Mcc_domains.count ~workers ~jobs in
+   let rec run first =
+     if first<jobs then begin
+       let count=min lanes (jobs-first) in
+       let trials=Mcc_domains.init ~workers:lanes count (fun offset->
+         check();
+         let keep,remove=candidates.(first+offset) in
          let equations,residual=E.exchange ~keep ~remove reduction.equations reduction.residual in
-         let quality=score equations in
-         if quality < !best_score then begin
-           let groups=Array.map(fun g->
-             if g.kind=Counter && g.places.(0)=remove then {g with places=[|keep|];total=reduction.bounds.(keep)}
-             else g)reduction.groups in
-           Array.sort(fun a b->Int.compare a.places.(0) b.places.(0))groups;
-           let candidate={reduction with groups;equations;residual} in
-           if accept candidate then begin best:=candidate;best_score:=quality end
-         end
-       end)equation.terms)candidates;
+         keep,remove,equations,residual,score equations) in
+       Array.iter consider trials;
+       run (first+count)
+     end in
+   run 0;
    if !best!=reduction then begin
      let initial=Petri.initial net in
      let effects=place_effects net |> Array.map(List.filter(fun (t,_)->not reduction.disabled_transitions.(t))) in

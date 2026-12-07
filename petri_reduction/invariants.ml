@@ -98,27 +98,31 @@ let sparse_row_basis ?(check=fun () -> ()) cols rows =
   ) rows;
   pivots, !pivot_columns
 
-let basis ?(check=fun () -> ()) (inc : Incidence.t) =
+let prepare_basis ~check (inc : Incidence.t) =
   let cols = Array.length inc.incoming in
   let pivots, pivot_columns =
     sparse_row_basis ~check cols (family_rows ~check inc) in
   let pivot_columns = List.sort Int.compare pivot_columns in
   let is_pivot = Array.make cols false in
   List.iter (fun column -> is_pivot.(column) <- true) pivot_columns;
-  let free = List.init cols Fun.id |> List.filter (fun column -> not is_pivot.(column)) in
+  let free = Array.of_list (List.init cols Fun.id |> List.filter (fun column -> not is_pivot.(column))) in
   (* The public representation is dense vectors, so cap only that output, not
      the sparse elimination. This admits the 10k-place case (about 85 MiB of
      zero-heavy arrays) while preventing quadratic allocation on much larger
      nets. *)
   let max_basis_cells = 32_000_000 in
-  if cols > 0 && List.length free > max_basis_cells / cols then
+  if cols > 0 && Array.length free > max_basis_cells / cols then
     raise Sparse_invariant_limit;
   let descending_pivots = List.rev pivot_columns in
-  let backsubstitutions = ref 0 in
-  Array.of_list (List.map (fun free_column ->
+  fun ~workers ->
+  let workers=if cols>=256 then workers else 1 in
+  (* The pivot table is frozen. Each free column has its own vector and
+     can be substituted and verified independently. *)
+  Mcc_domains.init ~workers (Array.length free) (fun index ->
     check ();
+    let backsubstitutions=ref 0 in
     let q = Array.make cols Q.zero in
-    q.(free_column) <- Q.one;
+    q.(free.(index)) <- Q.one;
     List.iter (fun column ->
       incr backsubstitutions;
       if !backsubstitutions land 255 = 0 then check ();
@@ -132,7 +136,11 @@ let basis ?(check=fun () -> ()) (inc : Incidence.t) =
     let vector = primitive q in
     if not (verify inc vector) then failwith "internal error: invalid P-invariant basis vector";
     vector
-  ) free)
+  )
+
+let basis ?(check=fun () -> ()) ?(workers=1) inc =
+  let build=prepare_basis ~check inc in
+  build ~workers
 
 let nonnegative_vectors ?(max_candidates=4096) vectors =
   let n = Array.length vectors in
@@ -269,8 +277,7 @@ let enumerate ~check (inc : Incidence.t) places rows accept =
     with Manager.Error _ -> false
   end
 
-let find_dense ?(check=fun () -> ()) inc =
-  let basis = basis ~check inc in
+let find_nonnegative ~check inc basis =
   let seen = Hashtbl.create 32 and vectors = ref [] in
   let accept v =
     if not (Hashtbl.mem seen v) then begin
@@ -292,7 +299,13 @@ let find_dense ?(check=fun () -> ()) inc =
   end;
   { basis; nonnegative=Array.of_list (List.rev !vectors); nonnegative_complete= !complete }
 
-let find ?(check=fun () -> ()) (inc:Incidence.t) =
-  try find_dense ~check inc with
-  | Sparse_invariant_limit ->
-    {basis=[||];nonnegative=[||];nonnegative_complete=false}
+let prepare_find ~check inc =
+  let empty={basis=[||];nonnegative=[||];nonnegative_complete=false} in
+  try
+    let build=prepare_basis ~check inc in
+    fun ~workers -> find_nonnegative ~check inc (build ~workers)
+  with Sparse_invariant_limit -> fun ~workers:_ -> empty
+
+let find ?(check=fun () -> ()) ?(workers=1) inc =
+  let finish=prepare_find ~check inc in
+  finish ~workers

@@ -119,7 +119,7 @@ let decompose_with_disabled ~check ~more_than (net : Petri.t) disabled_transitio
 
 let decompose ~check net = decompose_with_disabled ~check ~more_than:1 net []
 
-let decompose_after_reduction ?(more_than=1) ~check net =
-  match Petri_reduction.Engine.certified_disabled_transitions ~check (Petri.reduction_net net) with
+let decompose_after_reduction ?(more_than=1) ?(workers=1) ~check net =
+  match Petri_reduction.Engine.certified_disabled_transitions ~workers ~check (Petri.reduction_net net) with
   | [] -> None
   | disabled -> decompose_with_disabled ~check ~more_than net disabled

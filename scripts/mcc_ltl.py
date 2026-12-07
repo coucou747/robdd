@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Compile MCC LTL properties to state-based Büchi automata with pinned Spot."""
 import hashlib,json,os,pathlib,re,subprocess,sys,xml.etree.ElementTree as ET
+from concurrent.futures import FIRST_COMPLETED, CancelledError, ThreadPoolExecutor, wait
+from threading import Lock
 VERSION='2.14.4'
 class Unsupported(Exception): pass
 def tag(n): return n.tag.rsplit('}',1)[-1]
@@ -137,7 +139,7 @@ def accepting_cycle(graph,automaton,values):
         if any(q in accepting for _,q in component) and (len(component)>1 or v in edges[v]):return True
     return False
 
-def compile_properties(properties, emit=None):
+def compile_properties(properties, emit=None, workers=1):
     command=os.environ.get('MCC_SPOT','ltl2tgba');lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['spot']
     try: version=subprocess.check_output([command,'--version'],text=True).splitlines()[0]
     except (OSError,subprocess.CalledProcessError):raise Unsupported('Spot '+VERSION+' is unavailable')
@@ -157,23 +159,80 @@ def compile_properties(properties, emit=None):
         queries.append((id,node))
     if emit is not None:
         emit(dict(converter=converter))
-    for id,node in queries:
+    workers=max(1,min(workers,len(queries)))
+    active=set()
+    lock=Lock()
+    cancelled=False
+
+    def run_spot(argv):
+        if workers==1:
+            proc=subprocess.run(argv,capture_output=True,text=True)
+            return proc.returncode,proc.stdout,proc.stderr
+        with lock:
+            if cancelled:
+                raise CancelledError()
+            proc=subprocess.Popen(argv,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            active.add(proc)
+        try:
+            stdout,stderr=proc.communicate()
+            return proc.returncode,stdout,stderr
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        finally:
+            with lock:
+                active.remove(proc)
+
+    def compile_query(id,node):
         atoms=[];formula=translate(node,atoms)
         # Negation recognizes counterexamples to universal LTL satisfaction.
-        proc=subprocess.run([command,'--ba','--state-based-acceptance','-H1','-f','!('+formula+')'],capture_output=True,text=True)
-        if proc.returncode:raise Unsupported('Spot conversion failed: '+proc.stderr)
-        start,accepting,edges=hoa(proc.stdout)
+        argv=[command,'--ba','--state-based-acceptance','-H1','-f','!('+formula+')']
+        status,stdout,stderr=run_spot(argv)
+        if status:raise Unsupported('Spot conversion failed: '+stderr)
+        start,accepting,edges=hoa(stdout)
         if os.environ.get('MCC_RUN_DIR'):
             folder=pathlib.Path(os.environ['MCC_RUN_DIR'])/'ltl'/hashlib.sha256(id.encode()).hexdigest()[:16];folder.mkdir(parents=True,exist_ok=True)
-            (folder/'automaton.hoa').write_text(proc.stdout)
-            (folder/'command.json').write_text(json.dumps(dict(property_id=id,argv=[command,'--ba','--state-based-acceptance','-H1','-f','!('+formula+')'],binary_sha256=digest,atoms=[ET.tostring(a,encoding='unicode') for a in atoms]),indent=2))
-        automaton=dict(id=id,atoms=[atomic(a) for a in atoms],start=start,accepting=sorted(accepting),
-                       edges=[edges[q] for q in range(len(edges))])
+            (folder/'automaton.hoa').write_text(stdout)
+            (folder/'command.json').write_text(json.dumps(dict(property_id=id,argv=argv,binary_sha256=digest,atoms=[ET.tostring(a,encoding='unicode') for a in atoms]),indent=2))
+        return dict(id=id,atoms=[atomic(a) for a in atoms],start=start,accepting=sorted(accepting),
+                    edges=[edges[q] for q in range(len(edges))])
+
+    def deliver(index,automaton):
         if emit is None:
-            automata.append(automaton)
+            automata.append((index,automaton))
         else:
-            emit(dict(automaton=automaton))
-    return dict(status='SOLVED',automata=automata,converter=converter)
+            emit(dict(index=index,automaton=automaton))
+
+    if workers==1:
+        for index,(id,node) in enumerate(queries):
+            deliver(index,compile_query(id,node))
+    else:
+        pool=ThreadPoolExecutor(max_workers=workers)
+        try:
+            pending={}
+            remaining=iter(enumerate(queries))
+            def submit():
+                item=next(remaining,None)
+                if item is not None:
+                    index,(id,node)=item
+                    pending[pool.submit(compile_query,id,node)]=index
+
+            for _ in range(workers):
+                submit()
+            while pending:
+                done,_=wait(pending,return_when=FIRST_COMPLETED)
+                for future in sorted(done,key=pending.__getitem__):
+                    index=pending.pop(future)
+                    deliver(index,future.result())
+                    submit()
+        finally:
+            with lock:
+                cancelled=True
+                for proc in active:
+                    proc.kill()
+            pool.shutdown(wait=True,cancel_futures=True)
+    return dict(status='SOLVED',automata=[value for _,value in sorted(automata)],converter=converter)
 
 if __name__=='__main__':
     stream='--stream' in sys.argv[2:]
@@ -184,7 +243,8 @@ if __name__=='__main__':
         def terminate(_signal, _frame):
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM,terminate)
-    try: emit(compile_properties(sys.argv[1],emit if stream else None))
+    try: emit(compile_properties(sys.argv[1],emit if stream else None,
+                                 int(sys.argv[3]) if stream and len(sys.argv)>3 else 1))
     except Unsupported as e:print(json.dumps(dict(status='UNSUPPORTED',message=str(e))));sys.exit(2)
     except Exception as e:print(json.dumps(dict(status='INVALID_INPUT',message=str(e))));sys.exit(2)
     except KeyboardInterrupt:sys.exit(130)

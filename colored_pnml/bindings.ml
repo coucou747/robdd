@@ -70,7 +70,7 @@ let prepare ~check model (event:event) =
   let ordered=List.stable_sort(fun a b->Int.compare (width a) (width b))ordered in
   {guard=event.guard;ordered}
 
-let complete ~check search env emit =
+let complete ?range ~check search env emit =
   let rec visit = function
     | []->if check_guard ~check env search.guard then emit env
     | v::rest when env.(v.index)>=0->visit rest
@@ -85,7 +85,10 @@ let complete ~check search env emit =
       done;
       env.(v.index)<- -1
     | _->() in
-  visit search.ordered
+  let ordered=match range,search.ordered with
+    | Some(first,last),v::rest->{v with lower=max first v.lower;upper=min last v.upper}::rest
+    | _->search.ordered in
+  visit ordered
 
 let bags ~check env arcs =
   List.fold_left(fun bags arc->

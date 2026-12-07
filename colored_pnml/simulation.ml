@@ -82,12 +82,26 @@ let successor marking pre post =
     Int_map.iter(fun p->Int_map.iter(adjust p))post;
     Some {bags;hash= !hash}
 
-let each_binding ~check model plan marking emit =
+let binding_range ~check model plan marking =
+  match plan.required with
+  | (p,_,expression)::_ ->
+    let first,last=interval ~check (Array.make (Array.length model.variables) (-1)) expression in
+    (match Int_map.find_first_opt(fun rank->rank>=first)marking.bags.(p),
+           Int_map.find_last_opt(fun rank->rank<last)marking.bags.(p) with
+     | Some(low,_),Some(high,_) when low<=high->low,high+1
+     | _->0,0)
+  | [] ->
+    (match plan.search.ordered with v::_->v.lower,v.upper | []->0,0)
+
+let each_binding ?range ~check model plan marking emit =
   let env=Array.make (Array.length model.variables) (-1) in
-  let rec join = function
-    | []->Bindings.complete ~check plan.search env emit
+  let rec join ?range = function
+    | []->Bindings.complete ?range ~check plan.search env emit
     | (p,weight,expression)::rest->
       let first,last=interval ~check env expression in
+      let first,last=match range with
+        | None->first,last
+        | Some(low,high)->max low first,min high last in
       let rec scan seq=match seq() with
         | Seq.Nil->()
         | Seq.Cons((rank,n),next) when rank<last->
@@ -97,7 +111,7 @@ let each_binding ~check model plan marking emit =
           scan next
         | Seq.Cons _->() in
       scan(Int_map.to_seq_from first marking.bags.(p)) in
-  join plan.required
+  join ?range plan.required
 
 let each_firing ~check model plan marking emit =
   each_binding ~check model plan marking (fun env->

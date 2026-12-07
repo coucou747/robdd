@@ -25,7 +25,7 @@ let () =
   assert(Mcc_domains.init ~workers:4 4 succ=[|1;2;3;4|])
 
 let () =
-  let places=Array.init 3 (fun p->
+  let places=Array.init 4 (fun p->
     Petri.{id="p"^string_of_int p;initial=Z.of_int(Bool.to_int(p=0))}) in
   let transitions=Array.init 4100 (fun i->
     let source=i mod 3 in
@@ -58,3 +58,31 @@ let () =
   assert(check 1 30.=Some(true,None));
   assert(check 4 30.=check 1 30.);
   assert(check 4 0.=None)
+
+let () =
+  let module P=Petri_reduction in
+  let places=Array.init 300 (fun p->
+    Petri.{id="place_"^string_of_int p;initial=Z.of_int(Bool.to_int(p mod 2=0))}) in
+  let transitions=Array.init 150 (fun i->
+    Petri.Arcs.transition ("transfer_"^string_of_int i) [2*i,Z.one] [2*i+1,Z.one]) in
+  let incidence=P.Incidence.make (Petri.reduction_net Petri.{places;transitions;metadata=[]}) in
+  let serial=P.Invariants.basis ~workers:1 incidence in
+  let parent=Domain.self () and parallel_check=Atomic.make false in
+  let check ()=if Domain.self ()<>parent then Atomic.set parallel_check true in
+  let parallel=P.Invariants.basis ~workers:4 ~check incidence in
+  assert(Array.length serial=150 && serial=parallel);
+  if Mcc_domains.count ~workers:4 ~jobs:150>1 then assert(Atomic.get parallel_check)
+
+let () =
+  let place id n=Petri.{id;initial=Z.of_int n} in
+  let guarded=Petri.{places=[|place "p" 255;place "q" 0;place "r" 0|];metadata=[];
+    transitions=[|
+      Petri.transition_of_arrays "large" (Array.map Z.of_int [|128;0;0|]) (Array.map Z.of_int [|0;128;0|]);
+      Petri.transition_of_arrays "return" (Array.map Z.of_int [|0;255;0|]) (Array.map Z.of_int [|1;254;0|]);
+      Petri.transition_of_arrays "forward" (Array.map Z.of_int [|0;255;0|]) (Array.map Z.of_int [|0;254;1|]);
+      Petri.transition_of_arrays "back" (Array.map Z.of_int [|0;0;255|]) (Array.map Z.of_int [|0;1;254|]);
+      Petri.transition_of_arrays "back-two" (Array.map Z.of_int [|0;0;254|]) (Array.map Z.of_int [|0;2;252|])|]} in
+  let run workers=Layout.reduce guarded {Config.defaults with workers;representation="relation"} in
+  let serial=run 1 and parallel=run 4 in
+  assert(not(List.mem_assoc 0 (Reduction.equations serial)));
+  assert(Reduction.to_json guarded serial=Reduction.to_json guarded parallel)

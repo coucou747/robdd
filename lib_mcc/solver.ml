@@ -781,7 +781,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            original in
          if more_than>=Array.length net.places then original else begin
            progress "prepare" (Some "component_reduction");
-           match Problem_graph.decompose_after_reduction ~more_than ~check component_net with
+           match Problem_graph.decompose_after_reduction ~more_than ~workers:config.workers ~check component_net with
            | Some _ as refined -> refined
            | None -> original
            | exception Out_of_memory -> Gc.full_major();original

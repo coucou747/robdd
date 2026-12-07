@@ -1,8 +1,8 @@
 open Status
 
-let compile_each ~check ~before_read properties on_automaton =
+let compile_each ~workers ~check ~before_read properties on_automaton =
  let input=Unix.open_process_args_in "python3"
-   [|"python3";"scripts/mcc_ltl.py";properties;"--stream"|] in
+   [|"python3";"scripts/mcc_ltl.py";properties;"--stream";string_of_int workers|] in
  let completed=ref false in
  Fun.protect ~finally:(fun()->
    if not !completed then begin
@@ -24,7 +24,7 @@ let compile_each ~check ~before_read properties on_automaton =
      | `String "UNSUPPORTED",_ -> fail Unsupported (member "message" json |> to_string)
      | `String "INVALID_INPUT",_ -> fail Invalid_input (member "message" json |> to_string)
      | `Null,`Null -> read (member "converter" json)
-     | `Null,automaton -> on_automaton automaton;read converter
+     | `Null,automaton -> on_automaton (member "index" json |> to_int) automaton;read converter
      | _ -> fail Internal_error "invalid LTL compiler result" in
    read `Null)
 
@@ -506,7 +506,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      Option.iter(fun (id,_,_)->por_witnesses:=id::!por_witnesses)result;
      result in
   let probes=ref [] in
-  let converter=compile_each ~check ~before_read:(fun()->progress "ltl_automata") properties (fun query->
+  let workers=max 1 ((S.config model).Config.workers-1) in
+  let converter=compile_each ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
     let query=match population with
       | None->query
       | Some quotient->
@@ -520,8 +521,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         let deadline=Unix.gettimeofday()+.0.5 in
         let check_run ()=check();if Unix.gettimeofday()>=deadline then raise Por_budget in
         (try Some(verify ~check_run query) with Por_budget->None) in
-    probes:=(query,proof)::!probes) in
-  let results=List.rev !probes |> List.map(fun (query,result)->match result with
+    probes:=(index,query,proof)::!probes) in
+  let results=List.sort (fun (a,_,_) (b,_,_)->Int.compare a b) !probes
+    |> List.map(fun (_,query,result)->match result with
     | Some proof->proof
     | None->verify query) in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
