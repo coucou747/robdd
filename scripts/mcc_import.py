@@ -184,9 +184,9 @@ def convert(path,properties,exam,out,native=None):
                 save_artifacts(directory,run_dir,dict(source_sha256=digest(source),conversion=conversion))
             return dict(status='SOLVED',model=str(model),properties=str(prop_output),conversion=conversion)
     model=directory/'model.pnml'
-    executable,memory,timeout=native or ('_build/default/bin/mcc.exe',str(16 * 1024**3),'30')
+    executable,memory,timeout,*workers=native or ('_build/default/bin/mcc.exe',str(16 * 1024**3),'30')
     file_budget=min(int(memory),shutil.disk_usage(directory).free)
-    command=[executable,'--unfold-colored',str(source),str(file_budget),timeout]
+    command=[executable,'--unfold-colored',str(source),str(file_budget),timeout,*workers]
     progress('native_colored_unfolding')
     with open(model,'w') as output:
         proc=subprocess.run(command,stdout=output,stderr=subprocess.PIPE,text=True)

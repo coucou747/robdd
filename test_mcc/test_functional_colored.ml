@@ -26,8 +26,15 @@ let () =
   assert(expected=(4,0));
   assert(actual=expected);
   let path=Filename.temp_file "functional-colored" ".pnml" in
-  Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+  let parallel=Filename.temp_file "functional-colored-parallel" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path;Sys.remove parallel)(fun()->
     Out_channel.with_open_bin path (Unfold.write ~check ~max_bytes:65536 model);
+    Out_channel.with_open_bin parallel (Unfold.write ~workers:4 ~check ~max_bytes:65536 model);
+    assert(In_channel.with_open_bin path In_channel.input_all =
+      In_channel.with_open_bin parallel In_channel.input_all);
+    (match Out_channel.with_open_bin parallel (Unfold.write ~workers:4 ~check ~max_bytes:512 model) with
+     | exception Unfold.Output_limit _->()
+     | ()->assert false);
     let unfolded=Pnml.parse path in
     let graph=Explicit.explore ~bound:Z.one unfolded in
     let deadlocks=Array.fold_left(fun n edges->if edges=[] then n+1 else n)0 graph.edges in

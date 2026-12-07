@@ -70,12 +70,13 @@ let () =
   else begin
     let args=Array.to_list Sys.argv |> List.tl in
     match args with
-    | ["--unfold-colored";path;memory;timeout]->
+    | ("--unfold-colored"::path::memory::timeout::(([ _ ] | []) as worker_args))->
       let expires=Unix.gettimeofday()+.float_of_string timeout in
+      let workers=match worker_args with [n]->int_of_string n | _->1 in
       let check ()=if Unix.gettimeofday()>=expires then Status.fail Timeout "colored unfolding timeout" in
       (try
          let net=Colored_input.load ~check path in
-         Colored_pnml.Unfold.write ~check ~max_bytes:(int_of_string memory) net stdout
+         Colored_pnml.Unfold.write ~workers ~check ~max_bytes:(int_of_string memory) net stdout
        with
        | Colored_pnml.Model.Unsupported message | Status.Error((Unsupported | Invalid_input),message)->
          prerr_endline message;exit 3

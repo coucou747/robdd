@@ -100,16 +100,37 @@ let certified_disabled_transitions ~check net =
     let _,mapping=normalize ~check net in
     mapping.disabled_transitions
 
-let reduce ?(check=(fun () -> ())) net =
+let reduce ?(check=(fun () -> ())) ?(workers=1) net =
   Net.validate net;
   check ();
   let incidence = Incidence.make net in
-  let constants = Constants.find ~check net in
-  let duplicates = Duplicates.find net incidence in
-  check ();
-  let invariants = Invariants.find ~check incidence in
+  let analyze () =
+    let constants=Constants.find ~check net in
+    let duplicates=Duplicates.find net incidence in
+    constants,duplicates in
+  let invariants,(constants,duplicates),(reduced_net,property_mapping) =
+    if workers=1 || Array.length net.places+Array.length net.transitions<1024 then begin
+      let structural=analyze () in
+      check ();
+      let invariants=Invariants.find ~check incidence in
+      invariants,structural,normalize ~check net
+    end else begin
+      let invariants=ref None and constants=ref None and duplicates=ref None
+      and normalized=ref None in
+      (* Normalization allocates another incidence matrix. On very large
+         inputs run it after the other passes have released their scratch. *)
+      let parallel_normalize=Array.length net.transitions<100_000 in
+      Mcc_domains.iter ~workers (if parallel_normalize then 4 else 3) (function
+        (* Keep Apron on the calling domain. The other passes use only
+           immutable input and their own OCaml scratch structures. *)
+        | 0->invariants:=Some(Invariants.find ~check incidence)
+        | 1->duplicates:=Some(Duplicates.find net incidence)
+        | 2->constants:=Some(Constants.find ~check net)
+        | _->normalized:=Some(normalize ~check net));
+      let normalized=match !normalized with Some normalized->normalized | None->normalize ~check net in
+      Option.get !invariants,(Option.get !constants,Option.get !duplicates),normalized
+    end in
   let groups = Agglomeration.find net invariants in
-  let reduced_net,property_mapping=normalize ~check net in
   let equations = List.filter_map (fun group ->
     if Array.length group.Agglomeration.places < 2 then None
     else Some (group.places.(0), Equations.reconstruct group group.places.(0))) groups in

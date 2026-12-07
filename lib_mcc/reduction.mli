@@ -38,13 +38,15 @@ val counter_value : counter -> Z.t -> Z.t
 val counter_delta : counter -> Z.t -> Z.t
 val one_safe : t -> bool
 
+(** With multiple workers, [check] can be called from more than one domain. *)
 val analyze :
   ?check:(unit -> unit) -> ?floor_bounds:Z.t array -> Petri.t -> Config.t -> t
 
 (** Verified bounds from nonincreasing place sums seeded at the specified
-    place indices. The deadline bounds the search for additional proofs. *)
+    place indices. The deadline bounds the search for additional proofs.
+    [on_group] runs on the calling domain. [check] can run concurrently. *)
 val targeted_place_bounds :
-  ?on_group:(int array -> Z.t -> unit) ->
+  ?workers:int -> ?on_group:(int array -> Z.t -> unit) ->
   check:(unit -> unit) -> deadline:float -> Petri.t -> int list -> (int * Z.t) list
 
 val guard_thresholds : Petri.t -> t -> Z.t list array

@@ -148,6 +148,19 @@ débordement, le moteur peut abandonner le quotient, étendre les bornes ou
 réutiliser les résultats d’un arbre de couverture selon l’examen.
 [Sélection du profil](../lib_mcc/auto_strategy.ml) · [Compilation et exploration](../lib_mcc/symbolic.ml) · [Limites](../lib_mcc/config.ml)
 
+`--workers` fixe aussi le nombre maximal de domaines OCaml pendant la
+préparation et les recherches hors ROBDD. Sur les gros réseaux, les
+passes indépendantes de réduction et le calcul des affectations du plan
+peuvent se chevaucher. Apron reste sur le domaine appelant. Le dépliage
+coloré prépare des fragments par transition puis les écrit dans l’ordre
+du PNML. Le moteur repasse à l’écriture directe si un lot atteint le
+plafond des fichiers temporaires.
+
+Les recherches arrière partagent leurs index en lecture seule. Chaque
+domaine garde ses files et ses mémos, et le domaine principal publie les
+verdicts. Les domaines sont rejoints avant la compilation du ROBDD.
+`--workers 1` exécute ces phases en séquentiel.
+
 Pour `ReachabilityCardinality`, `ReachabilityFireability`,
 `CTLCardinality` et `CTLFireability`, des bornes ou invariants certifiés
 pour toutes les places permettent d’évaluer les propriétés sur le domaine

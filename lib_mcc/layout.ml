@@ -41,13 +41,17 @@ let make ?(check=(fun()->())) net config reduction =
  let groups=Reduction.groups reduction in
  let compact=config.Config.representation="auto" && config.relation="local" in
  let group_of_place=groups_by_place (Array.length net.Petri.places) groups in
- let affected=Array.map(fun (tr:Petri.transition)->check();
-   List.filter_map(fun (i,_)->let g=group_of_place.(i) in if g<0 then None else Some g)tr.delta
-   |> List.sort_uniq Int.compare)net.transitions in
- let assignments=Array.mapi(fun t changed->
+ let size=Array.length net.transitions in
+ let workers=if size>=4096 then config.workers else 1 in
+ let affected=Array.make size [] and assignments=Array.make size [] in
+ Mcc_domains.iter ~workers size (fun t->
+   check();
+   let tr=net.transitions.(t) in
+   let changed=List.filter_map(fun (i,_)->let g=group_of_place.(i) in if g<0 then None else Some g)tr.delta
+     |> List.sort_uniq Int.compare in
+   affected.(t)<-changed;
    if compact && not (Reduction.disabled_transitions reduction).(t) then
-     List.map(fun gi->gi,assignment reduction net.transitions.(t) groups.(gi))changed
-   else [])affected in
+     assignments.(t)<-List.map(fun gi->gi,assignment reduction tr groups.(gi))changed);
  let widths_z=Array.map(group_width config reduction)groups in
  let state=Array.fold_left Z.add Z.zero widths_z in
  let copied=Array.make(Array.length groups)(not compact) in

@@ -61,6 +61,10 @@ let () =
   let net=Petri.{places;transitions;metadata=[]} in
   let reduction=Reduction.analyze net Config.defaults in
   assert (not (Reduction.certified reduction).(target));
+  let targets=[target;target+1;target+2;size] in
+  let certificates workers=Reduction.targeted_place_bounds ~workers ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.5.) net targets in
+  assert(certificates 4=certificates 1);
   let published=ref [] and certificates=ref [] in
   let results=Explicit.upper_bound_witnesses ~check:ignore
     ~on_certified:(fun bounds->certificates:=bounds)
@@ -98,7 +102,18 @@ let () =
   assert (List.sort compare !excluded=["first",Z.of_int 3;"second",Z.of_int 2]);
   let path=["choose_left",Z.one] in
   assert (List.sort compare results=["first",(Z.of_int 2,path);"second",(Z.one,path)]);
+  let parent=Domain.self () in
+  let parallel_excluded=ref [] in
+  let parallel=Explicit.upper_bound_witnesses ~workers:4 ~check:ignore
+    ~on_result:(fun _ _->assert(Domain.self ()=parent))
+    ~on_certified:(fun _->assert(Domain.self ()=parent))
+    ~on_excluded:(fun id n->assert(Domain.self ()=parent);parallel_excluded:=(id,n)::!parallel_excluded)
+    net reduction ["first",["first"];"second",["second"];"unbounded",["unbounded"]] in
+  assert(List.sort compare parallel=List.sort compare results);
+  assert(List.sort compare !parallel_excluded=List.sort compare !excluded);
   assert(Explicit.direct_safety_or_quasi ~timeout:60. ~check:ignore net reduction ~one_safe:true
+    = Some(false,Some("first",["choose_left"])));
+  assert(Explicit.direct_safety_or_quasi ~workers:4 ~timeout:60. ~check:ignore net reduction ~one_safe:true
     = Some(false,Some("first",["choose_left"])));
   (match Explicit.direct_safety_or_quasi ~timeout:60. ~check:ignore net reduction ~one_safe:false with
    | Some(false,Some(("grow_first"|"grow_second"),[]))->()

@@ -126,49 +126,58 @@ let negative_effects ~check net =
    check();List.filter_map(fun (place,delta)->if Z.sign delta<0 then Some place else None)tr.delta
  ) net.Petri.transitions
 
-let targeted_place_bounds ?(on_group=(fun _ _->())) ~check ~deadline net targets =
+let targeted_place_bounds ?(workers=1) ?(on_group=(fun _ _->())) ~check ~deadline net targets =
  if targets=[] || Unix.gettimeofday()>=deadline then [] else
  let initial=Petri.initial net and effects=place_effects net in
  let negative=negative_effects ~check net in
  let known=Hashtbl.create (List.length targets) in
  let targets=List.sort_uniq Int.compare targets in
- let rec visit remaining = function
-   | []->()
-   | place::tail->
-     check();
-     let now=Unix.gettimeofday() in
-     if now<deadline then begin
-       if Z.leq initial.(place) Z.one && not(Hashtbl.mem known place) then begin
-         let limit=now+.(deadline-.now)/.float_of_int remaining in
-         let exception Work_limit in
-         let work=ref 0 in
-         let spend () =
-           incr work;
-           if !work land 1023=0 then begin
-             check();
-             if Unix.gettimeofday()>=limit then raise Work_limit
-           end in
-         let search reverse_ties =
-           fst(nonincreasing_unit_group ~spend ~eligible:(fun _->true) ~initial ~effects
-             ~max_places:(Array.length initial) ~reverse_ties negative place) in
-         let group=try match search false with
-           | Some _ as group->group
-           | None->search true
-           with Work_limit->None in
-         (* Validate the whole group against real transition effects before
-            treating its initial token total as a bound for any member. *)
-         Option.iter(fun members->
-           let members=Array.of_list members in
-           if fst(prove effects members) then begin
-             let bound=sum members (Array.get initial) in
-             on_group members bound;
-             Array.iter(fun p->Hashtbl.replace known p
-               (match Hashtbl.find_opt known p with None->bound | Some old->Z.min old bound))members
-           end)group
-       end;
-       visit (remaining-1) tail
+ let search ~limit place =
+   let exception Work_limit in
+   let work=ref 0 in
+   let spend () =
+     incr work;
+     if !work land 1023=0 then begin
+       check();
+       if Unix.gettimeofday()>=limit then raise Work_limit
      end in
- visit (List.length targets) targets;
+   let close reverse_ties =
+     fst(nonincreasing_unit_group ~spend ~eligible:(fun _->true) ~initial ~effects
+       ~max_places:(Array.length initial) ~reverse_ties negative place) in
+   if Unix.gettimeofday()>=limit then None else
+   try
+     let group=match close false with Some _ as group->group | None->close true in
+     Option.bind group (fun members->
+       let members=Array.of_list members in
+       (* Prove the bound against every real transition effect before using it. *)
+       if fst(prove effects members) then Some(members,sum members (Array.get initial))
+       else None)
+   with Work_limit->None in
+ let accept (members,bound) =
+   on_group members bound;
+   Array.iter(fun p->Hashtbl.replace known p
+     (match Hashtbl.find_opt known p with None->bound | Some old->Z.min old bound))members in
+ let lanes=Mcc_domains.count ~workers ~jobs:(List.length targets) in
+ let candidates=List.filter(fun place->Z.leq initial.(place) Z.one)targets in
+ let rec batch count remaining pending found = match pending with
+   | []->Array.of_list(List.rev found),remaining,[]
+   | _ when count=lanes->Array.of_list(List.rev found),remaining,pending
+   | place::tail when Hashtbl.mem known place->batch count (remaining-1) tail found
+   | place::tail->batch (count+1) (remaining-1) tail (place::found) in
+ let rec visit remaining pending =
+   check();
+   let now=Unix.gettimeofday() in
+   if remaining>0 && now<deadline then begin
+     let jobs,left,tail=batch 0 remaining pending [] in
+     let count=Array.length jobs in
+     if count>0 then begin
+       let limit=now+.(deadline-.now)*.float_of_int count/.float_of_int (count+left) in
+       Mcc_domains.init ~workers:count count (fun i->search ~limit jobs.(i))
+       |> Array.iter (Option.iter accept);
+       visit left tail
+     end
+   end in
+ visit (List.length candidates) candidates;
  List.filter_map(fun place->Option.map(fun bound->place,bound)(Hashtbl.find_opt known place))targets
 
 let one_safe reduction =
@@ -177,7 +186,8 @@ let one_safe reduction =
 
 let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let n=Array.length net.Petri.places in
- let structural=Petri_reduction.Engine.reduce ~check (Petri.reduction_net net) in
+ let structural=Petri_reduction.Engine.reduce ~check ~workers:config.Config.workers
+   (Petri.reduction_net net) in
  let floor_bounds=match floor_bounds with
   | None->Array.make n config.Config.bound
   | Some bounds when Array.length bounds=n->bounds

@@ -21,6 +21,8 @@ val prepare_legacy :
   ?check:(unit -> unit) -> ?floor_bounds:Z.t array ->
   Petri.t -> Config.t -> legacy_layout
 
+(** [progress] runs on the calling domain. [check] can run concurrently when
+    the configuration enables several workers. *)
 val prepare :
   ?check:(unit -> unit) -> ?progress:(string -> unit) ->
   ?floor_bounds:Z.t array -> Petri.t -> Config.t -> plan

@@ -1128,7 +1128,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            "unreachable_thresholds",bound_values !excluded_thresholds;
            "proved_queries",`Int proved]]
            "properties" (Some "upper_bound_witnesses") in
-       let witnesses=Explicit.upper_bound_witnesses ~timeout ~check ~on_result:publish_bound
+       let witnesses=Explicit.upper_bound_witnesses ~workers:config.workers ~timeout ~check ~on_result:publish_bound
          ~on_certified:(fun bounds->certified:=bounds;report 0)
          ~on_excluded:exclude_threshold net reduction queries in
        report (List.length witnesses);
@@ -1149,7 +1149,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let exception Probe_budget in
      let deadline=Unix.gettimeofday()+.5. in
      let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_budget in
-     try Explicit.find_deadlock ~check:check_probe ~samples:1024 ~steps:192 net
+     try Explicit.find_deadlock ~workers:config.workers ~check:check_probe ~samples:1024 ~steps:192 net
      with Probe_budget->None
    end else None in
    let direct_safety=match plan with
@@ -1159,7 +1159,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            (config.exam<>"OneSafe" || not(Reduction.one_safe reduction)) ->
        progress "properties" (Some "backward_coverability");
        let timeout=min 120. (max 0. (config.timeout-.(Unix.gettimeofday()-.start))) in
-       Explicit.direct_safety_or_quasi ~timeout ~check net reduction ~one_safe:(config.exam="OneSafe")
+       Explicit.direct_safety_or_quasi ~workers:config.workers ~timeout ~check net reduction ~one_safe:(config.exam="OneSafe")
      | _->None in
    match direct_safety,concrete_deadlock with
    | Some(answer,detail),_ ->
