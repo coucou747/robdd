@@ -42,7 +42,7 @@ les trois mesures de transitions et de maxima.
 ```mermaid
 flowchart TD
   A["Lecture PNML P/T"] --> B{"Sortie anticipée applicable ?"}
-  B -->|oui| C["Témoin StableMarking ou résultat par orbites pour deadlock"]
+  B -->|oui| C["Témoin StableMarking, transition toujours franchissable ou résultat par orbites"]
   B -->|sinon| D{"Produit de composantes indépendant<br/>certifié et applicable à l’examen ?"}
   D -->|oui| DP["Résoudre chaque sous-problème sur son réseau P/T"]
   DP -->|examen entièrement résolu| E["Combiner les résultats, independent_components"]
@@ -86,7 +86,15 @@ Chaque transition sans arcs ajoute un tir par marquage global au total
 |---|---|
 | `StateSpace` | Le découpage est tenté lorsque `strategy` diffère de `explicit` et que `multispace` diffère de `force`. Les comptes d’états sont multipliés. Les tirs locaux sont pondérés par les comptes d’états des autres composantes, puis additionnés. Les maxima de jetons par marquage sont additionnés, et le maximum par place est le plus grand des maxima locaux. |
 | `UpperBounds` | Pour chaque somme de places, le solveur additionne les maxima calculés dans les composantes concernées. |
+| `ReachabilityDeadlock` | Un blocage global est atteignable si chaque composante peut atteindre un blocage local. Le solveur concatène les séquences locales et rejoue chaque tir sur le réseau d’origine. Une preuve d’absence de blocage dans une composante suffit à répondre négativement. |
 | `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality`, `CTLFireability` | Le solveur essaie les formules qui se ramènent à des sous-requêtes `EF` ou `AG` locales et combine leurs verdicts selon la formule d’origine. La résolution globale reçoit les formules restantes, y compris celles dont un sous-calcul local n’a pas donné de verdict. |
+
+Pour `ReachabilityDeadlock`, une transition sans arcs est franchissable
+à tout marquage. Le solveur répond donc négativement avant de construire
+les sous-problèmes et enregistre la preuve `always_enabled_transition`.
+Si un sous-calcul est inconcluant, le solveur peut encore conclure
+négativement grâce à une autre composante. En l’absence de verdict
+certain, il reprend sur le réseau entier.
 
 Les diagnostics désactivent cette exécution par composantes. Les
 sous-problèmes sont résolus séquentiellement, avec le budget commun de

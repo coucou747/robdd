@@ -122,3 +122,70 @@ let () =
  check_global_transitions "<transition id='tau'/>" "12";
  check_global_transitions "<transition id='tau'/><transition id='tau2'/>" "16";
  print_endline "Request DAG, certified component counts, local UpperBounds and local EF queries passed"
+
+let () =
+ let open Yojson.Safe.Util in
+ let pnml transitions=
+   "<pnml><net id='deadlock-product' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>"^
+   "<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/>"^
+   "<place id='c'><initialMarking><text>1</text></initialMarking></place><place id='d'/>"^
+   transitions ^ "</page></net></pnml>" in
+ let move id source target =
+   Printf.sprintf "<transition id='%s'/><arc id='%s-in' source='%s' target='%s'/><arc id='%s-out' source='%s' target='%s'/>"
+     id id source id id id target in
+ let with_net transitions run =
+   let path=Filename.temp_file "request-deadlock" ".pnml" in
+   Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+     let ch=open_out path in
+     Fun.protect ~finally:(fun()->close_out ch)(fun()->output_string ch (pnml transitions));
+     run path) in
+ let config={Config.defaults with exam="ReachabilityDeadlock";workers=1;timeout=10.} in
+ let verdict result=member "verdicts" result |> member "deadlock" in
+ let proof result=member "proof" result |> member "kind" in
+ let ab=move "ab" "a" "b" and cd=move "cd" "c" "d" in
+ with_net (ab ^ cd) (fun path->
+   let result=Solver.run_pt path config in
+   let global=Solver.run_pt path {config with requests_ast=false} in
+   assert(verdict result=`Bool true && verdict result=verdict global);
+   assert(member "implementation" result=`String "independent_components");
+   assert(proof result=`String "independent_deadlock");
+   let net=Pnml.parse path in
+   let trace=member "trace" result in
+   let steps=member "transitions" trace |> to_list |> List.map to_string in
+   let recorded=member "markings" trace |> to_list
+     |> List.map(fun marking->to_list marking |> List.map(fun v->Z.of_string(to_string v)) |> Array.of_list) in
+   let rec verify marking steps recorded =
+     match steps,recorded with
+     | id::rest,current::tail->
+       let transition=Petri.transition net id in
+       assert(current=marking && Petri.enabled transition marking);
+       verify (Petri.fire transition marking) rest tail
+     | [],[current]->assert(current=marking && Petri.successors net marking=[])
+     | _->assert false in
+   verify (Petri.initial net) steps recorded;
+   assert(List.sort String.compare steps=["ab";"cd"]));
+ with_net (ab ^ cd ^ move "dc" "d" "c") (fun path->
+   let result=Solver.run_pt path config in
+   let global=Solver.run_pt path {config with requests_ast=false} in
+   assert(verdict result=`Bool false && verdict result=verdict global);
+   assert(proof result=`String "deadlock_free_component");
+   assert(member "proof" result |> member "component" = `Int 1);
+   assert(member "trace" result=`Null));
+ with_net (ab ^ cd ^ move "bc" "b" "c" ^ "<transition id='tau'/>") (fun path->
+   let net=Pnml.parse path in
+   assert(Problem_graph.decompose ~check:ignore net=None);
+   let result=Solver.run_pt path config in
+   assert(verdict result=`Bool false && proof result=`String "always_enabled_transition");
+   assert(member "proof" result |> member "transition" = `String "tau"));
+ let overflow="<transition id='grow'/><arc id='grow-in' source='a' target='grow'/>"^
+   "<arc id='grow-out' source='grow' target='b'><inscription><text>2</text></inscription></arc>" in
+ let bounded=Config.apply config "bound" "1" in
+ with_net (overflow ^ cd ^ move "dc" "d" "c") (fun path->
+   let result=Solver.run_pt path bounded in
+   assert(verdict result=`Bool false && proof result=`String "deadlock_free_component");
+   assert(member "component_profiles" result |> to_list |> List.map (member "component") = [`Int 1]));
+ with_net (overflow ^ cd) (fun path->
+   match Solver.run_pt path bounded with
+   | exception Status.Error(Status.Bound_exceeded,_)->()
+   | _->assert false);
+ print_endline "Independent deadlock proofs and replayed witnesses passed"

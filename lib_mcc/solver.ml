@@ -202,6 +202,76 @@ let solve_independent_state_space ~check ~run_component (config:Config.t)
  | Status.Error _ -> None
  | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
 
+let deadlock_result ~implementation ~details proof trace deadlock =
+ Progress.verdict ("deadlock",`Bool deadlock);
+ `Assoc(["implementation",`String implementation;"states",`Null;
+   "deadlocks",(if deadlock then `Null else `String "0");"nodes",`Null;"variables",`Int 0;
+   "verdicts",`Assoc["deadlock",`Bool deadlock];"reachability_complete",`Bool false;
+   "proof",proof;"trace",trace] @ details)
+
+let solve_independent_deadlock ~check ~run_component config (net:Petri.t)
+    (product:Problem_graph.decomposition) =
+ let open Yojson.Safe.Util in
+ let component_count=Array.length product.children in
+ let answer profiles proof trace deadlock =
+   Some(deadlock_result ~implementation:"independent_components"
+     ~details:["components",`Int component_count;"component_profiles",`List(List.rev profiles)]
+     proof trace deadlock) in
+ let replay transitions =
+   let by_id=Hashtbl.create (Array.length net.transitions) in
+   Array.iter(fun (tr:Petri.transition)->check();Hashtbl.add by_id tr.id tr)net.transitions;
+   let initial=Petri.initial net in
+   let exception Invalid_witness in
+   try
+     let final,markings=List.fold_left(fun (marking,markings) id->
+       check();
+       match Hashtbl.find_opt by_id id with
+       | Some tr when Petri.enabled tr marking->
+         let next=Petri.fire tr marking in next,next::markings
+       | _->raise Invalid_witness) (initial,[initial]) transitions in
+     if Array.exists(fun tr->check();Petri.enabled tr final)net.transitions then None
+     else Some(deadlock_trace transitions (List.rev markings))
+   with Invalid_witness -> None in
+ let solve (component:Problem_graph.component) =
+   let filename=Filename.temp_file "mcc-request-component" ".pnml" in
+   let run ()=Fun.protect ~finally:(fun()->Sys.remove filename)(fun()->
+     write_component_pnml filename component.net;
+     run_component filename None {config with Config.requests_ast=false}) in
+   let result=match run () with
+     | result -> Some result
+     | exception ((Error(Timeout,_) | Adaptive_error(Timeout,_,_)) as exn) -> raise exn
+     | exception (Error _ | Adaptive_error _ | Out_of_memory) -> None in
+   Gc.full_major();Robdds.C68MT.collect();result in
+ let rec visit index paths profiles =
+   check();
+   if index=component_count then
+     Option.bind paths (fun paths->
+       Option.bind (replay (List.concat(List.rev paths))) (fun trace->
+         answer profiles (`Assoc["kind",`String "independent_deadlock"]) trace true))
+   else match solve product.children.(index) with
+   | None -> visit (index+1) None profiles
+   | Some result ->
+     let verdict=member "verdicts" result |> member "deadlock" in
+     let profile=`Assoc["component",`Int index;"deadlock",verdict;
+       "variables",member "variables" result;"timings",member "timings" result] in
+     let profiles=profile::profiles in
+     match verdict with
+     | `Bool false->
+       answer profiles (`Assoc["kind",`String "deadlock_free_component";"component",`Int index])
+         `Null false
+     | `Bool true->
+       let paths=Option.bind paths (fun paths->
+         match member "trace" result with
+         | `Assoc fields->
+           (match List.assoc_opt "transitions" fields with
+            | Some (`List transitions)->
+              (try Some(List.map to_string transitions::paths) with Type_error _ -> None)
+            | _->None)
+         | _->None) in
+       visit (index+1) paths profiles
+     | _->visit (index+1) None profiles in
+ visit 0 (Some []) []
+
 let solve_independent_upper_bounds ~check ~run_component (config:Config.t)
     (product:Problem_graph.decomposition) properties =
  let open Yojson.Safe.Util in
@@ -519,6 +589,16 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let component_deadlock=config.exam="ReachabilityDeadlock" && config.requests_ast
+   && not config.diagnostics && generic_formula=None && (config.auto_strat || config.strategy<>"explicit") in
+ let always_enabled=if component_deadlock then Array.find_opt(fun (tr:Petri.transition)->
+   check();tr.pre=[] && tr.post=[])net.transitions else None in
+ match always_enabled with
+ | Some tr->
+   let proof=`Assoc["kind",`String "always_enabled_transition";"transition",`String tr.id] in
+   progress ~details:["proof",proof] "properties" (Some "always_enabled_transition");
+   deadlock_result ~implementation:"always_enabled_transition" ~details:[] proof `Null false
+ | None->
  let stable_change=if config.exam="StableMarking" && generic_formula=None
       && config.bounds="certified" && not config.diagnostics then begin
    progress "prepare" (Some "stable_marking_initial_witness");
@@ -585,6 +665,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
       let places=Array.to_list(Array.map(fun (place:Petri.place)->
         add(Request_ast.Maximum(0,Request_ast.Tokens [place.id])))net.places) in
       roots:=[states;transitions;max_tokens]@places
+    | "ReachabilityDeadlock" when component_deadlock->
+      roots:=[add(Request_ast.EF(0,Property.Deadlock))]
     | "UpperBounds" -> Option.iter(fun properties->
         Property.bounds properties |> List.iter(fun (_id,places)->
           ignore(add(Request_ast.Maximum(0,Request_ast.Tokens places))))) properties
@@ -597,7 +679,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
             | Property.AG condition->Request_ast.AG(0,condition)
             | formula->Request_ast.CTL(0,formula) in
           ignore(add request))) properties);
-   let decomposition=if List.mem config.exam ["StateSpace";"UpperBounds";
+   let decomposition=if component_deadlock || List.mem config.exam ["StateSpace";"UpperBounds";
       "ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
      then Problem_graph.decompose ~check net else None in
    Option.iter(fun (product:Problem_graph.decomposition)->
@@ -607,6 +689,10 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
         let state_parts=Array.to_list(Array.map(fun component->Request_ast.State_count(problem component))product.children) in
         let state_product=add(Request_ast.Product state_parts) in
         roots:=state_product::!roots
+      | "ReachabilityDeadlock"->
+        let local=Array.to_list(Array.map(fun component->
+          Request_ast.EF(problem component,Property.Deadlock))product.children) in
+        roots:=add(Request_ast.All local)::!roots
       | "UpperBounds"->Option.iter(fun properties->
           Property.bounds properties |> List.iter(fun (id,places)->
             let parts=Array.to_list(Array.map(fun component->
@@ -652,6 +738,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let execution=match config.exam,decomposition with
      | "StateSpace",Some _->"attempt_exact_component_counts_then_global_fallback"
      | "UpperBounds",Some _->"attempt_component_maxima_then_global_fallback"
+     | "ReachabilityDeadlock",Some _->"attempt_component_deadlock_then_global_fallback"
      | ("ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability"),Some _->"attempt_local_EF_AG_then_global_fallback"
      | _->"existing_global_solver" in
    let summary=`Assoc[
@@ -839,6 +926,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
       "states",`Null;"deadlocks",`Null;"verdicts",`Assoc verdicts;"reachability_complete",`Bool false;
       "variables",`Int 0;"nodes",`Null;"components",`Int component_count;
       "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;"component_profiles",`List profiles])
+  | Some(_,Some product),_ when component_deadlock ->
+    solve_independent_deadlock ~check ~run_component config net product
   | Some(_,Some product),_ when config.exam="StateSpace" && not config.diagnostics
       && config.strategy<>"explicit" && config.multispace<>"force" ->
     solve_independent_state_space ~check ~run_component config product
