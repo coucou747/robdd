@@ -255,14 +255,39 @@ let rec request_integer_xml = function
  | Property.Product terms->"<integer-product>"^String.concat ""(List.map request_integer_xml terms)^"</integer-product>"
  | Property.Difference(left,right)->"<integer-difference>"^request_integer_xml left^request_integer_xml right^"</integer-difference>"
 
-let rec request_formula_xml = function
+let rec request_formula_xml =
+ let quantified quantifier operator operand =
+   Printf.sprintf "<%s><%s>%s</%s></%s>" quantifier operator operand operator quantifier in
+ let until quantifier before reach =
+   quantified quantifier "until"
+     ("<before>"^request_formula_xml before^"</before><reach>"^request_formula_xml reach^"</reach>") in
+ function
  | Property.True->"<true/>" | Property.False->"<false/>" | Property.Deadlock->"<deadlock/>"
  | Property.Fireable ids->"<is-fireable>"^String.concat ""(List.map(fun id->"<transition>"^xml_escape id^"</transition>")ids)^"</is-fireable>"
  | Property.Le(left,right)->"<integer-le>"^request_integer_xml left^request_integer_xml right^"</integer-le>"
  | Property.Neg formula->"<negation>"^request_formula_xml formula^"</negation>"
  | Property.And formulas->"<conjunction>"^String.concat ""(List.map request_formula_xml formulas)^"</conjunction>"
  | Property.Or formulas->"<disjunction>"^String.concat ""(List.map request_formula_xml formulas)^"</disjunction>"
- | _->invalid_arg "request_formula_xml: expected state predicate"
+ | Property.EX formula->quantified "exists-path" "next" (request_formula_xml formula)
+ | Property.AX formula->quantified "all-paths" "next" (request_formula_xml formula)
+ | Property.EF formula->quantified "exists-path" "finally" (request_formula_xml formula)
+ | Property.AF formula->quantified "all-paths" "finally" (request_formula_xml formula)
+ | Property.EG formula->quantified "exists-path" "globally" (request_formula_xml formula)
+ | Property.AG formula->quantified "all-paths" "globally" (request_formula_xml formula)
+ | Property.EU(before,reach)->until "exists-path" before reach
+ | Property.AU(before,reach)->until "all-paths" before reach
+
+let with_request_properties properties run =
+ let path=Filename.temp_file "mcc-request-properties" ".xml" in
+ Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+   let ch=open_out path in
+   Fun.protect ~finally:(fun()->close_out ch)(fun()->
+     output_string ch "<property-set>";
+     List.iter(fun (property:Property.t)->
+       Printf.fprintf ch "<property><id>%s</id><formula>%s</formula></property>"
+         (xml_escape property.id) (request_formula_xml property.formula))properties;
+     output_string ch "</property-set>");
+   run path)
 
 let request_predicate_component (product:Problem_graph.decomposition) formula =
  let support=ref [] and valid=ref true in
@@ -289,91 +314,122 @@ let request_predicate_component (product:Problem_graph.decomposition) formula =
  let components=List.sort_uniq Int.compare !support in
  if not !valid || List.length components<>1 then None else Some(List.hd components)
 
+type local_query = {
+  component : int;
+  formula : Property.formula;
+  mutable answer : bool option;
+}
+
 type factored_local_query =
- | Local_leaf of string * bool * Property.formula
- | Local_all of factored_local_query list
- | Local_any of factored_local_query list
+  | Local_leaf of local_query
+  | Local_all of factored_local_query list
+  | Local_any of factored_local_query list
+
+type component_verdicts = {
+  input : Property.t list;
+  remaining : Property.t list;
+  verdicts : (string * Yojson.Safe.t) list;
+  component_count : int;
+  profiles : Yojson.Safe.t list;
+}
 
 let solve_independent_reachability ~check ~run_component (config:Config.t)
     (product:Problem_graph.decomposition) properties =
  let open Yojson.Safe.Util in
- try
-   let input=Property.load properties in
-   let assigned=Array.make(Array.length product.children) [] in
-   let plans=ref [] and serial=ref 0 and profiles=ref [] in
-   let leaf property_id exists target =
-     Option.map(fun component->
-       let local_id=property_id^"__part_"^string_of_int !serial in incr serial;
-       assigned.(component)<-(property_id,local_id,exists,target)::assigned.(component);
-       Local_leaf(local_id,exists,target))(request_predicate_component product target) in
-   let rec factor property_id exists target =
-     match request_predicate_component product target with
-     | Some _ -> leaf property_id exists target
-     | None -> (match exists,target with
-       | true,Property.Or formulas when formulas<>[] ->
-         let parts=List.map(factor property_id true)formulas in
-         if List.for_all Option.is_some parts then Some(Local_any(List.filter_map Fun.id parts)) else None
-       | true,Property.And formulas when formulas<>[] ->
-         let groups=Hashtbl.create 4 and valid=ref true in
-         List.iter(fun formula->match request_predicate_component product formula with
-           | None->valid:=false
-           | Some component->Hashtbl.replace groups component
-               (formula::Option.value ~default:[](Hashtbl.find_opt groups component)))formulas;
-         if not !valid then None else
-         let parts=Hashtbl.to_seq groups |> List.of_seq |> List.map(fun(_component,formulas)->
-           let local=match List.rev formulas with [one]->one|many->Property.And many in
-           Option.get(leaf property_id true local)) in
-         Some(Local_all parts)
-       | false,Property.And formulas when formulas<>[] ->
-         let parts=List.map(factor property_id false)formulas in
-         if List.for_all Option.is_some parts then Some(Local_all(List.filter_map Fun.id parts)) else None
-       | _ -> None) in
-   let all_local=List.for_all(fun (property:Property.t)->
-     let target,exists=match property.formula with
-       | Property.EF target->Some target,true | Property.AG target->Some target,false | _->None,false in
-     match target with
-     | None->false
-     | Some target->(match factor property.id exists target with
-       | None->false | Some plan->plans:=(property.id,plan)::!plans;true))input in
-   if not all_local then None else begin
-     let answers=Array.mapi(fun component properties->
-       if properties=[] then [] else begin
-         check();
-         let property_path=Filename.temp_file "mcc-request-properties" ".xml"
-         and net_path=Filename.temp_file "mcc-request-component" ".pnml" in
-         Fun.protect ~finally:(fun()->List.iter(fun path->try Sys.remove path with _->())[property_path;net_path]) (fun()->
-           write_component_pnml net_path product.children.(component).net;
-           let ch=open_out_bin property_path in
-           Fun.protect ~finally:(fun()->close_out_noerr ch) (fun()->
-             output_string ch "<property-set>";
-             List.iter(fun(_id,local_id,exists,target)->
-               let outer=if exists then "exists-path" else "all-paths" in
-               let path=if exists then "finally" else "globally" in
-               Printf.fprintf ch "<property><id>%s</id><formula><%s><%s>%s</%s></%s></formula></property>"
-                 (xml_escape local_id) outer path (request_formula_xml target) path outer)properties;
-             output_string ch "</property-set>");
-           let result=run_component net_path (Some property_path) {config with requests_ast=false} in
-           Gc.full_major();Robdds.C68MT.collect();
-           profiles:=`Assoc["component",`Int component;"properties",`Int(List.length properties);
-             "variables",member "variables" result;"timings",member "timings" result]::!profiles;
-           properties |> List.map(fun(original_id,local_id,_,_)->
-             original_id,local_id,(result |> member "verdicts" |> member local_id |> to_bool)))
-       end)assigned |> Array.to_list |> List.concat in
-     let rec evaluate = function
-       | Local_leaf(local_id,_,_)->let _,_,value=List.find(fun(_,id,_)->id=local_id)answers in value
-       | Local_all parts->List.for_all evaluate parts
-       | Local_any parts->List.exists evaluate parts in
-     let verdicts=List.map(fun(property:Property.t)->
-       Property_result.publish (property.id,`Bool(evaluate(List.assoc property.id !plans))))input in
-     Some(`Assoc["implementation",`String "independent_components";"states",`Null;"deadlocks",`Null;
-       "verdicts",`Assoc verdicts;"reachability_complete",`Bool false;"variables",`Int 0;
-       "nodes",`Null;"components",`Int(Array.length product.children);
-       "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
-       "component_profiles",`List(List.rev !profiles)])
-   end
- with
- | Status.Error _ | Failure _ | Invalid_argument _ -> None
- | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
+ let input=Property.load properties in
+ let leaf component exists target =
+   let formula=if exists then Property.EF target else Property.AG target in
+   Local_leaf {component;formula;answer=None} in
+ let rec factor exists target =
+   match request_predicate_component product target with
+   | Some component -> Some(leaf component exists target)
+   | None -> (match exists,target with
+     | true,Property.Or formulas when formulas<>[] ->
+       let parts=List.filter_map(factor true)formulas in
+       if List.length parts=List.length formulas then Some(Local_any parts) else None
+     | true,Property.And formulas when formulas<>[] ->
+       let groups=Hashtbl.create 4 in
+       let valid=List.for_all(fun formula->match request_predicate_component product formula with
+         | None->false
+         | Some component->
+           let group=Option.value ~default:[] (Hashtbl.find_opt groups component) in
+           Hashtbl.replace groups component (formula::group);true)formulas in
+       if not valid then None else
+       let parts=Hashtbl.fold(fun component formulas parts->
+         let local=match List.rev formulas with [one]->one|many->Property.And many in
+         leaf component true local::parts)groups [] in
+       Some(Local_all parts)
+     | false,Property.And formulas when formulas<>[] ->
+       let parts=List.filter_map(factor false)formulas in
+       if List.length parts=List.length formulas then Some(Local_all parts) else None
+     | _ -> None) in
+ let plans=List.filter_map(fun (property:Property.t)->
+   check();
+   let plan=match property.formula with
+     | Property.EF target->factor true target
+     | Property.AG target->factor false target
+     | _->None in
+   Option.map(fun plan->property.id,plan)plan)input in
+ let component_count=Array.length product.children in
+ let assigned=Array.make component_count [] in
+ let rec assign = function
+   | Local_leaf query -> assigned.(query.component)<-query::assigned.(query.component)
+   | Local_all parts | Local_any parts -> List.iter assign parts in
+ List.iter(fun (_,plan)->assign plan)plans;
+ let rec evaluate = function
+   | Local_leaf query -> query.answer
+   | Local_all parts -> combine false parts
+   | Local_any parts -> combine true parts
+ and combine decisive parts =
+   let rec loop incomplete = function
+     | [] -> if incomplete then None else Some(not decisive)
+     | part::rest -> match evaluate part with
+       | Some value when value=decisive -> Some value
+       | Some _ -> loop incomplete rest
+       | None -> loop true rest in
+   loop false parts in
+ let resolved=Hashtbl.create (List.length plans) and pending=ref plans and profiles=ref [] in
+ let publish () =
+   pending:=List.filter(fun (id,plan)->match evaluate plan with
+     | None -> true
+     | Some answer ->
+       let value=`Bool answer in
+       Progress.verdict (id,value);
+       Hashtbl.add resolved id value;
+       false) !pending in
+ Array.iteri(fun component queries->
+   if queries<>[] && !pending<>[] then begin
+     check();
+     let queries=List.rev queries in
+     let solve () =
+       let requests=List.mapi(fun i (query:local_query)->
+         {Property.id=string_of_int i;formula=query.formula}) queries in
+       let net_path=Filename.temp_file "mcc-request-component" ".pnml" in
+       Fun.protect ~finally:(fun()->Sys.remove net_path)(fun()->
+         write_component_pnml net_path product.children.(component).net;
+         with_request_properties requests (fun path->
+           run_component net_path (Some path) {config with requests_ast=false})) in
+     (match solve () with
+      | result->
+        profiles:=`Assoc["component",`Int component;"properties",`Int(List.length queries);
+          "variables",member "variables" result;"timings",member "timings" result]::!profiles;
+        (match member "verdicts" result with
+         | `Assoc verdicts->
+           List.iteri(fun i query->match List.assoc_opt (string_of_int i) verdicts with
+             | Some(`Bool value) -> query.answer<-Some value
+             | _ -> ()) queries;
+           publish ()
+         | _->())
+      | exception ((Status.Error(Timeout,_) | Adaptive_error(Timeout,_,_)) as exn) -> raise exn
+      | exception (Out_of_memory | Status.Error _ | Adaptive_error _ | Failure _ | Invalid_argument _) -> ());
+     Gc.full_major();Robdds.C68MT.collect()
+   end)assigned;
+ let verdicts,remaining=List.fold_right(fun (property:Property.t) (verdicts,remaining)->
+   match Hashtbl.find_opt resolved property.id with
+   | Some answer -> (property.id,answer)::verdicts,remaining
+   | None -> verdicts,property::remaining)input ([],[]) in
+ if verdicts=[] then None else
+ Some {input;remaining;verdicts;component_count;profiles=List.rev !profiles}
 
 let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path config =
  Config.validate config;
@@ -455,7 +511,8 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
   "caches",`Assoc caches;"cache_contexts",`Assoc contexts;"detailed_metrics_enabled",`Bool after.metrics_enabled;
   "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
   "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]
-let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofday()) path config =
+let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
+    ?variable_fallback ?(start=Unix.gettimeofday()) path config =
  Config.validate config;
  let progress=Progress.create ~started:start () in
  progress "parse" parse_step;
@@ -612,6 +669,15 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  match if generic_formula=None && initial_onesafe_eligible config then pt_initial_unsafe_place ~check net else None with
  | Some witness->initial_unsafe_result ~start ~parsed ~check ~progress config witness
  | None->
+ let run_component filename properties config =
+   Progress.without_answers(fun()->run_pt_with_fallback ~start ?properties filename config) in
+ let local=match request_plan with
+   | Some(_,Some product) when List.mem config.exam
+       ["ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
+       && not config.diagnostics ->
+     Option.bind properties (solve_independent_reachability ~check ~run_component config product)
+   | _->None in
+ let solve_remaining properties =
  let bound_history=ref [] in
  let strategy_history=ref [] in
  let coverability_result=ref None in
@@ -767,18 +833,17 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
  let multispace_fallback reason =
    if config.exam="StateSpace" && config.multispace<>"off" then
      report_multispace (`Assoc["enabled",`Bool false;"reason",`String reason]) in
- let run_component filename properties config =
-   Progress.without_answers(fun()->run_pt ~start ?properties filename config) in
- let independent_result=match request_plan with
-  | Some(_,Some product) when config.exam="StateSpace" && not config.diagnostics
+ let independent_result=match request_plan,local with
+  | _,Some {remaining=[];verdicts;component_count;profiles;_}->
+    Some(`Assoc["implementation",`String "independent_components";
+      "states",`Null;"deadlocks",`Null;"verdicts",`Assoc verdicts;"reachability_complete",`Bool false;
+      "variables",`Int 0;"nodes",`Null;"components",`Int component_count;
+      "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;"component_profiles",`List profiles])
+  | Some(_,Some product),_ when config.exam="StateSpace" && not config.diagnostics
       && config.strategy<>"explicit" && config.multispace<>"force" ->
     solve_independent_state_space ~check ~run_component config product
-  | Some(_,Some product) when config.exam="UpperBounds" && not config.diagnostics ->
+  | Some(_,Some product),_ when config.exam="UpperBounds" && not config.diagnostics ->
     Option.bind properties (solve_independent_upper_bounds ~check ~run_component config product)
-  | Some(_,Some product) when List.mem config.exam
-      ["ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
-      && not config.diagnostics ->
-    Option.bind properties (solve_independent_reachability ~check ~run_component config product)
   | _->None in
  match independent_result with
  | Some result->multispace_fallback "independent_components_selected";with_history result
@@ -1739,6 +1804,35 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
     | Status.Error(status,message) when !bound_history<>[] ->persist_history();raise(Adaptive_error(status,message,history_json()))
     | Out_of_memory when !bound_history<>[] ->persist_history();raise(Adaptive_error(Out_of_memory,"out of memory after adaptive bound expansion",history_json())))
  end
+ in
+ let solve_global properties remaining_ids =
+   try solve_remaining properties with
+   | (Error(Variable_limit,_) | Adaptive_error(Variable_limit,_,_)) as rejected->
+     match variable_fallback with
+     | None -> raise rejected
+     | Some fallback -> fallback remaining_ids rejected in
+ match local with
+ | Some {input;remaining=(_::_ as remaining);verdicts;component_count;profiles}->
+   let remaining_ids=List.map(fun (p:Property.t)->p.id)remaining in
+   let result=with_request_properties remaining (fun path->solve_global (Some path) (Some remaining_ids)) in
+   let open Yojson.Safe.Util in
+   let fields=to_assoc result in
+   let answers=Hashtbl.create (List.length input) in
+   List.iter(fun (id,value)->Hashtbl.replace answers id value) (member "verdicts" result |> to_assoc);
+   List.iter(fun (id,value)->Hashtbl.replace answers id value) verdicts;
+   let verdicts_in_order=List.filter_map(fun (p:Property.t)->
+     Option.map(fun value->p.id,value)(Hashtbl.find_opt answers p.id))input in
+   let summary=match request_plan with Some(`Assoc summary,_)->summary | _->[] in
+   let plan=`Assoc(["execution",`String "local_EF_AG_then_global";
+      "local_properties",`Int(List.length verdicts);"global_properties",`Int(List.length remaining)]
+      @ List.remove_assoc "execution" summary) in
+   `Assoc(["verdicts",`Assoc verdicts_in_order;"request_plan",plan;
+      "components",`Int component_count;"component_profiles",`List profiles]
+      @ List.remove_assoc "verdicts" (List.remove_assoc "request_plan" fields))
+ | _->solve_global properties None
+
+let run_pt ?properties ?generic_formula ?parse_step ?start path config =
+ run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config
 
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
@@ -1771,7 +1865,7 @@ let run ?native_unfolder ?properties path config =
  match paired_colored with
  | Some(model,colored_properties)->
    let check()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
-   let colored_fallback rejected =
+   let colored_fallback remaining_ids rejected =
      let equivalence=if config.exam="StateSpace" then catalogue_equivalence path model else None in
      if config.exam="StateSpace" && Option.is_none equivalence then raise rejected;
      let progress=Progress.create ~started:start () in
@@ -1781,7 +1875,14 @@ let run ?native_unfolder ?properties path config =
      let parsed=Unix.gettimeofday() in
      progress ~details "prepare" (Some "colored_slot_projection");
      let result=match Colored_slots.compile ~check model with
-     | Some plan->Colored_solve.run ~start ~parsed ~check ?properties:colored_properties config plan
+     | Some plan->
+       let solve properties=Colored_solve.run ~start ~parsed ~check ?properties config plan in
+       (match remaining_ids,colored_properties with
+        | Some ids,Some path->
+          let formulas=Property.load path |> List.filter(fun (p:Property.t)->List.mem p.id ids) in
+          if List.length formulas<>List.length ids then raise rejected;
+          with_request_properties formulas (fun path->solve (Some path))
+        | _->solve colored_properties)
      | None when config.exam="StateSpace"->
        (match Colored_input.direct ~check model config with
         | Some plan->Colored_input.run_direct ~start ~check config plan
@@ -1790,9 +1891,7 @@ let run ?native_unfolder ?properties path config =
      match equivalence,result with
      | Some proof,`Assoc fields->`Assoc(("conversion",proof)::fields)
      | _->result in
-   (try run_pt ?properties ~start path config with
-    | (Error(Variable_limit,_) | Adaptive_error(Variable_limit,_,_)) as rejected->
-      colored_fallback rejected)
+   run_pt_with_fallback ?properties ~start ~variable_fallback:colored_fallback path config
  | None->
  try run_pt ?properties ~start path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->

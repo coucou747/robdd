@@ -54,6 +54,54 @@ let () =
      assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "both" = `Bool true);
      assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "either" = `Bool true);
      assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "always-both" = `Bool false);
+     let test_mixed () =
+       let open Yojson.Safe.Util in
+       let write formulas =
+         let ch=open_out properties in
+         Fun.protect ~finally:(fun()->close_out ch)(fun()->
+           output_string ch "<property-set>";
+           List.iter(fun (id,formula)->
+             Printf.fprintf ch "<property><id>%s</id><formula>%s</formula></property>" id formula)formulas;
+           output_string ch "</property-set>") in
+       let fireable id="<is-fireable><transition>"^id^"</transition></is-fireable>" in
+       let local_ef="<exists-path><finally>"^fireable "dc"^"</finally></exists-path>" in
+       let local_ag="<all-paths><globally>"^fireable "ab"^"</globally></all-paths>" in
+       let global_until="<exists-path><until><before>"^fireable "ab"^
+         "</before><reach>"^fireable "dc"^"</reach></until></exists-path>" in
+       let global_next="<all-paths><next>"^fireable "ab"^"</next></all-paths>" in
+       write ["local-ef",local_ef;"global-until",global_until;"local-ag",local_ag;"global-next",global_next];
+       let config={Config.defaults with exam="CTLFireability";workers=1;timeout=10.} in
+       let full=Solver.run_pt ~properties filename {config with requests_ast=false} in
+       let mixed=Solver.run_pt ~properties filename config in
+       let expected=`Assoc["local-ef",`Bool true;"global-until",`Bool true;
+         "local-ag",`Bool false;"global-next",`Bool false] in
+       assert(member "verdicts" mixed=expected && member "verdicts" full=expected);
+       let plan=member "request_plan" mixed in
+       assert(member "execution" plan=`String "local_EF_AG_then_global");
+       assert(member "local_properties" plan=`Int 2 && member "global_properties" plan=`Int 2);
+       let global_ids=member "proof" mixed |> member "strategies" |> to_list
+         |> List.map (member "property") in
+       assert(global_ids=[`String "global-until";`String "global-next"]);
+       let directory=Filename.temp_file "request-checkpoint" "" in
+       Sys.remove directory;
+       Unix.mkdir directory 0o700;
+       let previous=Option.value ~default:"" (Sys.getenv_opt "MCC_RUN_DIR") in
+       Fun.protect ~finally:(fun()->
+         Unix.putenv "MCC_RUN_DIR" previous;
+         Array.iter(fun file->Sys.remove(Filename.concat directory file))(Sys.readdir directory);
+         Unix.rmdir directory)(fun()->
+         Unix.putenv "MCC_RUN_DIR" directory;
+         Progress.without_answers(fun()->
+           Progress.start_answers [];
+           write ["local-ef",local_ef;"global-invalid",
+             "<exists-path><next>"^fireable "missing"^"</next></exists-path>"];
+           (match Solver.run_pt ~properties filename config with
+            | exception Status.Error(Status.Invalid_input,_)->()
+            | _->assert false);
+           let checkpoint=Yojson.Safe.from_file(Filename.concat directory "partial-result.json") in
+           assert(checkpoint |> member "result" |> member "verdicts" =
+             `Assoc["local-ef",`Bool true]))) in
+     test_mixed ();
      let ch=open_out properties in
      output_string ch "<property-set><property><id>bound-ab</id><formula><place-bound><place>a</place><place>b</place></place-bound></formula></property><property><id>bound-cd</id><formula><place-bound><place>c</place><place>d</place></place-bound></formula></property></property-set>";
      close_out ch;

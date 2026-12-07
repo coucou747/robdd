@@ -45,9 +45,9 @@ flowchart TD
   B -->|oui| C["Témoin StableMarking ou résultat par orbites pour deadlock"]
   B -->|sinon| D{"Produit de composantes indépendant<br/>certifié et applicable à l’examen ?"}
   D -->|oui| DP["Résoudre chaque sous-problème sur son réseau P/T"]
-  DP -->|tous les sous-calculs aboutissent| E["Combiner les résultats, independent_components"]
+  DP -->|examen entièrement résolu| E["Combiner les résultats, independent_components"]
   D -->|non| F{"Stratégie explicite manuelle ?"}
-  DP -->|résolution locale impossible| F
+  DP -->|questions restantes| F
   F -->|oui| G["Exploration explicite pour StateSpace ou deadlock"]
   F -->|non| H["Sélection du profil et préparation symbolique"]
   H -->|certificat structurel ou comptage direct| I["Résultat sans compilation ROBDD"]
@@ -86,21 +86,24 @@ Chaque transition sans arcs ajoute un tir par marquage global au total
 |---|---|
 | `StateSpace` | Le découpage est tenté lorsque `strategy` diffère de `explicit` et que `multispace` diffère de `force`. Les comptes d’états sont multipliés. Les tirs locaux sont pondérés par les comptes d’états des autres composantes, puis additionnés. Les maxima de jetons par marquage sont additionnés, et le maximum par place est le plus grand des maxima locaux. |
 | `UpperBounds` | Pour chaque somme de places, le solveur additionne les maxima calculés dans les composantes concernées. |
-| `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality`, `CTLFireability` | Toutes les formules de l’examen doivent pouvoir être ramenées à des sous-requêtes `EF` ou `AG` locales. Le solveur combine leurs verdicts selon la formule d’origine. |
+| `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality`, `CTLFireability` | Le solveur essaie les formules qui se ramènent à des sous-requêtes `EF` ou `AG` locales et combine leurs verdicts selon la formule d’origine. La résolution globale reçoit les formules restantes, y compris celles dont un sous-calcul local n’a pas donné de verdict. |
 
 Les diagnostics désactivent cette exécution par composantes. Les
 sous-problèmes sont résolus séquentiellement, avec le budget commun de
 l’essai. Par exemple, deux composantes indépendantes de 2 et 3 marquages
 donnent 6 marquages au total. Le solveur peut calculer ce produit à
 partir des deux explorations locales, sans construire le ROBDD des six
-combinaisons. Si le découpage ou un sous-calcul échoue, l’examen reprend
-sur le réseau entier.
+combinaisons. Dans un examen de propriétés mixte, les verdicts locaux
+sont publiés dès qu’ils sont définitifs, puis le solveur global traite
+les questions encore ouvertes.
 
 Dans le JSON du solveur, `result.request_plan` décrit le plan proposé.
-`result.implementation = "independent_components"` confirme que les
-sous-calculs ont fourni le résultat. Le même objet donne les mesures
-locales dans `components` pour `StateSpace` et dans
-`component_profiles` pour les propriétés.
+`result.implementation = "independent_components"` indique que les
+sous-calculs ont fourni tous les résultats. Pour un examen mixte,
+`request_plan.execution = "local_EF_AG_then_global"` et les compteurs
+`local_properties` et `global_properties` indiquent la répartition.
+`components` contient les mesures locales de `StateSpace`.
+`component_profiles` contient celles des examens de propriétés.
 [Certificat d’indépendance](../lib_mcc/problem_graph.ml) · [Exécution des sous-problèmes](../lib_mcc/solver.ml)
 
 Plus tard, la stratégie `block-closure` peut grouper les transitions
