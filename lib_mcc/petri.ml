@@ -2,6 +2,11 @@ type place = { id:string; initial:Z.t }
 module Arcs = Petri_reduction.Net
 type transition = Arcs.transition = { id:string; pre:Arcs.arcs; post:Arcs.arcs; delta:Arcs.arcs }
 type t = { places:place array; transitions:transition array; metadata:Xml.t list }
+let reduction_net net =
+ {Petri_reduction.Net.places=Array.map(fun (place:place)->
+    {Petri_reduction.Net.id=place.id;initial=place.initial})net.places;
+  transitions=net.transitions}
+
 let initial net = Array.map (fun (p:place)->p.initial) net.places
 let pre tr i=Arcs.weight i tr.pre
 let delta tr i=Arcs.weight i tr.delta

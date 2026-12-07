@@ -175,7 +175,7 @@ let solve_independent_state_space ~check ~run_component (config:Config.t)
    let total_states=Array.fold_left Z.mul Z.one states in
    (* Each arc-free transition is enabled at every global marking. *)
    let global_transitions=Array.fold_left(fun count component->
-     if component = -1 then count+1 else count) 0 product.certificate.transition_component in
+     if component=Problem_graph.global_component then count+1 else count) 0 product.certificate.transition_component in
    let global_firings=Z.mul (Z.of_int global_transitions) total_states in
    let total_transitions=Array.fold_left(fun total i->
      let other_states=Array.fold_left(fun product j->
@@ -359,6 +359,26 @@ let with_request_properties properties run =
      output_string ch "</property-set>");
    run path)
 
+let component_predicate (product:Problem_graph.decomposition) =
+ match product.disabled_transitions with
+ | [] -> Fun.id
+ | disabled ->
+   let ids=Petri_reduction.Engine.index (List.map(fun id->id,())disabled) in
+   let rec rewrite = function
+     | Property.Fireable transitions->
+       (match List.filter(fun id->not(Hashtbl.mem ids id))transitions with
+        | [] -> Property.False
+        | live -> Property.Fireable live)
+     | Property.Neg formula->
+       (match rewrite formula with
+        | Property.True -> Property.False
+        | Property.False -> Property.True
+        | formula -> Property.Neg formula)
+     | Property.And formulas->Property.And(List.map rewrite formulas)
+     | Property.Or formulas->Property.Or(List.map rewrite formulas)
+     | formula->formula in
+   rewrite
+
 let request_predicate_component (product:Problem_graph.decomposition) formula =
  let support=ref [] and valid=ref true in
  let add component=support:=component::!support in
@@ -391,6 +411,7 @@ type local_query = {
 }
 
 type factored_local_query =
+  | Local_constant of bool
   | Local_leaf of local_query
   | Local_all of factored_local_query list
   | Local_any of factored_local_query list
@@ -407,10 +428,15 @@ let solve_independent_reachability ~check ~run_component (config:Config.t)
     (product:Problem_graph.decomposition) properties =
  let open Yojson.Safe.Util in
  let input=Property.load properties in
+ let rewrite=component_predicate product in
  let leaf component exists target =
    let formula=if exists then Property.EF target else Property.AG target in
    Local_leaf {component;formula;answer=None} in
  let rec factor exists target =
+   match target with
+   | Property.True -> Some(Local_constant true)
+   | Property.False -> Some(Local_constant false)
+   | _ ->
    match request_predicate_component product target with
    | Some component -> Some(leaf component exists target)
    | None -> (match exists,target with
@@ -436,17 +462,19 @@ let solve_independent_reachability ~check ~run_component (config:Config.t)
  let plans=List.filter_map(fun (property:Property.t)->
    check();
    let plan=match property.formula with
-     | Property.EF target->factor true target
-     | Property.AG target->factor false target
+     | Property.EF target->factor true (rewrite target)
+     | Property.AG target->factor false (rewrite target)
      | _->None in
    Option.map(fun plan->property.id,plan)plan)input in
  let component_count=Array.length product.children in
  let assigned=Array.make component_count [] in
  let rec assign = function
+   | Local_constant _ -> ()
    | Local_leaf query -> assigned.(query.component)<-query::assigned.(query.component)
    | Local_all parts | Local_any parts -> List.iter assign parts in
  List.iter(fun (_,plan)->assign plan)plans;
  let rec evaluate = function
+   | Local_constant value -> Some value
    | Local_leaf query -> query.answer
    | Local_all parts -> combine false parts
    | Local_any parts -> combine true parts
@@ -467,6 +495,7 @@ let solve_independent_reachability ~check ~run_component (config:Config.t)
        Progress.verdict (id,value);
        Hashtbl.add resolved id value;
        false) !pending in
+ publish ();
  Array.iteri(fun component queries->
    if queries<>[] && !pending<>[] then begin
      check();
@@ -681,7 +710,23 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
           ignore(add request))) properties);
    let decomposition=if component_deadlock || List.mem config.exam ["StateSpace";"UpperBounds";
       "ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"]
-     then Problem_graph.decompose ~check net else None in
+     then begin
+       let original=Problem_graph.decompose ~check net in
+       if config.reduction="structural" && not config.diagnostics
+           && (config.auto_strat || config.strategy<>"explicit")
+           && (config.exam<>"StateSpace" || (config.strategy<>"explicit" && config.multispace<>"force")) then
+         let more_than=Option.fold ~none:1 ~some:(fun product->Array.length product.Problem_graph.children)
+           original in
+         if more_than>=Array.length net.places then original else begin
+           progress "prepare" (Some "component_reduction");
+           match Problem_graph.decompose_after_reduction ~more_than ~check net with
+           | Some _ as refined -> refined
+           | None -> original
+           | exception Out_of_memory -> Gc.full_major();original
+         end
+       else original
+     end
+     else None in
    Option.iter(fun (product:Problem_graph.decomposition)->
      let problem component=component.Problem_graph.id+1 in
      (match config.exam with
@@ -702,32 +747,29 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
             ignore id;
             roots:=add(Request_ast.Sum parts)::!roots))properties
       | "ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability" ->
+        let rewrite=component_predicate product in
         Option.iter(fun properties->Property.load properties |> List.iter(fun (property:Property.t)->
-          let local_query exists formula=
-            let components=ref [] in
-            let add_component id transition=
-              let component=if transition then
-                let found=ref None in Array.iteri(fun i (tr:Petri.transition)->if tr.id=id then found:=Some product.certificate.transition_component.(i))net.transitions;!found
-                else let found=ref None in Array.iteri(fun i (p:Petri.place)->if p.id=id then found:=Some product.certificate.place_component.(i))net.places;!found in
-              Option.iter(fun component->if component>=0 then components:=component::!components)component in
-            let rec integer=function Property.Constant _->()|Property.Tokens ids->List.iter(fun id->add_component id false)ids|Property.Sum xs|Property.Product xs->List.iter integer xs|Property.Difference(a,b)->integer a;integer b in
-            let rec visit=function Property.True|Property.False->()|Property.Fireable ids->List.iter(fun id->add_component id true)ids|Property.Le(a,b)->integer a;integer b|Property.Neg f->visit f|Property.And fs|Property.Or fs->List.iter visit fs|_->() in
-            visit formula;
-            match List.sort_uniq Int.compare !components with
-            | [component]->Some(if exists then Request_ast.EF(problem product.children.(component),formula)
-              else Request_ast.AG(problem product.children.(component),formula))
-            | _->None in
+          let local_query exists formula=match formula with
+            | Property.True -> Some(Request_ast.Constant_bool_request true)
+            | Property.False -> Some(Request_ast.Constant_bool_request false)
+            | _ ->
+              Option.map(fun component->
+                if exists then Request_ast.EF(problem product.children.(component),formula)
+                else Request_ast.AG(problem product.children.(component),formula))
+                (request_predicate_component product formula) in
           let children op formulas exists=
             let requests=List.map(local_query exists)formulas in
             if List.for_all Option.is_some requests then
               Some(if op="all" then Request_ast.All(List.filter_map Fun.id requests)
                    else Request_ast.Any(List.filter_map Fun.id requests)) else None in
           let request=match property.formula with
-            | Property.EF(Property.And formulas)->children "all" formulas true
-            | Property.EF(Property.Or formulas)->children "any" formulas true
-            | Property.AG(Property.And formulas)->children "all" formulas false
-            | Property.EF formula->local_query true formula
-            | Property.AG formula->local_query false formula
+            | Property.EF target -> (match rewrite target with
+              | Property.And formulas->children "all" formulas true
+              | Property.Or formulas->children "any" formulas true
+              | formula->local_query true formula)
+            | Property.AG target -> (match rewrite target with
+              | Property.And formulas->children "all" formulas false
+              | formula->local_query false formula)
             | _->None in
           Option.iter(fun request->let id=add request in roots:=id::!roots)request))properties
       | _->()) ) decomposition;
@@ -741,6 +783,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | "ReachabilityDeadlock",Some _->"attempt_component_deadlock_then_global_fallback"
      | ("ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability"),Some _->"attempt_local_EF_AG_then_global_fallback"
      | _->"existing_global_solver" in
+   let discarded=Option.fold ~none:[] ~some:(fun product->product.Problem_graph.disabled_transitions)
+     decomposition in
    let summary=`Assoc[
      "enabled",`Bool true;
      "nodes",`Int(Request_ast.size dag);
@@ -749,6 +793,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      "roots",`List(List.map(fun id->`Int id)(List.rev !roots));
      "components",`Int components;
      "decomposed",`Bool(Option.is_some decomposition);
+     "certified_dead_transitions",`Int(List.length discarded);
      "global_stutter",`Bool(Option.fold ~none:false ~some:(fun product->product.Problem_graph.certificate.Problem_graph.has_global_stutter) decomposition);
      "execution",`String execution] in
    Some(summary,decomposition)

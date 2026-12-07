@@ -117,9 +117,7 @@ let one_safe reduction =
 
 let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let n=Array.length net.Petri.places in
- let reduction_net={Petri_reduction.Net.places=Array.map(fun (p:Petri.place)->{Petri_reduction.Net.id=p.id;initial=p.initial})net.places;
-   transitions=net.transitions} in
- let structural=Petri_reduction.Engine.reduce ~check reduction_net in
+ let structural=Petri_reduction.Engine.reduce ~check (Petri.reduction_net net) in
  let floor_bounds=match floor_bounds with
   | None->Array.make n config.Config.bound
   | Some bounds when Array.length bounds=n->bounds

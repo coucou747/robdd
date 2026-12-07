@@ -43,7 +43,7 @@ les trois mesures de transitions et de maxima.
 flowchart TD
   A["Lecture PNML P/T"] --> B{"Sortie anticipée applicable ?"}
   B -->|oui| C["Témoin StableMarking, transition toujours franchissable ou résultat par orbites"]
-  B -->|sinon| D{"Produit de composantes indépendant<br/>certifié et applicable à l’examen ?"}
+  B -->|sinon| D{"Composantes indépendantes certifiées<br/>sur le réseau d’origine ou après réduction ?"}
   D -->|oui| DP["Résoudre chaque sous-problème sur son réseau P/T"]
   DP -->|examen entièrement résolu| E["Combiner les résultats, independent_components"]
   D -->|non| F{"Stratégie explicite manuelle ?"}
@@ -71,16 +71,19 @@ flowchart TD
 #### Quand le solveur découpe le réseau en sous-problèmes
 
 **Le découpage est tenté après la lecture du PNML P/T et les sorties
-anticipées, avant le choix du profil global, des réductions et du backend
-ROBDD.** Avec `requests-ast=true` (par défaut), le solveur prépare le
-DAG des questions de l’examen et cherche au moins deux composantes
-indépendantes dans le réseau P/T d’origine. Il vérifie que chaque
-transition possédant des arcs lit et écrit dans une seule composante.
-Le certificat marque les transitions sans place comme des tirs globaux
-sans effet. Les sous-réseaux utilisés pour les comptages locaux
-contiennent seulement les transitions affectées à une composante.
-Chaque transition sans arcs ajoute un tir par marquage global au total
-`StateSpace`.
+anticipées, avant le choix du profil global et du backend ROBDD.**
+Avec `requests-ast=true` (par défaut), le solveur prépare le DAG des
+questions de l’examen et cherche d’abord des composantes dans le réseau
+P/T d’origine. Si la réduction structurelle prouve que certaines
+transitions sont mortes, il retente la certification. Il adopte le
+nouveau découpage lorsqu’il produit davantage de composantes.
+
+La nouvelle partition conserve les places et les tirs vivants d’origine,
+y compris les transitions distinctes de même effet. Les prédicats
+`is-fireable` des sous-requêtes ignorent les transitions prouvées mortes.
+Chaque transition sans arcs reste un tir global et ajoute un tir par
+marquage au total `StateSpace`. Les témoins de blocage sont rejoués sur
+le réseau d’origine.
 
 | Examen | Condition et combinaison des résultats |
 |---|---|
@@ -106,6 +109,8 @@ sont publiés dès qu’ils sont définitifs, puis le solveur global traite
 les questions encore ouvertes.
 
 Dans le JSON du solveur, `result.request_plan` décrit le plan proposé.
+`certified_dead_transitions` indique combien de transitions mortes ont
+été écartées du découpage retenu.
 `result.implementation = "independent_components"` indique que les
 sous-calculs ont fourni tous les résultats. Pour un examen mixte,
 `request_plan.execution = "local_EF_AG_then_global"` et les compteurs

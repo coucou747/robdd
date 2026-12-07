@@ -189,3 +189,81 @@ let () =
    | exception Status.Error(Status.Bound_exceeded,_)->()
    | _->assert false);
  print_endline "Independent deadlock proofs and replayed witnesses passed"
+
+let () =
+ let open Yojson.Safe.Util in
+ let pnml ~lock extra =
+   "<pnml><net id='reduce-product' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>"^
+   "<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/>"^
+   "<place id='c'><initialMarking><text>1</text></initialMarking></place><place id='d'/>"^
+   "<place id='gate'/><place id='lock'><initialMarking><text>"^lock^"</text></initialMarking></place>"^
+   "<transition id='ab'/><arc id='a-in' source='a' target='ab'/><arc id='b-out' source='ab' target='b'/>"^
+   "<transition id='ab-copy'/><arc id='a-copy-in' source='a' target='ab-copy'/><arc id='b-copy-out' source='ab-copy' target='b'/>"^
+   "<transition id='cd'/><arc id='c-in' source='c' target='cd'/><arc id='d-out' source='cd' target='d'/>"^
+   "<transition id='bridge'/><arc id='gate-in' source='gate' target='bridge'/><arc id='gate-back' source='bridge' target='gate'/>"^
+   "<arc id='bridge-in' source='b' target='bridge'/><arc id='bridge-out' source='bridge' target='c'/>"^
+   "<transition id='seed'/><arc id='lock-in' source='lock' target='seed'/><arc id='lock-back' source='seed' target='lock'/>"^
+   "<arc id='gate-seed' source='seed' target='gate'/>"^extra^"</page></net></pnml>" in
+ let write path value =
+   let ch=open_out path in Fun.protect ~finally:(fun()->close_out ch)(fun()->output_string ch value) in
+ let path=Filename.temp_file "request-reduced-product" ".pnml" in
+ let properties=Filename.temp_file "request-reduced-properties" ".xml" in
+ Fun.protect ~finally:(fun()->Sys.remove path;Sys.remove properties)(fun()->
+   write path (pnml ~lock:"0" "");
+   let net=Pnml.parse path in
+   assert(Problem_graph.decompose ~check:ignore net=None);
+   let product=Option.get(Problem_graph.decompose_after_reduction ~check:ignore net) in
+   assert(List.sort String.compare product.disabled_transitions=["bridge";"seed"]);
+   assert(Array.length product.children=4);
+   assert(product.children.(0).original_transitions=[|0;1|]);
+   let config={Config.defaults with workers=1;timeout=10.} in
+   let decomposed result =
+     assert(member "implementation" result=`String "independent_components");
+     assert(member "request_plan" result |> member "certified_dead_transitions" = `Int 2) in
+   let compare ?properties config fields =
+     let optimized=Solver.run_pt ?properties path config in
+     let ordinary=Solver.run_pt ?properties path {config with requests_ast=false} in
+     List.iter(fun field->assert(member field optimized=member field ordinary))fields;
+     optimized in
+   let state_fields=["states";"transitions";"max_token_per_marking";"max_token_in_place"] in
+   let result=compare config state_fields in
+   decomposed result;
+   assert(List.map(fun field->member field result |> to_string)state_fields=["4";"6";"2";"1"]);
+   let unreduced=Solver.run_pt path {config with reduction="none"} in
+   assert(member "request_plan" unreduced |> member "decomposed" = `Bool false);
+   assert(List.map(fun field->member field result)state_fields=List.map(fun field->member field unreduced)state_fields);
+   write properties ("<property-set><property><id>max</id><formula><place-bound>"^
+     "<place>b</place><place>d</place><place>gate</place></place-bound></formula></property></property-set>");
+   let upper=compare ~properties {config with exam="UpperBounds"} ["verdicts"] in
+   decomposed upper;
+   assert(member "verdicts" upper |> member "max" = `String "2");
+   let fireable ids="<is-fireable>"^String.concat ""(List.map(fun id->"<transition>"^id^"</transition>")ids)^"</is-fireable>" in
+   let quantify q op body=Printf.sprintf "<%s><%s>%s</%s></%s>" q op body op q in
+   let queries=[
+     "dead",quantify "exists-path" "finally" (fireable ["bridge"]);
+     "dead-always",quantify "all-paths" "globally" ("<negation>"^fireable ["bridge"]^"</negation>");
+     "dead-or-live",quantify "exists-path" "finally" (fireable ["bridge";"ab-copy"]);
+     "global",quantify "exists-path" "next" (fireable ["seed"])] in
+   write properties ("<property-set>"^String.concat ""(List.map(fun (id,formula)->
+     "<property><id>"^id^"</id><formula>"^formula^"</formula></property>")queries)^"</property-set>");
+   let mixed=compare ~properties {config with exam="CTLFireability"} ["verdicts"] in
+   let plan=member "request_plan" mixed in
+   assert(member "local_properties" plan=`Int 3 && member "global_properties" plan=`Int 1);
+   assert(member "verdicts" mixed=`Assoc["dead",`Bool false;"dead-always",`Bool true;
+     "dead-or-live",`Bool true;"global",`Bool false]);
+   let deadlock=compare {config with exam="ReachabilityDeadlock"} ["verdicts"] in
+   decomposed deadlock;
+   let steps=member "trace" deadlock |> member "transitions" |> to_list |> List.map to_string in
+   let final=List.fold_left(fun marking id->
+     let transition=Petri.transition net id in
+     assert(Petri.enabled transition marking);
+     Petri.fire transition marking)(Petri.initial net)steps in
+   assert(Petri.successors net final=[]);
+   write path (pnml ~lock:"0" "<place id='isolated'/><transition id='tau'/>");
+   let refined=compare config state_fields in
+   decomposed refined;
+   assert(member "request_plan" refined |> member "components" = `Int 5);
+   assert(member "transitions" refined=`String "10");
+   write path (pnml ~lock:"1" "");
+   assert(Problem_graph.decompose_after_reduction ~check:ignore (Pnml.parse path)=None));
+ print_endline "Certified dead transitions expose exact independent products"

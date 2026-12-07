@@ -36,9 +36,8 @@ let project net retained =
        {tr with pre=reindex tr.pre;post=reindex tr.post;delta=reindex tr.delta})net.transitions}
   end
 
-let reduce_once (net : Net.t) =
-  let incidence=Incidence.make net in
-  let constants=Constants.find net incidence in
+let reduce_once ~check (net : Net.t) =
+  let constants=Constants.find ~check net in
   let fixed=index constants.values in
   let disabled=index(List.map(fun i->i,())constants.disabled_transitions) in
   let retained_places=List.init(Array.length net.places)Fun.id |> List.filter(fun i->not(Hashtbl.mem fixed i)) in
@@ -67,11 +66,12 @@ let reduce_once (net : Net.t) =
   let disabled_ids=List.map(fun i->net.transitions.(i).id)constants.disabled_transitions in
   reduced,constant_map,place_aliases,disabled_ids,transition_aliases
 
-let normalize (net : Net.t) =
+let normalize ?(check=ignore) (net : Net.t) =
   let place_targets=ref(List.map(fun (p:Net.place)->p.id,Place p.id)(Array.to_list net.places)) in
   let transition_targets=ref(List.map(fun (t:Net.transition)->t.id,Transition t.id)(Array.to_list net.transitions)) in
   let rec loop current =
-    let reduced,constants,place_aliases,disabled,transition_aliases=reduce_once current in
+    check ();
+    let reduced,constants,place_aliases,disabled,transition_aliases=reduce_once ~check current in
     let constants=index constants and place_aliases=index place_aliases
     and disabled=index(List.map(fun id->id,())disabled) and transition_aliases=index transition_aliases in
     place_targets:=List.map(fun (id,target)->match target with
@@ -93,16 +93,23 @@ let normalize (net : Net.t) =
   let disabled_transitions=List.filter_map(fun(id,target)->match target with Disabled->Some id|_->None)!transition_targets in
   reduced,{Properties.constant_places;place_aliases;transition_aliases;disabled_transitions}
 
+let certified_disabled_transitions ~check net =
+  let constants=Constants.find ~check net in
+  if constants.disabled_transitions=[] then []
+  else
+    let _,mapping=normalize ~check net in
+    mapping.disabled_transitions
+
 let reduce ?(check=(fun () -> ())) net =
   Net.validate net;
   check ();
   let incidence = Incidence.make net in
-  let constants = Constants.find net incidence in
+  let constants = Constants.find ~check net in
   let duplicates = Duplicates.find net incidence in
   check ();
   let invariants = Invariants.find ~check incidence in
   let groups = Agglomeration.find net invariants in
-  let reduced_net,property_mapping=normalize net in
+  let reduced_net,property_mapping=normalize ~check net in
   let equations = List.filter_map (fun group ->
     if Array.length group.Agglomeration.places < 2 then None
     else Some (group.places.(0), Equations.reconstruct group group.places.(0))) groups in
