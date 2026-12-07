@@ -47,7 +47,9 @@ module Check (B : Robdds.Intf.S with type var=int) = struct
       List.iter(fun (a,b)->
         check ~width:11 set VarsMap.empty a b (and_exists set a b);
         check ~width:11 set moves a b (and_exists_flip set moves a b);
-        assert(equals (a &&& b) (b &&& a)))
+        let conjunction=a &&& b in
+        check ~width:11 VarsSet.empty VarsMap.empty a b conjunction;
+        assert(equals conjunction (b &&& a)))
         [a,left;left,a;a,wide (max 6 (i-1))])
       [5;6;7;8;9;10];
     let set=VarsSet.from_list [0;2;3;4;5] and moves=VarsMap.from_list [1,8] in

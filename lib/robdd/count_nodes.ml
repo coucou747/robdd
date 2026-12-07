@@ -4,11 +4,13 @@ module Make (Graph : sig
   val key : t -> key option
   val children : t -> t * t
 end) = struct
-  let count_nodes root =
+  let count_nodes_with_check ~check root =
     let seen = Hashtbl.create 128 in
     let rec visit total = function
       | [] -> total
-      | node :: rest -> match Graph.key node with
+      | node :: rest ->
+        check ();
+        match Graph.key node with
         | None -> visit total rest
         | Some key when Hashtbl.mem seen key -> visit total rest
         | Some key ->
@@ -17,4 +19,5 @@ end) = struct
             visit (total+1) (yes::no::rest)
     in
     visit 0 [root]
+  let count_nodes=count_nodes_with_check ~check:ignore
 end

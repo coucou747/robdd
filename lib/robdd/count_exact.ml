@@ -6,7 +6,7 @@ module Make (V : Intf.Variable) (N : sig
   val key : t -> key
   val view : t -> [ `Terminal of bool | `Node of V.t * t * t ]
 end) = struct
-  let count vars root =
+  let count_with_limits ~check ~max_entries vars root =
     let vars=Array.of_list (List.sort V.compare vars) in
     let length=Array.length vars in
     for i=1 to length-1 do
@@ -22,6 +22,7 @@ end) = struct
     in
     let cache=Hashtbl.create 256 in
     let rec loop node =
+      check ();
       let key=N.key node in
       match Hashtbl.find_opt cache key with
       | Some n -> n
@@ -34,7 +35,10 @@ end) = struct
           let yi,y=loop yes and ni,n=loop no in
           if yi<=i || ni<=i then invalid_arg "count_exact: incompatible node order";
           i,Z.add (Z.shift_left y (yi-i-1)) (Z.shift_left n (ni-i-1))
-        in Hashtbl.add cache key n; n
+        in
+        if Hashtbl.length cache=max_entries then Hashtbl.reset cache;
+        Hashtbl.add cache key n; n
     in
     let i,n=loop root in Z.to_string (Z.shift_left n i)
+  let count=count_with_limits ~check:ignore ~max_entries:max_int
 end

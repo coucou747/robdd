@@ -153,62 +153,54 @@ let gate_relation layout =
   same_bits old.(0) old.(layout.places-1)
   &&& increment_relation old.(0) target.(0) (layout.places-1)
 
-let check_memory ~memory ~check =
-  let budget=memory/(Sys.word_size/8) in
-  let control=Gc.get() in
-  Gc.set{control with minor_heap_size=min (8*1024*1024/(Sys.word_size/8))
-    (max control.minor_heap_size (budget/4096));major_heap_increment=8*1024*1024;
-    space_overhead=60;max_overhead=100};
-  let next_gc=ref 0. in
-  fun()->
-    check();
-    let now=Unix.gettimeofday() in
-    if now>= !next_gc then begin
-      next_gc:=now+.1.;
-      let stats=Gc.quick_stat() in
-      if stats.heap_words>=budget-budget/4 then begin
-        Gc.full_major();
-        if (Gc.stat()).heap_words>=budget-budget/4 then Gc.compact();
-        if (Gc.stat()).live_words>=budget-budget/10 then raise Out_of_memory
-      end
-    end
+let table_details ()=Progress.table_statistics (B.statistics ()) (B.memory_statistics ())
 
 let state_space ~check ~memory ~progress (model:Color.t) coordinates =
   match classify model coordinates with
   | None->None
   | Some(places,width,_,_)->
-    let check=check_memory ~memory ~check in
-    let current=vars width places false and next=vars width places true in
-    let layout={places;width;current;next;
-      state_vars=Array.to_list current|>List.concat_map Array.to_list} in
-    let initial=ref B.t in
-    Array.iter(fun (place:place)->
-      let seen=Array.make places false in
-      Int_map.iter(fun rank amount->
+    let rounds=ref 0 and next_report=ref 0. in
+    let report () =
+      next_report:=Unix.gettimeofday ()+.15.;
+      progress !rounds in
+    let on_sample ()=if Unix.gettimeofday ()>= !next_report then report () in
+    let failure_details ()=("symbolic_rounds",`Int !rounds)::table_details () in
+    let run () =
+      let check=B.checkpoint in
+      let current=vars width places false and next=vars width places true in
+      let layout={places;width;current;next;
+        state_vars=Array.to_list current|>List.concat_map Array.to_list} in
+      let initial=ref B.t in
+      Array.iter(fun (place:place)->
+        let seen=Array.make places false in
+        Int_map.iter(fun rank amount->
+          check();
+          if not(Z.equal amount Z.one) then invalid_arg "symbolic colored state requires unit tokens";
+          let key=rank/places in
+          let payload=rank mod places in
+          if key<0 || key>=places || seen.(key) then invalid_arg "invalid functional initial marking";
+          seen.(key)<-true;
+          initial:= !initial &&& constant_bits current.(key) payload)place.initial;
+        if Array.exists not seen then invalid_arg "incomplete functional initial marking")model.places;
+      let even_relation,even_written=copy_group_relation layout 0 in
+      let odd_relation,odd_written=copy_group_relation layout 1 in
+      let gate=gate_relation layout in
+      let reached=ref !initial and done_=ref false in
+      while not !done_ do
         check();
-        if not(Z.equal amount Z.one) then invalid_arg "symbolic colored state requires unit tokens";
-        let key=rank/places in
-        let payload=rank mod places in
-        if key<0 || key>=places || seen.(key) then invalid_arg "invalid functional initial marking";
-        seen.(key)<-true;
-        initial:= !initial &&& constant_bits current.(key) payload)place.initial;
-      if Array.exists not seen then invalid_arg "incomplete functional initial marking")model.places;
-    let even_relation,even_written=copy_group_relation layout 0 in
-    let odd_relation,odd_written=copy_group_relation layout 1 in
-    let gate=gate_relation layout in
-    let reached=ref !initial and rounds=ref 0 and done_=ref false in
-    while not !done_ do
-      check();incr rounds;
-      let changed=ref false in
-      let close relation written =
-        let image=image ~check layout !reached relation written in
-        let expanded= !reached ||| image in
-        if not(B.equals expanded !reached) then begin reached:=expanded;changed:=true end in
-      close even_relation even_written;
-      close odd_relation odd_written;
-      close gate [0];
-      if !rounds=1 || !rounds land 15=0 then progress (!rounds);
-      done_:=not !changed
-    done;
-    let count=B.count_exact layout.state_vars !reached |> Z.of_string in
-    Some(count, !rounds, B.count_nodes !reached)
+        let changed=ref false in
+        let close relation written =
+          let image=image ~check layout !reached relation written in
+          let expanded= !reached ||| image in
+          if not(B.equals expanded !reached) then begin reached:=expanded;changed:=true end in
+        close even_relation even_written;
+        close odd_relation odd_written;
+        close gate [0];
+        incr rounds;
+        if !rounds=1 || !rounds land 15=0 then report ();
+        done_:=not !changed
+      done;
+      let count=B.count_exact layout.state_vars !reached |> Z.of_string in
+      Some(count, !rounds, B.count_nodes !reached) in
+    Progress.with_table_statistics failure_details (fun () ->
+      B.with_budget ~memory ~check ~on_sample run)

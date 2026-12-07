@@ -104,6 +104,22 @@ class BenchTests(unittest.TestCase):
             checkpoint.write_text(json.dumps(answer))
             self.assertNotIn('result', collect_solver(output, stderr, -9, {}, True, case))
 
+    def test_table_diagnostics_survive_resource_limit(self):
+        output, stderr = self.state / 'stdout.log', self.state / 'stderr.log'
+        output.write_text('')
+        stderr.write_text('')
+        stats = {'operations': {'and_exists_flip': {'max_memo_entries': 500000}}}
+        progress = {'symbolic_rounds': 2, 'table_stats': stats}
+        (self.state / 'progress.json').write_text(json.dumps(progress))
+        result = collect_solver(output, stderr, -9, {'oom_kill': '1'}, False, {})
+        self.assertEqual(result['table_stats'], stats)
+        self.assertEqual(result['symbolic_rounds'], 2)
+        self.assertNotIn('result', result)
+        output.write_text(json.dumps({'status': 'OUT_OF_MEMORY', 'symbolic_rounds': 3}))
+        result = collect_solver(output, stderr, 2, {}, False, {})
+        self.assertEqual(result['table_stats'], stats)
+        self.assertEqual(result['symbolic_rounds'], 3)
+
     def test_provisional_score_counts_latest_verified_answers(self):
         state_case = dict(instance='A', exam='StateSpace', model_sha256='a', properties_sha256=None)
         ltl_case = dict(instance='B', exam='LTLFireability', model_sha256='b',

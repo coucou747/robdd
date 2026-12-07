@@ -141,7 +141,15 @@ def solver_args(case, options):
 
 def collect_solver(output, stderr, returncode, memory_events, deadline_reached, case):
     def interrupted(status, message, value=None):
-        result = {**(value or {}), 'status': status, 'message': message}
+        try:
+            progress = json.loads((output.parent / 'progress.json').read_text())
+        except (OSError, ValueError, RecursionError):
+            progress = {}
+        diagnostics = {}
+        if isinstance(progress, dict) and 'table_stats' in progress:
+            diagnostics = {key: progress[key] for key in
+                           ('table_stats', 'symbolic_rounds', 'decision_nodes') if key in progress}
+        result = {**diagnostics, **(value or {}), 'status': status, 'message': message}
         partial = partial_answers(output.parent / 'partial-result.json', case.get('exam'), case)
         if not partial and value is not None:
             partial = completed_answers(value, case.get('exam'), case)
@@ -199,6 +207,7 @@ def watch(process, deadline, stopping):
 def run_solver(binary, args, group, cpus, folder, scratch, environment, timeout, stopping):
     output, stderr = folder / 'stdout.log', folder / 'stderr.log'
     (folder / 'partial-result.json').unlink(missing_ok=True)
+    (folder / 'progress.json').unlink(missing_ok=True)
     command = [sys.executable, '-B', str(Path(__file__).resolve()), str(group),
                ','.join(map(str, cpus)), str(binary), '--child', *args]
     profile_variable = {

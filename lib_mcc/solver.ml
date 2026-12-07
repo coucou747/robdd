@@ -942,57 +942,30 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(finished-.parsed);
          "solve",`Float 0.;"properties",`Float 0.;"count_exact",`Float 0.]]))
    | _ ->
-   let prepare_progress step=progress "prepare" (Some step) in
    let native=backend=Config.C68mt in
-   let check=if native then check else begin
-     (* OCaml has no hard heap-size limit. Keep its collector responsive to
-        the configured process budget, and fail before consuming the cgroup's
-        final headroom if the live Table graph itself no longer fits. *)
-     let budget=Config.memory_bytes config.memory in
-     let words=budget/(Sys.word_size/8) in
-     let control=Gc.get() in
-     Gc.set {control with
-       minor_heap_size=min (8*1024*1024/(Sys.word_size/8))
-         (max control.minor_heap_size (words/4096));
-       major_heap_increment=8*1024*1024;
-       space_overhead=60;
-       max_overhead=100};
-     let next_collection=ref 0. in
-     let table_check () =
-       check();
-       let now=Unix.gettimeofday() in
-       if now>= !next_collection then begin
-         next_collection:=now+.1.;
-         let stats=Gc.quick_stat() in
-         if stats.heap_words>=words-words/4 then begin
-           Gc.full_major();
-           let after=Gc.stat() in
-           if after.heap_words>=words-words/4 then Gc.compact();
-           let live=(Gc.stat()).live_words in
-           if live>=words-words/10 then fail Out_of_memory
-             (Printf.sprintf "Table live OCaml heap reached %.1f%% of the configured memory limit"
-               (100. *. float live /. float words))
-         end
-       end
-     in
-     table_check
-   end in
-   let (module B : Bdd)=if native then begin
+   let packed,table_check,with_budget,table_details=if native then begin
      if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
      let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
       | Some size->Config.memory_bytes size
       | None->Config.memory_bytes config.memory / 4 * 3 in
      Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int budget);
      let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
-     (module Native)
+     (module Native : Bdd),check,(fun run -> run ()),(fun () -> [])
    end else begin
      let module Table=Robdds.Table.Make(Symbolic.V) in
+     let table_details ()=Progress.table_statistics (Table.statistics ()) (Table.memory_statistics ()) in
+     let with_budget run=Progress.with_table_statistics table_details (fun () ->
+       Table.with_budget ~memory:(Config.memory_bytes config.memory) ~check run) in
      (module struct
        include Table
        let and_exists_bounded ~work:_ _ _ _ = None
-     end)
+     end : Bdd),Table.checkpoint,with_budget,table_details
    end in
-   match multispace with
+   let (module B : Bdd)=packed in
+   let check=table_check in
+   let progress ?(details=[]) phase step=progress ~details:(details @ table_details ()) phase step in
+   let prepare_progress step=progress "prepare" (Some step) in
+   let run () = match multispace with
    | Some plan->
      let module M=Multispace.Make(B) in
      let layout=Multispace.diagnostics plan in
@@ -1010,7 +983,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      let metrics=M.timings solution in
      check();
      report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_two_modes"] @ layout @ metrics));
-     with_history (`Assoc(selection @ [
+     with_history (`Assoc(selection @ table_details () @ [
        "implementation",`String "multispace";"backend",`String(Config.backend_name backend);
        "states",`String(Z.to_string states);
        "transitions",`String(Z.to_string transitions);
@@ -1587,7 +1560,7 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
        "transitions",`String(Z.to_string transitions);
        "max_token_per_marking",`String(Z.to_string max_per_marking);
        "max_token_in_place",`String(Z.to_string max_in_place)] in
-   with_history (`Assoc(selection @ proof @ ["implementation",`String(Config.backend_name backend);"states",states] @ state_space_fields @ ["verdicts",`Assoc verdicts;
+   with_history (`Assoc(selection @ proof @ table_details () @ ["implementation",`String(Config.backend_name backend);"states",states] @ state_space_fields @ ["verdicts",`Assoc verdicts;
      "reachability_complete",`Bool(Option.is_some reached && not ltl_on_the_fly);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
@@ -1603,6 +1576,8 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
      "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.node_seconds model)+.finished-.counted);"count_exact",`Float(counted-.count_start)]]))
+   in
+   with_budget run
    in
    let rec attempt ?(allow_population=true) floors =
      progress "prepare" None;

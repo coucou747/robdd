@@ -78,21 +78,23 @@ let measure ~check net config plan =
   end in
   let module S=Symbolic.Make(B) in
   let config={config with Config.diagnostics=false} in
-  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
-  let preparation_operations= !operations in
-  let nodes=B.count_nodes in
-  let preparation_nodes=Array.fold_left(fun count (e:S.event)->
-    check();
-    let count=count+nodes (S.event_guard e)+nodes (S.event_overflow e) in
-    let count=match S.event_update e with
-      | S.Simple u->count+nodes u.assigned
-      | S.Mixed u->count+nodes (S.fixed_values u)
-      | S.Local_relation _->count in
-    if Lazy.is_val (S.event_relation e) then count+nodes(Lazy.force (S.event_relation e)) else count
-  )(nodes (S.initial model))(S.events model) in
-  let rec sample rounds reached frontier =
-    check();
-    if rounds=0 || B.equals frontier B.f then nodes reached else
-    let next=B.(&&&) (S.post model frontier) (B.not' reached) in
-    sample (rounds-1) (B.(|||) reached next) next in
-  {preparation_nodes;preparation_operations;reached_nodes=sample 3 (S.initial model) (S.initial model)}
+  let run () =
+    let model=S.compile_prepared ~check:Table.checkpoint ~backend:Config.Table plan net config in
+    let preparation_operations= !operations in
+    let nodes=B.count_nodes in
+    let preparation_nodes=Array.fold_left(fun count (e:S.event)->
+      check();
+      let count=count+nodes (S.event_guard e)+nodes (S.event_overflow e) in
+      let count=match S.event_update e with
+        | S.Simple u->count+nodes u.assigned
+        | S.Mixed u->count+nodes (S.fixed_values u)
+        | S.Local_relation _->count in
+      if Lazy.is_val (S.event_relation e) then count+nodes(Lazy.force (S.event_relation e)) else count
+    )(nodes (S.initial model))(S.events model) in
+    let rec sample rounds reached frontier =
+      check();
+      if rounds=0 || B.equals frontier B.f then nodes reached else
+      let next=B.(&&&) (S.post model frontier) (B.not' reached) in
+      sample (rounds-1) (B.(|||) reached next) next in
+    {preparation_nodes;preparation_operations;reached_nodes=sample 3 (S.initial model) (S.initial model)} in
+  Table.with_budget ~memory:(Config.memory_bytes config.memory) ~check run

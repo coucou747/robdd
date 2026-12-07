@@ -253,6 +253,16 @@ les informations de build et le chemin des journaux figurent également sous
 `result`. Une requête invalide renvoie `400 Bad Request` et un identifiant
 inconnu renvoie `404 Not Found`.
 
+Les résultats Table exposent `table_stats`. Les compteurs par primitive
+distinguent les hits locaux et les hits dans les deux générations, les
+admissions, les promotions et les rotations. `max_memo_entries` mesure le
+maximum d'entrées fortes dans une opération. Les mesures de mémoire
+incluent le pic de tas échantillonné, le pic vivant observé après une
+collection forcée et le nombre cumulé de nœuds de décision créés. Le
+solveur coloré symbolique publie aussi les tours terminés dans
+`symbolic_rounds`. Les derniers compteurs sont disponibles dans
+`progress.json` si le processus est interrompu.
+
 Le profil automatique est utilisé par défaut. Le champ facultatif `options`
 accepte les réglages suivants.
 

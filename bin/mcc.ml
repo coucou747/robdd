@@ -50,7 +50,7 @@ let child () =
 
 let failure status fields =
  let partial=match status with
-   | Status.Timeout | Status.Out_of_memory->Progress.answer_snapshot ()
+   | Status.Timeout | Status.Out_of_memory->Progress.table_failure_fields () @ Progress.answer_snapshot ()
    | _->[] in
  emit(`Assoc(("status",`String(Status.to_string status))::fields @ partial));
  exit 2

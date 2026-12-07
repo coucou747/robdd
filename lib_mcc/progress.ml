@@ -58,6 +58,23 @@ let complete_answers = function
      ["states";"transitions";"max_token_per_marking";"max_token_in_place";"deadlocks"]
  | _->()
 
+let table_statistics caches memory =
+  let fields counters=`Assoc(List.map(fun (key,value)->key,`Int value)counters) in
+  ["table_stats",`Assoc["operations",`Assoc(List.map(fun (name,counters)->name,fields counters)caches);
+    "memory",fields memory]]
+
+let table_failure : (string * Yojson.Safe.t) list ref = ref []
+
+let with_table_statistics snapshot run =
+  match run () with
+  | result -> result
+  | exception ((Out_of_memory | Status.Error((Status.Out_of_memory | Status.Timeout),_)) as exn) ->
+    let backtrace=Printexc.get_raw_backtrace () in
+    (try table_failure:=snapshot () with Out_of_memory -> ());
+    Printexc.raise_with_backtrace exn backtrace
+
+let table_failure_fields () = !table_failure
+
 (* Atomic checkpoints at phase changes and selected exploration rounds. A killed
    worker may leave diagnostics, but only its final result can establish SOLVED. *)
 let create ?(filename="progress.json") ~started () =

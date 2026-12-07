@@ -290,3 +290,7 @@
  (alias runtest)
  (deps test_symbolic_methods_cli.py ../bin/main.exe)
  (action (run python3 %{dep:test_symbolic_methods_cli.py} %{dep:../bin/main.exe})))
+
+(test
+ (name test_table_cache)
+ (libraries robdds))

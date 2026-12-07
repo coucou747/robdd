@@ -99,7 +99,7 @@ let run_direct ~start ~check config direct =
       (match direct with Functional(model,_) | Packed(model,_)->Some model | Stable _->None)] in
   let progress=Progress.create ~started:start () in
   let prepared=Unix.gettimeofday() in
-  let decision_nodes=ref `Null in
+  let decision_nodes=ref `Null and symbolic_details=ref [] in
   let states,deadlocks,verdicts,complete=match direct with
     | Stable _->
       progress ~details "properties" (Some "colored_conserved_total");
@@ -115,13 +115,14 @@ let run_direct ~start ~check config direct =
       progress ~details "solve" (Some step);
       let states,deadlocks=match plan,symbolic with
         | Functional(model,coordinates),true->
-          let checkpoint round=progress ~details:(("symbolic_rounds",`Int round)::details)
-              "solve" (Some step) in
+          let symbolic_fields round=("symbolic_rounds",`Int round)::Colored_functional_symbolic.table_details () in
+          let checkpoint round=progress ~details:(symbolic_fields round @ details) "solve" (Some step) in
           (match Colored_functional_symbolic.state_space ~check
               ~memory:(Config.memory_bytes config.Config.memory) ~progress:checkpoint model coordinates with
            | Some(count,rounds,nodes)->
              decision_nodes:=`Int nodes;
-             progress ~details:(("symbolic_rounds",`Int rounds)::("decision_nodes",`Int nodes)::details)
+             symbolic_details:=symbolic_fields rounds;
+             progress ~details:(("decision_nodes",`Int nodes)::(!symbolic_details @ details))
                "count_exact" (Some "colored_functional_robdd_count");
              `String(Z.to_string count),`String "0"
            | None->Status.fail Unsupported "colored symbolic eligibility changed during compilation")
@@ -144,7 +145,7 @@ let run_direct ~start ~check config direct =
   let selected_variables=match selection with
     | `Assoc fields->Option.value ~default:`Null(List.assoc_opt "variables" fields)
     | _->`Null in
-  `Assoc(details @ [
+  `Assoc(details @ !symbolic_details @ [
       "implementation",`String(if symbolic then "colored_functional_robdd" else "colored_pnml");
       "states",states;"deadlocks",deadlocks;
       "reachability_complete",`Bool complete;"variables",selected_variables;"nodes",!decision_nodes;"trace",`Null;
