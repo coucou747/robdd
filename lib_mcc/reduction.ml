@@ -126,7 +126,7 @@ let negative_effects ~check net =
    check();List.filter_map(fun (place,delta)->if Z.sign delta<0 then Some place else None)tr.delta
  ) net.Petri.transitions
 
-let targeted_place_bounds ~check ~deadline net targets =
+let targeted_place_bounds ?(on_group=(fun _ _->())) ~check ~deadline net targets =
  if targets=[] || Unix.gettimeofday()>=deadline then [] else
  let initial=Petri.initial net and effects=place_effects net in
  let negative=negative_effects ~check net in
@@ -161,6 +161,7 @@ let targeted_place_bounds ~check ~deadline net targets =
            let members=Array.of_list members in
            if fst(prove effects members) then begin
              let bound=sum members (Array.get initial) in
+             on_group members bound;
              Array.iter(fun p->Hashtbl.replace known p
                (match Hashtbl.find_opt known p with None->bound | Some old->Z.min old bound))members
            end)group

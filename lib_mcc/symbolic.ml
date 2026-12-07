@@ -470,6 +470,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let mark name=let now=Unix.gettimeofday() in preparation_timings:=(name,now-. !last)::!preparation_timings;last:=now in
     let active_event=ref None and completed_events=ref 0 in
     let event_timings=Hashtbl.create 8 in
+    let next_event_report=ref 0. in
+    let report_event index id stage =
+      let now=Unix.gettimeofday() in
+      if now>= !next_event_report then begin
+        next_event_report:=now+.2.;
+        progress (Printf.sprintf "events %d/%d %s %s" (index+1)
+          (Array.length net.transitions) id stage)
+      end in
     let event_sample step details =
       match profile_events,!active_event with
       | Some emit,Some(index,id)->
@@ -479,7 +487,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                     "completed_events",`Int !completed_events;"timings",`Assoc timings] @ details)
       | _->() in
     let time_event step f=match profile_events with
-      | None->f ()
+      | None->
+        Option.iter(fun (index,id)->report_event index id step) !active_event;
+        f ()
       | Some _->
         let started=Unix.gettimeofday() in
         event_sample step [];
@@ -647,10 +657,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let vars=Array.to_list fields |> List.concat_map(fun fld->Array.to_list fld.current) |> List.sort_uniq Int.compare in
     let unique xs=List.sort_uniq Int.compare xs in
     let events=Array.mapi(fun ti (tr:Petri.transition)->check();
+      active_event:=Some(ti,tr.id);
+      report_event ti tr.id "begin";
       if disabled_transitions.(ti) then
         {update=Local_relation(paired_transfer []);assignment_key=None;read_support=[];write_set=[];relation=Lazy.from_val f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
       else begin
-      Option.iter(fun _->active_event:=Some(ti,tr.id))profile_events;
       let predicates=time_event "guard_predicates" (fun()->
         List.map(fun (i,pre)->not'(place_le i (Z.pred pre)))tr.pre) in
       let guard=time_event "guard_conjunction" (fun()->all predicates) in

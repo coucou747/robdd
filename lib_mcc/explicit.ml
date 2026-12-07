@@ -127,53 +127,170 @@ let bound_predecessor (tr:Petri.transition) demand =
       if Z.sign n>0 then (q,n)::require guard ns else require guard ns in
   require tr.pre shifted
 
-let focused_bound_witness ~check ~deadline (net:Petri.t) ~producers ~initial
-    ~certified ~bounds place bound =
-  let goals=Bound_goals.create () and seen=Hashtbl.create 128 in
-  let scanned=ref 0 and stored_terms=ref 0 in
-  let event_stamp=Array.make (Array.length net.transitions) 0 in
+type coverability = Covered of int list | Uncoverable | Incomplete
+
+(* Demands are sorted, sparse markings. If the smaller demand is already
+   covered by the backwards closure, so is every marking above it. *)
+let rec demand_leq left right = match left,right with
+  | [],_ -> true
+  | _,[] -> false
+  | (p,n)::ps,(q,m)::qs when p=q -> Z.leq n m && demand_leq ps qs
+  | (p,_)::_,(q,_)::qs -> p>q && demand_leq left qs
+
+let bound_coverability ~check ~deadline ~predecessors ~excluded ~remember_excluded ~impossible
+    initial demand =
+  let goals=Bound_goals.create () and anchors=Hashtbl.create 128 in
+  let size=ref 0 and stored_terms=ref 0 and work=ref 0 in
   let exception Exhausted in
   let exception Witness of int list in
   let check_search () =
     check();
     if Unix.gettimeofday()>=deadline then raise Exhausted in
+  let spend () =
+    incr work;
+    if !work>8_000_000 then raise Exhausted;
+    if !work land 1023=0 then check_search () in
+  let anchored place=Option.value ~default:[] (Hashtbl.find_opt anchors place) in
+  let rec subsuming_goal ~after demand = function
+    | goal::rest when goal.order>after ->
+      spend();
+      demand_leq goal.demand demand || subsuming_goal ~after demand rest
+    | _ -> false in
+  let subsumed ~after demand =
+    List.exists(fun (place,_)->
+      subsuming_goal ~after demand (anchored place))demand in
   let push demand path depth =
-    if List.exists(fun (place,tokens)->certified.(place) && Z.gt tokens bounds.(place))demand
-       || Hashtbl.mem seen demand then ()
-    else begin
+    spend();
+    if not(Hashtbl.mem excluded demand || impossible demand || subsumed ~after:(-1) demand) then begin
       let missing=List.fold_left(fun total (place,tokens)->
         Z.add total (Z.max Z.zero (Z.sub tokens initial.(place))))Z.zero demand in
       if Z.equal missing Z.zero then raise(Witness path);
-      let order=Hashtbl.length seen in
+      let anchor=fst(List.hd demand) in
+      let goal={demand;path;missing;depth;order= !size} in
       stored_terms:= !stored_terms+List.length demand;
-      if order>=16384 || !stored_terms>262144 then raise Exhausted;
-      Hashtbl.add seen demand ();
-      Bound_goals.add goals {demand;path;missing;depth;order}
+      if !size>=131_072 || !stored_terms>2_097_152 then raise Exhausted;
+      incr size;
+      Hashtbl.replace anchors anchor (goal::anchored anchor);
+      Bound_goals.add goals goal
     end in
   let rec search () =
     check_search();
     match Bound_goals.pop_min goals with
-    | None -> None
+    | None ->
+      (* Only a completed closure can supply reusable negative answers. *)
+      Hashtbl.iter(fun _->List.iter(fun goal->remember_excluded goal.demand))anchors;
+      Uncoverable
     | Some goal ->
-      (* Only consider firings that can supply a token currently demanded.
-         The index is reused across queries and avoids scanning the net
-         at every search node. *)
-      List.iter(fun (place,_)->List.iter(fun event->
-        check_search();
-        if event_stamp.(event)<>goal.order+1 then begin
-          event_stamp.(event)<-goal.order+1;
-          incr scanned;
-          if !scanned>262144 then raise Exhausted;
-          let demand=bound_predecessor net.transitions.(event) goal.demand in
-          push demand (event::goal.path) (goal.depth+1)
-        end)producers.(place))goal.demand;
+      if not(subsumed ~after:goal.order goal.demand) then
+        List.iter(fun (event,demand)->push demand (event::goal.path) (goal.depth+1))
+          (predecessors ~spend goal.demand);
       search () in
-  try push [place,bound] [] 0;search () with
-  | Exhausted -> None
-  | Witness path -> Some path
+  try check_search ();push demand [] 0;search () with
+  | Exhausted -> Incomplete
+  | Witness path -> Covered path
+
+let create_coverability_search ~check ~budget (net:Petri.t) ~disabled ~initial ~certified ~bounds sums =
+  let producers=Array.make (Array.length initial) [] in
+  for i=Array.length net.transitions-1 downto 0 do
+    check();Planner_budget.check budget;
+    if not disabled.(i) then
+      List.iter(fun (place,delta)->
+        if Z.sign delta>0 then producers.(place)<-i::producers.(place))net.transitions.(i).delta
+  done;
+  let sums=Array.of_list sums in
+  let membership=Array.make (Array.length initial) [] in
+  Array.iteri(fun i (places,_)->
+    check();Planner_budget.check budget;
+    Array.iter(fun place->membership.(place)<-i::membership.(place))places)sums;
+  let impossible demand =
+    List.exists(fun (p,n)->certified.(p) && Z.gt n bounds.(p))demand ||
+    let totals=Hashtbl.create 8 in
+    List.exists(fun (p,n)->List.exists(fun group->
+      let total=Z.add n (Option.value ~default:Z.zero (Hashtbl.find_opt totals group)) in
+      Hashtbl.replace totals group total;
+      Z.gt total (snd sums.(group)))membership.(p))demand in
+  let cache=Hashtbl.create 256 and excluded=Hashtbl.create 256 in
+  let cached_terms=ref 0 and excluded_terms=ref 0 in
+  let remember_excluded demand =
+    let terms=1+List.length demand in
+    if !excluded_terms+terms<=1_048_576 && not(Hashtbl.mem excluded demand) then begin
+      excluded_terms:= !excluded_terms+terms;
+      Hashtbl.add excluded demand ()
+    end in
+  let event_stamp=Array.make (Array.length net.transitions) 0 in
+  let stamp=ref 0 in
+  let predecessors ~spend demand = match Hashtbl.find_opt cache demand with
+    | Some previous -> previous
+    | None ->
+      incr stamp;
+      (* A firing with no positive effect on the demand has a
+         predecessor at least as large as the demand itself. *)
+      let previous=List.concat_map(fun (place,_)->
+        List.filter_map(fun event->
+          spend();
+          if event_stamp.(event)= !stamp then None else begin
+            event_stamp.(event)<- !stamp;
+            let before=bound_predecessor net.transitions.(event) demand in
+            if impossible before then None else Some(event,before)
+          end)producers.(place))demand in
+      let terms=List.fold_left(fun count (_,before)->count+1+List.length before)
+        (1+List.length demand)previous in
+      if !cached_terms+terms<=1_048_576 then begin
+        cached_terms:= !cached_terms+terms;
+        Hashtbl.add cache demand previous
+      end;
+      previous in
+  fun ~deadline demand ->
+    bound_coverability ~check ~deadline ~predecessors ~excluded ~remember_excluded ~impossible initial demand
+
+(* Only decisive answers leave the probe. A positive firing path is always
+   replayed on the source net before it can establish a verdict. *)
+let direct_safety_or_quasi ~timeout ~check (net:Petri.t) reduction ~one_safe =
+  let budget=Planner_budget.create ~timeout in
+  let deadline=budget.started+.Planner_budget.limit budget in
+  let initial=Petri.initial net in
+  let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction
+  and disabled=Reduction.disabled_transitions reduction in
+  let demands=if one_safe then
+      Array.to_list(Array.mapi(fun p (place:Petri.place)->
+        if certified.(p) && Z.leq bounds.(p) Z.one then None
+        else Some(place.id,[p,Z.of_int 2]))net.places) |> List.filter_map Fun.id
+    else Array.to_list(Array.map(fun (tr:Petri.transition)->tr.id,tr.pre)net.transitions) in
+  let complete=ref true in
+  try
+    let cover=create_coverability_search ~check ~budget net ~disabled ~initial ~certified ~bounds
+      (Reduction.reachable_sums reduction) in
+    let rec visit remaining = function
+      | [] -> if !complete then Some(true,None) else None
+      | (id,demand)::rest ->
+        Planner_budget.check budget;
+        let now=Unix.gettimeofday() in
+        let share=now+.(deadline-.now)/.float_of_int remaining in
+        match cover ~deadline:share demand with
+        | Uncoverable when not one_safe -> Some(false,Some(id,[]))
+        | Covered path ->
+          let marking=Array.copy initial in
+          let firings=List.map(fun event->
+            check();
+            let tr=net.transitions.(event) in
+            if not(Petri.enabled tr marking) then
+              Status.fail Internal_error "direct coverability witness contains a disabled firing";
+            List.iter(fun (p,delta)->marking.(p)<-Z.add marking.(p) delta)tr.delta;
+            tr.id)path in
+          if List.exists(fun (p,n)->Z.lt marking.(p) n)demand then
+            Status.fail Internal_error "direct coverability witness does not cover its demand";
+          if one_safe then Some(false,Some(id,firings)) else visit (remaining-1) rest
+        | Uncoverable -> visit (remaining-1) rest
+        | Incomplete -> complete:=false;visit (remaining-1) rest
+    in
+    if not one_safe && Array.exists Fun.id disabled then
+      let i=Option.get (Array.find_index Fun.id disabled) in
+      Some(false,Some(net.transitions.(i).id,[]))
+    else visit (List.length demands) demands
+  with Planner_budget.Exhausted -> None
 
 let upper_bound_witnesses ?(timeout=Config.defaults.timeout) ?(on_certified=ignore)
-    ~check ~on_result net reduction queries =
+    ?(on_excluded=(fun _ _->())) ~check ~on_result net reduction queries =
   let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
   let queries=List.map(fun (id,places)->
     check();id,List.map(Petri.place_index net)places)queries in
@@ -182,7 +299,9 @@ let upper_bound_witnesses ?(timeout=Config.defaults.timeout) ?(on_certified=igno
   let targets=List.filter_map(function
     | _,[place] when not certified.(place) -> Some place
     | _ -> None)queries in
+  let sums=ref (Reduction.reachable_sums reduction) in
   let additional=Reduction.targeted_place_bounds ~check
+    ~on_group:(fun places bound->sums:=(places,bound)::!sums)
     ~deadline:(budget.started+.budget.seconds/.2.) net targets in
   let certified,bounds=match additional with
     | []->certified,bounds
@@ -196,11 +315,13 @@ let upper_bound_witnesses ?(timeout=Config.defaults.timeout) ?(on_certified=igno
     then Some(id,places,total bounds places) else None)queries |> ref in
   on_certified (List.map(fun (id,_,bound)->id,bound) !pending);
   let proved=ref [] in
+  let publish id bound path =
+    on_result id bound;
+    proved:=(id,(bound,path))::!proved in
   let observe marking path=
     pending:=List.filter(fun (id,places,bound)->
       if Z.equal (total marking places) bound then begin
-        on_result id bound;
-        proved:=(id,(bound,List.rev path))::!proved;
+        publish id bound (List.rev path);
         false
       end else true) !pending in
   let initial=Petri.initial net in
@@ -230,40 +351,58 @@ let upper_bound_witnesses ?(timeout=Config.defaults.timeout) ?(on_certified=igno
         end) net.transitions
     done
   end;
-  let singles=List.filter_map(function id,[place],bound->Some(id,place,bound) | _->None) !pending in
-  if singles<>[] then begin
-    let producers=Array.make (Array.length initial) [] in
-    let disabled=Reduction.disabled_transitions reduction in
+  let singles=List.filter_map(function
+    | id,[place] when not(List.mem_assoc id !proved) -> Some(id,place)
+    | _ -> None)queries in
+  if singles<>[] && Unix.gettimeofday()<deadline then begin
     (try
-       for i=Array.length net.transitions-1 downto 0 do
-         check();Planner_budget.check budget;
-         if not disabled.(i) then
-           List.iter(fun (place,delta)->
-             if Z.sign delta>0 then producers.(place)<-i::producers.(place))net.transitions.(i).delta
-       done;
+       let cover_demand=create_coverability_search ~check ~budget net
+         ~disabled:(Reduction.disabled_transitions reduction) ~initial ~certified ~bounds !sums in
+       let replay place threshold path =
+         let marking=Array.copy initial in
+         let firings=List.fold_left(fun firings event->
+           check();
+           let tr=net.transitions.(event) in
+           if not(Petri.enabled tr marking) then
+             Status.fail Internal_error "upper-bound witness contains a disabled firing";
+           List.iter(fun (p,delta)->marking.(p)<-Z.add marking.(p) delta)tr.delta;
+           (tr.id,Z.one)::firings)[]path in
+         if Z.lt marking.(place) threshold then
+           Status.fail Internal_error "upper-bound witness does not cover its threshold";
+         observe marking firings;
+         marking.(place),List.rev firings in
+       let resolve id place share =
+         let cover threshold =
+           let result=cover_demand ~deadline:share [place,threshold] in
+           (match result with Uncoverable->on_excluded id threshold | _->());
+           result in
+         let rec narrow ((lower,_) as best) upper =
+           if Z.equal lower upper then Some best else
+           let threshold=Z.div (Z.add (Z.add lower upper) Z.one) (Z.of_int 2) in
+           match cover threshold with
+           | Covered path -> narrow (replay place threshold path) upper
+           | Uncoverable -> narrow best (Z.pred threshold)
+           | Incomplete -> None in
+         let initial_best=initial.(place),[] in
+         let threshold=if certified.(place) then bounds.(place) else Z.succ initial.(place) in
+         let result=match cover threshold with
+           | Covered path ->
+             let (value,_) as best=replay place threshold path in
+             if certified.(place) then Some best else
+             (match cover (Z.succ value) with Uncoverable->Some best | _->None)
+           | Uncoverable -> narrow initial_best (Z.pred threshold)
+           | Incomplete -> None in
+         Option.iter(fun (value,path)->
+           if not(List.mem_assoc id !proved) then publish id value path;
+           pending:=List.filter(fun (other,_,_)->other<>id) !pending)result in
        let rec visit remaining = function
          | [] -> ()
-         | (id,place,bound)::rest ->
+         | (id,place)::rest ->
            check();
            let now=Unix.gettimeofday() in
            if now<deadline then begin
-             if not(List.mem_assoc id !proved) then begin
-               let share=now+.(deadline-.now)/.float_of_int remaining in
-               Option.iter(fun path->
-                 let marking=Array.copy initial in
-                 let firings=List.fold_left(fun firings event->
-                   check();
-                   let tr=net.transitions.(event) in
-                   if not(Petri.enabled tr marking) then
-                     Status.fail Internal_error "upper-bound witness contains a disabled firing";
-                   List.iter(fun (p,delta)->marking.(p)<-Z.add marking.(p) delta)tr.delta;
-                   (tr.id,Z.one)::firings)[]path in
-                 if not(Z.equal marking.(place) bound) then
-                   Status.fail Internal_error "upper-bound witness does not attain the certified bound";
-                 observe marking firings)
-                 (focused_bound_witness ~check ~deadline:share net ~producers
-                    ~initial ~certified ~bounds place bound)
-             end;
+             if not(List.mem_assoc id !proved) then
+               resolve id place (now+.(deadline-.now)/.float_of_int remaining);
              visit (remaining-1) rest
            end in
        visit (List.length singles) singles

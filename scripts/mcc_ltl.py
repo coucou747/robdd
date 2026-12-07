@@ -137,7 +137,7 @@ def accepting_cycle(graph,automaton,values):
         if any(q in accepting for _,q in component) and (len(component)>1 or v in edges[v]):return True
     return False
 
-def compile_properties(properties):
+def compile_properties(properties, emit=None):
     command=os.environ.get('MCC_SPOT','ltl2tgba');lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['spot']
     try: version=subprocess.check_output([command,'--version'],text=True).splitlines()[0]
     except (OSError,subprocess.CalledProcessError):raise Unsupported('Spot '+VERSION+' is unavailable')
@@ -148,11 +148,16 @@ def compile_properties(properties):
     for name,expected in lock.get('libraries',{}).items():
         library=resolved.resolve().parent.parent/'lib'/name
         if not library.exists() or hashlib.sha256(library.read_bytes()).hexdigest()!=expected:raise Unsupported('Spot shared-library digest mismatch: '+name)
-    automata=[];ids=set()
+    converter=dict(version=version,binary_sha256=digest)
+    automata=[];ids=set();queries=[]
     for p in ET.parse(properties).getroot():
         id=next(x.text.strip() for x in p if tag(x)=='id');node=next(x for x in p if tag(x)=='formula')[0]
         if id in ids:raise ValueError('duplicate property '+id)
         ids.add(id)
+        queries.append((id,node))
+    if emit is not None:
+        emit(dict(converter=converter))
+    for id,node in queries:
         atoms=[];formula=translate(node,atoms)
         # Negation recognizes counterexamples to universal LTL satisfaction.
         proc=subprocess.run([command,'--ba','--state-based-acceptance','-H1','-f','!('+formula+')'],capture_output=True,text=True)
@@ -162,11 +167,24 @@ def compile_properties(properties):
             folder=pathlib.Path(os.environ['MCC_RUN_DIR'])/'ltl'/hashlib.sha256(id.encode()).hexdigest()[:16];folder.mkdir(parents=True,exist_ok=True)
             (folder/'automaton.hoa').write_text(proc.stdout)
             (folder/'command.json').write_text(json.dumps(dict(property_id=id,argv=[command,'--ba','--state-based-acceptance','-H1','-f','!('+formula+')'],binary_sha256=digest,atoms=[ET.tostring(a,encoding='unicode') for a in atoms]),indent=2))
-        automata.append(dict(id=id,atoms=[atomic(a) for a in atoms],start=start,accepting=sorted(accepting),
-                             edges=[edges[q] for q in range(len(edges))]))
-    return dict(status='SOLVED',automata=automata,converter=dict(version=version,binary_sha256=digest))
+        automaton=dict(id=id,atoms=[atomic(a) for a in atoms],start=start,accepting=sorted(accepting),
+                       edges=[edges[q] for q in range(len(edges))])
+        if emit is None:
+            automata.append(automaton)
+        else:
+            emit(dict(automaton=automaton))
+    return dict(status='SOLVED',automata=automata,converter=converter)
 
 if __name__=='__main__':
-    try: print(json.dumps(compile_properties(sys.argv[1])))
+    stream='--stream' in sys.argv[2:]
+    def emit(message):
+        print(json.dumps(message),flush=True)
+    if stream:
+        import signal
+        def terminate(_signal, _frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM,terminate)
+    try: emit(compile_properties(sys.argv[1],emit if stream else None))
     except Unsupported as e:print(json.dumps(dict(status='UNSUPPORTED',message=str(e))));sys.exit(2)
     except Exception as e:print(json.dumps(dict(status='INVALID_INPUT',message=str(e))));sys.exit(2)
+    except KeyboardInterrupt:sys.exit(130)

@@ -92,6 +92,12 @@ le réseau d’origine.
 | `ReachabilityDeadlock` | Un blocage global est atteignable si chaque composante peut atteindre un blocage local. Le solveur concatène les séquences locales et rejoue chaque tir sur le réseau d’origine. Une preuve d’absence de blocage dans une composante suffit à répondre négativement. |
 | `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality`, `CTLFireability` | Le solveur essaie les formules qui se ramènent à des sous-requêtes `EF` ou `AG` locales et combine leurs verdicts selon la formule d’origine. La résolution globale reçoit les formules restantes, y compris celles dont un sous-calcul local n’a pas donné de verdict. |
 
+Quand `ReachabilityCardinality` contient uniquement des `EF` et des `AG`
+sur des prédicats de marquage, les transitions qui laissent le marquage
+identique sont écartées pour le découpage. Une formule qui concerne
+plusieurs composantes peut ensuite être résolue sur la projection du
+réseau qui contient ces seules composantes.
+
 Pour `ReachabilityDeadlock`, une transition sans arcs est franchissable
 à tout marquage. Le solveur répond donc négativement avant de construire
 les sous-problèmes et enregistre la preuve `always_enabled_transition`.
@@ -153,6 +159,10 @@ transitions concrètes, puis affiner un cône d’influence. Un témoin est
 constitué de tirs originaux. Une réponse négative par cette méthode
 exige un cône fermé. Les autres formules de cette voie utilisent les
 points fixes CTL avec arrêt dès que le verdict à l’initial est établi.
+Une première passe bornée essaie chaque formule avant de reprendre les
+points fixes restants. En LTL, le compilateur transmet chaque automate
+au solveur dès sa construction pour permettre cette première passe
+pendant que les automates suivants sont compilés.
 Les checkpoints indiquent l’opérateur, l’itération et le mode de
 résolution sous `fixedpoint_operator`, `fixedpoint_iteration` et
 `fixedpoint_resolution`. [Propriétés et cône d’influence](../lib_mcc/property.ml)
@@ -304,6 +314,9 @@ checkpoint Table ou un diagnostic du solveur est disponible. L’artefact
 `progress.json` donne le dernier checkpoint. Les verdicts et mesures
 exactes récupérés depuis `partial-result.json` suivent leur propre
 validation par empreinte. [Caches et lecture des métriques Table](#caches-et-pression-mémoire-de-table)
+
+Pendant la compilation des événements, le checkpoint indique la position
+de la transition, son identifiant et l’étape de construction en cours.
 
 Le profil automatique est utilisé par défaut. Le champ facultatif `options`
 accepte les réglages suivants.
@@ -990,6 +1003,14 @@ préparation. Le résultat indique `proof.kind = certified_place_bounds`,
 `reachability_complete = false` et ne fournit pas de comptes d’états ou
 de blocages. `--diagnostics true` demande toujours l’exploration.
 
+Le solveur cherche aussi directement si deux jetons sont atteignables
+sur les places encore ouvertes, ou si les préconditions de chaque
+transition sont atteignables pour `QuasiLiveness`. Une fermeture arrière
+complète peut prouver l’impossibilité. Un chemin est rejoué avant
+d’établir qu’un objectif est atteignable. Si `OneSafe` passe par
+l’exploration symbolique, le solveur teste directement les places
+encore ouvertes sur l’ensemble des marquages atteignables.
+
 Avec `--bound auto`, une place qui contient déjà plus d’un jeton au
 marquage initial suffit à conclure `OneSafe = false`. Pour un réseau
 coloré, les jetons de toutes les couleurs d’une même place sont
@@ -1056,16 +1077,22 @@ cette place et vérifie que chaque tir préserve ou diminue la somme.
 Le plafond de 64 places de la recherche générale ne s’applique pas à
 cette recherche ciblée.
 
-Une fois la borne certifiée, le solveur essaie de l’atteindre avant de
-compiler le ROBDD. Il part de la
-quantité demandée, remonte les transitions productrices et calcule les
-prérequis nécessaires pour tirer. Une recherche bornée privilégie les
-prérequis les plus proches du marquage initial. Le solveur rejoue tout
-chemin trouvé sur le réseau d’origine et publie le maximum si le chemin
-atteint la borne. Les requêtes encore ouvertes suivent le calcul
-symbolique habituel. Le suivi `upper_bounds` renseigne les bornes
-certifiées dans `certified_bounds` et le nombre de maxima prouvés dans
-`proved_queries`.
+Avant de compiler le ROBDD, le solveur teste si la place peut atteindre
+un seuil. Il part de la quantité demandée, remonte les transitions
+productrices et calcule les prérequis nécessaires pour tirer. Il écarte
+les demandes déjà couvertes par une demande moins exigeante ou exclues
+par une borne certifiée. Les requêtes partagent les préconditions déjà
+calculées et les demandes dont l’impossibilité a été prouvée. Le solveur
+rejoue chaque chemin trouvé sur le réseau d’origine. Lorsque la fermeture
+arrière est complète et ne contient pas le marquage initial, il peut
+abaisser la borne et chercher le maximum sous ce seuil.
+
+Sans borne certifiée, il teste le marquage initial plus un jeton, puis,
+si un témoin existe, un jeton de plus que la valeur atteinte. Un budget
+épuisé laisse la question ouverte pour le calcul symbolique. Le suivi
+`upper_bounds` indique les bornes certifiées dans `certified_bounds`,
+les seuils impossibles dans `unreachable_thresholds` et le nombre de
+maxima prouvés dans `proved_queries`.
 
 Le moteur compile chaque somme avec le même traitement des constantes
 et des groupes exclusifs que pour les comparaisons linéaires. Il utilise

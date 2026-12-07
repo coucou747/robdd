@@ -30,8 +30,8 @@ let () =
   let published=ref [] in
   let results=Explicit.upper_bound_witnesses ~check:ignore
     ~on_result:(fun id n->published:=(id,n)::!published) net reduction queries in
-  assert (List.rev !published=["initial",Z.one;"long",Z.one]);
-  assert (List.assoc_opt "unattained" results=None);
+  assert (List.sort compare !published=["initial",Z.one;"long",Z.one;"unattained",Z.zero]);
+  assert (List.assoc "unattained" results=(Z.zero,[]));
   let maximum,path=List.assoc "long" results in
   let marking=List.fold_left(fun marking (id,count)->
     assert (Z.equal count Z.one);
@@ -74,3 +74,33 @@ let () =
     Petri.fire (Petri.transition net id) marking)(Petri.initial net)path in
   assert (Z.equal marking.(target) maximum);
   print_endline "Targeted certificates enable witnesses beyond the general reduction pass"
+
+let () =
+  let places=Array.mapi(fun p id->Petri.{id;initial=Z.of_int(Bool.to_int(p=0))})
+    [|"choice";"left";"right";"first";"second";"unbounded"|] in
+  let transition id pre post =
+    let unit=List.map(fun p->p,Z.one) in
+    Petri.Arcs.transition id (unit pre) (unit post) in
+  let transitions=[|
+    Petri.Arcs.transition "choose_left" [0,Z.one] [1,Z.one;3,Z.of_int 2;4,Z.one];
+    transition "choose_right" [0] [2];
+    transition "grow_first" [1;2] [1;2;3];
+    transition "grow_second" [1;2] [1;2;4];
+    transition "always_grow" [] [5]|] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let reduction=Reduction.analyze net Config.defaults in
+  let certified=ref [] and excluded=ref [] in
+  let results=Explicit.upper_bound_witnesses ~check:ignore ~on_result:(fun _ _->())
+    ~on_certified:(fun bounds->certified:=bounds)
+    ~on_excluded:(fun id n->excluded:=(id,n)::!excluded) net reduction
+    ["first",["first"];"second",["second"];"unbounded",["unbounded"]] in
+  assert (!certified=[]);
+  assert (List.sort compare !excluded=["first",Z.of_int 3;"second",Z.of_int 2]);
+  let path=["choose_left",Z.one] in
+  assert (List.sort compare results=["first",(Z.of_int 2,path);"second",(Z.one,path)]);
+  assert(Explicit.direct_safety_or_quasi ~timeout:60. ~check:ignore net reduction ~one_safe:true
+    = Some(false,Some("first",["choose_left"])));
+  (match Explicit.direct_safety_or_quasi ~timeout:60. ~check:ignore net reduction ~one_safe:false with
+   | Some(false,Some(("grow_first"|"grow_second"),[]))->()
+   | _->assert false);
+  print_endline "Backward closure proves exact maxima without a structural bound"

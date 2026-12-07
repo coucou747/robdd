@@ -1,23 +1,32 @@
 open Status
 
-let compile ~check properties =
- let output=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "mcc-ltl" ".json" in
- Fun.protect ~finally:(fun()->Sys.remove output) (fun()->
-  let fd=Unix.openfile output [Unix.O_WRONLY;Unix.O_TRUNC] 0o600 in
-  let pid=Fun.protect ~finally:(fun()->Unix.close fd) (fun()->
-    Unix.create_process "python3" [|"python3";"scripts/mcc_ltl.py";properties|] Unix.stdin fd Unix.stderr) in
-  let _,status=Unix.waitpid [] pid in
-  check();
-  match status with
-  | Unix.WEXITED _ ->
-    let json=Yojson.Safe.from_file output in
-    let open Yojson.Safe.Util in
-    (match status,member "status" json with
-     | Unix.WEXITED 0,`String "SOLVED" -> json
-     | _,`String "UNSUPPORTED" -> fail Unsupported (member "message" json |> to_string)
-     | _,`String "INVALID_INPUT" -> fail Invalid_input (member "message" json |> to_string)
-     | _ -> fail Internal_error "invalid LTL compiler result")
-  | _ -> fail Internal_error "LTL compiler interrupted")
+let compile_each ~check ~before_read properties on_automaton =
+ let input=Unix.open_process_args_in "python3"
+   [|"python3";"scripts/mcc_ltl.py";properties;"--stream"|] in
+ let completed=ref false in
+ Fun.protect ~finally:(fun()->
+   if not !completed then begin
+     (try Unix.kill (Unix.process_in_pid input) Sys.sigterm with Unix.Unix_error(Unix.ESRCH,_,_)->());
+     ignore(Unix.close_process_in input)
+   end) (fun()->
+   let open Yojson.Safe.Util in
+   let rec read converter =
+     check();before_read();
+     let json=match input_line input with
+       | line->Yojson.Safe.from_string line
+       | exception End_of_file->fail Internal_error "LTL compiler interrupted" in
+     match member "status" json,member "automaton" json with
+     | `String "SOLVED",_ ->
+       let status=Unix.close_process_in input in
+       completed:=true;
+       if status<>Unix.WEXITED 0 then fail Internal_error "LTL compiler interrupted";
+       converter
+     | `String "UNSUPPORTED",_ -> fail Unsupported (member "message" json |> to_string)
+     | `String "INVALID_INPUT",_ -> fail Invalid_input (member "message" json |> to_string)
+     | `Null,`Null -> read (member "converter" json)
+     | `Null,automaton -> on_automaton automaton;read converter
+     | _ -> fail Internal_error "invalid LTL compiler result" in
+   read `Null)
 
 let rec integer = function
  | `List[`String "constant";`String value] -> Property.Constant(Z.of_string value)
@@ -64,13 +73,6 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
  let solve ~check ~progress ?profile ?population ?(memory_status=fun ()->[])
      ?(on_the_fly=false) model reached properties =
   let open Yojson.Safe.Util in
-  progress "ltl_automata";
-  let compiled=compile ~check properties in
-  let compiled=match population with
-   | None->compiled
-   | Some quotient->(match Population.map_ltl_automata quotient compiled with
-     | Some mapped->mapped
-     | None->fail Invalid_input "population quotient does not preserve LTL labels") in
   let guarded_pre=
    if (S.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
   let per_guard=guarded_pre=Some "1" and shared_guard=guarded_pre=Some "shared" in
@@ -503,17 +505,29 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      let result=probe(query_seeds query) in
      Option.iter(fun (id,_,_)->por_witnesses:=id::!por_witnesses)result;
      result in
-  let queries=member "automata" compiled |> to_list in
-  (* Probe every formula before a full fixed point can exhaust the budget. *)
-  let probes=List.map(fun query->
-    query,(if on_the_fly then probe_query query else None))queries in
-  let results=List.map(fun (query,result)->match result with
+  let probes=ref [] in
+  let converter=compile_each ~check ~before_read:(fun()->progress "ltl_automata") properties (fun query->
+    let query=match population with
+      | None->query
+      | Some quotient->
+        match Population.map_ltl_automata quotient (`Assoc["automata",`List[query]]) with
+        | Some mapped->List.hd (member "automata" mapped |> to_list)
+        | None->fail Invalid_input "population quotient does not preserve LTL labels" in
+    let proof=if on_the_fly then probe_query query else None in
+    let proof=match proof with
+      | Some ((id,verdict,_) as result)->Progress.verdict(id,verdict);Some result
+      | None->
+        let deadline=Unix.gettimeofday()+.0.5 in
+        let check_run ()=check();if Unix.gettimeofday()>=deadline then raise Por_budget in
+        (try Some(verify ~check_run query) with Por_budget->None) in
+    probes:=(query,proof)::!probes) in
+  let results=List.rev !probes |> List.map(fun (query,result)->match result with
     | Some proof->proof
-    | None->verify query)probes in
+    | None->verify query) in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
-    "required_variables",`Int (S.required_variables model);"converter",member "converter" compiled;
+    "required_variables",`Int (S.required_variables model);"converter",converter;
     "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
     "guarded_pre",`Bool(per_guard || shared_guard);
     "on_the_fly",`Bool on_the_fly;

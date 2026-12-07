@@ -276,3 +276,31 @@ let () =
    write path (pnml ~lock:"1" "");
    assert(Problem_graph.decompose_after_reduction ~check:ignore (Pnml.parse path)=None));
  print_endline "Certified dead transitions expose exact independent products"
+
+let () =
+ let open Yojson.Safe.Util in
+ let model,net_out=Filename.open_temp_file "marking-only-product" ".pnml" in
+ let properties,queries=Filename.open_temp_file "marking-only-queries" ".xml" in
+ Fun.protect ~finally:(fun()->close_out_noerr net_out;close_out_noerr queries;
+   Sys.remove model;Sys.remove properties)(fun()->
+   output_string net_out "<pnml><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>";
+   List.iter(fun (source,target)->
+     Printf.fprintf net_out "<place id='%s'><initialMarking><text>1</text></initialMarking></place><place id='%s'/><transition id='move_%s'/><arc id='pre_%s' source='%s' target='move_%s'/><arc id='post_%s' source='move_%s' target='%s'/>"
+       source target source source source source source source target)
+     ["a","b";"c","d";"e","f"];
+   output_string net_out "<transition id='loop'/>";
+   List.iter(fun place->Printf.fprintf net_out "<arc id='in_%s' source='%s' target='loop'/><arc id='out_%s' source='loop' target='%s'/>" place place place place) ["a";"c";"e"];
+   output_string net_out "</page></net></pnml>";
+   close_out net_out;
+   let net=Pnml.parse model in
+   assert(Problem_graph.decompose ~check:ignore net=None);
+   output_string queries "<property-set><property><id>cross</id><formula><exists-path><finally><integer-le><integer-constant>2</integer-constant><tokens-count><place>b</place><place>d</place></tokens-count></integer-le></finally></exists-path></formula></property></property-set>";
+   close_out queries;
+   let config={Config.defaults with exam="ReachabilityCardinality";workers=1;timeout=15.} in
+   let reduced=Solver.run_pt ~properties model config in
+   let full=Solver.run_pt ~properties model {config with requests_ast=false} in
+   assert(member "verdicts" reduced=`Assoc["cross",`Bool true]);
+   assert(member "verdicts" reduced=member "verdicts" full);
+   assert(member "request_plan" reduced |> member "components" = `Int 3);
+   assert(member "component_profiles" reduced |> to_list |> List.map(member "projected_components") = [`List[`Int 0;`Int 1]]));
+ print_endline "Marking-only reachability projects past guarded self-loops"

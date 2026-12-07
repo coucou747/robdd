@@ -44,6 +44,7 @@ val analyze :
 (** Verified bounds from nonincreasing place sums seeded at the specified
     place indices. The deadline bounds the search for additional proofs. *)
 val targeted_place_bounds :
+  ?on_group:(int array -> Z.t -> unit) ->
   check:(unit -> unit) -> deadline:float -> Petri.t -> int list -> (int * Z.t) list
 
 val guard_thresholds : Petri.t -> t -> Z.t list array
