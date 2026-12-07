@@ -172,20 +172,26 @@ let solve_independent_state_space ~check ~run_component (config:Config.t)
    let transitions=Array.map(field "transitions")local in
    let max_tokens=Array.map(field "max_token_per_marking")local in
    let max_place=Array.fold_left(fun maximum result->Z.max maximum(field "max_token_in_place" result))Z.zero local in
-   let total_states=Array.fold_left Z.mul Z.one states in
+   let component_count=Array.length states in
+   let prefixes=Array.make (component_count+1) Z.one in
+   Array.iteri(fun i count->prefixes.(i+1)<-Z.mul prefixes.(i) count)states;
+   let total_states=prefixes.(component_count) in
    (* Each arc-free transition is enabled at every global marking. *)
    let global_transitions=Array.fold_left(fun count component->
      if component=Problem_graph.global_component then count+1 else count) 0 product.certificate.transition_component in
    let global_firings=Z.mul (Z.of_int global_transitions) total_states in
-   let total_transitions=Array.fold_left(fun total i->
-     let other_states=Array.fold_left(fun product j->
-       if i=j then product else Z.mul product states.(j))Z.one(Array.init(Array.length states)Fun.id) in
-     Z.add total(Z.mul transitions.(i)other_states))global_firings(Array.init(Array.length states)Fun.id) in
+   let suffix=ref Z.one and total_transitions=ref global_firings in
+   for i=component_count-1 downto 0 do
+     (* Weight local firings by the markings before and after this component. *)
+     let weighted=Z.mul (Z.mul transitions.(i) prefixes.(i)) !suffix in
+     total_transitions:=Z.add !total_transitions weighted;
+     suffix:=Z.mul states.(i) !suffix
+   done;
    let total_max_tokens=Array.fold_left Z.add Z.zero max_tokens in
    Some(`Assoc[
      "implementation",`String "independent_components";
      "states",`String(Z.to_string total_states);
-     "transitions",`String(Z.to_string total_transitions);
+     "transitions",`String(Z.to_string !total_transitions);
      "max_token_per_marking",`String(Z.to_string total_max_tokens);
      "max_token_in_place",`String(Z.to_string max_place);
      "verdicts",`Assoc[];"reachability_complete",`Bool true;

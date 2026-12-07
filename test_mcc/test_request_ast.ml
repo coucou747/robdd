@@ -259,11 +259,20 @@ let () =
      assert(Petri.enabled transition marking);
      Petri.fire transition marking)(Petri.initial net)steps in
    assert(Petri.successors net final=[]);
-   write path (pnml ~lock:"0" "<place id='isolated'/><transition id='tau'/>");
+   write path (pnml ~lock:"0"
+     ("<place id='e'/><transition id='de'/><arc id='d-in' source='d' target='de'/>"^
+      "<arc id='e-out' source='de' target='e'/>"^
+      "<place id='isolated'><initialMarking><text>1</text></initialMarking></place>"^
+      "<transition id='loop'/><arc id='loop-in' source='isolated' target='loop'/>"^
+      "<arc id='loop-out' source='loop' target='isolated'/><transition id='tau'/>"));
    let refined=compare config state_fields in
    decomposed refined;
    assert(member "request_plan" refined |> member "components" = `Int 5);
-   assert(member "transitions" refined=`String "10");
+   let local_states=member "components" refined |> to_list
+     |> List.map(fun component->member "states" component |> to_string) in
+   assert(local_states=["2";"3";"1";"1";"1"]);
+   assert(member "states" refined=`String "6");
+   assert(member "transitions" refined=`String "22");
    write path (pnml ~lock:"1" "");
    assert(Problem_graph.decompose_after_reduction ~check:ignore (Pnml.parse path)=None));
  print_endline "Certified dead transitions expose exact independent products"
