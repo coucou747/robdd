@@ -41,6 +41,11 @@ val one_safe : t -> bool
 val analyze :
   ?check:(unit -> unit) -> ?floor_bounds:Z.t array -> Petri.t -> Config.t -> t
 
+(** Verified bounds from nonincreasing place sums seeded at the specified
+    place indices. The deadline bounds the search for additional proofs. *)
+val targeted_place_bounds :
+  check:(unit -> unit) -> deadline:float -> Petri.t -> int list -> (int * Z.t) list
+
 val guard_thresholds : Petri.t -> t -> Z.t list array
 val guard_work_limit : int
 

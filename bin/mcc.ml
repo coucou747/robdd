@@ -51,6 +51,11 @@ let child () =
 let failure status fields =
  let partial=match status with
    | Status.Timeout | Status.Out_of_memory->Progress.table_failure_fields () @ Progress.answer_snapshot ()
+   | Status.Variable_limit->
+     let marker=["variable_limit",`Bool true] in
+     (match Progress.answer_snapshot () with
+      | [] -> marker
+      | answers -> ("partial",`Bool true)::marker @ answers)
    | _->[] in
  emit(`Assoc(("status",`String(Status.to_string status))::fields @ partial));
  exit 2

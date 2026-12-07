@@ -1057,7 +1057,18 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let queries=Lazy.force bound_queries in
        let ids=List.map fst queries in
        if List.length (List.sort_uniq String.compare ids)<>List.length ids then [] else
-       Explicit.upper_bound_witnesses ~check ~on_result:publish_bound net reduction queries
+       let timeout=max 0. (config.timeout-.(Unix.gettimeofday()-.start)) in
+       let certified=ref [] in
+       let report proved=
+         progress ~details:["upper_bounds",`Assoc[
+           "queries",`Int(List.length queries);
+           "certified_bounds",`Assoc(List.map(fun (id,n)->id,`String(Z.to_string n)) !certified);
+           "proved_queries",`Int proved]]
+           "properties" (Some "upper_bound_witnesses") in
+       let witnesses=Explicit.upper_bound_witnesses ~timeout ~check ~on_result:publish_bound
+         ~on_certified:(fun bounds->certified:=bounds;report 0) net reduction queries in
+       report (List.length witnesses);
+       witnesses
      | _->[] in
    if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
      progress "properties" (Some "stable_marking_witnesses");
@@ -1151,6 +1162,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(finished-.parsed);
          "solve",`Float 0.;"properties",`Float 0.;"count_exact",`Float 0.]]))
    | _ ->
+   (* The direct proofs above need the reduction, but never allocate a ROBDD. *)
+   if Option.is_none multispace then
+     Config.check_symbolic_variables (Symbolic.required_variables plan);
    let native=backend=Config.C68mt in
    let packed,table_check,with_budget,table_details=if native then begin
      if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
@@ -1894,9 +1908,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
                  "saturation_fallback",fallback_json result.saturation_fallback]);
                "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);
                  "solve",`Float(Unix.gettimeofday()-.prepared)]]))
-           | _->
-             Config.check_symbolic_variables selected_variables;
-             solve profile ~selection ~progress:report ~population (Lazy.force global_backend) plan in
+           | _->solve profile ~selection ~progress:report ~population (Lazy.force global_backend) plan in
        let run () =
          if config.exam<>"StateSpace" || config.multispace="off" then global ()
          else if Option.is_some population || Option.is_some generic_formula then begin

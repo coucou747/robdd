@@ -3,7 +3,7 @@
 import argparse, hashlib, json, os, pathlib, resource, signal, subprocess, sys, tempfile, time, uuid
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 from mcc_data import atomic
-from mcc_reference import RESOURCE_FAILURES, compare, completed_answers, partial_answers
+from mcc_reference import allows_partial, compare, completed_answers, partial_answers
 
 def size(text):
     for suffix,mult in [('GiB',1024**3),('MiB',1024**2),('KiB',1024)]:
@@ -51,7 +51,7 @@ def run(executable,args,run_dir=None,cgroup=None):
         oom=int(events.get('oom_kill',0))>0
     stderr=(run_dir/'stderr.log').read_text(errors='replace')
     if oom or not timed_out and ('Not enough heap memory' in stderr or 'Fatal error: out of memory' in stderr): result.update(status='OUT_OF_MEMORY')
-    if result.get('status') in RESOURCE_FAILURES:
+    if allows_partial(result):
         partial=partial_answers(checkpoint,config['exam']) or completed_answers(result,config['exam'])
         result.pop('result',None)
         result.pop('partial',None)

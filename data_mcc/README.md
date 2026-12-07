@@ -55,13 +55,13 @@ flowchart TD
   J --> K{"StateSpace et plan à deux modes retenu ?"}
   K -->|oui| L["Multispace avec encodages locaux"]
   L -->|résolution locale terminée| ML["Résultat multispace"]
-  L -->|domaine local dépassé ou mémoire épuisée| M{"Plan global de plus de 10 000 variables ?"}
-  K -->|non| M
+  K -->|non| P{"Preuve ou témoin sans ROBDD ?"}
+  L -->|domaine local dépassé ou mémoire épuisée| P
+  P -->|oui| I
+  P -->|non| M{"Plan global de plus de 10 000 variables ?"}
   M -->|oui| N["Limite du plan global, statut UNSUPPORTED"]
   M -->|non| O["C68MT jusqu’à 256 variables, Table au-delà"]
-  O --> P{"Preuve ou témoin avant compilation ?"}
-  P -->|oui| I
-  P -->|non| Q["Compilation ROBDD et relations paresseuses"]
+  O --> Q["Compilation ROBDD et relations paresseuses"]
   Q -->|LTL sur domaine entièrement certifié| R["Produit de Büchi à la volée"]
   Q -->|Reachability ou CTL ciblé sur domaine certifié| S["Sondes de témoins et points fixes arrière"]
   Q -->|autres cas| T["Exploration avant, propriétés ou comptages"]
@@ -132,7 +132,9 @@ dernière utilisation. Les relations paresseuses sont construites à leur
 première utilisation. Le checkpoint de début de résolution expose leurs
 plans dans `assignment_fusion.plans` quand ils sont disponibles.
 
-La limite de 10 000 variables s’applique au plan symbolique global P/T.
+La limite de 10 000 variables est contrôlée avant la compilation du
+ROBDD global P/T, après les preuves et témoins qui utilisent seulement
+le réseau et sa réduction.
 Si `multispace` est retenu, le moteur choisit le backend selon le budget
 du plan local. Les tentatives sur un quotient de population exigent des
 échanges vérifiés et la préservation des propriétés utilisées. Après un
@@ -216,8 +218,9 @@ une réponse fausse. Une réponse manquante vaut zéro. Sans référence, les
 points affichés supposent que toutes les réponses calculées sont justes.
 
 Le solveur publie les réponses définitives au fil du calcul dans
-`partial-result.json`. Le collecteur récupère ce fichier après un timeout
-ou un arrêt mémoire, vérifie les empreintes des entrées et compare les
+`partial-result.json`. Le collecteur récupère ce fichier après un timeout,
+un arrêt mémoire ou un rejet dû à la limite du nombre de variables.
+Il vérifie les empreintes des entrées et compare les
 réponses présentes aux références. Les réponses déjà établies alimentent
 les compteurs même si le calcul global est interrompu. Le
 statut d’origine reste disponible dans `solver_status` en cas de
@@ -1044,6 +1047,25 @@ concorde avec le produit indépendant de 60 composants de 132 états.
 [Essai avec simplification](runs/bart-certified-sums-240s-v1/summary.json) · [Témoin à 240 s](runs/bart-component-closure-240s-v1/summary.json)
 
 ### Maximum symbolique pour UpperBounds
+
+Pour une requête sur une seule place, le solveur réutilise la borne
+certifiée par les réductions générales quand elle existe. Sinon, il
+cherche une somme non croissante contenant la place demandée et dont
+la valeur initiale vaut zéro ou un. Il construit le groupe à partir de
+cette place et vérifie que chaque tir préserve ou diminue la somme.
+Le plafond de 64 places de la recherche générale ne s’applique pas à
+cette recherche ciblée.
+
+Une fois la borne certifiée, le solveur essaie de l’atteindre avant de
+compiler le ROBDD. Il part de la
+quantité demandée, remonte les transitions productrices et calcule les
+prérequis nécessaires pour tirer. Une recherche bornée privilégie les
+prérequis les plus proches du marquage initial. Le solveur rejoue tout
+chemin trouvé sur le réseau d’origine et publie le maximum si le chemin
+atteint la borne. Les requêtes encore ouvertes suivent le calcul
+symbolique habituel. Le suivi `upper_bounds` renseigne les bornes
+certifiées dans `certified_bounds` et le nombre de maxima prouvés dans
+`proved_queries`.
 
 Le moteur compile chaque somme avec le même traitement des constantes
 et des groupes exclusifs que pour les comparaisons linéaires. Il utilise

@@ -96,14 +96,105 @@ let find_deadlock ~check ~samples ~steps (net:Petri.t) =
       Status.fail Internal_error "concrete deadlock witness has an enabled transition";
     List.map(fun event->events.(event).id)path,List.rev markings)
 
-let upper_bound_witnesses ~check ~on_result net reduction queries =
+type bound_goal = {
+  demand : Petri.Arcs.arcs;
+  path : int list;
+  missing : Z.t;
+  depth : int;
+  order : int;
+}
+
+module Bound_goals = Pqueue.MakeMin(struct
+  type t = bound_goal
+  let compare a b =
+    let score=Z.compare a.missing b.missing in
+    if score<>0 then score else
+    let depth=Int.compare a.depth b.depth in
+    if depth<>0 then depth else Int.compare a.order b.order
+end)
+
+(* A predecessor must enable the firing and have enough tokens for the
+   successor to cover the demand. Both constraints are componentwise. *)
+let bound_predecessor (tr:Petri.transition) demand =
+  let shifted=Petri.Arcs.normalize
+    (List.rev_append (List.map(fun (place,delta)->place,Z.neg delta)tr.delta) demand) in
+  let rec require guard needed = match guard,needed with
+    | [],rest -> List.filter(fun (_,tokens)->Z.sign tokens>0)rest
+    | rest,[] -> rest
+    | (p,w)::gs,(q,n)::ns when p=q -> (p,Z.max w n)::require gs ns
+    | (p,w)::gs,(q,_)::_ when p<q -> (p,w)::require gs needed
+    | _,(q,n)::ns ->
+      if Z.sign n>0 then (q,n)::require guard ns else require guard ns in
+  require tr.pre shifted
+
+let focused_bound_witness ~check ~deadline (net:Petri.t) ~producers ~initial
+    ~certified ~bounds place bound =
+  let goals=Bound_goals.create () and seen=Hashtbl.create 128 in
+  let scanned=ref 0 and stored_terms=ref 0 in
+  let event_stamp=Array.make (Array.length net.transitions) 0 in
+  let exception Exhausted in
+  let exception Witness of int list in
+  let check_search () =
+    check();
+    if Unix.gettimeofday()>=deadline then raise Exhausted in
+  let push demand path depth =
+    if List.exists(fun (place,tokens)->certified.(place) && Z.gt tokens bounds.(place))demand
+       || Hashtbl.mem seen demand then ()
+    else begin
+      let missing=List.fold_left(fun total (place,tokens)->
+        Z.add total (Z.max Z.zero (Z.sub tokens initial.(place))))Z.zero demand in
+      if Z.equal missing Z.zero then raise(Witness path);
+      let order=Hashtbl.length seen in
+      stored_terms:= !stored_terms+List.length demand;
+      if order>=16384 || !stored_terms>262144 then raise Exhausted;
+      Hashtbl.add seen demand ();
+      Bound_goals.add goals {demand;path;missing;depth;order}
+    end in
+  let rec search () =
+    check_search();
+    match Bound_goals.pop_min goals with
+    | None -> None
+    | Some goal ->
+      (* Only consider firings that can supply a token currently demanded.
+         The index is reused across queries and avoids scanning the net
+         at every search node. *)
+      List.iter(fun (place,_)->List.iter(fun event->
+        check_search();
+        if event_stamp.(event)<>goal.order+1 then begin
+          event_stamp.(event)<-goal.order+1;
+          incr scanned;
+          if !scanned>262144 then raise Exhausted;
+          let demand=bound_predecessor net.transitions.(event) goal.demand in
+          push demand (event::goal.path) (goal.depth+1)
+        end)producers.(place))goal.demand;
+      search () in
+  try push [place,bound] [] 0;search () with
+  | Exhausted -> None
+  | Witness path -> Some path
+
+let upper_bound_witnesses ?(timeout=Config.defaults.timeout) ?(on_certified=ignore)
+    ~check ~on_result net reduction queries =
   let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
+  let queries=List.map(fun (id,places)->
+    check();id,List.map(Petri.place_index net)places)queries in
+  let budget=Planner_budget.create ~timeout in
+  let deadline=budget.started+.Planner_budget.limit budget in
+  let targets=List.filter_map(function
+    | _,[place] when not certified.(place) -> Some place
+    | _ -> None)queries in
+  let additional=Reduction.targeted_place_bounds ~check
+    ~deadline:(budget.started+.budget.seconds/.2.) net targets in
+  let certified,bounds=match additional with
+    | []->certified,bounds
+    | _->
+      let certified=Array.copy certified and bounds=Array.copy bounds in
+      List.iter(fun (place,bound)->certified.(place)<-true;bounds.(place)<-bound)additional;
+      certified,bounds in
   let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in
   let pending=List.filter_map(fun (id,places)->
-    check();
-    let places=List.map(Petri.place_index net)places in
     if List.for_all(fun place->certified.(place))places
     then Some(id,places,total bounds places) else None)queries |> ref in
+  on_certified (List.map(fun (id,_,bound)->id,bound) !pending);
   let proved=ref [] in
   let observe marking path=
     pending:=List.filter(fun (id,places,bound)->
@@ -138,6 +229,45 @@ let upper_bound_witnesses ~check ~on_result net reduction queries =
           if Z.gt repetitions Z.one then fire Z.one
         end) net.transitions
     done
+  end;
+  let singles=List.filter_map(function id,[place],bound->Some(id,place,bound) | _->None) !pending in
+  if singles<>[] then begin
+    let producers=Array.make (Array.length initial) [] in
+    let disabled=Reduction.disabled_transitions reduction in
+    (try
+       for i=Array.length net.transitions-1 downto 0 do
+         check();Planner_budget.check budget;
+         if not disabled.(i) then
+           List.iter(fun (place,delta)->
+             if Z.sign delta>0 then producers.(place)<-i::producers.(place))net.transitions.(i).delta
+       done;
+       let rec visit remaining = function
+         | [] -> ()
+         | (id,place,bound)::rest ->
+           check();
+           let now=Unix.gettimeofday() in
+           if now<deadline then begin
+             if not(List.mem_assoc id !proved) then begin
+               let share=now+.(deadline-.now)/.float_of_int remaining in
+               Option.iter(fun path->
+                 let marking=Array.copy initial in
+                 let firings=List.fold_left(fun firings event->
+                   check();
+                   let tr=net.transitions.(event) in
+                   if not(Petri.enabled tr marking) then
+                     Status.fail Internal_error "upper-bound witness contains a disabled firing";
+                   List.iter(fun (p,delta)->marking.(p)<-Z.add marking.(p) delta)tr.delta;
+                   (tr.id,Z.one)::firings)[]path in
+                 if not(Z.equal marking.(place) bound) then
+                   Status.fail Internal_error "upper-bound witness does not attain the certified bound";
+                 observe marking firings)
+                 (focused_bound_witness ~check ~deadline:share net ~producers
+                    ~initial ~certified ~bounds place bound)
+             end;
+             visit (remaining-1) rest
+           end in
+       visit (List.length singles) singles
+     with Planner_budget.Exhausted -> ())
   end;
   !proved
 

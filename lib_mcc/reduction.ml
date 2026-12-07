@@ -55,6 +55,44 @@ let place_effects net =
 
 module Transitions = Set.Make(Int)
 
+let nonincreasing_unit_group ~spend ~eligible ~initial ~effects
+    ~max_places ~reverse_ties negative seed =
+ let members=Hashtbl.create 16 and delta=Hashtbl.create 16 in
+ let positive=ref Transitions.empty and total=ref Z.zero and ids=ref [] in
+ let current t=Option.value ~default:Z.zero (Hashtbl.find_opt delta t) in
+ let insert place =
+   Hashtbl.add members place ();
+   ids:=place::!ids;
+   total:=Z.add !total initial.(place);
+   List.iter(fun (t,d)->
+     spend();
+     let next=Z.add (current t) d in
+     Hashtbl.replace delta t next;
+     positive:=(if Z.sign next>0 then Transitions.add else Transitions.remove)t !positive
+   )effects.(place) in
+ let score place=List.fold_left(fun score (t,d)->
+   spend();
+   let before=current t in
+   Z.add score (Z.sub (Z.max Z.zero (Z.add before d)) (Z.max Z.zero before))
+ )Z.zero effects.(place) in
+ let rec close ()=match Transitions.min_elt_opt !positive with
+   | None->Some !ids,false
+   | Some t when Hashtbl.length members<max_places->
+     let best=List.fold_left(fun best place->
+       spend();
+       if Hashtbl.mem members place || not(eligible place)
+          || Z.gt (Z.add !total initial.(place)) Z.one then best
+       else
+         let cost=score place in
+         match best with
+         | Some (other,previous) when Z.lt other cost ||
+             (Z.equal other cost && (if reverse_ties then previous>=place else previous<=place))->best
+         | _->Some(cost,place)
+     )None negative.(t) in
+     (match best with None->None,false | Some(_,place)->insert place;close())
+   | Some _->None,true in
+ insert seed;close()
+
 let discover_exclusive ~check ~add ~covered ~eligible ~initial ~effects negative =
  let n=Array.length effects in
  let arcs=Array.fold_left(fun total place->total + List.length place)0 effects in
@@ -65,51 +103,72 @@ let discover_exclusive ~check ~add ~covered ~eligible ~initial ~effects negative
    if !remaining=0 then raise Work_limit;
    decr remaining;
    if !remaining land 4095=0 then check() in
- let search seed =
-   incr searched;spend();check();
-   let members=Hashtbl.create 16 and delta=Hashtbl.create 16 in
-   let positive=ref Transitions.empty and total=ref Z.zero and ids=ref [] in
-   let current t=Option.value ~default:Z.zero (Hashtbl.find_opt delta t) in
-   let insert place =
-     Hashtbl.add members place ();
-     ids:=place::!ids;
-     total:=Z.add !total initial.(place);
-     List.iter(fun (t,d)->
-       spend();
-       let next=Z.add (current t) d in
-       Hashtbl.replace delta t next;
-       positive:=(if Z.sign next>0 then Transitions.add else Transitions.remove)t !positive
-     )effects.(place) in
-   let score place=List.fold_left(fun score (t,d)->
-     spend();
-     let before=current t in
-     Z.add score (Z.sub (Z.max Z.zero (Z.add before d)) (Z.max Z.zero before))
-   )Z.zero effects.(place) in
-   let rec close ()=match Transitions.min_elt_opt !positive with
-     | None->add !ids
-     | Some t when Hashtbl.length members<64->
-       let best=List.fold_left(fun best place->
-         spend();
-         if Hashtbl.mem members place || not(eligible place)
-            || Z.gt (Z.add !total initial.(place)) Z.one then best
-         else
-           let candidate=score place,place in
-           match best with Some other when other<=candidate->best | _->Some candidate
-       )None negative.(t) in
-       Option.iter(fun (_,place)->insert place;close())best
-     | Some _->truncated:=true in
-   insert seed;close() in
  (* Start at marked places, then use PNML order for the remaining candidates. *)
  (try
     List.iter(fun marked->
       for place=0 to n-1 do
         if not covered.(place) && eligible place
            && (if marked then Z.equal initial.(place) Z.one else Z.equal initial.(place) Z.zero)
-        then search place
+        then begin
+          incr searched;spend();check();
+          let group,limited=nonincreasing_unit_group ~spend ~eligible ~initial ~effects
+            ~max_places:64 ~reverse_ties:false negative place in
+          if limited then truncated:=true;
+          Option.iter add group
+        end
       done
     )[true;false]
   with Work_limit->truncated:=true);
  !searched,!truncated
+
+let negative_effects ~check net =
+ Array.map(fun (tr:Petri.transition)->
+   check();List.filter_map(fun (place,delta)->if Z.sign delta<0 then Some place else None)tr.delta
+ ) net.Petri.transitions
+
+let targeted_place_bounds ~check ~deadline net targets =
+ if targets=[] || Unix.gettimeofday()>=deadline then [] else
+ let initial=Petri.initial net and effects=place_effects net in
+ let negative=negative_effects ~check net in
+ let known=Hashtbl.create (List.length targets) in
+ let targets=List.sort_uniq Int.compare targets in
+ let rec visit remaining = function
+   | []->()
+   | place::tail->
+     check();
+     let now=Unix.gettimeofday() in
+     if now<deadline then begin
+       if Z.leq initial.(place) Z.one && not(Hashtbl.mem known place) then begin
+         let limit=now+.(deadline-.now)/.float_of_int remaining in
+         let exception Work_limit in
+         let work=ref 0 in
+         let spend () =
+           incr work;
+           if !work land 1023=0 then begin
+             check();
+             if Unix.gettimeofday()>=limit then raise Work_limit
+           end in
+         let search reverse_ties =
+           fst(nonincreasing_unit_group ~spend ~eligible:(fun _->true) ~initial ~effects
+             ~max_places:(Array.length initial) ~reverse_ties negative place) in
+         let group=try match search false with
+           | Some _ as group->group
+           | None->search true
+           with Work_limit->None in
+         (* Validate the whole group against real transition effects before
+            treating its initial token total as a bound for any member. *)
+         Option.iter(fun members->
+           let members=Array.of_list members in
+           if fst(prove effects members) then begin
+             let bound=sum members (Array.get initial) in
+             Array.iter(fun p->Hashtbl.replace known p
+               (match Hashtbl.find_opt known p with None->bound | Some old->Z.min old bound))members
+           end)group
+       end;
+       visit (remaining-1) tail
+     end in
+ visit (List.length targets) targets;
+ List.filter_map(fun place->Option.map(fun bound->place,bound)(Hashtbl.find_opt known place))targets
 
 let one_safe reduction =
  Array.for_all2(fun bound certified->certified && Z.leq bound Z.one)
@@ -135,9 +194,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    | None->if config.Config.bounds="uniform" then config.bound else Z.max floor_bounds.(i) net.places.(i).initial
    | Some v->if config.bounds="uniform" then Z.min config.bound v else v) in
  let effects=place_effects net in
- let negative=Array.map(fun (tr:Petri.transition)->
-   check(); List.fold_left(fun places (i,d)->if Z.sign d<0 then i::places else places)[]tr.delta
- )net.transitions in
+ let negative=negative_effects ~check net in
  let candidates=ref [] and certificates=ref 0 in
  let covered=Array.make n false and initial=Petri.initial net in
  let invariant_limits=Array.copy constants in

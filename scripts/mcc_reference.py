@@ -12,6 +12,12 @@ GLOBAL_EXAMS = {'ReachabilityDeadlock', 'QuasiLiveness', 'StableMarking', 'Liven
 RESOURCE_FAILURES = {'TIMEOUT', 'OUT_OF_MEMORY'}
 
 
+def allows_partial(result, status=None):
+    status = result.get('status') if status is None else status
+    return status in RESOURCE_FAILURES or (
+        status == 'UNSUPPORTED' and result.get('variable_limit') is True)
+
+
 def reference_index(registry):
     matches = defaultdict(list)
     if registry.exists():
@@ -35,7 +41,7 @@ def fields(values):
 
 def check_references(result, references):
     status = result.get('status')
-    if status != 'SOLVED' and not (status in RESOURCE_FAILURES and result.get('partial')):
+    if status != 'SOLVED' and not (allows_partial(result) and result.get('partial')):
         return
     matches = references.get(fingerprint(result), ())
     actual = dict(fields(result.get('result') or {}))
@@ -144,7 +150,7 @@ class Scorecard:
             status = result.get('solver_status')
         authenticated = case.get('model_sha256') and fingerprint(result) == (
             case['model_sha256'], case.get('properties_sha256'), exam)
-        usable = status == 'SOLVED' or (status in RESOURCE_FAILURES and result.get('partial'))
+        usable = status == 'SOLVED' or (allows_partial(result, status) and result.get('partial'))
         actual = dict(fields(result.get('result') or {})) if authenticated and usable else {}
         correct = sum(path in actual and type(actual[path]) is type(value) and actual[path] == value
                       for path, value in expected.items())

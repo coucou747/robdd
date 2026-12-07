@@ -120,6 +120,33 @@ class BenchTests(unittest.TestCase):
         self.assertEqual(result['table_stats'], stats)
         self.assertEqual(result['symbolic_rounds'], 3)
 
+    def test_partial_upper_bounds_survive_variable_limit(self):
+        case = dict(instance='A', exam='UpperBounds', model_sha256='model',
+                    properties_sha256='formulas', properties='bounds.xml')
+        (self.state / 'bounds.xml').write_text(
+            '<property-set><property><id>proved</id></property>'
+            '<property><id>open</id></property></property-set>')
+        refs = dict(references=[dict(case, source={},
+                                    result={'verdicts': {'proved': '2', 'open': '3'}})])
+        (self.state / 'references.json').write_text(json.dumps(refs))
+        checkpoint = self.state / 'partial-result.json'
+        answers = dict(model_sha256='model', properties_sha256='formulas',
+                       config={'exam': 'UpperBounds'}, result={'verdicts': {'proved': '2'}})
+        checkpoint.write_text(json.dumps(answers))
+        output, stderr = self.state / 'stdout.log', self.state / 'stderr.log'
+        stderr.write_text('')
+        with patch('mcc_bench_worker.DATA', self.state):
+            output.write_text(json.dumps({'status': 'UNSUPPORTED', 'variable_limit': True}))
+            result = collect_solver(output, stderr, 2, {}, False, case)
+            self.assertEqual(result['status'], 'UNSUPPORTED')
+            self.assertTrue(result['partial'])
+            self.assertEqual(result['result']['verdicts'], {'proved': '2'})
+            self.assertEqual(result['reference_compared_values'], 1)
+            score, _ = Scorecard([case], self.state).score('A', 'UpperBounds', result)
+            self.assertEqual((score['correct'], score['missed']), (1, 1))
+            output.write_text(json.dumps({'status': 'UNSUPPORTED'}))
+            self.assertNotIn('result', collect_solver(output, stderr, 2, {}, False, case))
+
     def test_provisional_score_counts_latest_verified_answers(self):
         state_case = dict(instance='A', exam='StateSpace', model_sha256='a', properties_sha256=None)
         ltl_case = dict(instance='B', exam='LTLFireability', model_sha256='b',

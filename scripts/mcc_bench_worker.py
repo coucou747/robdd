@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from mcc_data import atomic, sha
-from mcc_reference import RESOURCE_FAILURES, compare, completed_answers, fingerprint, partial_answers
+from mcc_reference import allows_partial, compare, completed_answers, fingerprint, partial_answers
 from mcc_sweep import configure_group, remove_group
 
 
@@ -176,7 +176,7 @@ def collect_solver(output, stderr, returncode, memory_events, deadline_reached, 
             raise ValueError('missing solver status')
     except (ValueError, RecursionError) as error:
         return {'status': 'INTERNAL_ERROR', 'message': f'Invalid solver output: {error}'}
-    if value['status'] in RESOURCE_FAILURES:
+    if allows_partial(value):
         return interrupted(value['status'], value.get('message', value['status']), value)
     if value['status'] == 'SOLVED':
         if returncode != 0:
