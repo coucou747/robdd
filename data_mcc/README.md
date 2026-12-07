@@ -1,120 +1,143 @@
 # MCC : état, résultats et prochaines étapes
 
-## Chemin d’optimisation du solveur
+[Chemins du solveur](#chemins-dexécution-du-solveur) · [Service mcc-bench](#service-mcc-bench) · [Choix du profil](#quel-profil-lancer-) · [Caches Table](#caches-et-pression-mémoire-de-table) · [Procédures actuelles](#procédures-actuelles)
+
+## Chemins d’exécution du solveur
+
+### Entrée P/T ou colorée
 
 ```mermaid
 flowchart TD
-  A["PNML/XML<br/>modèle + examen + propriétés"] --> B{"Type du réseau ?"}
-
-  B -->|P/T| C{"Auto + paire colorée certifiée<br/>+ examen de franchissabilité ?"}
-  C -->|oui| D["Modèle coloré associé<br/>+ propriétés colorées"]
-  D --> E["Projection des couleurs<br/>et symétries certifiées"]
-  E --> F["Exploration colorée explicite<br/>et évaluation des propriétés"]
-  C -->|non| G["Parseur PNML en flux<br/>→ Petri.t + IR de dépendances"]
-  G --> H{"Preuve directe<br/>applicable ?"}
-  H -->|oui| I["Verdict ou comptage direct<br/>OneSafe, graphe marqué, anneau"]
-  H -->|non| J["Réductions structurelles certifiées<br/>→ Reduction.t + reconstruction"]
-  J --> K["Ordre et encodage<br/>NUPN, binaire ou one-hot"]
-  K --> L{"Symétrie exploitable<br/>et propriétés préservées ?"}
-  L -->|oui| M["Quotient de population<br/>après validation exacte"]
-  L -->|non ou inapplicable| N["Réseau réduit"]
-  M --> O["Layout et IR de dépendances<br/>supports de places et transitions"]
-  N --> O
-  O --> P["Planificateur symbolique<br/>familles de transitions factorisées,<br/>partitions et quantification anticipée"]
-  P --> Q{"Plus de 10 000 variables ?"}
-  Q -->|oui| R["Arrêt contrôlé<br/>too many variables"]
-  Q -->|non| S["Choix du backend<br/>C68MT ≤ 256 variables, sinon Table"]
-  S --> T["Compilation paresseuse des domaines,<br/>gardes et relations ROBDD"]
-  T --> U{"Examen de propriétés<br/>et bornes certifiées ?"}
-  U -->|EF sur prédicat d’état| V["Sondes POR par ensembles amples<br/>puis COI/CEGAR arrière sur transitions"]
-  V -->|témoin trouvé| Z["Verdict positif exact<br/>chemin composé de tirs originaux"]
-  V -->|cône fermé| Y["Verdict exact après point fixe arrière"]
-  U -->|4 examens ciblés,<br/>autre formule| W["Points fixes arrière sur le domaine valide<br/>sans fermeture avant préalable"]
-  W --> Y
-  U -->|StateSpace, deadlock, LTL,<br/>bornes incertaines ou diagnostics| X["µ Reach avant : BFS, chaining,<br/>fermeture par groupes/composantes"]
-  X --> AA["Comptage exact, propriétés CTL<br/>ou produit de Büchi LTL"]
-
-  B -->|coloré| Cc{"Solveur coloré<br/>compatible avec l’examen ?"}
-  Cc -->|projection certifiée| E
-  Cc -->|sinon| Wc{"Un solveur coloré direct<br/>reconnaît-il le cas ?"}
-  Wc -->|oui| Xc["Calcul coloré direct"]
-  Wc -->|non| Vc["Conversion vérifiée en P/T<br/>puis chemin P/T"]
-  Vc --> G
+  A["Modèle PNML, examen et propriétés éventuelles"] --> B{"Liveness coloré avec symétrie certifiée ?"}
+  B -->|oui| C["Solveur coloré par quotient de couleurs"]
+  B -->|sinon| D["Tentative P/T"]
+  D -->|réseau P/T| E["Chemin P/T ci-dessous"]
+  E -->|"Limite de variables et paire colorée admissible"| H["Projection colorée certifiée par emplacements"]
+  D -->|réseau coloré| F{"OneSafe réfuté par le marquage initial ?"}
+  F -->|oui| G["Contre-exemple immédiat"]
+  F -->|sinon| I{"Projection par emplacements disponible pour l’examen ?"}
+  I -->|oui| H
+  I -->|sinon| J{"Stratégie colorée directe disponible ?"}
+  J -->|StableMarking| K["Preuve par conservation du total d’une place"]
+  J -->|StateSpace fonctionnel reconnu comme anneau| L["Fermeture symbolique avec Table"]
+  J -->|autre StateSpace fonctionnel ou compacté| M["Exploration explicite colorée"]
+  J -->|sinon| N["Conversion et remappage des propriétés"]
+  N --> E
 ```
 
-Les réductions ne s’appliquent que si leurs preuves ou leurs conditions
-structurelles sont satisfaites : invariants et bornes certifiées, reconstruction
-affine de places, élimination de places constantes et de transitions mortes ou
-dupliquées ; ordres de layout (`FORCE`, interaction, `leaf-6`/hybride) ; bornes
-de franchissement répétitif, gardes affines et fermeture par composantes lorsque
-le modèle s’y prête. Après compilation, les transitions aux affectations
-identiques peuvent être fusionnées ; les relations peuvent être regroupées par
-écritures, support, composantes ou masques NUPN lorsque le profil le permet. La
-détection de symétries ne suffit pas à quotienter le réseau : les échanges
-doivent être vérifiés exactement et les propriétés de franchissabilité doivent
-être invariantes par orbite. Le profil NUPN n’est proposé automatiquement que
-pour `StateSpace`, avec borne 1 et unités NUPN certifiées.
+Les chemins colorés automatiques demandent des bornes certifiées et
+des diagnostics désactivés. Le repli depuis un P/T vers son modèle
+coloré associé concerne `ReachabilityCardinality`,
+`ReachabilityFireability`, `CTLCardinality` et `CTLFireability`.
+Il exige un fichier de propriétés colorées associé et une projection
+certifiée. Si la projection échoue, l’erreur de limite du solveur P/T
+est conservée. Le solveur coloré symbolique reconnaît les anneaux
+fonctionnels pris en charge et utilise directement Table. Il publie
+les états et les blocages. Le résultat MCC `StateSpace` attend aussi
+les trois mesures de transitions et de maxima.
+[Point d’entrée](../lib_mcc/solver.ml) · [Sélection colorée](../lib_mcc/colored_input.ml) · [Solveur coloré symbolique](../lib_mcc/colored_functional_symbolic.ml)
 
-Dans la branche ROBDD, le layout attribue les variables aux marquages courant et
-suivant. L’IR de dépendances décrit, pour chaque transition, ses places lues,
-écrites et nécessaires aux gardes et aux contrôles de débordement. Le
-planificateur regroupe les transitions compatibles, ordonne les facteurs selon
-leurs supports et quantifie les variables dès leur dernière utilisation. Les
-relations restent paresseuses jusqu’à leur première image ou préimage.
+### Chemin P/T
 
-Pour `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality` et
-`CTLFireability`, le moteur peut éviter le calcul préalable de `Reach` quand les
-bornes de toutes les places sont certifiées. Il évalue alors les points fixes
-sur le domaine valide complet ; comme l’ensemble atteignable est fermé par
-successeurs et contient le marquage initial, les verdicts à l’initial sont
-préservés. Pour un `EF` dont la cible est un prédicat d’état, il essaie d’abord
-des ensembles amples de transitions concrètes, puis un cône d’influence arrière
-(COI). Le CEGAR élargit ce cône si la première recherche ne trouve pas de
-témoin. Un positif provient toujours de transitions originales ; un négatif
-n’est rendu qu’après fermeture du cône. Si les bornes ne sont pas certifiées,
-ou si l’examen demande l’espace complet, le moteur conserve l’exploration avant
-habituelle (BFS frontière, chaining ou fermeture par groupes/composantes).
+```mermaid
+flowchart TD
+  A["Lecture PNML P/T"] --> B{"Sortie anticipée applicable ?"}
+  B -->|oui| C["Témoin StableMarking ou résultat par orbites pour deadlock"]
+  B -->|sinon| D{"Produit de composantes indépendant<br/>certifié et applicable à l’examen ?"}
+  D -->|oui| DP["Résoudre chaque sous-problème sur son réseau P/T"]
+  DP -->|tous les sous-calculs aboutissent| E["Combiner les résultats, independent_components"]
+  D -->|non| F{"Stratégie explicite manuelle ?"}
+  DP -->|résolution locale impossible| F
+  F -->|oui| G["Exploration explicite pour StateSpace ou deadlock"]
+  F -->|non| H["Sélection du profil et préparation symbolique"]
+  H -->|certificat structurel ou comptage direct| I["Résultat sans compilation ROBDD"]
+  H -->|plan symbolique| J["Réductions, layout et éventuel quotient de population certifié"]
+  J --> K{"StateSpace et plan à deux modes retenu ?"}
+  K -->|oui| L["Multispace avec encodages locaux"]
+  L -->|résolution locale terminée| ML["Résultat multispace"]
+  L -->|domaine local dépassé ou mémoire épuisée| M{"Plan global de plus de 10 000 variables ?"}
+  K -->|non| M
+  M -->|oui| N["Limite du plan global, statut UNSUPPORTED"]
+  M -->|non| O["C68MT jusqu’à 256 variables, Table au-delà"]
+  O --> P{"Preuve ou témoin avant compilation ?"}
+  P -->|oui| I
+  P -->|non| Q["Compilation ROBDD et relations paresseuses"]
+  Q -->|LTL sur domaine entièrement certifié| R["Produit de Büchi à la volée"]
+  Q -->|Reachability ou CTL ciblé sur domaine certifié| S["Sondes de témoins et points fixes arrière"]
+  Q -->|autres cas| T["Exploration avant, propriétés ou comptages"]
+  T -->|débordement de borne| H
+```
 
-Le POR actuel est une sonde conservatrice de recherche de témoins pour ce
-fragment `EF`. Il ne réduit pas le graphe utilisé pour `StateSpace`, les
-deadlocks, CTL général ou LTL ; ces cas gardent leurs conditions sémantiques
-propres. `StateSpace` compte exactement après convergence avant. C68MT est
-choisi jusqu’à 256 variables requises, puis Table au-delà. Les certificats
-directs et la projection colorée explorée explicitement sont des sorties
-anticipées : ils évitent de construire des ROBDD.
+#### Quand le solveur découpe le réseau en sous-problèmes
 
-Les détails du plan de relations figurent dans `assignment_fusion.plans` :
-expression symbolique, supports des facteurs, ordre de jointure, variables
-quantifiées tôt et clé de plan liée à la version des dépendances. Les preuves
-de propriétés ajoutent la stratégie choisie ; une sonde POR positive indique le
-nombre d’ensembles essayés et la taille de l’ensemble retenu, tandis que le COI
-rapporte le nombre de couches, places et transitions retenues ainsi que la
-fermeture du cône.
-Le CEGAR actuel affine en deux étapes (cône direct, puis fermeture complète) ;
-les transitions omises par un cône fermé ne changent aucune place observée ou
-nécessaire à l’activation d’un tir conservé. Il ne prétend pas effectuer un
-raffinement général de prédicats.
+**Le découpage est tenté après la lecture du PNML P/T et les sorties
+anticipées, avant le choix du profil global, des réductions et du backend
+ROBDD.** Avec `requests-ast=true` (par défaut), le solveur prépare le
+DAG des questions de l’examen et cherche au moins deux composantes
+indépendantes dans le réseau P/T d’origine. Il vérifie que chaque
+transition possédant des arcs lit et écrit dans une seule composante.
+Le certificat marque les transitions sans place comme des tirs globaux
+sans effet. Les sous-réseaux utilisés pour les comptages locaux
+contiennent seulement les transitions affectées à une composante.
+Chaque transition sans arcs ajoute un tir par marquage global au total
+`StateSpace`.
 
-### DAG de requêtes MCC et produits indépendants
+| Examen | Condition et combinaison des résultats |
+|---|---|
+| `StateSpace` | Le découpage est tenté lorsque `strategy` diffère de `explicit` et que `multispace` diffère de `force`. Les comptes d’états sont multipliés. Les tirs locaux sont pondérés par les comptes d’états des autres composantes, puis additionnés. Les maxima de jetons par marquage sont additionnés, et le maximum par place est le plus grand des maxima locaux. |
+| `UpperBounds` | Pour chaque somme de places, le solveur additionne les maxima calculés dans les composantes concernées. |
+| `ReachabilityCardinality`, `ReachabilityFireability`, `CTLCardinality`, `CTLFireability` | Toutes les formules de l’examen doivent pouvoir être ramenées à des sous-requêtes `EF` ou `AG` locales. Le solveur combine leurs verdicts selon la formule d’origine. |
 
-Avec `requests-ast=true` (valeur par défaut), le solveur construit avant la
-compilation un DAG hash-consé des questions de l’examen, simplifie les
-agrégations arithmétiques et booléennes, puis enregistre le plan dans
-`request_plan` de l’historique. `--requests-ast false` désactive cette voie.
-Le planificateur garde une exécution séquentielle sous le délai et la mémoire
-communs de l’essai.
+Les diagnostics désactivent cette exécution par composantes. Les
+sous-problèmes sont résolus séquentiellement, avec le budget commun de
+l’essai. Par exemple, deux composantes indépendantes de 2 et 3 marquages
+donnent 6 marquages au total. Le solveur peut calculer ce produit à
+partir des deux explorations locales, sans construire le ROBDD des six
+combinaisons. Si le découpage ou un sous-calcul échoue, l’examen reprend
+sur le réseau entier.
 
-Une partition des places est certifiée sur les arcs effectifs du réseau P/T.
-Les transitions ne peuvent lire ou écrire qu’à l’intérieur d’une composante ;
-les transitions sans place sont conservées comme tirs globaux sans effet.
-Pour plusieurs composantes certifiées, `StateSpace` multiplie les comptes
-locaux d’états et de blocages (`Z.t`), et `UpperBounds` additionne les maxima
-locaux d’une somme de places. Les propriétés `EF` et `AG` sont résolues dans
-leur composante lorsqu’elles n’observent qu’un seul composant. Les formules
-CTL/LTL générales et les propriétés qui mêlent les composants restent sur le
-chemin global. Chaque sous-calcul utilise les solveurs existants et conserve
-les identifiants de propriétés ; si une exécution locale ne peut pas aboutir,
-le solveur reprend le chemin global exact.
+Dans le JSON du solveur, `result.request_plan` décrit le plan proposé.
+`result.implementation = "independent_components"` confirme que les
+sous-calculs ont fourni le résultat. Le même objet donne les mesures
+locales dans `components` pour `StateSpace` et dans
+`component_profiles` pour les propriétés.
+[Certificat d’indépendance](../lib_mcc/problem_graph.ml) · [Exécution des sous-problèmes](../lib_mcc/solver.ml)
+
+Plus tard, la stratégie `block-closure` peut grouper les transitions
+pour accélérer un point fixe sur un seul espace d’états. `Multispace`
+intervient aussi plus tard, sur un plan symbolique `StateSpace` à
+deux modes qui échangent des états.
+
+Le layout attribue les variables aux marquages courant et suivant et aux
+temporaires. L’IR de dépendances décrit les lectures, les écritures, les
+gardes et les contrôles de débordement. Les plans de relation ordonnent
+les facteurs selon leurs supports et quantifient les variables dès leur
+dernière utilisation. Les relations paresseuses sont construites à leur
+première utilisation. Le checkpoint de début de résolution expose leurs
+plans dans `assignment_fusion.plans` quand ils sont disponibles.
+
+La limite de 10 000 variables s’applique au plan symbolique global P/T.
+Si `multispace` est retenu, le moteur choisit le backend selon le budget
+du plan local. Les tentatives sur un quotient de population exigent des
+échanges vérifiés et la préservation des propriétés utilisées. Après un
+débordement, le moteur peut abandonner le quotient, étendre les bornes ou
+réutiliser les résultats d’un arbre de couverture selon l’examen.
+[Sélection du profil](../lib_mcc/auto_strategy.ml) · [Compilation et exploration](../lib_mcc/symbolic.ml) · [Limites](../lib_mcc/config.ml)
+
+Pour `ReachabilityCardinality`, `ReachabilityFireability`,
+`CTLCardinality` et `CTLFireability`, des bornes ou invariants certifiés
+pour toutes les places permettent d’évaluer les propriétés sur le domaine
+valide sans fermeture avant préalable, lorsque les diagnostics sont
+désactivés. Le moteur peut chercher un témoin de blocage ou un
+contre-exemple par exploration avant bornée. Pour un `EF` dont la cible
+est un prédicat d’état, il peut essayer des ensembles amples de
+transitions concrètes, puis affiner un cône d’influence. Un témoin est
+constitué de tirs originaux. Une réponse négative par cette méthode
+exige un cône fermé. Les autres formules de cette voie utilisent les
+points fixes CTL avec arrêt dès que le verdict à l’initial est établi.
+Les checkpoints indiquent l’opérateur, l’itération et le mode de
+résolution sous `fixedpoint_operator`, `fixedpoint_iteration` et
+`fixedpoint_resolution`. [Propriétés et cône d’influence](../lib_mcc/property.ml)
 
 ## Service `mcc-bench`
 
@@ -201,9 +224,10 @@ curl -fsS -i http://127.0.0.1:8765/api/v1/tests \
 ```
 
 Le service renvoie immédiatement `202 Accepted` avec `id`, `url` et
-`state`. La demande prend le prochain créneau libre, sans interrompre les
-essais en cours. La demande API la plus récente passe en tête des demandes
-en attente. Conserver l’identifiant et reprendre le suivi à la notification
+`state`. La demande API la plus récente passe en tête des demandes en attente.
+Une soumission peut interrompre les essais de fond en cours pour libérer
+un créneau. Le service les remet en file et relance leur calcul à une
+prochaine tentative. Les essais API en cours continuent. Conserver l’identifiant et reprendre le suivi à la notification
 GNOME. Si la session GNOME est indisponible, la notification reste en attente.
 
 Dans **Couverture du catalogue**, les boutons **Rejouer** ajoutent à la
@@ -232,8 +256,9 @@ Le champ `id` d’un essai permet ensuite de consulter sa fiche directement.
 Les fichiers de diagnostic d’une tentative sont accessibles sous
 `/api/v1/tests/IDENTIFIANT/artifacts/NOM`. Les noms autorisés sont
 `stdout.log`, `stderr.log`, `result.json`, `build.json`, `bfs-profile.json`,
-`event-profile.json`, `image-cache-profile.json`, `ltl-profile.json` et
-`bdd-roots-profile.json`. Les paramètres `attempt` (positif, par défaut 1)
+`event-profile.json`, `image-cache-profile.json`, `ltl-profile.json`,
+`bdd-roots-profile.json`, `progress.json`, `bound-history.json`,
+`auto-strategy-history.json` et `partial-result.json`. Les paramètres `attempt` (positif, par défaut 1)
 et `tail` (octets, de 1 à 1 048 576, par défaut 65 536) sélectionnent la
 tentative et la fin du fichier. Un artefact absent renvoie `404`.
 
@@ -250,18 +275,16 @@ Remplacer `IDENTIFIANT` par le champ `id` reçu. Le champ `state` vaut
 catégorie du tableau de bord et `result.solver` contient le statut précis
 ainsi que le verdict ou le diagnostic du moteur. Les mesures disponibles,
 les informations de build et le chemin des journaux figurent également sous
-`result`. Une requête invalide renvoie `400 Bad Request` et un identifiant
-inconnu renvoie `404 Not Found`.
+`result`. Un corps JSON invalide ou des options invalides renvoient
+`400 Bad Request`. Un identifiant inconnu renvoie `404 Not Found`.
 
-Les résultats Table exposent `table_stats`. Les compteurs par primitive
-distinguent les hits locaux et les hits dans les deux générations, les
-admissions, les promotions et les rotations. `max_memo_entries` mesure le
-maximum d'entrées fortes dans une opération. Les mesures de mémoire
-incluent le pic de tas échantillonné, le pic vivant observé après une
-collection forcée et le nombre cumulé de nœuds de décision créés. Le
-solveur coloré symbolique publie aussi les tours terminés dans
-`symbolic_rounds`. Les derniers compteurs sont disponibles dans
-`progress.json` si le processus est interrompu.
+Le solveur Table publie ses compteurs dans `table_stats`. Le service les
+expose sous `result.solver.result.table_stats` pour une résolution terminée
+et sous `result.solver.table_stats` pour une interruption lorsqu’un
+checkpoint Table ou un diagnostic du solveur est disponible. L’artefact
+`progress.json` donne le dernier checkpoint. Les verdicts et mesures
+exactes récupérés depuis `partial-result.json` suivent leur propre
+validation par empreinte. [Caches et lecture des métriques Table](#caches-et-pression-mémoire-de-table)
 
 Le profil automatique est utilisé par défaut. Le champ facultatif `options`
 accepte les réglages suivants.
@@ -400,13 +423,16 @@ explicite. Les places auxiliaires sont stockées séparément. Un essai à
 60 s enregistre au moins 2 146 305 marquages avec un pic RSS de 0,65 Gio
 avant le timeout. [Essai StateSpace](runs/native-colored-pnml-v1/packed-colored-groups-v1/VehicularWifi-COL-none/result.json)
 
-Sur TokenRing-COL-005, les 13 examens concordent avec le dépliage Go,
+Dans la campagne colorée historique, sur TokenRing-COL-005, les 13 examens concordent avec le dépliage Go,
 avec 166 marquages et aucun blocage. Sur TokenRing-COL-500,
 `StableMarking` est prouvé en moins d’une seconde. `StateSpace` atteint
 plus d’un million de marquages, avec un pic RSS de 0,70 Gio, avant la
-limite de 30 secondes. Ces essais valident les stratégies sur cette
-famille. La campagne complète des 3 536 couples reste à mesurer.
-[Résultats comparés](runs/native-colored-pnml-v1/summary.json)
+limite de 30 secondes. Le chemin actuel de `StateSpace` essaie d’abord la fermeture symbolique
+Table quand le réseau correspond à un anneau fonctionnel pris en
+charge. Les autres réseaux fonctionnels reconnus utilisent
+l’exploration explicite. Le résultat symbolique expose `symbolic_rounds`
+et, lorsque le comptage aboutit, `nodes` pour la taille du ROBDD atteint.
+[Résultats historiques](runs/native-colored-pnml-v1/summary.json) · [Sélection colorée](../lib_mcc/colored_input.ml)
 
 ## Où trouver les résultats ?
 
@@ -431,20 +457,19 @@ _build/default/bin/mcc.exe "$model" --exam StateSpace --auto-strat --timeout 120
 
 Le profil est choisi à partir du modèle et de l’examen. Pour
 `StateSpace`, un certificat NUPN vérifié et un encodage qui tient dans
-C68MT donnent le profil BFS avec FORCE et masque fixe N/4. Sinon, le
+C68MT donnent le profil BFS avec ordre `transition-interleaved` et masque fixe N/4. Sinon, le
 solveur prépare le BFS local binaire avec réduction structurelle et
 temporaires partagés. Il choisit la fermeture locale par composante
 quand au moins 16 événements ont un support et que le plus grand
 composant couvre au plus trois quarts de ces événements. La taille du
 groupe suit le nombre d’événements du plus grand composant avant fusion
-des affectations, de façon à contenir chaque composant entier. S’il
-estime qu’une garde affine sur plusieurs
-compteurs atteint le plafond de 512 sous-problèmes de son estimateur,
-il entrelace les bits. Après un débordement qui force une extension des
-bornes, il prépare une nouvelle tentative avec les temporaires
-automatiques et utilise chaining quand la fermeture par composante
-n’est pas sélectionnée. L’entrelacement reste disponible pendant
-cette reprise.
+des affectations, de façon à contenir chaque composant entier. L’ordre `transition-interleaved` fait partie de ce profil dès la
+première tentative. L’estimateur des gardes affines peut préciser le
+motif affiché dans `auto_strategy`. Après extension des bornes, le
+profil de reprise passe à chaining avec temporaires automatiques.
+Lorsque le plan le justifie, la fermeture par composante ou par bandes
+de support prend la priorité. Pour `ReachabilityFireability` au-delà
+de 100 transitions, le profil privilégie les relations partitionnées.
 
 Ce mode pilote l’algorithme d’exploration, l’encodage, l’ordre des
 variables, la réduction, la relation et la disposition des temporaires.
@@ -487,7 +512,7 @@ sur un seul thread.
 
 | Ce que montre le modèle ou le premier essai | Profil à privilégier | Résultat qui motive ce choix |
 |---|---|---|
-| L’examen est `StateSpace` et `layouts.nupn` annonce `PREPARED` avec C68MT. | Passer à `--encoding nupn --order force --relation groups-fixed-mask --relation-group-divisor 4 --temporaries auto`. | 8 comptes vérifiés sur 12, dont 6 nouveaux pour le panel. |
+| L’examen est `StateSpace` et `layouts.nupn` annonce `PREPARED` avec C68MT. | Le profil automatique utilise `--encoding nupn --order transition-interleaved --relation groups-fixed-mask --relation-group-divisor 4 --temporaries auto`. | Le profil historique avec FORCE a obtenu 8 comptes vérifiés sur 12, dont 6 nouveaux pour le panel. |
 | Les événements se répartissent en composants indépendants après réduction. | Activer `--auto-strat` pour choisir `block-closure` avec un groupe entier par composant. | BART-060 trouve ses 16 verdicts en 63,4 s avec le choix automatique. |
 | La préparation reste dans une garde affine sur plusieurs compteurs binaires. | Le profil actuel `transition-interleaved` ordonne les groupes par interactions de transition puis entrelace leurs bits. Comparer un autre ordre seulement si le profilage indique encore un coût de préparation élevé. | Les anciens essais bit-interleaved donnent un point de comparaison, mais ne mesurent pas le nouvel ordre combiné. |
 | La préparation termine, mais le BFS local expire pendant `solve`, en particulier après une extension de bornes. | Comparer à `--strategy chaining --temporaries auto`, en gardant le même budget. | Sur les anciens dépassements de borne, chaining a résolu 16 cas que BFS ne résolvait pas, et BFS en a résolu 4 que chaining ne résolvait pas. |
@@ -758,6 +783,39 @@ dont JoinFreeModules-0050 en 39,36 s. Dans la comparaison appariée à
 98,6 s. SquareGrid-040204 réussit avec les deux versions et utilise 16 %
 de mémoire en moins dans la version fusionnée.
 [Comparaison Table](runs/table-fused-and-exists-v1/summary.json) · [Implémentation](../lib/robdd/table.ml)
+
+### Caches et pression mémoire de Table
+
+La table d’unicité partage les nœuds par références faibles. Les caches
+persistants d’AND, `andExists` et `andExistsFlip` utilisent des clés
+numériques qui encodent les racines, leur polarité et, selon la
+primitive, l’ensemble quantifié et les renommages. Une entrée devient
+admissible après une réutilisation dans l’opération. Le résultat est
+stocké par référence faible et reste réutilisable entre les appels du
+même gestionnaire tant qu’il est vivant. Un hit dans la génération
+précédente est promu dans la génération courante. Chaque génération
+contient au plus 32 768 entrées par primitive. OR conserve son cache
+faible à deux générations et sa politique d’insertion directe.
+
+Les mémos locaux retiennent leurs résultats pendant l’opération. Le
+plafond partagé de 500 000 entrées couvre notamment la projection, les
+calculs booléens qu’elle appelle et le renommage en cas de repli.
+Une rotation transfère les entrées réutilisées au cache faible et vide
+les mémos. À la fin de l’appel, les mémos locaux deviennent
+collectables. Les parcours Table vérifient périodiquement le délai
+MCC. À partir de 65 % du budget mémoire en taille de tas échantillonnée,
+Table vide les mémos actifs concernés et déclenche une collection
+majeure. Si le tas vivant dépasse encore 85 % du budget après la
+collection, le solveur renvoie `OUT_OF_MEMORY`.
+
+| Champ | Mesure |
+|---|---|
+| `table_stats.operations` | `local_hits`, `current_hits`, `previous_hits`, `misses`, `admissions` et `promotions` par primitive. |
+| `rotations`, `memo_rotations`, `max_memo_entries` | Rotations des générations, vidages des mémos et maximum des entrées locales simultanées. |
+| `table_stats.memory` | Budget, contrôles, collections forcées, temps de GC, pic de tas échantillonné et pic vivant observé après GC forcé. |
+| `decision_nodes_created` | Nœuds de décision créés depuis l’initialisation du gestionnaire. Pour la taille finale du diagramme coloré atteint, lire `nodes` dans le résultat. |
+
+[Implémentation Table](../lib/robdd/table.ml) · [Collecte des résultats](../scripts/mcc_bench_worker.py)
 
 ### NUPN certifié, ordre FORCE et groupes à masque fixe
 
@@ -1048,7 +1106,9 @@ symboliques en 168 s environ. Le profil cumulait 84 s d’images locales et
 graphe explicite, avant le produit avec l’automate LTL.
 [Profil historique de Solitaire](runs/exploration-retries-900s-v1/trial-00001/bfs-profile.json)
 
-Le produit de Büchi réutilise maintenant le ROBDD des marquages
+Le produit de Büchi peut partir du domaine valide et explorer à la
+volée lorsque toutes les places ont une borne ou un invariant
+certifié. Dans les autres cas, il réutilise le ROBDD des marquages
 atteignables. Chaque état de l’automate possède un ensemble de
 marquages. Les prédécesseurs symboliques permettent de trouver ceux
 depuis lesquels un cycle acceptant est accessible. Sur un réseau où
@@ -1419,6 +1479,51 @@ ce fragment déclenche l’évaluation CTL habituelle.
 Ces procédures servent à reprendre les campagnes nommées ci-dessous,
 avec leur état local et leur binaire d’origine.
 
+### Prototype de diagramme à interface partagée
+
+Le module `Interface_space` et ses tests conservent le prototype. Dans
+le solveur MCC actuel, la sélection de cette branche est désactivée.
+Le prototype renvoie les comptes d’états et de blocages. Il ne
+fournit pas le nombre de tirs ni les deux maxima de jetons attendus
+pour `StateSpace`.
+[Prototype](../lib_mcc/interface_space.ml) · [Intégration MCC](../lib_mcc/solver.ml)
+
+Le diagramme de décision `interface_mdd` conserve les combinaisons de marquages
+conjointement atteignables et compte ses chemins par mémoïsation.
+Les blocs dont le marquage initial, les gardes et les effets coïncident sont
+regroupés en classes échangeables. Le diagramme explore un représentant
+par orbite de permutations et restitue les comptes exacts par coefficients
+multinomiaux, y compris pour les blocages.
+Entre deux changements de l’interface, le solveur ferme les transitions
+locales de chaque bloc avec les gardes valides pour le marquage partagé
+courant. Les tours du journal comptent ensuite les échanges qui modifient
+l’interface. Lorsque la fermeture ou l’image saturée dépasse son budget de
+construction, le solveur reprend au marquage initial avec des tirs simples.
+Le journal indique la phase en cours et celle qui a déclenché le repli.
+Les permutations proposées pour les ressources partagées sont vérifiées
+sur le marquage initial, les gardes et les effets, y compris les
+renommages induits dans les blocs. Quand les permutations certifient des
+colonnes de ressources indépendantes, le diagramme conserve une seule
+tranche par orbite de l’interface. Il ferme les images locales sous les
+permutations qui fixent cette tranche et pondère les comptes par la taille
+de l’orbite. Dans les autres cas, il réutilise le calcul d’une tranche
+pour ses symétriques.
+Pour une grande classe échangeable, le solveur peut représenter les
+marquages locaux par leurs effectifs positifs. Un tir enlève une unité à
+l’effectif source et l’ajoute à l’effectif cible. Les nombres d’états et de
+blocages conservent leurs poids multinomiaux. Pendant l’exploration, un essai
+borné compare une image du même front dans les deux représentations. Le
+solveur réévalue le choix lorsque les allocations augmentent fortement ou
+après 16 tours, jusqu’à cinq mesures par classe. Il peut basculer dans les
+deux sens. Lors des images de moins de 50 ms, les allocations d’octets
+servent de critère principal, avec une limite sur les allocations de
+nœuds. Le journal `encoding_trials`
+détaille le temps de conversion, le temps de calcul et de renommage, ainsi
+que les allocations de nœuds et d’octets. `histogram_classes` indique les
+classes qui utilisent les effectifs.
+Le journal indique le nombre de blocs, la largeur du plus gros cadre local
+en places et le pic de nœuds internés.
+
 ### Diagnostic historique sur dix timeouts
 
 Le plan [`timeout-extension-1h.json`](analysis/pilot-2026-other-exams-v1/timeout-extension-1h.json)
@@ -1501,7 +1606,10 @@ MCC_SPOT=/tmp/mcc-deps/spot/bin/ltl2tgba \
 python3 test_mcc/test_converters.py
 ```
 
-Résolution directe d’un modèle :
+Pour soumettre un essai du corpus depuis ce dépôt, utiliser le
+[service mcc-bench](#soumettre-un-essai-et-consulter-le-résultat).
+La commande ci-dessous sert à vérifier le binaire sur le petit modèle
+de test inclus dans le dépôt.
 
 ```sh
 dune exec bin/mcc.exe -- data_mcc/fixtures/cycle.pnml \
@@ -1518,47 +1626,6 @@ le budget de variables du transfert et, le cas échéant, le motif de repli.
 `--multispace off` permet de comparer avec le solveur habituel.
 `--multispace force` passe outre l’estimation de coût, sous réserve de
 certificats valides et de deux encodages locaux plus étroits.
-
-Si le profil automatique de `StateSpace` nécessite un encodage plus large
-que la capacité native, le solveur peut chercher une interface partagée
-à partir de la structure P/T. Les coordonnées d’un modèle coloré associé
-peuvent aussi proposer un découpage. Il vérifie sur les arcs P/T que chaque
-transition touche au plus un bloc local en plus de l’interface. Le diagramme
-de décision `interface_mdd` conserve les combinaisons de marquages
-conjointement atteignables et compte ses chemins par mémoïsation.
-Les blocs dont le marquage initial, les gardes et les effets coïncident sont
-regroupés en classes échangeables. Le diagramme explore un représentant
-par orbite de permutations et restitue les comptes exacts par coefficients
-multinomiaux, y compris pour les blocages.
-Entre deux changements de l’interface, le solveur ferme les transitions
-locales de chaque bloc avec les gardes valides pour le marquage partagé
-courant. Les tours du journal comptent ensuite les échanges qui modifient
-l’interface. Lorsque la fermeture ou l’image saturée dépasse son budget de
-construction, le solveur reprend au marquage initial avec des tirs simples.
-Le journal indique la phase en cours et celle qui a déclenché le repli.
-Les permutations proposées pour les ressources partagées sont vérifiées
-sur le marquage initial, les gardes et les effets, y compris les
-renommages induits dans les blocs. Quand les permutations certifient des
-colonnes de ressources indépendantes, le diagramme conserve une seule
-tranche par orbite de l’interface. Il ferme les images locales sous les
-permutations qui fixent cette tranche et pondère les comptes par la taille
-de l’orbite. Dans les autres cas, il réutilise le calcul d’une tranche
-pour ses symétriques.
-Pour une grande classe échangeable, le solveur peut représenter les
-marquages locaux par leurs effectifs positifs. Un tir enlève une unité à
-l’effectif source et l’ajoute à l’effectif cible. Les nombres d’états et de
-blocages conservent leurs poids multinomiaux. Pendant l’exploration, un essai
-borné compare une image du même front dans les deux représentations. Le
-solveur réévalue le choix lorsque les allocations augmentent fortement ou
-après 16 tours, jusqu’à cinq mesures par classe. Il peut basculer dans les
-deux sens. Lors des images de moins de 50 ms, les allocations d’octets
-servent de critère principal, avec une limite sur les allocations de
-nœuds. Le journal `encoding_trials`
-détaille le temps de conversion, le temps de calcul et de renommage, ainsi
-que les allocations de nœuds et d’octets. `histogram_classes` indique les
-classes qui utilisent les effectifs.
-Le journal indique le nombre de blocs, la largeur du plus gros cadre local
-en places et le pic de nœuds internés.
 
 ### Rejouer le profil NUPN à masque fixe
 

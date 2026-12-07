@@ -27,15 +27,15 @@ let () =
  (match ordered with
   | [Request_ast.Pack(first,_,_);Request_ast.Pack(second,_,_)] -> assert(first=state_id && second=parent)
   | _->assert false);
- let pnml="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>"^
+ let pnml extra_transitions="<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>"^
    "<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/><place id='c'><initialMarking><text>1</text></initialMarking></place><place id='d'/>"^
    "<transition id='ab'/><transition id='ba'/><transition id='cd'/><transition id='dc'/>"^
    "<arc id='x0' source='a' target='ab'/><arc id='x1' source='ab' target='b'/><arc id='x2' source='b' target='ba'/><arc id='x3' source='ba' target='a'/>"^
    "<arc id='x4' source='c' target='cd'/><arc id='x5' source='cd' target='d'/><arc id='x6' source='d' target='dc'/><arc id='x7' source='dc' target='c'/>"^
-   "</page></net></pnml>" in
+   extra_transitions ^ "</page></net></pnml>" in
  let filename=Filename.temp_file "request-product" ".pnml" in
  Fun.protect ~finally:(fun()->Sys.remove filename) (fun()->
-   let channel=open_out filename in output_string channel pnml;close_out channel;
+   let channel=open_out filename in output_string channel (pnml "");close_out channel;
    let state_result=Solver.run_pt filename {Config.defaults with workers=1;timeout=10.} in
    assert(state_result |> Yojson.Safe.Util.member "states" |> Yojson.Safe.Util.to_string = "4");
    assert(state_result |> Yojson.Safe.Util.member "transitions" |> Yojson.Safe.Util.to_string = "8");
@@ -60,12 +60,17 @@ let () =
      let result=Solver.run_pt ~properties filename {Config.defaults with exam="UpperBounds";workers=1;timeout=10.} in
      assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "bound-ab" |> Yojson.Safe.Util.to_string = "1");
      assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "bound-cd" |> Yojson.Safe.Util.to_string = "1")));
- let stutter=Filename.temp_file "request-stutter" ".pnml" in
- Fun.protect ~finally:(fun()->Sys.remove stutter)(fun()->
-   let ch=open_out stutter in
-   output_string ch "<pnml xmlns='http://www.pnml.org/version-2009/grammar/pnml'><net id='n' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'><place id='x'><initialMarking><text>1</text></initialMarking></place><place id='y'/><transition id='tau'/></page></net></pnml>";
-   close_out ch;
-   let result=Solver.run_pt stutter {Config.defaults with workers=1;timeout=10.} in
-   assert(result |> Yojson.Safe.Util.member "states" |> Yojson.Safe.Util.to_string = "1");
-   assert(result |> Yojson.Safe.Util.member "transitions" |> Yojson.Safe.Util.to_string = "0"));
+ let check_global_transitions extra_transitions expected =
+   let open Yojson.Safe.Util in
+   let stutter=Filename.temp_file "request-stutter" ".pnml" in
+   Fun.protect ~finally:(fun()->Sys.remove stutter)(fun()->
+     let ch=open_out stutter in
+     Fun.protect ~finally:(fun()->close_out ch)(fun()->
+       output_string ch (pnml extra_transitions));
+     let result=Solver.run_pt stutter {Config.defaults with workers=1;timeout=10.} in
+     assert(result |> member "implementation" |> to_string = "independent_components");
+     assert(result |> member "states" |> to_string = "4");
+     assert(result |> member "transitions" |> to_string = expected)) in
+ check_global_transitions "<transition id='tau'/>" "12";
+ check_global_transitions "<transition id='tau'/><transition id='tau2'/>" "16";
  print_endline "Request DAG, certified component counts, local UpperBounds and local EF queries passed"

@@ -173,10 +173,14 @@ let solve_independent_state_space ~check ~run_component (config:Config.t)
    let max_tokens=Array.map(field "max_token_per_marking")local in
    let max_place=Array.fold_left(fun maximum result->Z.max maximum(field "max_token_in_place" result))Z.zero local in
    let total_states=Array.fold_left Z.mul Z.one states in
+   (* Each arc-free transition is enabled at every global marking. *)
+   let global_transitions=Array.fold_left(fun count component->
+     if component = -1 then count+1 else count) 0 product.certificate.transition_component in
+   let global_firings=Z.mul (Z.of_int global_transitions) total_states in
    let total_transitions=Array.fold_left(fun total i->
      let other_states=Array.fold_left(fun product j->
        if i=j then product else Z.mul product states.(j))Z.one(Array.init(Array.length states)Fun.id) in
-     Z.add total(Z.mul transitions.(i)other_states))Z.zero(Array.init(Array.length states)Fun.id) in
+     Z.add total(Z.mul transitions.(i)other_states))global_firings(Array.init(Array.length states)Fun.id) in
    let total_max_tokens=Array.fold_left Z.add Z.zero max_tokens in
    Some(`Assoc[
      "implementation",`String "independent_components";
