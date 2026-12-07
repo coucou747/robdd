@@ -74,8 +74,10 @@ let () =
        with
        | Colored_pnml.Model.Unsupported message | Status.Error((Unsupported | Invalid_input),message)->
          prerr_endline message;exit 3
-       | Colored_pnml.Unfold.Output_limit | Out_of_memory->
-         prerr_endline "native unfolding exceeds its resource budget";exit 4
+       | Colored_pnml.Unfold.Output_limit attempted->
+         prerr_endline(Printf.sprintf "expanded PNML exceeded the configured output budget at about %d bytes" attempted);exit 4
+       | Out_of_memory->
+         prerr_endline "native unfolding exhausted process memory";exit 4
        | Status.Error(Timeout,message)->prerr_endline message;exit 5
        | exn->
          prerr_endline ("native colored unfolding internal error: "^Printexc.to_string exn);

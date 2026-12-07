@@ -65,6 +65,11 @@ let create ?(filename="progress.json") ~started () =
  fun ?(details=[]) phase step->match destination with
  | None->()
  | Some path->
+   let stats=Gc.quick_stat() in
+   let bytes words=Int64.mul(Int64.of_int words)(Int64.of_int(Sys.word_size/8)) in
+   let runtime_memory=`Assoc["ocaml_heap_bytes",`Intlit(Int64.to_string(bytes stats.heap_words));
+     "ocaml_live_bytes",`Intlit(Int64.to_string(bytes stats.live_words));
+     "minor_collections",`Int stats.minor_collections;"major_collections",`Int stats.major_collections] in
    let value=`Assoc(["phase",`String phase;"step",(match step with None->`Null|Some name->`String name);
-     "elapsed_seconds",`Float(max 0.(Unix.gettimeofday()-.started))] @ details) in
+     "elapsed_seconds",`Float(max 0.(Unix.gettimeofday()-.started));"runtime_memory",runtime_memory] @ details) in
    write_atomic path value

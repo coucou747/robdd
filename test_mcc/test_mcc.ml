@@ -1171,6 +1171,8 @@ let () =
   assert (Simulation.functional_coordinates ~check model = [0,0]);
   assert (conserves_place model 0);
   assert (Simulation.state_space ~check ~memory:(64*1024*1024) ~progress:ignore model = (4,0));
+  assert (Simulation.functional_state_space ~check ~memory:(64*1024*1024)
+    ~progress:ignore model [0,0] = (4,0));
   temp "" (fun path->
       Out_channel.with_open_bin path (Unfold.write ~check ~max_bytes:65536 model);
       let net = Pnml.parse path in

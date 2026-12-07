@@ -1,0 +1,34 @@
+open Lib_mcc
+open Colored_pnml
+open Model
+
+let () =
+  let bit={name="bit";size=2;domain=Enumeration true} in
+  let pair={name="pair";size=4;domain=Product[|bit;bit|]} in
+  let constant n={sort=bit;value=Constant n} in
+  let variable n={sort=bit;value=Variable n} in
+  let tuple key value={sort=pair;value=Tuple[|constant key;value|]} in
+  let arc key value={place=0;inscription=Number(Z.one,tuple key value)} in
+  let x=variable 0 and y=variable 1 in
+  let place={id="state";sort=pair;initial=Int_map.of_list[0,Z.one;2,Z.one]} in
+  let rotate={id="rotate";inputs=[arc 0 x;arc 1 x];
+    outputs=[arc 0 {sort=bit;value=Shift(x,1)};arc 1 x];
+    guard=True;variables=[0]} in
+  let copy={id="copy";inputs=[arc 1 x;arc 0 y];outputs=[arc 1 y;arc 0 y];
+    guard=Compare(Ne,x,y);variables=[0;1]} in
+  let model={places=[|place|];events=[|rotate;copy|];variables=[|bit;bit|]} in
+  let check ()=() in
+  let coordinates=Simulation.functional_coordinates ~check model in
+  assert(coordinates=[0,0]);
+  let expected=Simulation.state_space ~check ~memory:(64*1024*1024) ~progress:ignore model in
+  let actual=Simulation.functional_state_space ~check ~memory:(64*1024*1024)
+      ~progress:ignore model coordinates in
+  assert(expected=(4,0));
+  assert(actual=expected);
+  let path=Filename.temp_file "functional-colored" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+    Out_channel.with_open_bin path (Unfold.write ~check ~max_bytes:65536 model);
+    let unfolded=Pnml.parse path in
+    let graph=Explicit.explore ~bound:Z.one unfolded in
+    let deadlocks=Array.fold_left(fun n edges->if edges=[] then n+1 else n)0 graph.edges in
+    assert(actual=(Array.length graph.states,deadlocks)))

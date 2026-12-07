@@ -36,13 +36,36 @@ let direct ~check path (config:Config.t) =
       else Option.map(fun layout->Packed(model,layout))(Packed.detect ~check model)
   with Model.Unsupported _ | Status.Error((Invalid_input | Unsupported),_)->None
 
+let expansion_estimate (model:Model.t) =
+  let places=Array.fold_left(fun total (place:Model.place)->
+    Z.add total (Z.of_int place.sort.size))Z.zero model.places in
+  let bindings=Array.fold_left(fun total (event:Model.event)->
+    let count=List.fold_left(fun product variable->
+      Z.mul product (Z.of_int model.variables.(variable).Model.size))Z.one event.variables in
+    Z.add total count)Z.zero model.events in
+  `Assoc["unfolded_place_upper_bound",`String(Z.to_string places);
+    "transition_binding_upper_bound",`String(Z.to_string bindings);
+    "transition_templates",`Int(Array.length model.events)]
+
 let choice config direct =
+  let model=match direct with Functional(model,_) | Packed(model,_) ->Some model | Stable _->None in
+  let symbolic=match direct with
+    | Functional(model,coordinates)->Colored_functional_symbolic.eligible model coordinates
+    | _->false in
   let reason,config=match direct with
+    | Functional _ when symbolic->"colored_symbolic_functional_state_space",config
     | Functional _->"colored_functional_coordinates",config
     | Stable _->"colored_conserved_total",config
     | Packed _->"colored_conserved_groups",{config with Config.strategy="explicit"} in
-  `Assoc["reason",`String reason;"implementation",`String "colored_pnml";
-         "variables",`Null;"options",Config.to_json config]
+  let variables=match direct,symbolic with
+    | Functional(model,_),true->(match model.places.(0).sort.domain with
+        | Product dimensions->let n=dimensions.(0).size in
+          `Int(2*n*Z.numbits(Z.of_int(dimensions.(1).size-1)))
+        | _->`Null)
+    | _->`Null in
+  `Assoc["reason",`String reason;"implementation",`String(if symbolic then "colored_functional_robdd" else "colored_pnml");
+         "variables",variables;"options",Config.to_json config;
+         "expansion_estimate",Option.fold ~none:`Null ~some:expansion_estimate model]
 
 let proof = function
   | Stable(id,count)->`Assoc["kind",`String "colored_conserved_total";
@@ -71,27 +94,59 @@ let proof = function
 let run_direct ~start ~check config direct =
   let selection=choice config direct in
   Progress.write "auto-strategy-history.json" (`List[selection]);
-  let details=["auto_strategy",selection;"proof",proof direct] in
+  let details=["auto_strategy",selection;"proof",proof direct;
+    "preprocessing",Option.fold ~none:`Null ~some:expansion_estimate
+      (match direct with Functional(model,_) | Packed(model,_)->Some model | Stable _->None)] in
   let progress=Progress.create ~started:start () in
   let prepared=Unix.gettimeofday() in
+  let decision_nodes=ref `Null in
   let states,deadlocks,verdicts,complete=match direct with
     | Stable _->
       progress ~details "properties" (Some "colored_conserved_total");
       `Null,`Null,["StableMarking",`Bool true],false
     | (Functional(model,_) | Packed(model,_)) as plan->
-      let step,explore=match plan with
-        | Packed(_,layout)->"colored_packed_state_space",
-          (fun ~check ~memory ~progress model->Packed.state_space ~check ~memory ~progress model layout)
-        | _->"colored_functional_state_space",Simulation.state_space in
+      let coordinates=match plan with Functional(_,coordinates)->Some coordinates | _->None in
+      let symbolic=Option.fold ~none:false ~some:(Colored_functional_symbolic.eligible model)coordinates in
+      let step=match plan,symbolic with
+        | Functional _,true->"colored_symbolic_functional_state_space"
+        | Functional _,false->"colored_functional_state_space"
+        | Packed _,_->"colored_packed_state_space"
+        | Stable _,_->assert false in
       progress ~details "solve" (Some step);
-      let checkpoint n=progress ~details:(("stored_markings",`Int n)::details)
-          "solve" (Some step) in
-      let states,deadlocks=explore ~check ~memory:(Config.memory_bytes config.Config.memory)
-          ~progress:checkpoint model in
-      `String(string_of_int states),`String(string_of_int deadlocks),[],true in
+      let states,deadlocks=match plan,symbolic with
+        | Functional(model,coordinates),true->
+          let checkpoint round=progress ~details:(("symbolic_rounds",`Int round)::details)
+              "solve" (Some step) in
+          (match Colored_functional_symbolic.state_space ~check
+              ~memory:(Config.memory_bytes config.Config.memory) ~progress:checkpoint model coordinates with
+           | Some(count,rounds,nodes)->
+             decision_nodes:=`Int nodes;
+             progress ~details:(("symbolic_rounds",`Int rounds)::("decision_nodes",`Int nodes)::details)
+               "count_exact" (Some "colored_functional_robdd_count");
+             `String(Z.to_string count),`String "0"
+           | None->Status.fail Unsupported "colored symbolic eligibility changed during compilation")
+        | Functional(model,coordinates),false->
+          let checkpoint n=progress ~details:(("stored_markings",`Int n)::details) "solve" (Some step) in
+          let states,deadlocks=Simulation.functional_state_space ~check
+              ~memory:(Config.memory_bytes config.Config.memory) ~progress:checkpoint model coordinates in
+          `String(string_of_int states),`String(string_of_int deadlocks)
+        | Packed(model,layout),_->
+          let checkpoint n=progress ~details:(("stored_markings",`Int n)::details) "solve" (Some step) in
+          let states,deadlocks=Packed.state_space ~check ~memory:(Config.memory_bytes config.Config.memory)
+              ~progress:checkpoint model layout in
+          `String(string_of_int states),`String(string_of_int deadlocks)
+        | Stable _,_->assert false in
+      states,deadlocks,[],true in
   check();
+  let symbolic=match direct with
+    | Functional(model,coordinates)->Colored_functional_symbolic.eligible model coordinates
+    | _->false in
+  let selected_variables=match selection with
+    | `Assoc fields->Option.value ~default:`Null(List.assoc_opt "variables" fields)
+    | _->`Null in
   `Assoc(details @ [
-      "implementation",`String "colored_pnml";"states",states;"deadlocks",deadlocks;
-      "reachability_complete",`Bool complete;"variables",`Null;"nodes",`Null;"trace",`Null;
+      "implementation",`String(if symbolic then "colored_functional_robdd" else "colored_pnml");
+      "states",states;"deadlocks",deadlocks;
+      "reachability_complete",`Bool complete;"variables",selected_variables;"nodes",!decision_nodes;"trace",`Null;
       "verdicts",`Assoc verdicts;"bound_history",`List[];"auto_strategy_history",`List[selection];
       "timings",`Assoc["prepare",`Float(prepared-.start);"solve",`Float(Unix.gettimeofday()-.prepared)]])

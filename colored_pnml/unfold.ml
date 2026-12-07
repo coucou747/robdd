@@ -1,6 +1,6 @@
 open Model
 
-exception Output_limit
+exception Output_limit of int
 
 let escape s =
   let b=Buffer.create (String.length s) in
@@ -23,7 +23,7 @@ let write ~check ~max_bytes model channel =
   let written=ref 0 in
   let output ch text =
     let length=String.length text in
-    if length>max_bytes - !written then raise Output_limit;
+    if length>max_bytes - !written then raise(Output_limit(!written+length));
     output_string ch text;
     written:= !written+length in
   let emit text=output channel text in
@@ -84,7 +84,7 @@ let write ~check ~max_bytes model channel =
             if size>0 then begin
               (* Both the temporary mapping and its copy exist until export
                  completes, so charge the copy against the same budget. *)
-              if size>max_bytes - !written then raise Output_limit;
+              if size>max_bytes - !written then raise(Output_limit(!written+size));
               output_substring channel (Bytes.unsafe_to_string buffer) 0 size;
               written:= !written+size;
               copy()

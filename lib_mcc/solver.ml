@@ -1185,11 +1185,17 @@ let rec run_pt ?properties ?generic_formula ?parse_step ?(start=Unix.gettimeofda
      end else None in
    let sample_round round=round<=4 || round mod 16=0 in
    let on_round round=
-     if sample_round round then
+     if sample_round round then begin
+       let memory_details=match native_start with
+         | None->[]
+         | Some before->["native",native_phase before (Robdds.C68MT.stats())] in
        progress ~details:(
          ["symbolic_images",`Int (S.images model);
-          "symbolic_skipped_images",`Int (S.skipped_images model)] @ fusion @ relation_groups)
-         "solve" (Some ("round "^string_of_int round));
+          "symbolic_skipped_images",`Int (S.skipped_images model);
+          "symbolic_rounds",`Int (S.rounds model);
+          "pending_peak_batches",`Int (S.queue_peak model)] @ fusion @ relation_groups @ memory_details)
+         "solve" (Some ("round "^string_of_int round))
+     end;
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
    let bfs_profile=match Sys.getenv_opt "MCC_PROFILE_BFS" with
      | Some value->value="1"
@@ -1827,7 +1833,7 @@ let run ?native_unfolder ?properties path config =
    match slots with
    | Some plan->Colored_solve.run ~start ~parsed ~check ?properties config plan
    | None->
-     match (if config.exam="StateSpace" then None else Colored_input.direct ~check path config) with
+   match Colored_input.direct ~check path config with
      | Some plan->Colored_input.run_direct ~start ~check config plan
      | None->Import.with_pt ?native_unfolder path properties config (fun path properties generic_formula->
          run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config)

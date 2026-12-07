@@ -486,8 +486,18 @@
           const familyDetails = appendDetails(details, `Familles (${format.format(families.length)})`);
           appendList(familyDetails, families.map((family, index) => {
             const members = family.processes || [];
-            return `Famille ${index + 1} · ${members.length} copies · locale=${family.local} · ${members.map(member => `[${member.join(', ')}]`).join(' ↔ ')}`;
+            const shown = members.map(member => {
+              const places = member.places || [];
+              return `[${places.join(', ')}${member.places_truncated ? ', …' : ''}]`;
+            }).join(' ↔ ');
+            return `Famille ${index + 1} · ${family.copies} copies · locale=${family.local} · ${shown}${family.processes_truncated ? ' ↔ …' : ''}`;
           }));
+          if (symmetry.families_truncated) {
+            const note = document.createElement('p');
+            note.className = 'strategy-warning';
+            note.textContent = 'Affichage limité aux premières familles certifiées.';
+            familyDetails.append(note);
+          }
         }
       }
 
@@ -498,6 +508,12 @@
           ['Transitions distinctes citées', properties.distinct_referenced_transitions],
           ['Transitions non citées', properties.unreferenced_transition_count]
         ]);
+        if (properties.reference_counts_exact === false) {
+          const note = document.createElement('p');
+          note.className = 'strategy-warning';
+          note.textContent = 'Les compteurs de références sont des bornes inférieures ; le rapport a limité son échantillon pour contrôler sa taille.';
+          details.append(note);
+        }
         const transitionDetails = properties.referenced_transition_details || [];
         if (transitionDetails.length) {
           const transitions = appendDetails(details, `Arcs des transitions citées (${format.format(transitionDetails.length)})`);
@@ -505,15 +521,28 @@
           appendTable(transitions, ['Transition', 'Entrées', 'Sorties', 'Effet net'], transitionDetails.map(transition => [
             transition.id, formatArcs(transition.pre), formatArcs(transition.post), formatArcs(transition.delta)
           ]));
+          if (properties.transition_details_truncated) {
+            const note = document.createElement('p');
+            note.className = 'strategy-warning';
+            note.textContent = 'Détails limités à un échantillon pour garder le rapport compact.';
+            transitions.append(note);
+          }
         }
         for (const property of properties.properties || []) {
           const block = document.createElement('article');
           block.className = 'property-card';
           const title = document.createElement('strong');
-          title.textContent = `${property.id} · ${property.distinct_fireable_transitions || 0} transitions distinctes`;
+          const fireableCount = Number(property.distinct_fireable_transitions || 0);
+          title.textContent = `${property.id} · ${property.fireability_count_exact === false ? '≥' : ''}${format.format(fireableCount)} transitions distinctes`;
           block.append(title);
           const atoms = property.fireability_atoms || [];
           if (atoms.length) appendList(block, atoms.map((atom, index) => `is-fireable #${index + 1}: ${atom.join(', ')}`));
+          if (property.fireability_atoms_truncated) {
+            const note = document.createElement('p');
+            note.className = 'strategy-warning';
+            note.textContent = 'Chaque atome n’affiche qu’un échantillon de ses transitions.';
+            block.append(note);
+          }
           if (property.unknown_transition_ids?.length) {
             const unknown = document.createElement('p');
             unknown.className = 'strategy-warning';
@@ -560,6 +589,7 @@
           details.append(term, description);
         };
         addDetail('Variables prévues', entry.variables);
+        addDetail('Profil de calcul', entry.workload_class);
         addDetail('Backend', entry.implementation);
         addDetail('Variables après réduction', entry.after);
         addDetail('Variables avant réduction', entry.before);

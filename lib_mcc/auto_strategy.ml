@@ -150,7 +150,14 @@ let prepare ~check ?progress ?floor_bounds net config =
 let describe ?(details=[]) profile plan reason =
   let required=Symbolic.required_variables plan in
   let backend=Config.backend required in
-  `Assoc(details @ ["reason",`String reason;"options",Config.to_json profile;
+  let workload_class=match profile.Config.exam with
+    | "StateSpace"->"symbolic_state_enumeration"
+    | "UpperBounds"->"symbolic_bound_reachability"
+    | "LTLCardinality" | "LTLFireability"->"ltl_temporal_product"
+    | "CTLCardinality" | "CTLFireability"->"ctl_fixed_points"
+    | _->"reachability_property" in
+  `Assoc(details @ ["workload_class",`String workload_class;
+    "reason",`String reason;"options",Config.to_json profile;
     "variables",`Int(Z.to_int required);
     "implementation",`String(Config.backend_name backend)])
 
@@ -188,19 +195,31 @@ let fireability_atoms formula =
    retain the symmetric population of all remaining members. Property.map
    below remains the final, exact check for every candidate quotient. *)
 let pin_property_members ~check (net:Petri.t) properties candidates =
-  let selected=List.concat(List.concat_map(fun (p:Property.t)->
-    List.filter_map(fun ids->if List.length ids<=1000 then Some ids else None)
-      (fireability_atoms p.formula))properties) in
+  let exception Pin_budget in
+  let selected=ref [] and selected_count=ref 0 in
+  (try List.iter(fun (p:Property.t)->
+    List.iter(fun ids->if List.length ids<=1000 then List.iter(fun id->
+      check();
+      if !selected_count>=4096 then raise Pin_budget;
+      incr selected_count;selected:=id::!selected)ids)(fireability_atoms p.formula))properties
+   with Pin_budget->());
+  if !selected_count>=4096 then candidates else
+  let selected=List.rev !selected in
+  let selected_ids=Hashtbl.create(max 16(List.length selected)) in
+  List.iter(fun id->Hashtbl.replace selected_ids id ())selected;
+  let transition_index=Hashtbl.create(max 16(List.length selected)) in
+  Array.iteri(fun i (tr:Petri.transition)->
+    check();if Hashtbl.mem selected_ids tr.id then Hashtbl.replace transition_index tr.id i)net.transitions;
   List.map(fun (members:int array array)->
     let owner=Hashtbl.create (Array.length net.places) in
     Array.iteri(fun member places->Array.iter(fun place->Hashtbl.replace owner place member)places)members;
     let pinned=Array.make(Array.length members)false in
     List.iter(fun id->
       check();
-      match Array.find_opt(fun (tr:Petri.transition)->tr.id=id)net.transitions with
+      match Hashtbl.find_opt transition_index id with
       | None->()
-      | Some tr->List.iter(fun place->Option.iter(fun member->pinned.(member)<-true)
-          (Hashtbl.find_opt owner place))(Petri.Arcs.touched tr))selected;
+      | Some index->List.iter(fun place->Option.iter(fun member->pinned.(member)<-true)
+          (Hashtbl.find_opt owner place))(Petri.Arcs.touched net.transitions.(index)))selected;
     Array.of_list(Array.to_list(Array.mapi(fun i member->i,member)members)
       |> List.filter_map(fun(i,member)->if pinned.(i) then None else Some member)))candidates
   |> List.filter(fun members->Array.length members>1)
@@ -225,27 +244,52 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
     with Status.Error((Status.Unsupported | Status.Invalid_input),_) | Sys_error _ -> None in
   let deadline=Unix.gettimeofday()+.(if fireability_population then 30. else 0.5) in
   let exception Detection_limit in
+  let color_detection_limited=ref false in
+  let memory_limit=min (Config.memory_bytes config.Config.memory/8) (512*1024*1024) in
+  let next_memory_check=ref 0. in
+  let check_detection ()=
+    check();
+    let now=Unix.gettimeofday() in
+    if now>deadline then raise Detection_limit;
+    if now>= !next_memory_check then begin
+      next_memory_check:=now+.0.1;
+      let heap=(Gc.quick_stat()).heap_words*(Sys.word_size/8) in
+      if heap>memory_limit then begin
+        Gc.full_major();
+        if (Gc.stat()).live_words*(Sys.word_size/8)>memory_limit then raise Detection_limit
+      end
+    end in
   let color_candidates = match fireability_population,colored_model_path with
     | true,Some path ->
+      let source_too_large=try
+        (Unix.stat path).Unix.st_size > min (memory_limit/4) (64*1024*1024)
+        with Sys_error _->false in
+      if source_too_large then (color_detection_limited:=true;[]) else
       (try
-         let candidates=Colored_slots.population_candidates ~check net path in
+         let candidates=Colored_slots.population_candidates ~check:check_detection net path in
          let formulas=match properties with
            | Some property_path->Property.load property_path
            | None->[] in
-         pin_property_members ~check net formulas candidates
+         pin_property_members ~check:check_detection net formulas candidates
          |> List.map(fun members->{Symmetry.members;local=true})
-         |> Symmetry.verify_population_families ~check net
-       with Status.Error _ | Sys_error _ -> [])
+         |> Symmetry.verify_population_families ~check:check_detection net
+       with Detection_limit -> color_detection_limited:=true;[]
+          | Out_of_memory ->color_detection_limited:=true;Gc.full_major();[]
+          | Status.Error _ | Sys_error _ -> [])
     | _ -> [] in
   let ltl_transition_labels=ref None in
   let families,detection_failure=match observations with
     | None->[],Some "property_observations_unavailable"
     | Some _ when fireability_population && Option.is_some colored_model_path ->
-      color_candidates,None
+      color_candidates,(if !color_detection_limited then Some "detection_budget" else None)
     | Some observed->
       try
-        let check_detection ()=
-          check();if Unix.gettimeofday()>deadline then raise Detection_limit in
+        let incidences=Array.fold_left(fun total (tr:Petri.transition)->
+          check_detection();total+List.length tr.Petri.pre+List.length tr.post)0 net.transitions in
+        (* The refinement graph stores several OCaml objects per incidence and
+           can dwarf an unfolded model. Symmetry is optional, so cap this
+           search before constructing the graph. *)
+        if incidences>250_000 || Array.length net.transitions>250_000 then raise Detection_limit;
         let transition_labels=if not ltl_fireability_population then None else
           Option.bind properties (fun path->
             try
@@ -261,13 +305,16 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
                 end else List.iter visit (Xml.elements node) in
               visit root;
               let atom_index=List.mapi(fun i ids->ids,i)!atoms in
-              let ids=Hashtbl.create(Array.length net.transitions) in
-              Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add ids tr.id i)net.transitions;
+              let wanted=Hashtbl.create 128 in
+              List.iter(fun (atom,_)->List.iter(fun id->Hashtbl.replace wanted id ())atom)atom_index;
+              let ids=Hashtbl.create(Hashtbl.length wanted) in
+              Array.iteri(fun i (tr:Petri.transition)->
+                check_detection();if Hashtbl.mem wanted tr.id then Hashtbl.add ids tr.id i)net.transitions;
               let memberships=Array.make(Array.length net.transitions)[] in
               List.iter(fun (atom,i)->List.iter(fun id->Option.iter(fun t->
                 memberships.(t)<-i::memberships.(t))(Hashtbl.find_opt ids id))atom)atom_index;
               Some(Array.map(fun labels->String.concat "," (List.map string_of_int(List.sort Int.compare labels)))memberships)
-            with _->None) in
+            with Detection_limit->raise Detection_limit | _->None) in
         ltl_transition_labels:=transition_labels;
         let detect=if fireability_population then Symmetry.detect_coupled else Symmetry.detect in
         detect ~check:check_detection ?transition_labels ~observed net,None
@@ -433,7 +480,19 @@ let select ~check ?progress ?floor_bounds ?properties ?generic_formula
 
 let symmetry_json net report =
   let measurement=Option.fold ~none:`Null ~some:Symmetry_order.to_json in
-  `Assoc["families",Symmetry.to_json net report.families;
+  let family_limit=64 and process_limit=16 and place_limit=64 in
+  let families=List.mapi(fun i family->i,family)report.families
+    |> List.filter_map(fun(i,family)->if i>=family_limit then None else
+      let processes=Array.to_list(Array.mapi(fun j places->j,places)family.Symmetry.members)
+        |> List.filter_map(fun(j,places)->if j>=process_limit then None else
+          let ids=Array.to_list(Array.mapi(fun k p->k,p)places)
+            |> List.filter_map(fun(k,p)->if k>=place_limit then None else Some(`String net.Petri.places.(p).id)) in
+          Some(`Assoc["places",`List ids;"place_count",`Int(Array.length places);
+            "places_truncated",`Bool(Array.length places>place_limit)])) in
+      Some(`Assoc["copies",`Int(Array.length family.members);"local",`Bool family.local;
+        "processes",`List processes;
+        "processes_truncated",`Bool(Array.length family.members>process_limit)])) in
+  `Assoc["families",`List families;"families_truncated",`Bool(List.length report.families>family_limit);
     "detection_method",`String report.detection_method;
     "detection_status",`String report.detection_status;
     "certified_family_count",`Int(List.length report.families);
@@ -443,11 +502,22 @@ let symmetry_json net report =
     "baseline",measurement report.baseline_measurement;
     "candidate",measurement report.candidate_measurement]
 
+let diagnostic_prefix limit values =
+  let rec take n = function
+    | _ when n<=0 -> []
+    | [] -> []
+    | value::rest -> value::take(n-1)rest in
+  take limit values
+
 let rec integer_json = function
   | Property.Constant value->`Assoc["op",`String "constant";"value",`String(Z.to_string value)]
-  | Property.Tokens places->`Assoc["op",`String "tokens";"places",`List(List.map(fun id->`String id)places)]
-  | Property.Sum terms->`Assoc["op",`String "sum";"terms",`List(List.map integer_json terms)]
-  | Property.Product terms->`Assoc["op",`String "product";"terms",`List(List.map integer_json terms)]
+  | Property.Tokens places->`Assoc["op",`String "tokens";
+      "places",`List(List.map(fun id->`String id)(diagnostic_prefix 64 places));
+      "place_count",`Int(List.length places);"places_truncated",`Bool(List.length places>64)]
+  | Property.Sum terms->`Assoc["op",`String "sum";"terms",`List(List.map integer_json(diagnostic_prefix 64 terms));
+      "term_count",`Int(List.length terms);"terms_truncated",`Bool(List.length terms>64)]
+  | Property.Product terms->`Assoc["op",`String "product";"terms",`List(List.map integer_json(diagnostic_prefix 64 terms));
+      "term_count",`Int(List.length terms);"terms_truncated",`Bool(List.length terms>64)]
   | Property.Difference(left,right)->`Assoc["op",`String "difference";"left",integer_json left;"right",integer_json right]
 
 let rec formula_json = function
@@ -457,8 +527,10 @@ let rec formula_json = function
   | Property.Fireable ids->`Assoc["op",`String "fireable";"transition_count",`Int(List.length ids)]
   | Property.Le(left,right)->`Assoc["op",`String "less_or_equal";"left",integer_json left;"right",integer_json right]
   | Property.Neg operand->`Assoc["op",`String "not";"operand",formula_json operand]
-  | Property.And operands->`Assoc["op",`String "and";"operands",`List(List.map formula_json operands)]
-  | Property.Or operands->`Assoc["op",`String "or";"operands",`List(List.map formula_json operands)]
+  | Property.And operands->`Assoc["op",`String "and";"operands",`List(List.map formula_json(diagnostic_prefix 64 operands));
+      "operand_count",`Int(List.length operands);"operands_truncated",`Bool(List.length operands>64)]
+  | Property.Or operands->`Assoc["op",`String "or";"operands",`List(List.map formula_json(diagnostic_prefix 64 operands));
+      "operand_count",`Int(List.length operands);"operands_truncated",`Bool(List.length operands>64)]
   | Property.EX operand->`Assoc["op",`String "EX";"operand",formula_json operand]
   | Property.AX operand->`Assoc["op",`String "AX";"operand",formula_json operand]
   | Property.EF operand->`Assoc["op",`String "EF";"operand",formula_json operand]
@@ -520,30 +592,91 @@ let model_shape_json net =
 let property_analysis_json net path =
   try
     let properties=Property.load path in
-    let known=Hashtbl.create(Array.length net.Petri.transitions) in
-    Array.iter(fun (tr:Petri.transition)->Hashtbl.replace known tr.id tr)net.transitions;
+    let sample_limit=64 and exact_reference_limit=100_000 in
+    let distinct=Hashtbl.create 1024 and samples=ref [] and distinct_count=ref 0
+    and exact=ref true and occurrences=ref 0 in
+    let remember id=
+      incr occurrences;
+      if not(Hashtbl.mem distinct id) then begin
+        if Hashtbl.length distinct<exact_reference_limit then begin
+          Hashtbl.add distinct id ();
+          incr distinct_count;
+          if List.length !samples<sample_limit then samples:=id::!samples
+        end else exact:=false
+      end in
     let property_json (property:Property.t)=
       let atoms=fireability_atoms property.formula in
-      let ids=List.concat atoms |> List.sort_uniq String.compare in
+      let property_unique=Hashtbl.create 32 and property_unique_count=ref 0 in
+      let property_unique_exact=ref true in
+      let add_unique id=
+        if not(Hashtbl.mem property_unique id) then begin
+          if Hashtbl.length property_unique<exact_reference_limit then begin
+            Hashtbl.add property_unique id ();
+            incr property_unique_count
+          end else property_unique_exact:=false
+        end in
+      let take_sample values =
+        let rec take n = function
+          | _ when n=0 -> []
+          | [] -> []
+          | value::rest -> `String value::take(n-1)rest in
+        `List(take sample_limit values) in
+      let atom_samples=List.mapi(fun i atom->
+        List.iter(fun id->remember id;add_unique id)atom;
+        i,take_sample atom)atoms
+        |> List.filter_map(fun(i,value)->if i<sample_limit then Some value else None) in
       `Assoc["id",`String property.id;"formula",formula_json property.formula;
-        "fireability_atoms",`List(List.map(fun atom->`List(List.map(fun id->`String id)atom))atoms);
-        "distinct_fireable_transitions",`Int(List.length ids);
-        "unknown_transition_ids",`List(List.filter_map(fun id->
-          if Hashtbl.mem known id then None else Some(`String id))ids)] in
-    let references=List.concat_map(fun (property:Property.t)->
-      fireability_atoms property.formula |> List.concat)properties |> List.sort_uniq String.compare in
-    let known_references=List.filter(Hashtbl.mem known)references in
-    let arc_json arcs=`List(List.map(fun(i,weight)->
-      `Assoc["place",`String net.Petri.places.(i).id;"weight",`String(Z.to_string weight)])arcs) in
+        "fireability_atoms",`List atom_samples;
+        "distinct_fireable_transitions",`Int !property_unique_count;
+        "fireability_count_exact",`Bool !property_unique_exact;
+        "fireability_atom_count",`Int(List.length atoms);
+        "fireability_atoms_truncated",`Bool(List.length atoms>sample_limit || List.exists(fun ids->List.length ids>sample_limit)atoms)] in
+    let property_jsons=List.map property_json properties in
+    let sampled=List.rev !samples in
+    let sampled_set=Hashtbl.create(List.length sampled) in
+    List.iter(fun id->Hashtbl.replace sampled_set id ())sampled;
+    let known=Hashtbl.create(List.length sampled) in
+    Array.iter(fun (tr:Petri.transition)->
+      if Hashtbl.mem sampled_set tr.id then Hashtbl.replace known tr.id tr)net.Petri.transitions;
+    let arc_json arcs=`List(List.map(fun(place,weight)->
+      `Assoc["place",`String net.Petri.places.(place).id;"weight",`String(Z.to_string weight)])
+      (diagnostic_prefix sample_limit arcs)) in
     let transition_details=`List(List.filter_map(fun id->Option.map(fun (tr:Petri.transition)->
       `Assoc["id",`String id;"pre",arc_json tr.pre;"post",arc_json tr.post;"delta",arc_json tr.delta])
-      (Hashtbl.find_opt known id))references) in
-    `Assoc["properties",`List(List.map property_json properties);
+      (Hashtbl.find_opt known id))sampled) in
+    let unknown=List.filter(fun id->not(Hashtbl.mem known id))sampled in
+    `Assoc["properties",`List property_jsons;
       "property_count",`Int(List.length properties);
-      "distinct_referenced_transitions",`Int(List.length references);
+      "distinct_referenced_transitions",`Int !distinct_count;
+      "reference_counts_exact",`Bool !exact;
+      "referenced_transition_occurrences",`Int !occurrences;
+      "referenced_transition_sample",`List(List.map(fun id->`String id)sampled);
       "referenced_transition_details",transition_details;
-      "unreferenced_transition_count",`Int(max 0 (Array.length net.transitions-List.length known_references))]
+      "transition_details_truncated",`Bool(not !exact || !distinct_count>sample_limit);
+      "unknown_transition_ids",`List(List.map(fun id->`String id)unknown);
+      "unknown_transition_ids_truncated",`Bool(not !exact || List.length sampled< !distinct_count);
+      "unreferenced_transition_count",`Int(max 0 (Array.length net.transitions - !distinct_count));
+      "unreferenced_count_exact",`Bool !exact]
   with Status.Error _ | Sys_error _ -> `Null
+
+let compact_diagnostic_json value =
+  let limit=64 in
+  let rec take n values = match n,values with
+    | 0,_ | _,[] -> []
+    | n,value::rest -> value::take(n-1)rest in
+  let rec compact = function
+    | `Assoc fields ->
+      let compacted=List.concat_map(fun(key,value)->match value with
+        | `List values when List.length values>limit ->
+          [key,`List(List.map compact(take limit values));
+           key^"_truncated",`Bool true;key^"_total",`Int(List.length values)]
+        | _->[key,compact value])fields in
+      `Assoc compacted
+    | `List values when List.length values>limit ->
+      `List(List.map compact(take limit values))
+    | `List values -> `List(List.map compact values)
+    | value -> value in
+  compact value
 
 let enrich_selection json fields = match json with
   | `Assoc entries->`Assoc(entries@fields)
@@ -571,5 +704,5 @@ let describe_selection ?net ?properties selection =
         | _->Config.defaults) plan)] in
     let properties=Option.fold ~none:[] ~some:(fun path->
       ["property_analysis",property_analysis_json source_net path])properties in
-    enrich_selection base (structural@properties)
-  | _->base
+    compact_diagnostic_json (enrich_selection base (structural@properties))
+  | _->compact_diagnostic_json base

@@ -148,6 +148,202 @@ let functional_coordinates ~check model =
       Option.map(fun field->p,field)coordinate)model.places)
   |> List.filter_map Fun.id
 
+(* Exact StateSpace exploration for nets whose places each hold one token per
+   certified product coordinate. Store payload coordinates in a packed string:
+   a dense array of OCaml integers wastes most of each word when payload domains
+   are small. *)
+type functional_marking = { bits:string; functional_hash:int }
+
+type functional_place = {
+  field:int;
+  key_count:int;
+  stride:int;
+  payload_width:int;
+  base_bit:int;
+}
+
+let functional_hash place key rank = Hashtbl.hash(place,key,rank)
+
+let coordinate_info (place:place) field =
+  match place.sort.domain with
+  | Product dimensions when field>=0 && field<Array.length dimensions ->
+    let stride=ref 1 in
+    for i=field+1 to Array.length dimensions-1 do
+      stride:= !stride*dimensions.(i).size
+    done;
+    dimensions.(field).size,!stride
+  | _->invalid_arg "Simulation.functional_state_space: expected a product coordinate"
+
+let functional_layout ~check model coordinates =
+  let fields=Array.make(Array.length model.places)(-1) in
+  List.iter(fun(place,field)->
+    check();
+    if place<0 || place>=Array.length model.places || fields.(place)>=0 then
+      invalid_arg "Simulation.functional_state_space: invalid coordinate certificate";
+    fields.(place)<-field)coordinates;
+  if Array.exists((=)(-1))fields then
+    invalid_arg "Simulation.functional_state_space: every place needs a functional coordinate";
+  let total_bits=ref 0 in
+  let layout=Array.mapi(fun p (place:place)->
+    let field=fields.(p) in
+    let key_count,stride=coordinate_info place field in
+    let payload_count=place.sort.size/key_count in
+    let payload_width=if payload_count<=1 then 0 else Z.numbits(Z.of_int(payload_count-1)) in
+    let info={field;key_count;stride;payload_width;base_bit= !total_bits} in
+    total_bits:= !total_bits+key_count*payload_width;
+    info)model.places in
+  let bits=Bytes.make ((!total_bits+7)/8) '\000' in
+  let hash=ref 0 in
+  Array.iteri(fun p (place:place)->
+    let info=layout.(p) in
+    let slots=Array.make info.key_count false in
+    Int_map.iter(fun rank amount->
+      check();
+      if not(Z.equal amount Z.one) then
+        invalid_arg "Simulation.functional_state_space: initial coordinate is not a function";
+      let key=rank/info.stride mod info.key_count in
+      if slots.(key) then
+        invalid_arg "Simulation.functional_state_space: duplicate initial coordinate";
+      slots.(key)<-true;
+      let payload=(rank/(info.key_count*info.stride))*info.stride+rank mod info.stride in
+      let offset=info.base_bit+key*info.payload_width in
+      for bit=0 to info.payload_width-1 do
+        if payload land (1 lsl bit)<>0 then begin
+          let byte=(offset+bit)/8 and shift=(offset+bit) mod 8 in
+          Bytes.set bits byte (Char.chr(Char.code(Bytes.get bits byte) lor (1 lsl shift)))
+        end
+      done;
+      hash:= !hash lxor functional_hash p key payload)place.initial;
+    if Array.exists not slots then
+      invalid_arg "Simulation.functional_state_space: initial coordinate is incomplete")model.places;
+  layout,Bytes.unsafe_to_string bits,!hash
+
+let read_payload bits info key =
+  let offset=info.base_bit+key*info.payload_width in
+  let value=ref 0 in
+  for bit=0 to info.payload_width-1 do
+    let byte=(offset+bit)/8 and shift=(offset+bit) mod 8 in
+    if Char.code bits.[byte] land (1 lsl shift)<>0 then value:= !value lor (1 lsl bit)
+  done;
+  !value
+
+let write_payload bits info key value =
+  let offset=info.base_bit+key*info.payload_width in
+  for bit=0 to info.payload_width-1 do
+    let byte=(offset+bit)/8 and shift=(offset+bit) mod 8 in
+    let old=Char.code(Bytes.get bits byte) in
+    let mask=1 lsl shift in
+    let next=if value land (1 lsl bit)<>0 then old lor mask else old land (lnot mask) in
+    Bytes.set bits byte (Char.chr next)
+  done
+
+let full_rank info payload key =
+  ((payload/info.stride*info.key_count+key)*info.stride)+(payload mod info.stride)
+
+let functional_bindings ~check model layout (marking:functional_marking) plan emit =
+  let env=Array.make(Array.length model.variables)(-1) in
+  let candidate_keys place expression =
+    let info=layout.(place) in
+    let field=info.field in
+    match expression.value with
+    | Tuple parts when field<Array.length parts && Bindings.is_bound env parts.(field)->
+      let key=scalar ~check env parts.(field) in
+      if key<0 || key>=info.key_count then [] else [key]
+    | _->List.init info.key_count Fun.id in
+  let rec join = function
+    | []->Bindings.complete ~check plan.search env emit
+    | (place,weight,expression)::rest->
+      if Z.gt weight Z.one then () else
+      List.iter(fun key->
+        check();
+        let info=layout.(place) in
+        let rank=full_rank info (read_payload marking.bits info key) key in
+        match_value env expression rank
+          (fun()->if Bindings.possible ~check env plan.event.guard then join rest))
+        (candidate_keys place expression) in
+  join plan.required
+
+let functional_successor ~check layout marking env plan =
+  let pre=Bindings.bags ~check env plan.event.inputs in
+  let post=Bindings.bags ~check env plan.event.outputs in
+  let changes=Hashtbl.create 8 in
+  let touch place key =
+    match Hashtbl.find_opt changes (place,key) with
+    | Some value->value
+    | None->let info=layout.(place) in
+      let payload=read_payload marking.bits info key in
+      let value=Some payload in Hashtbl.add changes (place,key) value;value in
+  let adjust sign bags =
+    let valid=ref true in
+    Int_map.iter(fun place tokens->Int_map.iter(fun rank weight->
+      check();
+      let info=layout.(place) in
+      let key=rank/info.stride mod info.key_count in
+      if not(Z.equal weight Z.one) then valid:=false else begin
+        let current=touch place key in
+        let current_rank=Option.map(fun payload->full_rank info payload key) current in
+        if sign<0 then begin
+          if current_rank=Some rank then Hashtbl.replace changes (place,key) None
+          else valid:=false
+        end else begin
+          if current=None then begin
+            let payload=(rank/(info.key_count*info.stride))*info.stride+rank mod info.stride in
+            Hashtbl.replace changes (place,key) (Some payload)
+          end
+          else valid:=false
+        end
+      end)tokens)bags;
+    !valid in
+  if not(adjust (-1) pre) || not(adjust 1 post) then None
+  else
+    let valid=Hashtbl.fold(fun _ value ok->ok && Option.is_some value)changes true in
+    if not valid then None else
+    let bits=Bytes.of_string marking.bits in
+    let hash=Hashtbl.fold(fun(place,key) value hash->
+      let info=layout.(place) in
+      let before=read_payload marking.bits info key and after=Option.get value in
+      write_payload bits info key after;
+      hash lxor functional_hash place key before lxor functional_hash place key after)changes
+        marking.functional_hash in
+    Some{bits=Bytes.unsafe_to_string bits;functional_hash=hash}
+
+module Functional_states = Hashtbl.Make(struct
+  type t=functional_marking
+  let equal a b=String.equal a.bits b.bits
+  let hash state=state.functional_hash
+end)
+
+let functional_state_space ~check ~memory ~progress model coordinates =
+  let layout,bits,functional_hash=functional_layout ~check model coordinates in
+  let initial={bits;functional_hash} in
+  let plans=prepare ~check model in
+  let visited=Functional_states.create 128 in
+  let pending=Queue.create() and count=ref 0 and deadlocks=ref 0 in
+  let limit=memory/(Sys.word_size/8)/4*3 in
+  let add state=
+    if not(Functional_states.mem visited state) then begin
+      Functional_states.add visited state ();
+      Queue.push state pending;
+      incr count;
+      if !count land 1023=0 && (Gc.quick_stat()).heap_words>limit then begin
+        Gc.full_major();
+        if (Gc.stat()).live_words>limit then raise Out_of_memory
+      end;
+      if (!count-1) land 8191=0 then progress !count
+    end in
+  add initial;
+  while not(Queue.is_empty pending) do
+    check();
+    let marking=Queue.pop pending and enabled=ref false in
+    Array.iter(fun plan->
+      functional_bindings ~check model layout marking plan (fun env->
+        match functional_successor ~check layout marking env plan with
+        | None->()
+        | Some next->enabled:=true;add next))plans;
+    if not !enabled then incr deadlocks
+  done;
+  !count,!deadlocks
+
 module States = Hashtbl.Make(struct
     type t=marking
     let equal a b=Array.for_all2 (Int_map.equal Z.equal) a.bags b.bags
