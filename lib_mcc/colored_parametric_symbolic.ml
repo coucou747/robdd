@@ -282,24 +282,31 @@ let estimate_partitions (model:Model.t) layout events =
     let estimate=List.fold_left (fun n v->Z.mul n (Z.of_int model.variables.(v).size))Z.one variables in
     variables,estimate)events
 
-let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bound ~known
-    (model:Model.t) aggregate queries =
-  let details=ref [] and rounds=ref 0 in
-  let report step=progress ~details:(("round",`Int !rounds)::!details) step in
+let with_compiled ~admit ~symbolic_writes ~check ~memory ~progress
+    (model:Model.t) aggregate run =
   B.with_budget ~memory ~check (fun ()->
     let check ()=B.checkpoint () in
-    report "certify_layout";
+    progress ~details:[] "certify_layout";
     let events=Array.map(fun event->match P.compile event with
       | Some plan->plan | None->raise(Unsupported "subtraction in colored arc inscription"))model.events in
     let layout=layout ~check model events aggregate in
     let partitions=estimate_partitions model layout events in
+    let symbolic_templates=ref 0 in
+    let partition_limit=20_000 in
+    let per_template=Z.of_int(max 1 (partition_limit / max 1 (Array.length events))) in
+    let partitions=Array.map(fun ((_,count) as partition)->
+      if symbolic_writes && Z.gt count per_template then begin
+        incr symbolic_templates;
+        [],Z.one
+      end else partition)partitions in
     let estimated=Array.fold_left(fun n (_,k)->Z.add n k)Z.zero partitions in
-    require (Z.leq estimated (Z.of_int 20_000)) "too many colored write partitions";
-    details:=["variables",`Int layout.bits;"write_partition_upper_bound",`String(Z.to_string estimated);
+    require (Z.leq estimated (Z.of_int partition_limit)) "too many colored write partitions";
+    let details=["variables",`Int layout.bits;"write_partition_upper_bound",`String(Z.to_string estimated);
       "transition_templates",`Int(Array.length events);
+      "symbolic_write_templates",`Int !symbolic_templates;
       "packed_fields",`Int(Array.fold_left(fun n place->
-        n+Array.fold_left(fun n field->n+Bool.to_int field.packed)0 place.fields)0 layout.places)];
-    report "prepare_partitions";
+        n+Array.fold_left(fun n field->n+Bool.to_int field.packed)0 place.fields)0 layout.places)] in
+    progress ~details "prepare_partitions";
     admit ~bits:layout.bits ~partitions:estimated;
     let compiled=Array.mapi(fun i (event:P.event)->
       let variables,_=partitions.(i) in
@@ -310,6 +317,13 @@ let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bo
           results:=lazy(partition ~check model layout event env)::!results);
       List.rev !results)events in
     let initial=initialize model layout in
+    run ~check ~details layout initial compiled)
+
+let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bound ~known
+    (model:Model.t) aggregate queries =
+  with_compiled ~admit ~symbolic_writes:false ~check ~memory ~progress model aggregate
+    (fun ~check ~details layout initial compiled->
+    let rounds=ref 0 in
     let reached=ref initial in
     let field_total place =
       match place.storage with
@@ -346,7 +360,7 @@ let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bo
     let stable=ref false in
     while not !stable && !remaining<>[] do
       incr rounds;
-      report "symbolic_closure";
+      progress ~details:(("round",`Int !rounds)::details) "symbolic_closure";
       let previous= !reached in
       Array.iter(fun family->List.iter(fun delayed->
         if !remaining<>[] then begin
@@ -357,4 +371,45 @@ let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bo
       stable:=equals previous !reached;
       observe ~complete:!stable !reached
     done;
-    !answers,!details)
+    !answers,details)
+
+let liveness ~check ~memory ~progress (model:Model.t) aggregate =
+  with_compiled ~admit:(fun ~bits:_ ~partitions:_->()) ~symbolic_writes:true
+    ~check ~memory ~progress model aggregate
+    (fun ~check ~details _ initial compiled->
+    let close ~step ~context advance initial =
+      let rec loop round states =
+        check();
+        progress ~details:(("round",`Int round)::context @ details) step;
+        let next=advance states in
+        if equals states next then states else loop (round+1) next in
+      loop 1 initial in
+    let reached=close ~step:"symbolic_closure" ~context:[] (fun states->
+      Array.fold_left(fun states family->
+        List.fold_left(fun states delayed->
+          check();
+          let old,rename,condition=Lazy.force delayed in
+          states ||| and_exists_flip old rename states condition)states family)states compiled
+    )initial in
+    let backward=Array.map(List.map(fun delayed->
+      let _,rename,condition=Lazy.force delayed in
+      let pairs=VarsMap.bindings rename in
+      let next=VarsSet.from_list(List.map fst pairs) in
+      let enter=VarsMap.from_list(List.map(fun (next,old)->old,next)pairs) in
+      next,enter,condition))compiled in
+    let non_live=Array.find_mapi(fun i family->
+      check();
+      let id=model.events.(i).id in
+      let enabled=List.fold_left(fun states (next,_,condition)->
+        check();
+        states ||| and_exists next reached condition)f family in
+      let can_enable=if equals enabled f || equals enabled reached then enabled else
+        close ~step:"symbolic_liveness_preimage" ~context:["transition",`String id] (fun states->
+          Array.fold_left(fun states family->
+            List.fold_left(fun states (next,enter,condition)->
+              check();
+              let target=rename_variables enter states in
+              states ||| (reached &&& and_exists next target condition))states family)states backward
+        )enabled in
+      if equals can_enable reached then None else Some id)backward in
+    non_live,details)

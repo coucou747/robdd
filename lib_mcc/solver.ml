@@ -2301,6 +2301,48 @@ let colored_upper_bounds ?native_unfolder ~start ~check ~properties path (config
        | `Assoc fields->`Assoc(("colored_fallback",`String reason)::fields)
        | result->result
 
+let colored_symbolic_liveness ~start ~parsed ~check
+    ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
+    (config:Config.t) model =
+ let deadline=Unix.gettimeofday()+.min 120. (config.timeout*.0.25) in
+ let check_probe () =
+   check();
+   if Unix.gettimeofday()>=deadline then raise Colored_parametric_symbolic.Budget in
+ let memory=Config.memory_bytes config.memory / 4 * 3 in
+ let selection=["implementation",`String "colored_parametric_robdd";
+   "reason",`String "colored_parametric_liveness"] in
+ try
+   let initial=Colored_pnml.Simulation.initial model in
+   let aggregate=Colored_input.aggregate ~check:check_probe model initial in
+   let report ~details step=progress ~details "solve" (Some step) in
+   let non_live,details=Colored_parametric_symbolic.liveness ~check:check_probe
+     ~memory ~progress:report model aggregate in
+   let verdict="Liveness",`Bool(Option.is_none non_live) in
+   let proof=`Assoc["kind",`String "colored_template_reachable_preimages";
+     "non_live_transition",Option.fold ~none:`Null ~some:(fun id->`String id)non_live] in
+   Progress.verdict verdict;
+   Progress.write "auto-strategy-history.json" (`List[`Assoc(selection @ details)]);
+   progress ~details:["proof",proof] "properties" (Some "colored_parametric_liveness_complete");
+   Some(`Assoc(selection @ details @ [
+     "auto_strategy",`Assoc(selection @ details);"proof",proof;
+     "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;
+     "reachability_complete",`Bool true;"verdicts",`Assoc[verdict];
+     "timings",`Assoc["parse",`Float(parsed-.start);
+       "solve",`Float(Unix.gettimeofday()-.parsed);"count_exact",`Float 0.]]))
+ with (Colored_parametric_symbolic.Unsupported _ | Colored_pnml.Model.Unsupported _
+      | Colored_input.Probe_expired | Colored_parametric_symbolic.Budget
+      | Out_of_memory) as failure ->
+   let reason=match failure with
+     | Colored_parametric_symbolic.Unsupported message | Colored_pnml.Model.Unsupported message->message
+     | Colored_input.Probe_expired->"binding-dependent aggregate arc weights"
+     | Colored_parametric_symbolic.Budget->"parametric time budget"
+     | Out_of_memory->"parametric memory budget"
+     | _->assert false in
+   Gc.full_major();
+   Progress.write "auto-strategy-history.json"
+     (`List[`Assoc(selection @ ["fallback",`String reason])]);
+   None
+
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
  let colored_liveness=if config.Config.auto_strat && config.exam="Liveness"
@@ -2312,9 +2354,22 @@ let run ?native_unfolder ?properties path config =
      progress "prepare" (Some "colored_symmetry_detection");
      let model=Colored_input.load ~check path in
      let parsed=Unix.gettimeofday() in
-     match Colored_resource_liveness.prove ~check model with
-     | None->Colored_liveness.solve ~start ~parsed ~check ~progress
-         ~memory_bytes:(Config.memory_bytes config.memory) model
+     let proof=match Colored_resource_liveness.prove_reset_pairs ~check
+         ~timeout:(min 2. (config.timeout*.0.05)) model with
+       | Some _ as proof->proof
+       | None->Colored_resource_liveness.prove ~check model in
+     match proof with
+     | None->
+       let deadline=Unix.gettimeofday()+.min 120. (config.timeout*.0.25) in
+       let check_quotient () =
+         check();
+         if Unix.gettimeofday()>=deadline then raise Colored_parametric_symbolic.Budget in
+       let quotient=try Colored_liveness.solve ~start ~parsed ~check:check_quotient ~progress
+           ~memory_bytes:(Config.memory_bytes config.memory) model
+         with Colored_parametric_symbolic.Budget->None
+           | Out_of_memory->Gc.full_major();None in
+       (match quotient with Some _ as result->result
+        | None->colored_symbolic_liveness ~start ~parsed ~check ~progress config model)
      | Some proof->
        let verdict="Liveness",`Bool true in
        Progress.verdict verdict;

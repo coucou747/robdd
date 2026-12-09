@@ -103,7 +103,7 @@ let binding_range ~check model plan marking =
   | [] ->
     (match plan.search.ordered with v::_->v.lower,v.upper | []->0,0)
 
-let join_bindings ?range ?(partial=false) ~check plan marking env search required emit =
+let join_bindings ?range ?(partial=false) ?reservations ~check plan marking env search required emit =
   let rec join ?range = function
     | []->Bindings.complete ?range ~partial ~check search env emit
     | (p,weight,expression)::rest->
@@ -115,22 +115,48 @@ let join_bindings ?range ?(partial=false) ~check plan marking env search require
         | Seq.Nil->()
         | Seq.Cons((rank,n),next) when rank<last->
           check();
-          if Z.geq n weight then
-            match_value env expression rank (fun()->if Bindings.possible ~check env plan.event.guard then join rest);
+          let descend () =
+            match_value env expression rank (fun()->if Bindings.possible ~check env plan.event.guard then join rest) in
+          (match reservations with
+           | None->if Z.geq n weight then descend ()
+           | Some used->
+             (* These atoms are positive singleton terms of the demand.
+                A binding cannot reuse tokens reserved by an earlier atom. *)
+             let key=p,rank in
+             let previous=Hashtbl.find_opt used key in
+             let total=Z.add weight (Option.value ~default:Z.zero previous) in
+             if Z.geq n total then begin
+               Hashtbl.replace used key total;
+               descend ();
+               match previous with
+               | None->Hashtbl.remove used key
+               | Some n->Hashtbl.replace used key n
+             end);
           scan next
         | Seq.Cons _->() in
       scan(Int_map.to_seq_from first marking.bags.(p)) in
   join ?range required
 
-let each_binding ?range ~check model plan marking emit =
+let each_binding ?range ?reservations ~check model plan marking emit =
   let env=Array.make (Array.length model.variables) (-1) in
-  join_bindings ?range ~check plan marking env plan.search plan.required emit
+  join_bindings ?range ?reservations ~check plan marking env plan.search plan.required emit
 
-let each_firing ~check model plan marking emit =
-  each_binding ~check model plan marking (fun env->
+let each_firing_with_reservations reservations ~check model plan marking emit =
+  each_binding ?reservations ~check model plan marking (fun env->
       let pre=Bindings.bags ~check env plan.event.inputs in
       let post=Bindings.bags ~check env plan.event.outputs in
       Option.iter(fun next->emit env next)(successor marking pre post))
+
+let each_firing ~check model plan marking emit =
+  each_firing_with_reservations None ~check model plan marking emit
+
+let first_firing ~check model plan marking =
+  let exception Found of int array * marking in
+  try
+    each_firing_with_reservations (Some(Hashtbl.create 16)) ~check model plan marking
+      (fun env next->raise(Found(Array.copy env,next)));
+    None
+  with Found(env,next)->Some(env,next)
 
 let each_successor ~check model plan marking emit =
   each_firing ~check model plan marking (fun _ next->emit next)

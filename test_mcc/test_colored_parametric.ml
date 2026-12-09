@@ -15,6 +15,42 @@ let event id variables guard inputs outputs={id;variables;guard;inputs;outputs}
 let uniform x=List.init 3 (fun rank->rank,x)
 let get (marking:Simulation.marking) = Array.to_list marking.bags |> List.map Int_map.bindings
 
+let () =
+  let x=var 0 and y=var 1 and z=var 2 in
+  let places=[|place "stock" color (uniform 1);place "used" color [];
+    place "waiting" color (uniform 1);place "ready" color []|] in
+  let consume=event "make" [0;1;2] (Compare(Ne,x,y))
+    [arc 0 x;arc 0 y;arc 2 z] [arc 1 x;arc 1 y;arc 3 z] in
+  let reload=event "reload" [0] True [arc 1 x] [arc 0 x] in
+  let serve=event "serve" [0] True [arc 3 x] [arc 2 x] in
+  let model={places;variables=[|color;color;color|];events=[|consume;reload;serve|]} in
+  let proof model=Colored_resource_liveness.prove_reset_pairs ~check:ignore ~timeout:2. model in
+  assert(Option.is_some(proof model));
+  assert(proof {model with events=[|consume;reload|]}=None);
+  let impossible={consume with guard=Compare(Ne,x,x)} in
+  assert(proof {model with events=[|impossible;reload;serve|]}=None);
+  let changes_colors={consume with outputs=[arc 1 x;arc 1 x;arc 3 z]} in
+  assert(proof {model with events=[|changes_colors;reload;serve|]}=None)
+
+let () =
+  let stock={name="stock";size=98;domain=Enumeration true}
+  and quality={name="quality";size=392;domain=Enumeration true} in
+  let variable sort v={sort;value=Variable v} in
+  let x=variable stock 0 and y=variable stock 1 and z=variable stock 2
+  and q=variable quality 3 in
+  let tokens sort=List.init sort.size (fun rank->rank,1) in
+  let places=[|place "stock" stock (tokens stock);place "waiting" quality (tokens quality)|] in
+  let consume=event "consume" [0;1;2;3] (Compare(Gt,q,literal quality 294))
+    [arc 0 x;arc 0 y;arc 0 z;arc 1 q] [] in
+  let model={places;variables=[|stock;stock;stock;quality|];events=[|consume|]} in
+  let plan=(Simulation.prepare model).(0) in
+  let checks=ref 0 in
+  let check ()=incr checks;assert(!checks<1000) in
+  let env,marking=Option.get(Simulation.first_firing ~check model plan (Simulation.initial model)) in
+  assert(env.(0)<>env.(1) && env.(0)<>env.(2) && env.(1)<>env.(2));
+  assert(env.(3)>294);
+  assert(Simulation.token_total marking 0=Z.of_int 95)
+
 let explore (model:Model.t) each =
   let plans=Simulation.prepare model in
   let pending=Queue.create () and seen=Simulation.States.create 16 in
@@ -40,6 +76,50 @@ let explore (model:Model.t) each =
     rows:=(get marking,edges)::!rows
   done;
   List.sort compare !rows
+
+let () =
+  let x=var 0 in
+  let places=[|place "left" color [0,1];place "right" color [];place "sink" dot []|] in
+  let go=event "go" [0] True [arc 0 x] [arc 1 x] in
+  let back=event "back" [0] (Compare(Eq,x,literal color 0)) [arc 1 x] [arc 0 x] in
+  let read=event "read" [0] True [arc 0 x] [arc 0 x] in
+  let stop=event "stop" [0] True [arc 1 x] [arc 2 (literal dot 0)] in
+  let dead=event "dead" [0] (Compare(Ne,x,x)) [arc 0 x] [arc 0 x] in
+  let run events =
+    let model={places;variables=[|color|];events} in
+    let aggregate=Colored_input.aggregate ~check:ignore model (Simulation.initial model) in
+    let expected=explore model Simulation.each_firing in
+    let explicit_non_live=Array.find_mapi(fun index event->
+      let rec close states =
+        let next=List.fold_left(fun seen (origin,edges)->
+          if List.mem origin seen ||
+            not(Array.exists(List.exists(fun target->List.mem target seen))edges) then seen
+          else origin::seen)states expected in
+        if next=states then next else close next in
+      let enabled=List.filter_map(fun (marking,edges)->
+        if edges.(index)=[] then None else Some marking)expected in
+      if List.length(close enabled)=List.length expected then None else Some event.id)events in
+    let result,_=R.liveness ~check:ignore ~memory:(128*1024*1024)
+      ~progress:(fun ~details:_ _->()) model aggregate in
+    assert(result=explicit_non_live);
+    result in
+  assert(run [|go;back;read|]=None);
+  assert(run [|go;back;read;stop|]=Some "go");
+  assert(run [|go;back;read;dead|]=Some "dead")
+
+let () =
+  let sort={color with size=5} in
+  let variables=List.init 7 Fun.id in
+  let selectors=List.map(fun v->{sort;value=Variable v})variables in
+  let guards=And(List.map(fun value->Compare(Eq,value,literal sort 0))selectors) in
+  let transfer name src dst=event name variables guards
+    (List.map(arc src)selectors) (List.map(arc dst)selectors) in
+  let model={places=[|place "left" sort [0,7];place "right" sort []|];
+    variables=Array.make 7 sort;events=[|transfer "send" 0 1;transfer "return" 1 0|]} in
+  let aggregate=Colored_input.aggregate ~check:ignore model (Simulation.initial model) in
+  let answer,details=R.liveness ~check:ignore ~memory:(128*1024*1024)
+    ~progress:(fun ~details:_ _->()) model aggregate in
+  assert(answer=None && List.assoc "symbolic_write_templates" details=`Int 2)
 
 let symbolic_edges (model:Model.t) expected =
   let open R in

@@ -3,6 +3,70 @@ module M = Colored_pnml.Model
 exception Shape_mismatch
 let require condition = if not condition then raise Shape_mismatch
 
+let prove_reset_pairs ~check ~timeout (model:M.t) =
+  let module S=Colored_pnml.Simulation in
+  let deadline=Unix.gettimeofday()+.timeout in
+  let check ()=check();if Unix.gettimeofday()>=deadline then raise Shape_mismatch in
+  let count=Array.length model.places in
+  let destination=Array.init count Fun.id and source=Array.init count Fun.id in
+  let reset_source (event:M.event) =
+    match event.guard,event.variables,event.inputs,event.outputs with
+    | M.True,[v],[{place=from;inscription=M.Number(a,{value=M.Variable x;_})}],
+        [{place=towards;inscription=M.Number(b,{value=M.Variable y;_})}]
+        when from<>towards && x=v && y=v && Z.equal a Z.one && Z.equal b Z.one
+          && M.Int_map.is_empty model.places.(from).initial
+          && not(M.Int_map.is_empty model.places.(towards).initial)
+          && model.places.(from).sort=model.variables.(v)
+          && model.places.(towards).sort=model.variables.(v)->
+      require((destination.(from)=from || destination.(from)=towards) &&
+              (source.(towards)=towards || source.(towards)=from));
+      destination.(from)<-towards;
+      source.(towards)<-from;
+      Some from
+    | _->None in
+  let rec terms group acc = function
+    | M.Add elements->List.fold_left (terms group) acc elements
+    | inscription->(group,inscription)::acc in
+  let totals arcs=List.fold_left(fun acc (arc:M.arc)->
+    check();terms destination.(arc.place) acc arc.inscription)[] arcs |> List.sort compare in
+  try
+    let resets=Array.map(fun event->check();reset_source event)model.events in
+    require(Array.exists Option.is_some resets);
+    Array.iter(fun (event:M.event)->require(totals event.inputs=totals event.outputs))model.events;
+    let initial=S.initial model in
+    let plans=S.prepare ~check model in
+    let enabled_resets=Array.make count None in
+    let seeds=Array.to_list(Array.mapi(fun i plan->
+      check();
+      match resets.(i) with
+      | Some _->None
+      | None->
+        let event=plan.S.event in
+        let env,next=match S.first_firing ~check model plan initial with
+          | Some witness->witness
+          | None->raise Shape_mismatch in
+        Array.iteri(fun p target->
+          if target<>p && not(M.Int_map.is_empty next.bags.(p)) then
+            enabled_resets.(p)<-Some event.id)destination;
+        Some(`Assoc["transition",`String event.id;"binding",`List(List.map(fun v->
+          `List[`Int v;`Int env.(v)])event.variables)]))plans) |> List.filter_map Fun.id in
+    let reset_witnesses=Array.to_list(Array.mapi(fun i reset->
+      Option.map(fun p->
+        match enabled_resets.(p) with
+        | None->raise Shape_mismatch
+        | Some seed->`Assoc["transition",`String model.events.(i).id;"after",`String seed])reset
+      )resets) |> List.filter_map Fun.id in
+    (* Each pair conserves its multiset of colors. The reset firings empty
+       its initially empty side, restoring the initial marking. Thus every
+       reachable marking can reach each transition's enabling witness. *)
+    let pairs=Array.to_list(Array.mapi(fun p target->
+      if p=target then None else
+      Some(`List[`String model.places.(p).id;`String model.places.(target).id]))destination)
+      |> List.filter_map Fun.id in
+    Some(`Assoc["kind",`String "colored_reset_pairs_return_to_initial";
+      "pairs",`List pairs;"initial_firings",`List seeds;"reset_witnesses",`List reset_witnesses])
+  with Shape_mismatch->None
+
 let prove ~check (model:M.t) =
   let full (place:M.place) =
     M.Int_map.cardinal place.initial=place.sort.size &&

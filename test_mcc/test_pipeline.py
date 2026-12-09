@@ -640,6 +640,26 @@ State: 1
   self.assertEqual(choice['options']['strategy'],'bfs-frontier')
   self.assertEqual(choice['options']['temporaries'],'shared')
   self.assertEqual(solved['result']['states'],'2')
+ def test_colored_parametric_liveness(self):
+  with tempfile.TemporaryDirectory() as directory:
+   source=pathlib.Path(FIXTURE).with_name('colored-bindings.pnml')
+   model=pathlib.Path(directory,'model.pnml')
+   tree=ET.parse(source)
+   back=tree.find(".//{*}transition[@id='back']")
+   back.append(ET.fromstring(
+    '<condition><structure><equality><subterm><variable refvariable="v"/></subterm>'
+    '<subterm><useroperator declaration="red"/></subterm></equality></structure></condition>'))
+   def solve(expected):
+    tree.write(model)
+    args=[EXE,'--child',str(model),'--exam','Liveness','--workers','1']
+    result=json.loads(subprocess.check_output([*args,'--auto-strat']))['result']
+    unfolded=json.loads(subprocess.check_output(args))['result']
+    self.assertEqual(result['implementation'],'colored_parametric_robdd')
+    self.assertEqual(result['verdicts'],unfolded['verdicts'])
+    self.assertEqual(result['verdicts'],{'Liveness':expected})
+   solve(True)
+   back.find('{*}condition/{*}structure/{*}equality/{*}subterm/{*}useroperator').set('declaration','blue')
+   solve(False)
  def test_symbolic_upper_bounds_with_auto_strategy(self):
   with tempfile.TemporaryDirectory() as directory:
    path=pathlib.Path(directory,'UpperBounds.xml')
