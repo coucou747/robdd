@@ -349,7 +349,19 @@ accepte les réglages suivants.
 | Booléens JSON | `auto-strat`, `diagnostics`, `seed-repeated-bounds`, `effect-fusion` |
 | Entiers positifs | `group`, `batch-limit`, `relation-group-divisor` |
 | `"auto"`, entier positif ou nul, ou chaîne décimale équivalente | `bound` |
-| Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction` |
+| Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction`, `colored-engine` |
+
+Pour `UpperBounds` sur un réseau coloré, `colored-engine=auto` commence
+par chercher des témoins pour les plafonds certifiés. La recherche peut
+utiliser un chemin du réseau agrégé, puis vérifie ses liaisons de couleurs
+par rejeu dans le réseau original. Elle publie chaque borne prouvée avant
+de choisir le moteur de repli. Avec une marge mémoire suffisante, un petit
+dépliage et un plan coloré plus coûteux favorisent le P/T factorisé.
+Dans les autres cas, l’auto-strat tente le ROBDD paramétré sous un budget
+limité avant le dépliage P/T. Les modes `parametric`, `factored-unfold` et `unfold`
+sélectionnent respectivement le moteur ROBDD, le dépliage avec
+factorisation et le dépliage historique. Le choix de ce réglage conserve
+le mode `auto-strat` du service lorsqu’il est le seul réglage donné.
 
 L’ordre ROBDD par défaut est `transition-interleaved` : il rapproche les
 groupes qui coapparaissent dans les supports de transition, puis entrelace

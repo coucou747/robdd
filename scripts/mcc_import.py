@@ -66,10 +66,13 @@ def unfolding_declarations(model):
         stack.pop()
     return node
 
-def validate_maps(net, ptnet, tools, *, complete=False):
+def validate_maps(net, ptnet, tools, *, complete=False, auxiliary=()):
     maps={}
     for kind,member in [('places','place'),('transitions','transition')]:
         expected=set(declarations(ptnet,member));originals=set(declarations(net,member))
+        if member=='place':
+            if not set(auxiliary)<=expected:raise Unsupported('unknown auxiliary place')
+            expected.difference_update(auxiliary)
         containers=[x for x in tools if tag(x)==kind]
         if len(containers)>1:raise Unsupported('duplicate unfolding map container')
         mapping={};covered=set()
@@ -205,7 +208,22 @@ def convert(path,properties,exam,out,native=None):
     unfolded=unfolding_declarations(model);ptnet=next(x for x in unfolded if tag(x)=='net')
     tools=[x for x in ptnet.iter() if tag(x)=='toolspecific' and x.get('tool')=='mcc-unfolder']
     if len(tools)!=1:raise Unsupported('unfolder omitted/duplicated traceability')
-    maps=validate_maps(net,ptnet,tools[0],complete=generic)
+    auxiliary=tools[0].find('{*}auxiliary-places')
+    factorization=tools[0].find('{*}binding-factorization')
+    auxiliary_ids=[] if auxiliary is None else [p.get('id') for p in auxiliary]
+    if auxiliary is not None:
+        if exam!='UpperBounds' or workers[-1:]!=['factor-reads'] or factorization is None:
+            raise Unsupported('unexpected binding factorization')
+        if len(set(auxiliary_ids))!=len(auxiliary_ids) or any(
+                tag(p)!='place' or not p.get('id') or len(p) for p in auxiliary):
+            raise Unsupported('invalid auxiliary place declarations')
+        provenance=dict(kind='factored_colored_pnml',binary_sha256=digest(executable),
+                        emitted_transitions=int(factorization.get('transitions')),
+                        factorized_events=[dict(event=e.get('id'),variables=int(e.get('variables')),
+                                                original=int(e.get('original')),emitted=int(e.get('emitted')))
+                                           for e in factorization])
+    maps=validate_maps(net,ptnet,tools[0],complete=generic or bool(auxiliary_ids),
+                       auxiliary=auxiliary_ids)
     del unfolded, tools
     progress('colored_properties')
     prop_output=None

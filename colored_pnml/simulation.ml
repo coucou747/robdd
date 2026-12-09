@@ -43,6 +43,8 @@ type event_plan = {
   event:event;
   required:(int * Z.t * expression) list;
   search:Bindings.search;
+  parametric:Parametric.event option;
+  projected:(Bindings.search * (int * Z.t * expression) list) option;
 }
 
 let prepare ?(check=ignore) model =
@@ -51,7 +53,15 @@ let prepare ?(check=ignore) model =
       let required=List.concat_map(fun arc->
           List.rev_map(fun (weight,expression)->arc.place,weight,expression)
             (required_atoms [] arc.inscription))event.inputs in
-      {event;required;search=Bindings.prepare ~check model event})model.events
+      let parametric=Parametric.compile event in
+      let projected=Option.bind parametric (fun plan ->
+        let writes=List.fold_left Parametric.term_variables Int_set.empty (plan.consume@plan.produce) in
+        let variables=List.filter (fun v->Int_set.mem v writes) event.variables in
+        if variables=event.variables then None else
+        let required=List.filter(fun (_,_,color)->
+          Int_set.subset (Parametric.expressions Int_set.empty color) writes)required in
+        Some(Bindings.prepare ~check model {event with variables},required)) in
+      {event;required;search=Bindings.prepare ~check model event;parametric;projected})model.events
 
 let token_hash place rank count =
   if Z.sign count=0 then 0 else Hashtbl.hash (place,rank,Z.hash count)
@@ -93,10 +103,9 @@ let binding_range ~check model plan marking =
   | [] ->
     (match plan.search.ordered with v::_->v.lower,v.upper | []->0,0)
 
-let each_binding ?range ~check model plan marking emit =
-  let env=Array.make (Array.length model.variables) (-1) in
+let join_bindings ?range ?(partial=false) ~check plan marking env search required emit =
   let rec join ?range = function
-    | []->Bindings.complete ?range ~check plan.search env emit
+    | []->Bindings.complete ?range ~partial ~check search env emit
     | (p,weight,expression)::rest->
       let first,last=interval ~check env expression in
       let first,last=match range with
@@ -111,7 +120,11 @@ let each_binding ?range ~check model plan marking emit =
           scan next
         | Seq.Cons _->() in
       scan(Int_map.to_seq_from first marking.bags.(p)) in
-  join ?range plan.required
+  join ?range required
+
+let each_binding ?range ~check model plan marking emit =
+  let env=Array.make (Array.length model.variables) (-1) in
+  join_bindings ?range ~check plan marking env plan.search plan.required emit
 
 let each_firing ~check model plan marking emit =
   each_binding ~check model plan marking (fun env->
@@ -121,6 +134,27 @@ let each_firing ~check model plan marking emit =
 
 let each_successor ~check model plan marking emit =
   each_firing ~check model plan marking (fun _ next->emit next)
+
+let each_projected_firing ~check model plan marking emit =
+  match plan.parametric,plan.projected with
+  | Some event,Some (search,required) ->
+    let env=Array.make (Array.length model.variables) (-1) in
+    join_bindings ~partial:true ~check plan marking env search required (fun env->
+      let exception Found of int array * marking in
+      let witness=
+        try
+          join_bindings ~check plan marking (Array.copy env) plan.search plan.required (fun env->
+            let demand=Parametric.visit ~check env event.demand in
+            if enabled marking demand then
+              let before=Parametric.visit ~check env event.consume
+              and after=Parametric.visit ~check env event.produce in
+              match successor marking before after with
+              | Some next -> raise (Found(Array.copy env,next))
+              | None -> assert false);
+          None
+        with Found(env,next)->Some(env,next) in
+      Option.iter(fun (env,next)->emit env next)witness)
+  | _ -> each_firing ~check model plan marking emit
 
 let token_total marking p=Int_map.fold(fun _ n sum->Z.add sum n)marking.bags.(p) Z.zero
 

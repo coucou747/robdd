@@ -2126,6 +2126,104 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =
  run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config
 
+let colored_upper_bounds ?native_unfolder ~start ~check ~properties path (config:Config.t) =
+ let progress=Progress.create ~started:start () in
+ let known=ref [] in
+ let record id maximum =
+   known:=(id,maximum)::List.remove_assoc id !known;
+   Progress.verdict (id,`String(Z.to_string maximum)) in
+ let report_fallback reason =
+   let details=["colored_fallback",`String reason;"certified_bounds",`Int(List.length !known)] in
+   Progress.write "colored-fallback.json" (`Assoc details);
+   progress ~details "prepare" (Some "colored_fallback") in
+ let run_unfold ~factor_reads =
+   check();
+   let remaining={config with timeout=config.timeout-.(Unix.gettimeofday()-.start)} in
+   Import.with_pt ?native_unfolder ~factor_reads path (Some properties) remaining
+     (fun model properties generic_formula->
+       let solve properties=run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start model config in
+       if !known=[] then solve properties else
+       let queries=Property.bounds (Option.get properties) in
+       let pending=List.filter(fun (id,_)->not(List.mem_assoc id !known))queries in
+       let filtered=Filename.temp_file "mcc-remaining-bounds" ".xml" in
+       Fun.protect ~finally:(fun()->Sys.remove filtered)(fun()->
+         Out_channel.with_open_text filtered (fun output->
+           output_string output "<property-set>";
+           List.iter(fun (id,places)->
+             Printf.fprintf output "<property><id>%s</id><formula><place-bound>" (xml_escape id);
+             List.iter(fun id->Printf.fprintf output "<place>%s</place>" (xml_escape id))places;
+             output_string output "</place-bound></formula></property>")pending;
+           output_string output "</property-set>");
+         let result=if pending=[] then Colored_input.property_result ~start "colored_upper_bound_witnesses" []
+           else solve (Some filtered) in
+         match result with
+         | `Assoc fields->
+           let verdicts=match List.assoc "verdicts" fields with `Assoc values->values | _->assert false in
+           let merged=List.map(fun (id,_)->id,match List.assoc_opt id !known with
+             | Some n->`String(Z.to_string n) | None->List.assoc id verdicts)queries in
+           `Assoc(("verdicts",`Assoc merged)::List.remove_assoc "verdicts" fields)
+         | _->result)) in
+ let parametric () =
+   let deadline=Unix.gettimeofday()+.min 120. (config.timeout*.0.25) in
+   let check_parametric () =
+     check();
+     if config.colored_engine="auto" && Unix.gettimeofday()>=deadline then
+       raise Colored_parametric_symbolic.Budget in
+   let original=Colored_input.load ~check:check_parametric path in
+   let lookup=Colored_input.place_lookup original in
+   let queries=Property.bounds properties |> List.map(fun (id,places)->id,List.map lookup places) in
+   let plan=Colored_pnml.Parametric.unfold ~check:check_parametric ~factor_reads:true original in
+   let model=plan.model in
+   let aggregate=try Colored_input.aggregate ~check:check_parametric model (Colored_pnml.Simulation.initial model)
+     with Colored_input.Probe_expired ->
+       raise(Colored_parametric_symbolic.Unsupported "binding-dependent aggregate arc weights") in
+   let memory=Config.memory_bytes config.memory / 4 * 3 in
+   let report ~details step=
+     let details=("factorized_templates",`Int(List.length plan.factors))::details in
+     Progress.write "colored-parametric.json" (`Assoc(("step",`String step)::details));
+     progress ~details "solve" (Some step) in
+   let admit ~bits ~partitions =
+     if config.colored_engine="auto" then begin
+       let capacity=Config.variable_capacity Config.C68mt in
+       let places=Array.fold_left(fun n (place:Colored_pnml.Model.place)->
+         Z.add n (Z.of_int place.sort.size))Z.zero model.places in
+       let enough_memory=Config.memory_bytes config.memory>=Config.memory_bytes "12GiB" in
+       (* Small P/T layouts are candidates for the native backend. Keep the
+          compact colored path for tiny plans and tighter memory budgets. *)
+       if enough_memory && bits>capacity/4 && Z.gt partitions (Z.of_int 64)
+          && Z.leq places (Z.of_int capacity) then
+         raise(Colored_parametric_symbolic.Unsupported "small P/T footprint favors factored unfolding")
+     end in
+   let values,details=Colored_parametric_symbolic.solve ~admit ~check:check_parametric ~memory ~progress:report
+     ~on_bound:record ~known:!known model aggregate queries in
+   let verdicts=List.map(fun (id,_)->id,`String(Z.to_string(List.assoc id values)))queries in
+   match Colored_input.property_result ~start "colored_parametric_robdd" verdicts with
+   | `Assoc fields->`Assoc(("colored_plan",`Assoc details)::fields)
+   | result->result in
+ match config.colored_engine with
+ | "unfold" -> run_unfold ~factor_reads:false
+ | "factored-unfold" -> run_unfold ~factor_reads:true
+ | "parametric" ->
+   (try parametric () with Colored_parametric_symbolic.Unsupported message->fail Unsupported message)
+ | _ ->
+   progress "properties" (Some "colored_upper_bound_witnesses");
+   match Colored_input.upper_bounds ~on_answer:record ~start ~check ~properties path config with
+   | Some result->result
+   | None->
+     try parametric () with
+     | (Colored_parametric_symbolic.Unsupported _ | Colored_pnml.Model.Unsupported _
+        | Colored_parametric_symbolic.Budget | Out_of_memory) as failure ->
+       let reason=match failure with
+         | Colored_parametric_symbolic.Unsupported message | Colored_pnml.Model.Unsupported message->message
+         | Colored_parametric_symbolic.Budget->"parametric time budget"
+         | Out_of_memory->"parametric memory budget"
+         | _->assert false in
+       Gc.full_major();
+       report_fallback reason;
+       match run_unfold ~factor_reads:true with
+       | `Assoc fields->`Assoc(("colored_fallback",`String reason)::fields)
+       | result->result
+
 let run ?native_unfolder ?properties path config =
  let start=Unix.gettimeofday() in
  let colored_liveness=if config.Config.auto_strat && config.exam="Liveness"
@@ -2199,6 +2297,12 @@ let run ?native_unfolder ?properties path config =
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
    let parsed=Unix.gettimeofday() in
    let check ()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
+   if config.exam="UpperBounds" && (config.colored_engine<>"auto" ||
+       (config.auto_strat && config.bounds="certified" && not config.diagnostics)) then
+     colored_upper_bounds ?native_unfolder ~start ~check
+       ~properties:(match properties with Some path->path | None->fail Invalid_input "--properties is required")
+       path config
+   else
    match if initial_onesafe_eligible config then Colored_input.initial_unsafe_place ~check path else None with
    | Some witness->
      let parsed=Unix.gettimeofday() in
@@ -2218,9 +2322,6 @@ let run ?native_unfolder ?properties path config =
        Option.bind properties (fun properties->
          let progress=Progress.create ~started:start () in
          match config.exam with
-         | "UpperBounds"->
-           progress "properties" (Some "colored_upper_bound_witnesses");
-           Colored_input.upper_bounds ~start ~check ~properties path config
          | "ReachabilityCardinality"->
            progress "properties" (Some "colored_cardinality_state_equation");
            Colored_input.cardinality ~start ~check ~properties path config

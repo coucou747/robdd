@@ -164,14 +164,28 @@ let () =
     assert(message="symbolic layout requires 10001 variables (limit 10000)")
 
 let () =
+  (* The only connected pair contributes one ray, and each isolated
+     place contributes its own unit ray. *)
   let n=2001 in
   let wide : Petri_reduction.Net.t = {
     places=Array.init n (fun i->Petri_reduction.Net.{id=string_of_int i;initial=Z.zero});
     transitions=[|Petri_reduction.Net.transition "move" [0,Z.one] [1,Z.one]|];
   } in
   let result=Petri_reduction.Invariants.find (Petri_reduction.Incidence.make wide) in
-  assert(not result.nonnegative_complete);
-  assert(result.basis=[||] && result.nonnegative=[||])
+  assert(result.nonnegative_complete);
+  assert(Array.length result.basis=n-1);
+  let paired=ref false and isolated=Array.make n false in
+  Array.iter(fun vector->
+    match Petri_reduction.Net.dense_arcs vector with
+    | [0,a;1,b] when Z.equal a Z.one && Z.equal b Z.one ->
+      assert(not !paired);
+      paired:=true
+    | [i,value] when i>=2 && i<n && Z.equal value Z.one ->
+      assert(not isolated.(i));
+      isolated.(i)<-true
+    | _->assert false)result.nonnegative;
+  assert(!paired);
+  for i=2 to n-1 do assert(isolated.(i)) done
 
 let () =
   (* One block exceeds the enumeration limit. Its verified basis candidate

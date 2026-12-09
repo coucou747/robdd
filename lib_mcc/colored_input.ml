@@ -59,7 +59,8 @@ let probe_markings ~check ~observe ~finished model initial =
     Queue.add initial queue;
     while not(Queue.is_empty queue) do
       let marking=Queue.take queue in
-      Array.iter(fun plan->Simulation.each_successor ~check model plan marking enqueue)plans
+      Array.iter(fun plan->
+        Simulation.each_projected_firing ~check model plan marking (fun _ next->enqueue next))plans
     done
   with Finished->()
 
@@ -109,7 +110,7 @@ let cardinality ~start ~check ~properties path (config:Config.t) =
     Some(property_result ~start "colored_cardinality_state_equation_and_witnesses" verdicts)
   with Probe_expired | Model.Unsupported _ | Status.Error(Unsupported,_)->None
 
-let upper_bounds ~start ~check ~properties path (config:Config.t) =
+let upper_bounds ?(on_answer=fun _ _->()) ~start ~check ~properties path (config:Config.t) =
   let check_probe=probe_check ~check ~timeout:(min 5. (config.timeout*.0.05)) in
   try
     let model=load ~check:check_probe path in
@@ -135,17 +136,25 @@ let upper_bounds ~start ~check ~properties path (config:Config.t) =
              && nonincreasing extended then best:=Some total
         end)model.places;
       !best in
+    let limits=Colored_capacity.global ~check:check_probe net in
+    let invariant_bound places =
+      List.fold_left(fun bound p ->
+        Option.bind bound (fun n->Option.map (Z.add n) limits.(p)))(Some Z.zero)places in
+    let smaller left right=match left,right with
+      | None,value | value,None->value | Some left,Some right->Some(Z.min left right) in
     let answers=Hashtbl.create 16 in
-    let pending=List.map(fun (id,places)->id,places,bound places,ref Z.zero)queries in
+    let pending=List.map(fun (id,places)->
+      id,places,ref(smaller (bound places) (invariant_bound places)),ref Z.zero)queries in
     let record id maximum =
       let answer=`String(Z.to_string maximum) in
       Hashtbl.add answers id answer;
+      on_answer id maximum;
       Progress.verdict (id,answer) in
     let observe marking =
       List.iter(fun (id,places,cap,maximum)->
         if not(Hashtbl.mem answers id) then begin
           maximum:=Z.max !maximum (at marking places);
-          if Option.fold ~none:false ~some:(Z.equal !maximum) cap then record id !maximum
+          if Option.fold ~none:false ~some:(Z.equal !maximum) !cap then record id !maximum
         end)pending in
     let search=probe_check ~check:check_probe ~timeout:(min 2. (config.timeout*.0.02)) in
     (try probe_markings ~check:search ~observe
@@ -159,6 +168,47 @@ let upper_bounds ~start ~check ~properties path (config:Config.t) =
       Some((id,!maximum),application ">=" [total;number(Z.succ !maximum)]))pending in
     State_equation.excluded ~check:check_probe ~timeout:2. net goals
     |> List.iter(fun (id,maximum)->record id maximum);
+    if Hashtbl.length answers<List.length queries then begin
+      let timeout=min 90. (config.timeout*.0.12) in
+      let deadline=Unix.gettimeofday()+.timeout in
+      let progress=Progress.create ~started:start () in
+      let evidence=ref [] in
+      let witness id maximum path =
+        evidence:=`Assoc["id",`String id;"maximum",`String(Z.to_string maximum);
+          "firings",Colored_upper_witness.to_json model path]::!evidence;
+        Progress.write "colored-upper-witnesses.json" (`List(List.rev !evidence));
+        record id maximum in
+      let open_queries ()=List.filter(fun (id,_,_,_)->not(Hashtbl.mem answers id))pending in
+      List.iter(fun (id,places,cap,maximum)->
+        if not(Hashtbl.mem answers id) then
+          match !cap with
+          | Some target when Z.gt target !maximum ->
+            let now=Unix.gettimeofday() in
+            let share=min deadline (now+.min 4. (timeout*.0.10)) in
+            progress ~details:["goal",`String id;"target",`String(Z.to_string target)]
+              "properties" (Some "colored_upper_bound_increase");
+            (match Colored_upper_witness.increase ~check ~deadline:share model net initial ~places ~target with
+             | Some(marking,path)->
+               maximum:=Z.max !maximum (at marking places);
+               if Z.equal (at marking places) target then witness id target path
+             | None->())
+          | _->())(open_queries ());
+      let remaining=open_queries () in
+      if remaining<>[] then begin
+        progress ~details:["remaining",`Int(List.length remaining)]
+          "properties" (Some "colored_upper_bound_aggregate_witnesses");
+        let names=Array.map(fun (p:Model.place)->p.id)model.places in
+        let goals=List.map(fun (id,places,_,_)->id,List.map(Array.get names)places)remaining in
+        Colored_upper_witness.run ~check ~timeout:(max 0. (deadline-.Unix.gettimeofday())) config model net goals
+          ~observe:(fun id ceiling concrete->
+            let _,places,cap,maximum=List.find(fun (candidate,_,_,_)->candidate=id)remaining in
+            cap:=smaller !cap (Some ceiling);
+            match concrete with
+            | Some(marking,path) when Z.equal (at marking places) ceiling -> witness id ceiling path
+            | _ when Z.equal !maximum ceiling -> record id ceiling
+            | _->())
+      end
+    end;
     if Hashtbl.length answers<>List.length queries || queries=[] then None else
     let verdicts=List.map(fun (id,_)->id,Hashtbl.find answers id)queries in
     Some(property_result ~start "colored_upper_bound_witnesses" verdicts)

@@ -59,7 +59,7 @@ let failure status fields =
    | _->[] in
  emit(`Assoc(("status",`String(Status.to_string status))::fields @ partial));
  exit 2
-let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; --inspect-colored model.pnml; --inspect-auto-strat model.pnml [--bound-history history.json]; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--requests-ast true|false] [--multispace off|auto|force] [--bound auto|INTEGER] [--seed-repeated-bounds true|false] [--effect-fusion true|false] [--reduction structural|none] [--auto-strat] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order transition-interleaved|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
+let help="MCC: prepare --edition 2026 --report preparation.json; --analyze model.pnml; --inspect-colored model.pnml; --inspect-auto-strat model.pnml [--bound-history history.json]; fetch|index|list --edition 2026; sweep --edition 2026 --budget 2h; model.pnml --exam StateSpace [--properties formulas.xml] [--config strategy.yaml] [--requests-ast true|false] [--multispace off|auto|force] [--colored-engine auto|unfold|factored-unfold|parametric] [--bound auto|INTEGER] [--seed-repeated-bounds true|false] [--effect-fusion true|false] [--reduction structural|none] [--auto-strat] [--strategy bfs-frontier|bfs-reached|chaining|delta-worklist|block-closure|hierarchical-closure|explicit] [--encoding binary|one-hot|nupn] [--order transition-interleaved|interaction|nupn|leaf-6|hybrid|force|bit-interleaved] [--relation local|partitioned|global|groups-same-write|groups|groups-fixed-mask] [--relation-group-divisor 2] [--transition-repr auto|relation] [--temporaries auto|shared] [--event-order pnml|reverse|top|support] [--event-groups size|support|component|nupn|overlap] [--batch-limit 64] [--diagnostics false] [--workers 4] [--timeout 30] [--memory 16GiB]"
 let () =
  try
   if Array.length Sys.argv=1 || List.mem "--help" (Array.to_list Sys.argv) then print_endline help
@@ -70,13 +70,14 @@ let () =
   else begin
     let args=Array.to_list Sys.argv |> List.tl in
     match args with
-    | ("--unfold-colored"::path::memory::timeout::(([ _ ] | []) as worker_args))->
+    | ("--unfold-colored"::path::memory::timeout::(([ _; "factor-reads" ] | [ _ ] | []) as worker_args))->
       let expires=Unix.gettimeofday()+.float_of_string timeout in
-      let workers=match worker_args with [n]->int_of_string n | _->1 in
+      let workers=match worker_args with n::_->int_of_string n | []->1 in
+      let factor_reads=List.mem "factor-reads" worker_args in
       let check ()=if Unix.gettimeofday()>=expires then Status.fail Timeout "colored unfolding timeout" in
       (try
          let net=Colored_input.load ~check path in
-         Colored_pnml.Unfold.write ~workers ~check ~max_bytes:(int_of_string memory) net stdout
+         Colored_pnml.Unfold.write ~workers ~factor_reads ~check ~max_bytes:(int_of_string memory) net stdout
        with
        | Colored_pnml.Model.Unsupported message | Status.Error((Unsupported | Invalid_input),message)->
          prerr_endline message;exit 3

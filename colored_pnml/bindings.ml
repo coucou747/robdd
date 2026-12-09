@@ -70,9 +70,9 @@ let prepare ~check model (event:event) =
   let ordered=List.stable_sort(fun a b->Int.compare (width a) (width b))ordered in
   {guard=event.guard;ordered}
 
-let complete ?range ~check search env emit =
+let complete ?range ?(partial=false) ~check search env emit =
   let rec visit = function
-    | []->if check_guard ~check env search.guard then emit env
+    | []->if (if partial then possible ~check env search.guard else check_guard ~check env search.guard) then emit env
     | v::rest when env.(v.index)>=0->visit rest
     | v::rest when possible ~check env search.guard->
       let lower,upper=List.fold_left(fun bounds ((_,rhs) as constraint_)->

@@ -13,7 +13,10 @@ let escape s =
 let place_id p rank=Printf.sprintf "p%d_%d" p rank
 let transition_id event binding=Printf.sprintf "t%d_%d" event binding
 
-let write ?(workers=1) ~check ~max_bytes model channel =
+let write ?(workers=1) ?(factor_reads=false) ~check ~max_bytes model channel =
+  let plan=Parametric.unfold ~check ~factor_reads model in
+  let model=plan.model in
+  let emitted=Array.make (Array.length model.events) 0 in
   (* A place with identical input and output inscriptions for every event
      keeps its initial multiset. Join against that multiset before trying
      other colors, and omit its permanently empty places. *)
@@ -70,6 +73,7 @@ let write ?(workers=1) ~check ~max_bytes model channel =
           Printf.ksprintf map "<name>%s</name>\n" id;
           Int_map.iter(fun p->Int_map.iter(fun rank w->arc (place_id p rank) id w))pre;
           Int_map.iter(fun p->Int_map.iter(fun rank w->arc id (place_id p rank) w))post);
+        emitted.(index)<- !binding;
         map "</transition>\n" in
       Out_channel.with_open_bin spool (fun mapping->
         let size=Array.length model.events in
@@ -173,9 +177,11 @@ let write ?(workers=1) ~check ~max_bytes model channel =
         end);
       emit "</page><toolspecific tool=\"mcc-unfolder\" version=\"native\"><places>\n";
       Array.iteri(fun p (place:place)->
+        if p<plan.original_places then begin
           fmt "<place id=\"%s\">\n" (escape place.id);
           each_rank p place (fun rank->fmt "<name>%s</name>\n" (place_id p rank));
-          emit "</place>\n")model.places;
+          emit "</place>\n"
+        end)model.places;
       emit "</places><transitions>\n";
       (* Spooling keeps the transition identifiers out of the OCaml heap. The
          file can only be opened as a PNML document once the map is complete. *)
@@ -193,4 +199,19 @@ let write ?(workers=1) ~check ~max_bytes model channel =
               copy()
             end in
           copy());
-      emit "</transitions></toolspecific></net></pnml>\n")
+      emit "</transitions>";
+      if plan.factors<>[] then begin
+        emit "<auxiliary-places>";
+        for p=plan.original_places to Array.length model.places-1 do
+          fmt "<place id=\"%s\"/>" (place_id p 0)
+        done;
+        fmt "</auxiliary-places><binding-factorization transitions=\"%d\">"
+          (Array.fold_left (+) 0 emitted);
+        List.iter(fun (factor:Parametric.factor)->
+          fmt "<event id=\"%s\" variables=\"%d\" original=\"%s\" emitted=\"%d\"/>"
+            (escape model.events.(factor.event).id) (List.length factor.reads)
+            (Z.to_string (Z.mul factor.multiplier (Z.of_int emitted.(factor.event))))
+            emitted.(factor.event))plan.factors;
+        emit "</binding-factorization>"
+      end;
+      emit "</toolspecific></net></pnml>\n")

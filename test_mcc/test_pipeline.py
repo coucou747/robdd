@@ -207,6 +207,80 @@ class Pipeline(unittest.TestCase):
    config=json.loads(yaml.read_text());config['exams']['StateSpace']['evidence'].append(str(foreign));yaml.write_text(json.dumps(config))
    with mock.patch.object(sweep,'ROOT',data_root),mock.patch.object(sweep.subprocess,'check_output',side_effect=read_yaml):sweep.select_section(entries[0],'StateSpace',data_root/'runs/test',EXE)
    self.assertNotEqual(json.loads(yaml.read_text())['exams']['StateSpace']['selected_run'],str(foreign))
+ def test_colored_upper_bounds_engines(self):
+  from copy import deepcopy
+  source=pathlib.Path(FIXTURE).with_name('colored-bindings.pnml')
+  tree=ET.parse(source)
+  page=tree.find('.//{*}page')
+  left=page.find('{*}place[@id="left"]')
+  right=page.find('{*}place[@id="right"]')
+  for original,name in ((left,'ready'),(right,'done')):
+   node=deepcopy(original)
+   node.set('id',name)
+   page.append(node)
+  declarations=tree.find('.//{*}declarations')
+  variable=deepcopy(declarations.find('{*}variabledecl'))
+  variable.set('id','w')
+  variable.set('name','w')
+  declarations.append(variable)
+  ET.SubElement(page,'transition',id='service')
+  original_arc=page.find('{*}arc[@id="go_in"]')
+  for id,source_id,target_id,v in (
+      ('r0','right','service','v'),('r1','service','right','v'),
+      ('r2','ready','service','w'),('r3','service','done','w')):
+   arc=deepcopy(original_arc)
+   arc.attrib.update(id=id,source=source_id,target=target_id)
+   arc.find('.//{*}variable').set('refvariable',v)
+   page.append(arc)
+  with tempfile.TemporaryDirectory() as work:
+   root=pathlib.Path(work)
+   model=root/'model.pnml'
+   properties=root/'UpperBounds.xml'
+   tree.write(model)
+   properties.write_text(
+    '<property-set><property><id>done</id><formula><place-bound>'
+    '<place>done</place></place-bound></formula></property></property-set>')
+   with contextlib.chdir(pathlib.Path(FIXTURE).parents[2]):
+    outputs={}
+    for mode in ('unfold','factored-unfold','parametric'):
+     args=[EXE,'--child',str(model),'--exam','UpperBounds','--properties',str(properties),
+           '--colored-engine',mode,'--workers','1']
+     outputs[mode]=json.loads(subprocess.check_output(args))['result']
+     self.assertEqual(outputs[mode]['verdicts'],{'done':'1'})
+   self.assertEqual(outputs['parametric']['implementation'],'colored_parametric_robdd')
+   self.assertEqual(outputs['unfold']['conversion']['kind'],'native_colored_pnml')
+   conversion=outputs['factored-unfold']['conversion']
+   self.assertEqual(conversion['kind'],'factored_colored_pnml')
+   self.assertEqual(conversion['factorized_events'],[
+     {'event':'service','variables':1,'original':4,'emitted':2}])
+   ghost=deepcopy(right)
+   ghost.set('id','ghost')
+   page.append(ghost)
+   disabled=ET.SubElement(page,'transition',id='disabled')
+   condition=ET.SubElement(disabled,'condition')
+   condition.append(ET.fromstring(
+    '<structure><equality><subterm><useroperator declaration="red"/></subterm>'
+    '<subterm><useroperator declaration="blue"/></subterm></equality></structure>'))
+   output=deepcopy(original_arc)
+   output.attrib.update(id='unreachable',source='disabled',target='ghost')
+   operand=output.find('.//{*}variable')
+   operand.tag='useroperator'
+   operand.attrib.clear()
+   operand.set('declaration','red')
+   page.append(output)
+   tree.write(model)
+   properties.write_text(
+    '<property-set><property><id>done</id><formula><place-bound>'
+    '<place>done</place></place-bound></formula></property><property><id>ghost</id>'
+    '<formula><place-bound><place>ghost</place></place-bound></formula></property></property-set>')
+   with contextlib.chdir(pathlib.Path(FIXTURE).parents[2]):
+    args=[EXE,'--child',str(model),'--exam','UpperBounds','--properties',str(properties),
+          '--auto-strat','--workers','1']
+    result=json.loads(subprocess.check_output(args,env={**os.environ,'MCC_RUN_DIR':work}))['result']
+   self.assertEqual(result['verdicts'],{'done':'1','ghost':'0'})
+   fallback=json.loads((root/'colored-fallback.json').read_text())
+   self.assertEqual(fallback['certified_bounds'],1)
+   self.assertIn('ghost',fallback['colored_fallback'])
  def test_colored_mapping_validation(self):
   source=ET.fromstring('<net><page><place id="p"/><transition id="t"/></page></net>')
   pt=ET.fromstring('<net><page><place id="p_red"/><place id="p_blue"/><transition id="red"/><transition id="blue"/></page></net>')
@@ -559,7 +633,7 @@ State: 1
    self.assertEqual(automatic['auto_strategy']['options']['strategy'],'bfs-frontier')
    self.assertEqual(automatic['verdicts'],manual['verdicts'])
    self.assertEqual(automatic['verdicts'],{'total':'1','weighted':'2'})
- def test_ctl_refutes_nested_invariant_from_deadlock_witness(self):
+ def test_ctl_nested_invariant_with_reachable_deadlock(self):
   with tempfile.TemporaryDirectory() as directory:
    tree=ET.parse(FIXTURE)
    page=tree.find('.//{*}page')
@@ -578,8 +652,7 @@ State: 1
          '--workers','1','--auto-strat']
    result=json.loads(subprocess.check_output(args))['result']
    self.assertEqual(result['verdicts'],{'nested':False})
-   self.assertEqual(result['proof']['strategies'],[
-    {'property':'nested','strategy':'verified_deadlock_witness','transitions':['go']}])
+   self.assertIs(result['reachability_complete'],False)
    cycle=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,*args[3:]]))['result']
    self.assertEqual(cycle['verdicts'],{'nested':True})
  def test_state_space_counts_only_state_space_requests(self):

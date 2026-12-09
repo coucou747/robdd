@@ -44,6 +44,7 @@ DIAGNOSTICS = (
     'MCC_C68MT_NATIVE_LIMIT', 'ROBDD_C68MT_METRICS',
 )
 ENUM_OPTIONS = {
+    'colored-engine': 'auto unfold factored-unfold parametric',
     'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure hierarchical-closure explicit',
     'encoding': 'binary one-hot nupn',
     'order': 'transition-interleaved interaction nupn leaf-6 hybrid force bit-interleaved',
@@ -83,7 +84,9 @@ def submission(payload, cases):
             valid = False
         if not valid:
             raise ValueError(f'Unknown option or invalid value for {key}')
-    automatic = not (options.keys() & (ENUM_OPTIONS.keys() | INT_OPTIONS))
+    if 'colored-engine' in options and options['colored-engine'] != 'auto' and exam != 'UpperBounds':
+        raise ValueError('colored-engine is available for UpperBounds')
+    automatic = not (options.keys() & ((ENUM_OPTIONS.keys() - {'colored-engine'}) | INT_OPTIONS))
     return instance, exam, {'auto-strat': automatic, **options}
 
 
@@ -205,7 +208,9 @@ class Handler(BaseHTTPRequestHandler):
                                  'bfs-profile.json', 'event-profile.json',
                                  'image-cache-profile.json', 'ltl-profile.json',
                                  'bdd-roots-profile.json', 'progress.json',
-                                 'bound-history.json', 'auto-strategy-history.json', 'partial-result.json'}
+                                 'bound-history.json', 'auto-strategy-history.json', 'partial-result.json',
+                                 'colored-parametric.json', 'colored-fallback.json',
+                                 'colored-upper-witnesses.json'}
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if name not in allowed_files or set(query) - {'attempt', 'tail'}:
                     self.respond(400, {'error': 'Invalid artifact request'})
