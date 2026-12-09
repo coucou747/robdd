@@ -2160,19 +2160,48 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    List.iter(fun (p:Property.t)->check();validate p.formula)input;
    progress "properties" (Some "initial_reachability_witnesses");
    let answers=Hashtbl.create (List.length input) in
+   let publish id answer proof =
+     Progress.verdict(id,`Bool answer);
+     Hashtbl.add answers id (answer,proof) in
    initial_reachability_witnesses ~check ~timeout:(min 1. (config.timeout*.0.02))
-     ~on_result:(fun id answer firing->
-       Progress.verdict(id,`Bool answer);
-       Hashtbl.add answers id (answer,firing)) net witness input;
+     ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
+   let pending ()=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
+   if config.exam="ReachabilityCardinality" && config.reduction="structural" then begin
+     let candidates=List.filter(fun (p:Property.t)->Option.is_some(witness p.formula))(pending ()) in
+     if candidates<>[] then begin
+       progress "properties" (Some "certified_reachability_bounds");
+       let exception Probe_finished in
+       let deadline=Unix.gettimeofday()+.min 2. (config.timeout*.0.05) in
+       let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_finished in
+       try
+         let reduction=Reduction.analyze ~check:check_probe net config in
+         let simplify=Property.simplify_reachable ~check:check_probe net reduction in
+         List.iter(fun (p:Property.t)->
+           check_probe();
+           match simplify p.formula with
+           | Property.True->publish p.id true `Certified_bounds
+           | Property.False->publish p.id false `Certified_bounds
+           | _->())candidates
+       with Probe_finished->()
+     end
+   end;
    if Hashtbl.length answers=0 then solve properties None else
-   let remaining=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
+   let remaining=pending () in
    let witnesses=List.filter_map(fun (p:Property.t)->
-     Option.map(fun (answer,firing)->
-       `Assoc["id",`String p.id;"verdict",`Bool answer;
+     match Hashtbl.find_opt answers p.id with
+     | Some(answer,`Firing firing)->
+       Some(`Assoc["id",`String p.id;"verdict",`Bool answer;
          "transitions",`List(Option.to_list(Option.map(fun id->`String id)firing))])
-       (Hashtbl.find_opt answers p.id))input in
+     | _->None)input in
+   let certified=List.filter_map(fun (p:Property.t)->
+     match Hashtbl.find_opt answers p.id with
+     | Some(answer,`Certified_bounds)->Some(p.id,`Bool answer)
+     | _->None)input in
    let fields,computed=match remaining with
-     | []->["implementation",`String "initial_reachability_witnesses";
+     | []->
+       let implementation=if certified=[] then "initial_reachability_witnesses"
+         else "certified_reachability_bounds" in
+       ["implementation",`String implementation;
         "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;
         "variables",`Int 0;"reachability_complete",`Bool false;
         "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
@@ -2197,7 +2226,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let proof=`Assoc(("witnesses",`List ordered)::List.remove_assoc "witnesses" proof) in
        ("proof",proof)::List.remove_assoc "proof" fields
      | _->fields in
-   `Assoc(("verdicts",`Assoc verdicts)::("initial_witnesses",`List witnesses)::fields)
+   let certified=if certified=[] then [] else ["certified_verdicts",`Assoc certified] in
+   `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses] @ certified @ fields)
  | _->solve properties None
 
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =

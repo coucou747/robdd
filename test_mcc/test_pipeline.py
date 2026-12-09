@@ -158,8 +158,40 @@ class Pipeline(unittest.TestCase):
     {'id':'after_one_firing','verdict':False,'transitions':['go']},
     {'id':'at_initial','verdict':False,'transitions':[]}
    ])
+   self.assertEqual(result['certified_verdicts'],{'remaining':False})
    checkpoint=json.loads(pathlib.Path(directory,'partial-result.json').read_text())
    self.assertEqual(checkpoint['result']['verdicts'],result['verdicts'])
+ def test_certified_cardinality_with_an_uncertified_place(self):
+  with tempfile.TemporaryDirectory() as directory:
+   tree=ET.parse(FIXTURE)
+   page=tree.find('.//{*}page')
+   page.extend(ET.fromstring(
+    '<extra><place id="r"/><place id="unbounded"/><transition id="finish"/>'
+    '<transition id="grow"/><arc id="finish_in" source="q" target="finish"/>'
+    '<arc id="finish_out" source="finish" target="r"/>'
+    '<arc id="grow_out" source="grow" target="unbounded"/></extra>'))
+   model=pathlib.Path(directory,'model.pnml')
+   tree.write(model)
+   properties=pathlib.Path(directory,'properties.xml')
+   properties.write_text("""<property-set>
+     <property><id>pending</id><formula><exists-path><finally><integer-le>
+       <integer-constant>1</integer-constant><tokens-count><place>r</place></tokens-count>
+     </integer-le></finally></exists-path></formula></property>
+     <property><id>certified</id><formula><all-paths><globally><integer-le>
+       <tokens-count><place>p</place><place>q</place><place>r</place></tokens-count>
+       <integer-constant>1</integer-constant>
+     </integer-le></globally></all-paths></formula></property>
+   </property-set>""")
+   env=dict(os.environ,MCC_RUN_DIR=directory)
+   args=[EXE,'--child',str(model),'--exam','ReachabilityCardinality','--properties',str(properties),
+         '--workers','1']
+   result=json.loads(subprocess.check_output(args,env=env))['result']
+   self.assertEqual(result['verdicts'],{'pending':True,'certified':True})
+   self.assertEqual(result['certified_verdicts'],{'certified':True})
+   self.assertEqual(result['initial_witnesses'],[])
+   checkpoint=json.loads(pathlib.Path(directory,'partial-result.json').read_text())
+   # Progress prepends each verdict when it is first published.
+   self.assertEqual(list(checkpoint['result']['verdicts']),['pending','certified'])
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
