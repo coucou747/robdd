@@ -93,6 +93,36 @@ let place_lookup net =
  fun id->match Hashtbl.find_opt (Lazy.force index) id with
  | Some i->i | None->fail Invalid_input ("unknown place "^id)
 
+let transition_lookup net =
+ let index=lazy(
+   let table=Hashtbl.create (Array.length net.Petri.transitions) in
+   Array.iter(fun (tr:Petri.transition)->Hashtbl.add table tr.id tr)net.transitions;
+   table) in
+ fun id->match Hashtbl.find_opt (Lazy.force index) id with
+ | Some tr->tr | None->fail Invalid_input ("unknown transition "^id)
+
+let concrete_predicate net =
+ let place=place_lookup net and transition=transition_lookup net in
+ let rec compile = function
+  | True->fun _->true
+  | False->fun _->false
+  | Fireable ids->
+    let transitions=List.map transition ids in
+    fun marking->List.exists(fun tr->Petri.enabled tr marking)transitions
+  | Le(left,right)->
+    fun marking->
+      let tokens=List.fold_left(fun total id->Z.add total marking.(place id))Z.zero in
+      Z.leq(eval_integer_with tokens left)(eval_integer_with tokens right)
+  | Neg formula->let holds=compile formula in fun marking->not(holds marking)
+  | And formulas->
+    let predicates=List.map compile formulas in
+    fun marking->List.for_all(fun holds->holds marking)predicates
+  | Or formulas->
+    let predicates=List.map compile formulas in
+    fun marking->List.exists(fun holds->holds marking)predicates
+  | _->invalid_arg "Property.concrete_predicate: expected a marking predicate" in
+ compile
+
 let stable_marking_groups ~check net = function
  | None when Array.length net.Petri.places<=32 ->
    Some(List.init (Array.length net.places) (fun i->[i]))
@@ -576,7 +606,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
 end
 
 let validator net =
- let lookup=place_lookup net in
+ let lookup=place_lookup net and transition=transition_lookup net in
  let rec integer = function
   | Constant _->()
   | Tokens ids->List.iter(fun id->ignore(lookup id))ids
@@ -584,7 +614,7 @@ let validator net =
   | Difference(a,b)->integer a;integer b in
  let rec formula = function
   | True | False | Deadlock->()
-  | Fireable ids->List.iter(fun id->ignore(Petri.transition net id))ids
+  | Fireable ids->List.iter(fun id->ignore(transition id))ids
   | Le(a,b)->integer a;integer b
   | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->formula f
   | And fs | Or fs->List.iter formula fs

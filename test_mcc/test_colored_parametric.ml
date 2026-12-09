@@ -163,3 +163,32 @@ let () =
     ["start",Z.one;"finish",Z.one] in
   assert(Option.is_none bad);
   print_endline "Colored upper-bound witnesses reach certified targets and reject infeasible aggregate paths"
+
+let () =
+  let x=var 0 in
+  let model={places=[|place "source" color (uniform 1);place "relay" color [];
+                     place "buffer" color [];place "target" color []|];
+             variables=[|color|];
+             events=[|
+               event "start" [0] True [arc 0 x] [arc 1 x];
+               event "prepare" [0] True [arc 1 x] [arc 2 x];
+               event "finish" [0] True [arc 2 x] [arc 3 x];
+               event "unrealizable" [0] (Compare(Ne,x,x)) [arc 1 x] [arc 3 x];
+             |]} in
+  let check=ignore in
+  let initial=Simulation.initial model in
+  let net=Colored_input.aggregate ~check model initial in
+  let ceiling=Z.of_int 3 and pool=[1;2;3] in
+  assert(Colored_upper_witness.common_ceiling ~check ~timeout:2. net pool ceiling);
+  assert(not(Colored_upper_witness.common_ceiling ~check ~timeout:2. net pool (Z.pred ceiling)));
+  let deadline=Unix.gettimeofday()+.5. in
+  let seed,prefix=Option.get(Colored_upper_witness.increase ~check ~deadline model net initial
+    ~places:[1] ~target:ceiling) in
+  let config={Config.defaults with exam="UpperBounds";workers=1} in
+  let final,path=Option.get(Colored_upper_witness.extend ~check ~deadline model net config
+    ~pool ~ceiling ~initial:seed ~prefix ~target:3) in
+  assert(Simulation.token_total final 3=ceiling);
+  assert(List.length path=9);
+  assert(List.for_all(fun step->step.Colored_upper_witness.event<>3)path);
+  assert(List.filteri(fun i _->i<3)path=prefix);
+  print_endline "Colored witness reuse certifies a joint ceiling and reroutes an infeasible suffix"

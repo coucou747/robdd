@@ -43,6 +43,18 @@ let () =
   assert (Z.equal (exact unattained) Z.zero);
   assert (Explicit.upper_bound_witnesses ~timeout:0. ~check:ignore
     ~on_result:(fun _ _->()) net reduction queries=["initial",(Z.one,[])]);
+  let sums=Explicit.upper_bound_witnesses ~check:ignore ~on_result:(fun _ _->()) net reduction
+    ["joint",["chain_8";"left"];"conflicting",["left";"unattained"];
+     "group",["left";"left";"right";"right"]] in
+  assert (not(List.mem_assoc "conflicting" sums));
+  List.iter(fun (id,indices)->
+    let maximum,path=List.assoc id sums in
+    let marking=List.fold_left(fun marking (event,count)->
+      assert(Z.equal count Z.one);
+      Petri.fire (Petri.transition net event) marking)(Petri.initial net)path in
+    assert(Z.equal maximum (Z.of_int 2));
+    assert(Z.equal maximum (List.fold_left(fun value place->Z.add value marking.(place))Z.zero indices))
+  )["joint",[length;left];"group",[left;left;right;right]];
   print_endline "Focused UpperBounds witnesses match exhaustive maxima"
 
 let () =

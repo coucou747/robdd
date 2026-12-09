@@ -133,11 +133,33 @@ class Pipeline(unittest.TestCase):
    self.assertFalse(result['reachability_complete'])
    self.assertIsNone(result['states'])
    self.assertEqual(result['verdicts'],{'can_add':True,'can_get_ready':True,'never_ready':False})
+   self.assertEqual(result['initial_witnesses'],[{'id':'can_add','verdict':True,'transitions':[]}])
    self.assertEqual(result['proof'],{'kind':'verified_fireability_witnesses','witnesses':[
     {'id':'can_add','verdict':True,'transitions':[]},
     {'id':'can_get_ready','verdict':True,'transitions':['add','add']},
     {'id':'never_ready','verdict':False,'transitions':['add','add']}
    ]})
+ def test_initial_cardinality_witnesses(self):
+  with tempfile.TemporaryDirectory() as directory:
+   properties=pathlib.Path(directory,'properties.xml')
+   positive='<integer-le><integer-constant>1</integer-constant><tokens-count><place>q</place></tokens-count></integer-le>'
+   properties.write_text(f"""<property-set>
+    <property><id>after_one_firing</id><formula><negation><exists-path><finally>{positive}</finally></exists-path></negation></formula></property>
+    <property><id>at_initial</id><formula><all-paths><globally>{positive}</globally></all-paths></formula></property>
+    <property><id>remaining</id><formula><exists-path><finally><false/></finally></exists-path></formula></property>
+   </property-set>""")
+   args=[EXE,'--child',FIXTURE,'--exam','ReachabilityCardinality','--properties',str(properties),'--workers','1']
+   env=dict(os.environ,MCC_RUN_DIR=directory)
+   result=json.loads(subprocess.check_output(args,env=env))['result']
+   baseline=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
+   self.assertEqual(result['verdicts'],baseline['verdicts'])
+   self.assertEqual(result['verdicts'],{'after_one_firing':False,'at_initial':False,'remaining':False})
+   self.assertEqual(result['initial_witnesses'],[
+    {'id':'after_one_firing','verdict':False,'transitions':['go']},
+    {'id':'at_initial','verdict':False,'transitions':[]}
+   ])
+   checkpoint=json.loads(pathlib.Path(directory,'partial-result.json').read_text())
+   self.assertEqual(checkpoint['result']['verdicts'],result['verdicts'])
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
@@ -629,8 +651,8 @@ State: 1
    args=[EXE,'--child',FIXTURE,'--exam','UpperBounds','--properties',str(path),'--workers','1']
    manual=json.loads(subprocess.check_output(args+['--reduction','none']))['result']
    automatic=json.loads(subprocess.check_output(args+['--auto-strat']))['result']
-   self.assertTrue(automatic['reachability_complete'])
-   self.assertEqual(automatic['auto_strategy']['options']['strategy'],'bfs-frontier')
+   self.assertFalse(automatic['reachability_complete'])
+   self.assertEqual(automatic['proof']['kind'],'certified_bounds_with_firing_witnesses')
    self.assertEqual(automatic['verdicts'],manual['verdicts'])
    self.assertEqual(automatic['verdicts'],{'total':'1','weighted':'2'})
  def test_ctl_nested_invariant_with_reachable_deadlock(self):

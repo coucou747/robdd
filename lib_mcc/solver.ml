@@ -673,6 +673,30 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
   "caches",`Assoc caches;"cache_contexts",`Assoc contexts;"detailed_metrics_enabled",`Bool after.metrics_enabled;
   "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
   "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]
+let initial_reachability_witnesses ~check ~timeout ~on_result net witness formulas =
+ let concrete=Property.concrete_predicate net in
+ let pending=ref(List.filter_map(fun (p:Property.t)->
+   check();
+   Option.map(fun (goal,answer)->p.id,concrete goal,answer)(witness p.formula))formulas) in
+ let observe marking firing =
+   pending:=List.filter(fun (id,holds,answer)->
+     check();
+     if holds marking then begin on_result id answer firing;false end else true) !pending in
+ let initial=Petri.initial net in
+ observe initial None;
+ let exception Probe_finished in
+ let deadline=Unix.gettimeofday()+.timeout in
+ let next=Array.copy initial in
+ try Array.iter(fun (tr:Petri.transition)->
+   if !pending=[] || Unix.gettimeofday()>=deadline then raise Probe_finished;
+   check();
+   if tr.delta<>[] && Petri.enabled tr initial then begin
+     List.iter(fun (place,delta)->next.(place)<-Z.add initial.(place) delta)tr.delta;
+     observe next (Some tr.id);
+     List.iter(fun (place,_)->next.(place)<-initial.(place))tr.delta
+   end)net.transitions
+ with Probe_finished->()
+
 let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
     ?variable_fallback ?(start=Unix.gettimeofday()) path config =
  Config.validate config;
@@ -681,6 +705,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let solve properties prefiltered_ids =
  let short_quasi_liveness=
    config.auto_strat && config.exam="QuasiLiveness" && config.bounds="certified"
    && not config.diagnostics && generic_formula=None && begin
@@ -2121,7 +2146,59 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    `Assoc(["verdicts",`Assoc verdicts_in_order;"request_plan",plan;
       "components",`Int component_count;"component_profiles",`List profiles]
       @ List.remove_assoc "verdicts" (List.remove_assoc "request_plan" fields))
- | _->solve_global properties None
+ | _->solve_global properties prefiltered_ids
+ in
+ let witness=match config.exam with
+   | "ReachabilityFireability"->Some Property.fireability_witness
+   | "ReachabilityCardinality"->Some Property.cardinality_witness
+   | _->None in
+ match properties,witness with
+ | Some path,Some witness when generic_formula=None && config.bounds="certified"
+     && not config.diagnostics && (config.auto_strat || config.strategy<>"explicit")->
+   let input=Property.load path in
+   let validate=Property.validator net in
+   List.iter(fun (p:Property.t)->check();validate p.formula)input;
+   progress "properties" (Some "initial_reachability_witnesses");
+   let answers=Hashtbl.create (List.length input) in
+   initial_reachability_witnesses ~check ~timeout:(min 1. (config.timeout*.0.02))
+     ~on_result:(fun id answer firing->
+       Progress.verdict(id,`Bool answer);
+       Hashtbl.add answers id (answer,firing)) net witness input;
+   if Hashtbl.length answers=0 then solve properties None else
+   let remaining=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
+   let witnesses=List.filter_map(fun (p:Property.t)->
+     Option.map(fun (answer,firing)->
+       `Assoc["id",`String p.id;"verdict",`Bool answer;
+         "transitions",`List(Option.to_list(Option.map(fun id->`String id)firing))])
+       (Hashtbl.find_opt answers p.id))input in
+   let fields,computed=match remaining with
+     | []->["implementation",`String "initial_reachability_witnesses";
+        "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;
+        "variables",`Int 0;"reachability_complete",`Bool false;
+        "counting",`Null;"native_stats",`Null;"native_peak_bytes",`Null;
+        "timings",`Assoc["parse",`Float(parsed-.start);
+          "prepare",`Float 0.;"solve",`Float 0.;
+          "properties",`Float(Unix.gettimeofday()-.parsed);"count_exact",`Float 0.]], []
+     | _->
+       let ids=List.map(fun (p:Property.t)->p.id)remaining in
+       let result=with_request_properties remaining(fun path->solve (Some path) (Some ids)) in
+       let open Yojson.Safe.Util in
+       List.remove_assoc "verdicts" (to_assoc result), member "verdicts" result |> to_assoc in
+   let verdicts=List.filter_map(fun (p:Property.t)->
+     match Hashtbl.find_opt answers p.id with
+     | Some(answer,_)->Some(p.id,`Bool answer)
+     | None->Option.map(fun value->p.id,value)(List.assoc_opt p.id computed))input in
+   let fields=match List.assoc_opt "proof" fields with
+     | Some(`Assoc proof) when List.assoc_opt "kind" proof=Some(`String "verified_fireability_witnesses")->
+       let open Yojson.Safe.Util in
+       let later=List.assoc "witnesses" proof |> to_list in
+       let all=List.map(fun evidence->member "id" evidence |> to_string,evidence)(witnesses @ later) in
+       let ordered=List.filter_map(fun (p:Property.t)->List.assoc_opt p.id all)input in
+       let proof=`Assoc(("witnesses",`List ordered)::List.remove_assoc "witnesses" proof) in
+       ("proof",proof)::List.remove_assoc "proof" fields
+     | _->fields in
+   `Assoc(("verdicts",`Assoc verdicts)::("initial_witnesses",`List witnesses)::fields)
+ | _->solve properties None
 
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =
  run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config

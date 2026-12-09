@@ -172,11 +172,14 @@ let upper_bounds ?(on_answer=fun _ _->()) ~start ~check ~properties path (config
       let timeout=min 90. (config.timeout*.0.12) in
       let deadline=Unix.gettimeofday()+.timeout in
       let progress=Progress.create ~started:start () in
-      let evidence=ref [] in
-      let witness id maximum path =
+      let evidence=ref [] and seeds=ref [] in
+      let witness ?(proof=[]) id places maximum marking path =
         evidence:=`Assoc["id",`String id;"maximum",`String(Z.to_string maximum);
-          "firings",Colored_upper_witness.to_json model path]::!evidence;
+          "firings",Colored_upper_witness.to_json model path;"proof",`Assoc proof]::!evidence;
         Progress.write "colored-upper-witnesses.json" (`List(List.rev !evidence));
+        (match places with
+         | [place]->seeds:=(place,maximum,marking,path)::!seeds
+         | _->());
         record id maximum in
       let open_queries ()=List.filter(fun (id,_,_,_)->not(Hashtbl.mem answers id))pending in
       List.iter(fun (id,places,cap,maximum)->
@@ -190,7 +193,7 @@ let upper_bounds ?(on_answer=fun _ _->()) ~start ~check ~properties path (config
             (match Colored_upper_witness.increase ~check ~deadline:share model net initial ~places ~target with
              | Some(marking,path)->
                maximum:=Z.max !maximum (at marking places);
-               if Z.equal (at marking places) target then witness id target path
+               if Z.equal (at marking places) target then witness id places target marking path
              | None->())
           | _->())(open_queries ());
       let remaining=open_queries () in
@@ -199,15 +202,62 @@ let upper_bounds ?(on_answer=fun _ _->()) ~start ~check ~properties path (config
           "properties" (Some "colored_upper_bound_aggregate_witnesses");
         let names=Array.map(fun (p:Model.place)->p.id)model.places in
         let goals=List.map(fun (id,places,_,_)->id,List.map(Array.get names)places)remaining in
-        Colored_upper_witness.run ~check ~timeout:(max 0. (deadline-.Unix.gettimeofday())) config model net goals
+        let remaining_time=max 0. (deadline-.Unix.gettimeofday()) in
+        Colored_upper_witness.run ~check ~timeout:(remaining_time*.0.70) config model net goals
           ~observe:(fun id ceiling concrete->
             let _,places,cap,maximum=List.find(fun (candidate,_,_,_)->candidate=id)remaining in
             cap:=smaller !cap (Some ceiling);
             match concrete with
-            | Some(marking,path) when Z.equal (at marking places) ceiling -> witness id ceiling path
+            | Some(marking,path) when Z.equal (at marking places) ceiling ->
+              witness id places ceiling marking path
             | _ when Z.equal !maximum ceiling -> record id ceiling
             | _->())
-      end
+      end;
+      let reuse (anchor,ceiling,marking,prefix) =
+        let targets=open_queries () |> List.filter_map(function
+          | id,[place],_,maximum when Z.leq !maximum ceiling && place<>anchor -> Some(id,place)
+          | _->None) in
+        let attempt targets =
+          let pool=List.sort_uniq Int.compare (anchor::List.map snd targets) in
+          let timeout=min 1. (deadline-.Unix.gettimeofday()) in
+          if targets<>[] && timeout>0.
+             && Colored_upper_witness.common_ceiling ~check ~timeout net pool ceiling then begin
+            let enabled_gain marking place =
+              Array.exists(fun event->
+                Z.sign(Petri.delta event place)>0
+                && Z.equal (Colored_upper_witness.sum_delta pool event) Z.zero
+                && List.for_all(fun (p,n)->Z.geq (Simulation.token_total marking p) n)event.Petri.Arcs.pre)
+                net.transitions in
+            let rec finish (marking,prefix) targets =
+              let targets=List.filter(fun (id,_)->not(Hashtbl.mem answers id))targets in
+              let targets=List.stable_sort(fun (_,a) (_,b)->
+                Bool.compare (enabled_gain marking b) (enabled_gain marking a))targets in
+              match targets with
+              | []->()
+              | (id,place)::rest->
+                if Unix.gettimeofday()<deadline then begin
+                  progress ~details:["goal",`String id;"target",`String(Z.to_string ceiling);
+                    "prefix_firings",`Int(List.length prefix)]
+                    "properties" (Some "colored_upper_bound_reuse_witness");
+                  let now=Unix.gettimeofday() in
+                  let share=now+.(deadline-.now)/.float(List.length rest+1) in
+                  match Colored_upper_witness.extend ~check ~deadline:share model net config
+                      ~pool ~ceiling ~initial:marking ~prefix ~target:place with
+                  | Some(next,path) when Z.equal (Simulation.token_total next place) ceiling ->
+                    let proof=["reused_prefix_firings",`Int(List.length prefix);
+                      "inductive_pool",`List(List.map(fun p->`String model.places.(p).id)pool)] in
+                    witness ~proof id [place] ceiling next path;
+                    finish (next,path) rest
+                  | _->finish (marking,prefix) rest
+                end in
+            finish (marking,prefix) targets;
+            true
+          end else false in
+        if not(attempt targets) && List.length targets>1 then
+          List.iter(fun target->ignore(attempt [target]))targets in
+      if Hashtbl.length answers<List.length queries then
+        List.stable_sort(fun (_,a,_,_) (_,b,_,_)->Z.compare b a)!seeds
+        |> List.iter(fun seed->if Unix.gettimeofday()<deadline then reuse seed)
     end;
     if Hashtbl.length answers<>List.length queries || queries=[] then None else
     let verdicts=List.map(fun (id,_)->id,Hashtbl.find answers id)queries in

@@ -375,13 +375,13 @@ let direct_safety_or_quasi ?(workers=1) ~timeout ~check (net:Petri.t) reduction 
 let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_certified=ignore)
     ?(on_excluded=(fun _ _->())) ~check ~on_result net reduction queries =
   let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
+  let lookup=Property.place_lookup net in
   let queries=List.map(fun (id,places)->
-    check();id,List.map(Petri.place_index net)places)queries in
+    check();id,List.map lookup places)queries in
   let budget=Planner_budget.create ~timeout in
   let deadline=budget.started+.Planner_budget.limit budget in
-  let targets=List.filter_map(function
-    | _,[place] when not certified.(place) -> Some place
-    | _ -> None)queries in
+  let targets=List.concat_map(fun (_,places)->
+    List.filter(fun place->not certified.(place))places)queries |> List.sort_uniq Int.compare in
   let sums=ref (Reduction.reachable_sums reduction) in
   let additional=Reduction.targeted_place_bounds ~workers ~check
     ~on_group:(fun places bound->sums:=(places,bound)::!sums)
@@ -393,9 +393,41 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
       List.iter(fun (place,bound)->certified.(place)<-true;bounds.(place)<-bound)additional;
       certified,bounds in
   let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in
+  let certified_total places =
+    if List.for_all(fun place->certified.(place))places then Some(total bounds places) else None in
+  let groups=Array.of_list !sums in
+  let membership=Array.make (Array.length bounds) [] in
+  Array.iteri(fun index (places,_)->
+    check();
+    Array.iter(fun place->membership.(place)<-index::membership.(place))places)groups;
   let pending=List.filter_map(fun (id,places)->
-    if List.for_all(fun place->certified.(place))places
-    then Some(id,places,total bounds places) else None)queries |> ref in
+    check();
+    let counts=Hashtbl.create (List.length places) in
+    List.iter(fun place->
+      let count=Option.value ~default:0 (Hashtbl.find_opt counts place) in
+      Hashtbl.replace counts place (count+1))places;
+    let group_usage=Hashtbl.create 8 in
+    let known=ref Z.zero and unknown=ref 0 in
+    Hashtbl.iter(fun place count->
+      check();
+      let contribution=if certified.(place) then Z.mul (Z.of_int count) bounds.(place) else Z.zero in
+      let missing=if certified.(place) then 0 else 1 in
+      known:=Z.add !known contribution;
+      unknown:= !unknown+missing;
+      List.iter(fun index->
+        let weight,covered,covered_unknown=Option.value ~default:(0,Z.zero,0)
+          (Hashtbl.find_opt group_usage index) in
+        Hashtbl.replace group_usage index
+          (max weight count,Z.add covered contribution,covered_unknown+missing)
+      )membership.(place))counts;
+    (* One weighted group cap can replace the individual caps of its members. *)
+    let bound=Hashtbl.fold(fun index (weight,covered,covered_unknown) best->
+      if covered_unknown<> !unknown then best else
+      let _,capacity=groups.(index) in
+      let limit=Z.add (Z.sub !known covered) (Z.mul (Z.of_int weight) capacity) in
+      Some(match best with None->limit | Some bound->Z.min bound limit)
+    )group_usage (if !unknown=0 then Some !known else None) in
+    Option.map(fun bound->id,places,bound)bound)queries |> ref in
   on_certified (List.map(fun (id,_,bound)->id,bound) !pending);
   let proved=ref [] in
   let publish id bound path =
@@ -409,39 +441,58 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
       end else true) !pending in
   let initial=Petri.initial net in
   observe initial [];
-  if Array.length net.Petri.places<=256 && Array.length net.transitions<=64 then begin
+  if !pending<>[] && budget.seconds>0. then begin
+    let prefix_deadline=min deadline (Unix.gettimeofday()+.min 1. (budget.seconds/.4.)) in
+    let limit=max 1 (min 256 (262_144 / max 1 (Array.length initial))) in
+    let exception Prefix_finished in
     let seen=Hashtbl.create 256 and queue=Queue.create() in
-    let enqueue marking path depth=
-      if Hashtbl.length seen<256 && not(Hashtbl.mem seen marking) then begin
-        Hashtbl.add seen marking ();
+    let visit marking path depth=
+      if not(Hashtbl.mem seen marking) then begin
         observe marking path;
-        Queue.add (marking,path,depth) queue
+        if Hashtbl.length seen<limit then begin
+          let marking=Array.copy marking in
+          Hashtbl.add seen marking ();
+          Queue.add (marking,path,depth) queue
+        end
       end in
     Hashtbl.add seen initial ();
     Queue.add (initial,[],0) queue;
-    while !pending<>[] && not(Queue.is_empty queue) && Hashtbl.length seen<256 do
+    (try while !pending<>[] && not(Queue.is_empty queue) do
       let marking,path,depth=Queue.take queue in
-      if depth<4 then Array.iter(fun (tr:Petri.transition)->
-        check();
-        if !pending<>[] && Hashtbl.length seen<256 && Petri.enabled tr marking then begin
-          let repetitions=Option.value ~default:Z.one (Petri.max_enabled_repetitions tr marking) in
-          let fire count=
-            let next=Array.copy marking in
-            List.iter(fun (place,delta)->next.(place)<-Z.add next.(place) (Z.mul count delta))tr.delta;
-            enqueue next ((tr.id,count)::path) (depth+1) in
-          fire repetitions;
-          if Z.gt repetitions Z.one then fire Z.one
-        end) net.transitions
-    done
+      if depth<4 && (depth=0 || Hashtbl.length seen<limit) then begin
+        let next=Array.copy marking in
+        Array.iter(fun (tr:Petri.transition)->
+          if !pending=[] || Unix.gettimeofday()>=prefix_deadline then raise Prefix_finished;
+          check();
+          if tr.delta<>[] && Petri.enabled tr marking then begin
+            let repetitions=Option.value ~default:Z.one (Petri.max_enabled_repetitions tr marking) in
+            let fire count=
+              List.iter(fun (place,delta)->next.(place)<-Z.add marking.(place) (Z.mul count delta))tr.delta;
+              visit next ((tr.id,count)::path) (depth+1) in
+            fire repetitions;
+            if !pending<>[] && Z.gt repetitions Z.one then fire Z.one;
+            List.iter(fun (place,_)->next.(place)<-marking.(place))tr.delta
+          end) net.transitions
+      end
+    done with Prefix_finished->())
   end;
   let singles=List.filter_map(function
     | id,[place] when not(List.mem_assoc id !proved) -> Some(id,place)
     | _ -> None)queries in
-  if singles<>[] && Unix.gettimeofday()<deadline then begin
+  let joint=List.filter_map(fun (id,places,bound)->
+    match places,certified_total places with
+    | _::_::_,Some individual when Z.equal individual bound->
+      let demand=List.sort_uniq Int.compare places |> List.filter_map(fun place->
+        if Z.sign bounds.(place)>0 then Some(place,bounds.(place)) else None) in
+      Some(id,demand)
+    | _->None) !pending in
+  let targets=List.map(fun (id,place)->id,`Single place)singles
+    @ List.map(fun (id,demand)->id,`Joint demand)joint in
+  if targets<>[] && Unix.gettimeofday()<deadline then begin
     (try
        let initialize=create_coverability_search ~check ~budget net
          ~disabled:(Reduction.disabled_transitions reduction) ~initial ~certified ~bounds !sums in
-       let resolve cover_demand share (_,place) =
+       let resolve_single cover_demand share place =
          let thresholds=ref [] and witnesses=ref [] in
          let cover threshold =
            match cover_demand ~deadline:share [place,threshold] with
@@ -470,16 +521,25 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
            | Incomplete -> None in
          List.rev !thresholds,List.rev !witnesses,result in
        let firings path=List.map(fun event->net.transitions.(event).id,Z.one)path in
-       let consume (id,place) (thresholds,witnesses,result) =
-         List.iter(on_excluded id)thresholds;
-         List.iter(fun (threshold,path)->
-           let marking=replay_coverability ~check net initial [place,threshold] path in
-           observe marking (List.rev(firings path)))witnesses;
-         Option.iter(fun (value,path)->
-           if not(List.mem_assoc id !proved) then publish id value (firings path);
-           pending:=List.filter(fun (other,_,_)->other<>id) !pending)result;
+       let resolve cover_demand share (_,target) =
+         match target with
+         | `Single place->`Single(place,resolve_single cover_demand share place)
+         | `Joint demand->`Joint(demand,cover_demand ~deadline:share demand) in
+       let observe_path demand path =
+         let marking=replay_coverability ~check net initial demand path in
+         observe marking (List.rev(firings path)) in
+       let consume (id,_) outcome =
+         (match outcome with
+          | `Single(place,(thresholds,witnesses,result))->
+            List.iter(on_excluded id)thresholds;
+            List.iter(fun (threshold,path)->observe_path [place,threshold] path)witnesses;
+            Option.iter(fun (value,path)->
+              if not(List.mem_assoc id !proved) then publish id value (firings path);
+              pending:=List.filter(fun (other,_,_)->other<>id) !pending)result
+          | `Joint(demand,Covered path)->observe_path demand path
+          | `Joint(_,(Uncoverable|Incomplete))->());
          true in
-       search_coverability_targets ~workers ~batch:1 ~check ~budget initialize singles resolve consume
+       search_coverability_targets ~workers ~batch:1 ~check ~budget initialize targets resolve consume
      with Planner_budget.Exhausted -> ())
   end;
   !proved
