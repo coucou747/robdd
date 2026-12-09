@@ -852,6 +852,11 @@ précédente est promu dans la génération courante. Chaque génération
 contient au plus 32 768 entrées par primitive. OR conserve son cache
 faible à deux générations et sa politique d’insertion directe.
 
+`count` garde un entier par nœud vivant pour la dernière liste de variables
+triée et compte directement les bits vrais des feuilles compactes.
+`count_nodes` marque les identifiants des nœuds dans un bitmap à pages
+allouées à la demande. Ce bitmap devient collectable après chaque appel.
+
 Les mémos locaux retiennent leurs résultats pendant l’opération. Le
 plafond partagé de 500 000 entrées couvre notamment la projection, les
 calculs booléens qu’elle appelle et le renommage en cas de repli.

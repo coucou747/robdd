@@ -53,6 +53,13 @@ let () =
   assert(Compact.equals projected low && Compact.count_nodes projected=0);
   let moved=Compact.rename_variables (Compact.VarsMap.singleton 58 57) low in
   assert(Compact.equals moved high && Compact.count_nodes moved=1);
+  (* Leave a gap of several bitmap pages between two live nodes. *)
+  for i=1 to 2048 do ignore (Compact.asserttrue (-i)) done;
+  Gc.full_major ();
+  let sparse=Compact.(&&&) (Compact.asserttrue (-2049)) high in
+  assert(Compact.count_nodes sparse=2);
+  assert(Compact.count_nodes (Compact.not' sparse)=2);
+  assert(Compact.count_nodes high=1);
   (* A shared synthetic DAG makes exponential traversal immediately visible.
      It also checks that the visited cache is recreated for every call. *)
   let visits=ref 0 in

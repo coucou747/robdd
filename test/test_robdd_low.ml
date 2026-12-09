@@ -59,13 +59,44 @@ module Check (B : Robdds.Intf.S with type var=int) = struct
     | _ -> assert false
 end
 
+let test_table_count () =
+  let module B=Robdds.Table.Make(V) in
+  let open B in
+  let leaf=asserttrue 3 ||| asserttrue 1 in
+  let root=asserttrue 9 &&& leaf in
+  let vars=[1;3;7;9;14] in
+  assert(count vars root=12);
+  assert(count (List.rev vars) (not' root)=20);
+  assert(count (15::vars) root=24);
+  assert(count [1;3;9] root=3);
+  assert(count [1;1;3;9;9] root=12);
+  assert(try ignore(count [3;9] root);false with Not_found->true);
+  assert(count vars root=12);
+  assert(count vars leaf=24 && count [1;3] leaf=3);
+  assert(count_exact vars root="12");
+  assert(count (List.init (Sys.int_size+3) Fun.id) (not' root)=0)
+
+let test_table_conj () =
+  let module B=Robdds.Table.Make(V) in
+  let open B in
+  let x=asserttrue in
+  let a=x 16 ||| x 1 and b=assertfalse 9 ||| x 4 and c=x 16 ||| x 7 in
+  let check operands =
+    let expected=List.fold_left (&&&) t operands in
+    assert(equals (conj operands) expected);
+    assert(equals (conj (List.rev operands)) expected) in
+  List.iter check [[t];[a;b];[t;t;t];[x 0;assertfalse 0;x 3];
+                   [a;x 0;b;c;assertfalse 1;t;a];[a;b;not' a;c];
+                   [a;b;f;c];List.init 80 (fun i->x (85-i))];
+  assert(try ignore(conj []);false with Invalid_argument _->true)
+
 let () =
   let workers=int_of_string Sys.argv.(1) in
   let module Native=Robdds.C68MT.Make(struct let workers=workers let segments=16 end)(V) in
   let module N=Check(Native) in
   let module Table=Check(Robdds.Table.Make(V)) in
   N.run ();
-  if workers=1 then Table.run ();
+  if workers=1 then begin Table.run ();test_table_count ();test_table_conj () end;
   let open Native in
   let snapshot op =
     let open Robdds.C68MT in

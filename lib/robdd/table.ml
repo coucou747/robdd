@@ -10,9 +10,11 @@ module Make (Var : Intf.IndexedVariable) = struct
     let from_list entries = List.fold_left (fun map (v,x) -> add v x map) empty entries
   end
 
+  type count_token = unit ref
+  type node_count = Uncounted | Counted of count_token * int
   type var = Var.t
   type t = Leaf of int64 | Edge of node * bool
-  and node = { id:int; index:int; variable:var; high:t; low:t }
+  and node = { id:int; index:int; variable:var; high:t; low:t; mutable count:node_count }
 
   let f=Leaf 0L and t=Leaf Int64.minus_one
   let equals a b =
@@ -390,7 +392,7 @@ module Make (Var : Intf.IndexedVariable) = struct
     else begin
       let negated=inverted high in
       let high,low=if negated then not' high,not' low else high,low in
-      let candidate={id= !next_id+1;index=idx;variable;high;low} in
+      let candidate={id= !next_id+1;index=idx;variable;high;low;count=Uncounted} in
       let node=Unique.merge unique candidate in
       if node==candidate then incr next_id;
       Edge (node,negated)
@@ -485,7 +487,38 @@ module Make (Var : Intf.IndexedVariable) = struct
     | first::rest ->
       let check=traversal_check () in
       List.fold_left (fun acc value -> check ();operation acc value) first rest
-  let conj = fold (&&&)
+  let conj = function
+    | [] -> invalid_arg "Table: empty Boolean operation"
+    | [value] -> value
+    | [left;right] -> left &&& right
+    | values ->
+      run_operation and_cache.stats (fun operation ->
+        let rec collect bits nodes = function
+          | [] ->
+            let nodes=if bits=(-1L) then nodes else Leaf bits::nodes in
+            let operands=Array.of_list nodes in
+            let by_root a b=Int.compare (top b) (top a) in
+            (match !runtime with
+             | None -> Array.sort by_root operands
+             | Some _ -> Array.sort (fun a b->tick operation;by_root a b) operands);
+            let cache=boolean operation in
+            let rec reduce first past =
+              tick operation;
+              if past-first=1 then operands.(first)
+              else
+                let middle=first+(past-first)/2 in
+                match reduce first middle with
+                | Leaf 0L -> f
+                | left -> conjunction operation cache left (reduce middle past) in
+            if Array.length operands=0 then t else reduce 0 (Array.length operands)
+          | Leaf leaf::rest ->
+            tick operation;
+            let bits=Int64.logand bits leaf in
+            if bits=0L then f else collect bits nodes rest
+          | (Edge _ as node)::rest ->
+            tick operation;
+            collect bits (node::nodes) rest in
+        collect (-1L) [] values)
   let disj = fold (|||)
   let equal_var a b =
     let x=index a and y=index b in
@@ -552,28 +585,63 @@ module Make (Var : Intf.IndexedVariable) = struct
   end)
   let count_exact vars root =
     Exact_count.count_with_limits ~check:(traversal_check ()) ~max_entries:memo_limit vars root
+
+  (* A compact leaf describes all 64 assignments of the lowest six axes. *)
+  let population =
+    Array.init 256 (fun byte ->
+      let rec loop n sum = if n=0 then sum else loop (n land (n-1)) (sum+1) in
+      loop byte 0)
+
+  let leaf_population bits =
+    let rec loop bytes bits sum =
+      if bytes=0 then sum
+      else loop (bytes-1) (Int64.shift_right_logical bits 8)
+          (sum+population.(Int64.to_int bits land 255)) in
+    loop 8 bits 0
+
+  (* One scalar per live node, tagged with the ordered variable universe.
+     The token does not retain any nodes or variable values. *)
+  let last_count_universe=ref ([],ref ())
+  let count_token indices =
+    let previous,token= !last_count_universe in
+    if previous=indices then token
+    else begin
+      let token=ref () in
+      last_count_universe:=(indices,token);
+      token
+    end
+
   let count_stats=counters ()
   let count vars root = run_operation count_stats (fun operation ->
-    let positions=Hashtbl.create (List.length vars) in
-    let vars=List.sort Var.compare vars in
-    List.iteri (fun position var -> Hashtbl.add positions (index var) position) vars;
-    let length=List.length vars in
-    let cache=Lazy.force (memo operation (fun () -> Unary.create 128) Unary.reset) in
+    let indices=List.map index (List.sort Var.compare vars) in
+    let length=List.length indices in
+    let positions=Hashtbl.create length and low_mask=ref 0 in
+    List.iteri (fun position i ->
+      Hashtbl.replace positions i position;
+      if i<6 then low_mask:= !low_mask lor (1 lsl i)) indices;
+    let missing=63 lxor !low_mask in
+    let omitted=population.(missing) in
+    let token=count_token indices in
     let scale total bits=if bits>=Sys.int_size then 0 else total lsl bits in
     let rec visit value =
       tick operation;
-      match Unary.find_opt cache value with
-      | Some result -> result
-      | None ->
-        let result=match view value with
-          | `Terminal truth -> length,Bool.to_int truth
-          | `Node (var,high,low) ->
-            let position=Hashtbl.find positions (index var) in
-            let hi,a=visit high and lo,b=visit low in
-            position,scale a (hi-position-1)+scale b (lo-position-1) in
-        reserve operation;
-        Unary.replace cache value result;
-        result in
+      match value with
+      | Leaf bits ->
+        if missing<>0 then
+          for i=0 to 5 do
+            if missing land (1 lsl i)<>0 && depends i bits then raise Not_found
+          done;
+        length-(6-omitted),leaf_population bits lsr omitted
+      | Edge (node,negative) ->
+        let position=Hashtbl.find positions node.index in
+        let total=match node.count with
+          | Counted (previous,n) when previous==token -> n
+          | _ ->
+            let hi,a=visit node.high and lo,b=visit node.low in
+            let n=scale a (hi-position-1)+scale b (lo-position-1) in
+            node.count<-Counted (token,n);
+            n in
+        position,(if negative then scale 1 (length-position)-total else total) in
     let position,total=visit root in
     scale total position)
 
@@ -597,13 +665,42 @@ module Make (Var : Intf.IndexedVariable) = struct
         | _ -> invalid_arg "Table.iter: missing variable" in
     loop [] (List.sort Var.compare vars) root
 
-  module Nodes=Count_nodes.Make(struct
-    type nonrec t=t
-    type key=int
-    let key = function Leaf _ -> None | Edge (node,_) -> Some node.id
-    let children = function Leaf _ -> assert false | Edge (node,_) -> node.high,node.low
-  end)
-  let count_nodes root = Nodes.count_nodes_with_check ~check:(traversal_check ()) root
+  (* Interned identities can be sparse after collection. Allocate bitmap
+     pages only for the identities visited by this call. *)
+  let count_nodes root =
+    let check=traversal_check () in
+    let pages=Hashtbl.create 32 and recent=Array.make 32 None in
+    let word_shift=if Sys.int_size>32 then 5 else 4 in
+    let word_mask=(1 lsl word_shift)-1 in
+    let claim id =
+      let number=id lsr 10 in
+      let offset=id land 1023 in
+      let slot=number land 31 in
+      let page=match recent.(slot) with
+        | Some (previous,page) when previous=number -> page
+        | _ ->
+          let page=match Hashtbl.find_opt pages number with
+            | Some page -> page
+            | None ->
+              let page=Array.make (1024 lsr word_shift) 0 in
+              Hashtbl.add pages number page;
+              page in
+          recent.(slot)<-Some (number,page);
+          page in
+      let word=offset lsr word_shift and bit=1 lsl (offset land word_mask) in
+      let before=page.(word) in
+      if before land bit<>0 then false
+      else begin page.(word)<-before lor bit;true end in
+    let rec visit total value rest =
+      check ();
+      match value with
+      | Edge (node,_) when claim node.id ->
+        visit (total+1) node.high (node.low::rest)
+      | _ ->
+        match rest with
+        | [] -> total
+        | next::rest -> visit total next rest in
+    visit 0 root []
 
   type mask={last:int; low:int; selected:int -> bool}
   let empty_mask={last= -1;low=0;selected=(fun _ -> false)}
