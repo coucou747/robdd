@@ -166,7 +166,7 @@ def convert(path,properties,exam,out,native=None):
         certified=bool(original and pt and original['sha256']==digest(source) and pt['sha256']==digest(counterpart) and original['provenance']==pt['provenance'])
     if certified and not generic and not properties and marker.exists() and marker.read_text().strip()=='TRUE' and counterpart and counterpart.exists():
         return dict(status='SOLVED',model=str(counterpart),properties=None,conversion=dict(kind='official-pt',model_sha256=digest(counterpart)))
-    if exam=='LTLCardinality' and properties:
+    if exam in {'LTLCardinality', 'ReachabilityCardinality'} and properties:
         quotient=mcc_shared_memory.quotient(root,properties)
         if quotient is not None:
             progress('colored_quotient')

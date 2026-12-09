@@ -1399,7 +1399,7 @@ avec l'exploration explicite.
 
 ### Quotient par compteurs pour la mémoire partagée colorée
 
-Pour `LTLCardinality`, l'importeur reconnaît un protocole de mémoire
+Pour `LTLCardinality` et `ReachabilityCardinality`, l'importeur reconnaît un protocole de mémoire
 partagée dont le bus autorise un seul accès externe à la fois. Il vérifie
 les domaines, les marquages, les arcs et les gardes, indépendamment des
 identifiants. Le quotient compte les processeurs ordinaires dans chaque

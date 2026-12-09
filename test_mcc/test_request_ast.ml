@@ -273,6 +273,19 @@ let () =
    assert(local_states=["2";"3";"1";"1";"1"]);
    assert(member "states" refined=`String "6");
    assert(member "transitions" refined=`String "22");
+   write path ("<pnml><net id='constant-guard-product' type='http://www.pnml.org/version-2009/grammar/ptnet'><page id='p'>"^
+     "<place id='a'><initialMarking><text>1</text></initialMarking></place><place id='b'/>"^
+     "<place id='c'><initialMarking><text>1</text></initialMarking></place><place id='d'/>"^
+     "<place id='gate'><initialMarking><text>1</text></initialMarking></place>"^
+     "<transition id='ab'/><arc id='a-in' source='a' target='ab'/><arc id='b-out' source='ab' target='b'/>"^
+     "<transition id='cd'/><arc id='c-in' source='c' target='cd'/><arc id='d-out' source='cd' target='d'/>"^
+     "<arc id='gate-ab-in' source='gate' target='ab'/><arc id='gate-ab-back' source='ab' target='gate'/>"^
+     "<arc id='gate-cd-in' source='gate' target='cd'/><arc id='gate-cd-back' source='cd' target='gate'/>"^
+     "</page></net></pnml>");
+   assert(Problem_graph.decompose ~check:ignore (Pnml.parse path)=None);
+   let constant_guard=compare config state_fields in
+   assert(member "implementation" constant_guard=`String "independent_components");
+   assert(List.map(fun field->member field constant_guard |> to_string)state_fields=["4";"4";"3";"1"]);
    write path (pnml ~lock:"1" "");
    assert(Problem_graph.decompose_after_reduction ~check:ignore (Pnml.parse path)=None));
  print_endline "Certified dead transitions expose exact independent products"

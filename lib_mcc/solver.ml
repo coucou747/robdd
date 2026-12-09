@@ -161,12 +161,22 @@ let solve_independent_state_space ~check ~run_component (config:Config.t)
  let open Yojson.Safe.Util in
  try
    let local=Array.map(fun (component:Problem_graph.component)->
-     check(); Gc.full_major();
-     let filename=Filename.temp_file "mcc-request-component" ".pnml" in
-     Fun.protect ~finally:(fun()->try Sys.remove filename with _->()) (fun()->
-       write_component_pnml filename component.net;
-       let result=run_component filename None {config with requests_ast=false;exam="StateSpace"} in
-       Gc.full_major();Robdds.C68MT.collect();result)) product.children in
+     check();
+     if Array.length component.net.transitions=0 then begin
+       let sum,maximum=Array.fold_left(fun (sum,maximum) (place:Petri.place)->
+         Z.add sum place.initial,Z.max maximum place.initial)(Z.zero,Z.zero)component.net.places in
+       `Assoc["states",`String "1";"transitions",`String "0";
+         "max_token_per_marking",`String(Z.to_string sum);
+         "max_token_in_place",`String(Z.to_string maximum);
+         "variables",`Int 0;"state_variables",`Int 0;"timings",`Assoc[]]
+     end else begin
+       Gc.full_major();
+       let filename=Filename.temp_file "mcc-request-component" ".pnml" in
+       Fun.protect ~finally:(fun()->try Sys.remove filename with _->()) (fun()->
+         write_component_pnml filename component.net;
+         let result=run_component filename None {config with requests_ast=false;exam="StateSpace"} in
+         Gc.full_major();Robdds.C68MT.collect();result)
+     end) product.children in
    let field name result=result |> member name |> to_string |> Z.of_string in
    let states=Array.map(field "states")local in
    let transitions=Array.map(field "transitions")local in
@@ -671,6 +681,23 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
+ let short_quasi_liveness=
+   config.auto_strat && config.exam="QuasiLiveness" && config.bounds="certified"
+   && not config.diagnostics && generic_formula=None && begin
+     progress "properties" (Some "short_quasi_liveness_witnesses");
+     Explicit.short_quasi_liveness ~check ~timeout:(min 5. (config.timeout*.0.05)) net
+   end in
+ if short_quasi_liveness then begin
+   let verdict="QuasiLiveness",`Bool true in
+   Progress.verdict verdict;
+   `Assoc["implementation",`String "short_quasi_liveness_witnesses";
+     "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;
+     "variables",`Int 0;"reachability_complete",`Bool false;"verdicts",`Assoc[verdict];
+     "proof",`Assoc["kind",`String "bounded_initial_firing_witnesses";
+       "maximum_prefix_length",`Int 2;"transitions",`Int(Array.length net.transitions)];
+     "timings",`Assoc["parse",`Float(parsed-.start);
+       "properties",`Float(Unix.gettimeofday()-.parsed)]]
+ end else
  let component_deadlock=config.exam="ReachabilityDeadlock" && config.requests_ast
    && not config.diagnostics && generic_formula=None && (config.auto_strat || config.strategy<>"explicit") in
  let always_enabled=if component_deadlock then Array.find_opt(fun (tr:Petri.transition)->
@@ -781,7 +808,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            original in
          if more_than>=Array.length net.places then original else begin
            progress "prepare" (Some "component_reduction");
-           match Problem_graph.decompose_after_reduction ~more_than ~workers:config.workers ~check component_net with
+           match Problem_graph.decompose_after_reduction ~more_than ~workers:config.workers
+               ~constant_guards:(config.exam="StateSpace") ~check component_net with
            | Some _ as refined -> refined
            | None -> original
            | exception Out_of_memory -> Gc.full_major();original
@@ -1827,6 +1855,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    ) in
    let reached_for_count=if config.exam<>"StateSpace" || ltl_on_the_fly then None else reached in
    let state_space_metrics reached =
+     let metric_done name value=
+       Progress.exact_metric name (`String(Z.to_string value));
+       value in
      let metric_max bits upper =
        let lo=ref Z.zero and hi=ref upper in
        while Z.lt !lo !hi do
@@ -1835,16 +1866,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          let at_least= B.not' (S.bits_le bits (Z.pred mid)) in
          if B.equals B.(reached &&& at_least) B.f then hi:=Z.pred mid else lo:=mid
        done; !lo in
+     progress "count_exact" (Some "max_token_in_place");
      let place_bits=Array.mapi(fun i _->S.token_bits model i)net.places in
-     let total_width=max 1 (1+Array.fold_left(fun width bits->max width (Array.length bits))0 place_bits
-       + int_of_float(ceil(log(float(max 1(Array.length place_bits)))/.log 2.))) in
-     let total_bits=Array.fold_left(fun total bits->S.add_bits total_width total bits B.f)
-       (Array.make total_width B.f)place_bits in
-     let max_per_marking=metric_max total_bits
-       (Array.fold_left(fun n bound->Z.add n bound)Z.zero (S.bounds model)) in
      let max_in_place=Array.mapi(fun i bits->
        metric_max bits (S.bounds model).(i))place_bits
-       |> Array.fold_left Z.max Z.zero in
+       |> Array.fold_left Z.max Z.zero |> metric_done "max_token_in_place" in
+     progress "count_exact" (Some "transitions");
      let transition_count=Array.fold_left(fun total (tr:Petri.transition)->
        check();
        let enabled=List.map(fun (place,needed)->
@@ -1853,7 +1880,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let count=match weighted_count with
          | None->Z.of_string(B.count_exact (S.vars model) markings)
          | Some count->count markings in
-       Z.add total count)Z.zero net.transitions in
+       Z.add total count)Z.zero net.transitions |> metric_done "transitions" in
+     progress "count_exact" (Some "max_token_per_marking");
+     let places=Array.to_list(Array.map(fun (place:Petri.place)->place.id)net.places) in
+     let max_per_marking=match P.upper_bounds ~check model reached ["max_token_per_marking",places] with
+       | [_,value]->metric_done "max_token_per_marking" value
+       | _->assert false in
      (transition_count,max_per_marking,max_in_place) in
    let states,counting,counted,space_metrics=match reached_for_count with
      | None->`Null,`Null,count_start,None
@@ -1864,13 +1896,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          | Some count->Z.to_string(count reached) in
        if config.exam="StateSpace" then Progress.exact_metric "states" (`String states);
        check();let states_counted=Unix.gettimeofday() in
-       let state_space_metrics=if config.exam="StateSpace" then begin
-         progress "count_exact"(Some "mcc_state_space_metrics");
-         let transitions,max_tokens,max_place=state_space_metrics reached in
-         List.iter(fun (key,value)->Progress.exact_metric key (`String(Z.to_string value)))
-           ["transitions",transitions;"max_token_per_marking",max_tokens;"max_token_in_place",max_place];
-         Some(transitions,max_tokens,max_place)
-       end else None in
+       let state_space_metrics=if config.exam="StateSpace" then Some(state_space_metrics reached)
+         else None in
        let counted=Unix.gettimeofday() in
        `String states,
        `Assoc["states",`Float(states_counted-.count_start);
@@ -2110,8 +2137,18 @@ let run ?native_unfolder ?properties path config =
      progress "prepare" (Some "colored_symmetry_detection");
      let model=Colored_input.load ~check path in
      let parsed=Unix.gettimeofday() in
-     Colored_liveness.solve ~start ~parsed ~check ~progress
-       ~memory_bytes:(Config.memory_bytes config.memory) model
+     match Colored_resource_liveness.prove ~check model with
+     | None->Colored_liveness.solve ~start ~parsed ~check ~progress
+         ~memory_bytes:(Config.memory_bytes config.memory) model
+     | Some proof->
+       let verdict="Liveness",`Bool true in
+       Progress.verdict verdict;
+       progress ~details:["proof",proof] "properties" (Some "colored_resource_liveness");
+       Some(`Assoc["implementation",`String "colored_resource_liveness";"proof",proof;
+         "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;
+         "variables",`Int 0;"reachability_complete",`Bool false;"verdicts",`Assoc[verdict];
+         "timings",`Assoc["parse",`Float(parsed-.start);
+           "properties",`Float(Unix.gettimeofday()-.parsed)]])
    with
    | Colored_pnml.Model.Unsupported _
    | Error((Unsupported | Invalid_input),_)->None
@@ -2175,6 +2212,22 @@ let run ?native_unfolder ?properties path config =
      end else None in
    match slots with
    | Some plan->Colored_solve.run ~start ~parsed ~check ?properties config plan
+   | None->
+   let colored_properties=
+     if config.auto_strat && config.bounds="certified" && not config.diagnostics then
+       Option.bind properties (fun properties->
+         let progress=Progress.create ~started:start () in
+         match config.exam with
+         | "UpperBounds"->
+           progress "properties" (Some "colored_upper_bound_witnesses");
+           Colored_input.upper_bounds ~start ~check ~properties path config
+         | "ReachabilityCardinality"->
+           progress "properties" (Some "colored_cardinality_state_equation");
+           Colored_input.cardinality ~start ~check ~properties path config
+         | _->None)
+     else None in
+   match colored_properties with
+   | Some result->result
    | None->
    match Colored_input.direct ~check path config with
      | Some plan->Colored_input.run_direct ~start ~check config plan

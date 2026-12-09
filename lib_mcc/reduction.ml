@@ -186,8 +186,8 @@ let one_safe reduction =
 
 let analyze ?(check=(fun()->())) ?floor_bounds net config =
  let n=Array.length net.Petri.places in
- let structural=Petri_reduction.Engine.reduce ~check ~workers:config.Config.workers
-   (Petri.reduction_net net) in
+ let original=Petri.reduction_net net in
+ let structural=Petri_reduction.Engine.reduce ~check ~workers:config.Config.workers original in
  let floor_bounds=match floor_bounds with
   | None->Array.make n config.Config.bound
   | Some bounds when Array.length bounds=n->bounds
@@ -289,6 +289,18 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
      Some(match limit with None->bounds.(i) | Some b->Z.min b bounds.(i)))None ids in
    Option.iter(fun b->List.iter(fun i->certify_bound i b)ids)limit
  )alias_groups;
+ if config.bounds="certified" && List.mem config.exam ["CTLFireability";"CTLCardinality"]
+    && n<=384 && Array.length net.transitions<=100_000/max 1 n then begin
+   let open State_equation in
+   let goals=Array.to_list(Array.mapi(fun place limit->
+     if known.(place) then [] else
+       List.map(fun factor->
+         let cap=Z.mul (Z.max limit Z.one) (Z.of_int factor) in
+         (place,cap),application ">=" [place_name place;number(Z.succ cap)]) [1;2;4])bounds)
+     |> List.concat in
+   excluded ~check ~timeout:(min 4. (config.timeout*.0.05)) original goals
+   |> List.iter(fun (place,cap)->certify_bound ~invariant:true place cap;incr certificates)
+ end;
  let repeated_firing_floor=
    if config.bounds<>"certified" || config.seed_repeated_bounds<>Some true then Array.make n false else begin
      let previous=Array.copy bounds in

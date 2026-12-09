@@ -8,10 +8,7 @@ let aggregate (plan:Colored_slots.plan) =
       Petri_reduction.Net.transition (Colored_slots.event_id e) (arcs (Colored_slots.inputs e)) (arcs (Colored_slots.outputs e)))(Colored_slots.events plan) in
   Petri_reduction.Net.{places;transitions}
 
-let application operator args = "("^operator^" "^String.concat " " args^")"
-let number n =
-  if Z.sign n<0 then application "-" [Z.to_string(Z.neg n)] else Z.to_string n
-let place_name i = "p"^string_of_int i
+open State_equation
 
 let sum offset terms =
   let terms=List.map(fun (p,w)->application "*" [number w;place_name p])terms in
@@ -75,38 +72,6 @@ let script ~check ~query_ms (plan:Colored_slots.plan) queries =
   Buffer.contents buffer
 
 exception Proof_budget
-
-let run ~check input =
-  let source=Filename.temp_file "mcc-invariants" ".smt2" in
-  Fun.protect ~finally:(fun()->Sys.remove source) (fun()->
-      let output=Filename.temp_file "mcc-invariants" ".out" in
-      Fun.protect ~finally:(fun()->Sys.remove output) (fun()->
-          Out_channel.with_open_bin source (fun ch->output_string ch input);
-          let with_fd path flags f =
-            let fd=Unix.openfile path (Unix.O_CLOEXEC::flags) 0o600 in
-            Fun.protect ~finally:(fun()->Unix.close fd) (fun()->f fd) in
-          check();
-          let pid=with_fd source [Unix.O_RDONLY] (fun stdin->
-              with_fd output [Unix.O_WRONLY] (fun stdout->
-                  with_fd "/dev/null" [Unix.O_WRONLY] (fun stderr->
-                      Unix.create_process "python3" [|"python3";"scripts/mcc_z3.py"|] stdin stdout stderr))) in
-          let rec wait flags =
-            try Unix.waitpid flags pid with Unix.Unix_error(Unix.EINTR,_,_)->wait flags in
-          let finished=ref false in
-          let status=Fun.protect ~finally:(fun()->
-              if not !finished then begin
-                (try Unix.kill pid Sys.sigkill with Unix.Unix_error(Unix.ESRCH,_,_)->());
-                ignore(wait [])
-              end) (fun()->
-                let rec poll () =
-                  match wait [Unix.WNOHANG] with
-                  | 0,_->check();Unix.sleepf 0.01;poll()
-                  | _,status->finished:=true;status in
-                poll()) in
-          match status with
-          | Unix.WEXITED 0->In_channel.with_open_text output In_channel.input_lines
-              |> List.map String.trim |> List.filter ((<>)"")
-          | _->[]))
 
 let prove ~check ~timeout (plan:Colored_slots.plan) queries =
   let dimension=Array.length (Colored_slots.places plan) in

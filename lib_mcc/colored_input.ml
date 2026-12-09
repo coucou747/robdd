@@ -14,6 +14,156 @@ let initial_unsafe_place ~check path =
         if Z.gt tokens Z.one then Some(place.id,tokens) else None)model.places
   with Model.Unsupported _ | Status.Error((Invalid_input | Unsupported),_)->None
 
+exception Probe_expired
+
+let probe_check ~check ~timeout =
+  let deadline=Unix.gettimeofday()+.timeout in
+  fun ()->check();if Unix.gettimeofday()>=deadline then raise Probe_expired
+
+let aggregate ~check (model:Model.t) initial =
+  let arcs terms=List.map(fun (arc:Model.arc)->
+    check();
+    match Model.fixed_count arc.inscription with
+    | Some n->arc.place,n
+    | None->raise Probe_expired)terms in
+  let places=Array.mapi(fun i (place:Model.place)->
+    Petri.Arcs.{id=place.id;initial=Simulation.token_total initial i})model.places in
+  let transitions=Array.map(fun (event:Model.event)->
+    Petri.Arcs.transition event.id (arcs event.inputs) (arcs event.outputs))model.events in
+  Petri.Arcs.{places;transitions}
+
+let place_lookup (model:Model.t) =
+  let names=Hashtbl.create (Array.length model.places) in
+  Array.iteri(fun i (place:Model.place)->Hashtbl.add names place.id i)model.places;
+  fun name->match Hashtbl.find_opt names name with
+    | Some i->i
+    | None->Status.fail Invalid_input ("unknown place "^name)
+
+let probe_markings ~check ~observe ~finished model initial =
+  let exception Finished in
+  let visit marking = observe marking;if finished() then raise Finished in
+  try
+    if finished() then raise Finished;
+    visit initial;
+    let plans=Simulation.prepare ~check model in
+    let seen=Simulation.States.create 64 and queue=Queue.create () in
+    let enqueue marking =
+      if not(Simulation.States.mem seen marking) then begin
+        visit marking;
+        if Simulation.States.length seen<512 then begin
+          Simulation.States.add seen marking ();
+          Queue.add marking queue
+        end
+      end in
+    Simulation.States.add seen initial ();
+    Queue.add initial queue;
+    while not(Queue.is_empty queue) do
+      let marking=Queue.take queue in
+      Array.iter(fun plan->Simulation.each_successor ~check model plan marking enqueue)plans
+    done
+  with Finished->()
+
+let property_result ~start implementation verdicts =
+  `Assoc["implementation",`String implementation;
+    "states",`Null;"deadlocks",`Null;"trace",`Null;"nodes",`Null;
+    "variables",`Int 0;"reachability_complete",`Bool false;"verdicts",`Assoc verdicts;
+    "proof",`Assoc["kind",`String implementation];
+    "timings",`Assoc["properties",`Float(Unix.gettimeofday()-.start)]]
+
+let cardinality ~start ~check ~properties path (config:Config.t) =
+  let check_probe=probe_check ~check ~timeout:(min 8. (config.timeout*.0.05)) in
+  try
+    let model=load ~check:check_probe path in
+    let lookup=place_lookup model in
+    let initial=Simulation.initial model in
+    let queries=Property.load properties in
+    let goals=List.filter_map(fun (p:Property.t)->
+      Option.map(fun (target,answer)->p.id,target,answer)(Property.cardinality_witness p.formula))queries in
+    if goals=[] then None else
+    let net=aggregate ~check:check_probe model initial in
+    let excluded=List.map(fun (id,target,answer)->
+      (id,not answer),Colored_invariants.predicate ~check:check_probe lookup true target)goals
+      |> State_equation.excluded ~check:check_probe ~timeout:3. net in
+    let answers=Hashtbl.create 16 in
+    let record id answer =
+      let value=`Bool answer in
+      Hashtbl.add answers id value;
+      Progress.verdict (id,value) in
+    List.iter(fun (id,answer)->record id answer)excluded;
+    let pending=ref(List.filter(fun (id,_,_)->not(Hashtbl.mem answers id))goals) in
+    let observe marking =
+      let tokens=List.fold_left(fun total name->
+        Z.add total (Simulation.token_total marking (lookup name)))Z.zero in
+      let integer=Property.eval_integer_with tokens in
+      let rec holds = function
+        | Property.True->true | False->false
+        | Le(a,b)->Z.leq (integer a) (integer b)
+        | Neg formula->not(holds formula)
+        | And terms->List.for_all holds terms | Or terms->List.exists holds terms
+        | _->assert false in
+      pending:=List.filter(fun (id,target,answer)->
+        if holds target then (record id answer;false) else true)!pending in
+    probe_markings ~check:check_probe ~observe ~finished:(fun ()-> !pending=[]) model initial;
+    if Hashtbl.length answers<>List.length queries then None else
+    let verdicts=List.map(fun (p:Property.t)->p.id,Hashtbl.find answers p.id)queries in
+    Some(property_result ~start "colored_cardinality_state_equation_and_witnesses" verdicts)
+  with Probe_expired | Model.Unsupported _ | Status.Error(Unsupported,_)->None
+
+let upper_bounds ~start ~check ~properties path (config:Config.t) =
+  let check_probe=probe_check ~check ~timeout:(min 5. (config.timeout*.0.05)) in
+  try
+    let model=load ~check:check_probe path in
+    let initial=Simulation.initial model in
+    let lookup=place_lookup model in
+    let queries=Property.bounds properties |> List.map(fun (id,places)->id,List.map lookup places) in
+    let net=aggregate ~check:check_probe model initial in
+    let effects=Array.map(fun (tr:Petri.Arcs.transition)->tr.delta)net.transitions in
+    let sum get places=List.fold_left(fun count i->Z.add count (get i))Z.zero places in
+    let nonincreasing places=Array.for_all(fun delta->
+      check_probe();
+      Z.sign(sum(fun i->Petri.Arcs.weight i delta)places)<=0)effects in
+    let at marking places=sum (Simulation.token_total marking) places in
+    let bound places =
+      if nonincreasing places then Some(at initial places) else
+      let best=ref None in
+      Array.iteri(fun i _->
+        check_probe();
+        if not(List.mem i places) then begin
+          let extended=i::places in
+          let total=at initial extended in
+          if (match !best with None->true | Some previous->Z.lt total previous)
+             && nonincreasing extended then best:=Some total
+        end)model.places;
+      !best in
+    let answers=Hashtbl.create 16 in
+    let pending=List.map(fun (id,places)->id,places,bound places,ref Z.zero)queries in
+    let record id maximum =
+      let answer=`String(Z.to_string maximum) in
+      Hashtbl.add answers id answer;
+      Progress.verdict (id,answer) in
+    let observe marking =
+      List.iter(fun (id,places,cap,maximum)->
+        if not(Hashtbl.mem answers id) then begin
+          maximum:=Z.max !maximum (at marking places);
+          if Option.fold ~none:false ~some:(Z.equal !maximum) cap then record id !maximum
+        end)pending in
+    let search=probe_check ~check:check_probe ~timeout:(min 2. (config.timeout*.0.02)) in
+    (try probe_markings ~check:search ~observe
+       ~finished:(fun ()->Hashtbl.length answers=List.length pending) model initial
+     with Probe_expired->());
+    let goals=List.filter_map(fun (id,places,_,maximum)->
+      if Hashtbl.mem answers id then None else
+      let open State_equation in
+      let total=match List.map place_name places with
+        | []->"0" | [name]->name | names->application "+" names in
+      Some((id,!maximum),application ">=" [total;number(Z.succ !maximum)]))pending in
+    State_equation.excluded ~check:check_probe ~timeout:2. net goals
+    |> List.iter(fun (id,maximum)->record id maximum);
+    if Hashtbl.length answers<>List.length queries || queries=[] then None else
+    let verdicts=List.map(fun (id,_)->id,Hashtbl.find answers id)queries in
+    Some(property_result ~start "colored_upper_bound_witnesses" verdicts)
+  with Probe_expired | Model.Unsupported _ | Status.Error(Unsupported,_)->None
+
 type direct =
   | Functional of Model.t * (int * int) list
   | Stable of string * Z.t

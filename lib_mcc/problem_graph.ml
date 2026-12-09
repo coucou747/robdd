@@ -119,7 +119,27 @@ let decompose_with_disabled ~check ~more_than (net : Petri.t) disabled_transitio
 
 let decompose ~check net = decompose_with_disabled ~check ~more_than:1 net []
 
-let decompose_after_reduction ?(more_than=1) ?(workers=1) ~check net =
-  match Petri_reduction.Engine.certified_disabled_transitions ~workers ~check (Petri.reduction_net net) with
-  | [] -> None
-  | disabled -> decompose_with_disabled ~check ~more_than net disabled
+let decompose_after_reduction ?(more_than=1) ?(workers=1) ?(constant_guards=false) ~check net =
+  let original=Petri.reduction_net net in
+  let disabled=lazy(Petri_reduction.Engine.certified_disabled_transitions ~workers ~check original) in
+  let disabled_product () =
+    match Lazy.force disabled with
+    | [] -> None
+    | disabled -> decompose_with_disabled ~check ~more_than net disabled in
+  if not constant_guards then disabled_product () else
+  let constants=Petri_reduction.Constants.find ~check original in
+  match constants.values with
+  | [] -> disabled_product ()
+  | values ->
+    let constant=Array.make (Array.length net.Petri.places) false in
+    List.iter(fun (place,_)->constant.(place)<-true)values;
+    let keep (place,_)=not constant.(place) in
+    let transitions=Array.map(fun (tr:Petri.transition)->
+      check();
+      Petri.Arcs.transition tr.id (List.filter keep tr.pre) (List.filter keep tr.post))net.transitions in
+    let disabled=if constants.disabled_transitions=[] then [] else Lazy.force disabled in
+    (* Retain constant places for token metrics and retain every live firing
+       label, including events that become unconditional self-loops. *)
+    match decompose_with_disabled ~check ~more_than {net with transitions} disabled with
+    | Some _ as product -> product
+    | None -> disabled_product ()

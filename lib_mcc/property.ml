@@ -483,19 +483,23 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let allowed=satisfying universe sub in
        universal_fixpoint "EG" demand universe (fun states->
          allowed &&& (S.pre model states ||| Lazy.force deadlocks))
+     | AG sub when state_predicate sub ->
+       let violation=satisfying universe (Neg sub) in
+       let refuted=existential_fixpoint "AG" demand violation (fun states->
+         violation ||| S.pre model states) in
+       demand &&& not' refuted
      | AG sub ->
        let allowed=satisfying universe sub in
        universal_fixpoint "AG" demand universe (fun states->
-         allowed &&& (demand_ax universe states ||| Lazy.force deadlocks))
+         let failures=universe &&& not' states in
+         let ax=universe &&& not'(S.pre ~source:universe model failures) in
+         allowed &&& (ax ||| Lazy.force deadlocks))
      | EU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
        existential_fixpoint "EU" demand target (fun states->target ||| (allowed &&& S.pre model states))
      | AU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
        existential_fixpoint "AU" demand target (fun states->target ||| (allowed &&& demand_strong_ax universe states))
-   and demand_ax source states =
-     let failures=universe &&& not' states in
-     source &&& not'(S.pre ~source model failures)
    and demand_strong_ax source states =
      let failures=universe &&& not' states in
      let dead=if equals source universe then Lazy.force deadlocks else S.deadlocks ~check model source in

@@ -306,6 +306,32 @@ let search_coverability_targets ~workers ~batch ~check ~budget initialize target
 
 (* Only decisive answers leave the probe. A positive firing path is always
    replayed on the source net before it can establish a verdict. *)
+let short_quasi_liveness ~check ~timeout (net:Petri.t) =
+  let exception Probe_expired in
+  let deadline=Unix.gettimeofday()+.timeout in
+  let check_probe () =
+    check();
+    if Unix.gettimeofday()>=deadline then raise Probe_expired in
+  let initial=Petri.initial net in
+  let producers=Array.make (Array.length initial) [] in
+  let missing demand=List.find_opt(fun (place,count)->Z.lt initial.(place) count)demand in
+  let rec prefix depth demand =
+    check_probe();
+    match missing demand with
+    | None -> true
+    | Some _ when depth=0 -> false
+    | Some(place,_) ->
+      List.exists(fun i->prefix (depth-1) (bound_predecessor net.transitions.(i) demand))
+        producers.(place) in
+  try
+    for i=Array.length net.transitions-1 downto 0 do
+      check_probe();
+      List.iter(fun (place,delta)->
+        if Z.sign delta>0 then producers.(place)<-i::producers.(place))net.transitions.(i).delta
+    done;
+    Array.for_all(fun (tr:Petri.transition)->prefix 2 tr.pre)net.transitions
+  with Probe_expired -> false
+
 let direct_safety_or_quasi ?(workers=1) ~timeout ~check (net:Petri.t) reduction ~one_safe =
   check();
   let budget=Planner_budget.create ~timeout in
