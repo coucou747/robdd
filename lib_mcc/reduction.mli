@@ -38,9 +38,12 @@ val counter_value : counter -> Z.t -> Z.t
 val counter_delta : counter -> Z.t -> Z.t
 val one_safe : t -> bool
 
-(** With multiple workers, [check] can be called from more than one domain. *)
+(** [certified_bounds] are upper bounds already proved on the reachable
+    markings, keyed by place identifier. With multiple workers, [check] can
+    be called from more than one domain. *)
 val analyze :
-  ?check:(unit -> unit) -> ?floor_bounds:Z.t array -> Petri.t -> Config.t -> t
+  ?check:(unit -> unit) -> ?floor_bounds:Z.t array ->
+  ?certified_bounds:(string * Z.t) list -> Petri.t -> Config.t -> t
 
 (** Verified bounds from nonincreasing place sums seeded at the specified
     place indices. The deadline bounds the search for additional proofs.

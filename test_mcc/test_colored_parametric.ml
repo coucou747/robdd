@@ -16,6 +16,43 @@ let uniform x=List.init 3 (fun rank->rank,x)
 let get (marking:Simulation.marking) = Array.to_list marking.bags |> List.map Int_map.bindings
 
 let () =
+  let x=var 0 in
+  let places=[|place "empty" color [];place "relay" color [];place "out" color [];
+    place "live" color [0,1]|] in
+  let events=[|event "blocked" [0] True [arc 0 x] [arc 1 x];
+    event "blocked_next" [0] True [arc 1 x] [arc 2 x];
+    event "enabled" [0] True [arc 3 x] [arc 3 x]|] in
+  let model={places;events;variables=[|color|]} in
+  let static,dead=Unfold.static_markings ~check:ignore model in
+  assert(static=[|true;true;true;true|] && dead=[|true;true;false|]);
+  let path=Filename.temp_file "static-colored" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+    Out_channel.with_open_bin path (Unfold.write ~check:ignore ~max_bytes:4096 model);
+    let unfolded=Pnml.parse path in
+    assert(Array.length unfolded.Petri.places=1 && Array.length unfolded.transitions=1);
+    let maps=Xml.load path |> Xml.one "net" |> Xml.one "toolspecific" |> Xml.one "transitions" in
+    assert(List.map(fun node->Xml.attr "id" node,List.length(Xml.elements node))(Xml.elements maps)
+      =["blocked",0;"blocked_next",0;"enabled",1]));
+  let live=[|place "choice" color [0,1];place "left" color [];place "right" color [];
+    place "never" color [];place "after" color []|] in
+  let events=[|event "left" [0] True [arc 0 x] [arc 1 x];
+    event "right" [0] True [arc 0 x] [arc 2 x];
+    event "blocked" [0] True [arc 1 x;arc 2 x] [arc 3 x];
+    event "blocked_next" [0] True [arc 3 x] [arc 4 x]|] in
+  let model={places=live;events;variables=[|color|]} in
+  let _,before=Unfold.static_markings ~check:ignore model in
+  let path=Filename.temp_file "certified-empty-colored" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+    assert(before=[|false;false;false;false|]);
+    Out_channel.with_open_bin path
+      (Unfold.write ~empty_places:["never"] ~check:ignore ~max_bytes:4096 model);
+    let unfolded=Pnml.parse path in
+    let maps=Xml.load path |> Xml.one "net" |> Xml.one "toolspecific" |> Xml.one "transitions" in
+    assert(Array.length unfolded.transitions=6);
+    assert(List.map(fun node->Xml.attr "id" node,List.length(Xml.elements node))(Xml.elements maps)
+      =["left",3;"right",3;"blocked",0;"blocked_next",0]))
+
+let () =
   let x=var 0 and y=var 1 and z=var 2 in
   let places=[|place "stock" color (uniform 1);place "used" color [];
     place "waiting" color (uniform 1);place "ready" color []|] in

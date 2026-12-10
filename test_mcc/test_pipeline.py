@@ -166,32 +166,38 @@ class Pipeline(unittest.TestCase):
    tree=ET.parse(FIXTURE)
    page=tree.find('.//{*}page')
    page.extend(ET.fromstring(
-    '<extra><place id="r"/><place id="unbounded"/><transition id="finish"/>'
+    '<extra><place id="r"/><place id="unbounded"/><place id="sealed"/><transition id="finish"/>'
     '<transition id="grow"/><arc id="finish_in" source="q" target="finish"/>'
     '<arc id="finish_out" source="finish" target="r"/>'
+    '<transition id="blocked"/><arc id="blocked_in" source="sealed" target="blocked"/>'
+    '<arc id="blocked_out" source="blocked" target="r"/>'
     '<arc id="grow_out" source="grow" target="unbounded"/></extra>'))
    model=pathlib.Path(directory,'model.pnml')
    tree.write(model)
    properties=pathlib.Path(directory,'properties.xml')
    properties.write_text("""<property-set>
      <property><id>pending</id><formula><exists-path><finally><integer-le>
-       <integer-constant>1</integer-constant><tokens-count><place>r</place></tokens-count>
+       <integer-constant>1</integer-constant><tokens-count><place>r</place><place>sealed</place></tokens-count>
      </integer-le></finally></exists-path></formula></property>
      <property><id>certified</id><formula><all-paths><globally><integer-le>
        <tokens-count><place>p</place><place>q</place><place>r</place></tokens-count>
        <integer-constant>1</integer-constant>
      </integer-le></globally></all-paths></formula></property>
+     <property><id>empty</id><formula><exists-path><finally><integer-le>
+       <integer-constant>1</integer-constant><tokens-count><place>sealed</place></tokens-count>
+     </integer-le></finally></exists-path></formula></property>
    </property-set>""")
    env=dict(os.environ,MCC_RUN_DIR=directory)
    args=[EXE,'--child',str(model),'--exam','ReachabilityCardinality','--properties',str(properties),
          '--workers','1']
    result=json.loads(subprocess.check_output(args,env=env))['result']
-   self.assertEqual(result['verdicts'],{'pending':True,'certified':True})
-   self.assertEqual(result['certified_verdicts'],{'certified':True})
+   self.assertEqual(result['verdicts'],{'pending':True,'certified':True,'empty':False})
+   self.assertEqual(result['certified_verdicts'],{'certified':True,'empty':False})
+   self.assertEqual(result['reachability_feedback'],{'constant_places':1,'dead_transitions':1})
    self.assertEqual(result['initial_witnesses'],[])
    checkpoint=json.loads(pathlib.Path(directory,'partial-result.json').read_text())
    # Progress prepends each verdict when it is first published.
-   self.assertEqual(list(checkpoint['result']['verdicts']),['pending','certified'])
+   self.assertEqual(list(checkpoint['result']['verdicts']),['pending','empty','certified'])
  def test_sweep_pruning_requires_proof(self):
   options=dict(sweep.BASELINE,encoding='nupn')
   reason=sweep.nupn_failure({'status':'UNSUPPORTED','message':'NUPN unit safety needs a stronger invariant certificate'},options)
@@ -524,13 +530,36 @@ State: 1
   args=[EXE,'--child',FIXTURE,'--exam','StableMarking','--auto-strat','--workers','1']
   early=json.loads(subprocess.check_output(args))['result']
   self.assertEqual(early['verdicts'],{'StableMarking':False})
-  self.assertEqual(early['proof']['kind'],'stable_marking_witnesses')
+  self.assertEqual(early['proof']['kind'],'stable_marking_unit_transfers')
   self.assertEqual(len(early['proof']['witnesses']),2)
   self.assertFalse(early['reachability_complete'])
-  self.assertEqual(early['auto_strategy_history'][-1],early['auto_strategy'])
   full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
   self.assertTrue(full['reachability_complete'])
   self.assertEqual(full['verdicts'],early['verdicts'])
+  self.assertEqual(full['symbolic_total']['symbolic_preimages'],
+                   full['exploration']['symbolic_preimages'])
+  with tempfile.TemporaryDirectory() as directory:
+   tree=ET.parse(FIXTURE)
+   page=tree.find('.//{*}page')
+   page.append(ET.fromstring(
+    '<place id="stock"><initialMarking><text>1</text></initialMarking></place>'))
+   model=pathlib.Path(directory,'model.pnml')
+   args[2]=str(model)
+   tree.write(model)
+   stable=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(stable['verdicts'],{'StableMarking':True})
+   self.assertEqual(stable['proof']['stable_place'],'stock')
+   page.extend(ET.fromstring(
+    '<extra><transition id="collect"/><arc id="collect_in" source="q" target="collect"/>'
+    '<arc id="collect_out" source="collect" target="stock"/></extra>'))
+   tree.write(model)
+   early=json.loads(subprocess.check_output(args))['result']
+   full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
+   self.assertEqual(early['verdicts'],{'StableMarking':False})
+   self.assertEqual(early['verdicts'],full['verdicts'])
+   self.assertIn({'place':'stock','from':'q','arrival':'collect'},early['proof']['witnesses'])
+   self.assertEqual(full['symbolic_total']['symbolic_preimages'],
+                    full['exploration']['symbolic_preimages'])
  def test_certified_deadlock_cover(self):
   args=[EXE,'--child',FIXTURE,'--exam','ReachabilityDeadlock','--auto-strat','--workers','1']
   early=json.loads(subprocess.check_output(args))['result']

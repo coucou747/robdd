@@ -57,45 +57,66 @@ let pt_initial_unsafe_place ~check net =
    check();
    if Z.gt place.initial Z.one then Some(place.id,place.initial) else None)net.Petri.places
 
-(* StableMarking is existential in the MCC exam semantics used below: one
-   reachable marking that changes a place is enough for a positive verdict.
-   A one-step witness can therefore answer some large instances before we
-   allocate a symbolic layout.  Failure to find one is inconclusive. *)
-let initial_stable_marking_change ~check (net:Petri.t) =
- let initial=Array.map(fun (place:Petri.place)->place.initial)net.places in
- Array.find_map(fun (transition:Petri.transition)->
-   check();
-   if not(Petri.enabled transition initial)
-      || not(List.exists(fun (_,delta)->not(Z.equal delta Z.zero))transition.delta)
-   then None
-   else
-     let next=Petri.fire transition initial in
-     if Array.for_all2 Z.equal initial next then None
-     else Some(transition,next)
- )net.transitions
+let transfer_stable_marking ~check (net:Petri.t) =
+ let exception Other_effect in
+ let count=Array.length net.places in
+ let outgoing=Array.make count [] in
+ try
+   Array.iter(fun (tr:Petri.transition)->
+     check();
+     if tr.delta<>[] then
+       match tr.pre,tr.post with
+       | [src,a],[dst,b] when src<>dst && Z.equal a Z.one && Z.equal b Z.one->
+         outgoing.(src)<-(dst,tr.id)::outgoing.(src)
+       | _->raise Other_effect)net.transitions;
+   let positive=Array.map(fun (p:Petri.place)->Z.sign p.initial>0)net.places in
+   let reachable=Array.copy positive and pending=Queue.create () in
+   let arrived=Array.make count None and departed=Array.make count None in
+   Array.iteri(fun p marked->
+     if marked then begin
+       Queue.add p pending;
+       match outgoing.(p) with (_,id)::_->departed.(p)<-Some id | []->()
+     end)positive;
+   while not(Queue.is_empty pending)do
+     check();
+     let src=Queue.take pending in
+     List.iter(fun (dst,id)->
+       if arrived.(dst)=None && (not positive.(dst) || outgoing.(dst)=[]) then
+         arrived.(dst)<-Some(src,id);
+       if not reachable.(dst) then begin
+         reachable.(dst)<-true;
+         Queue.add dst pending
+       end)outgoing.(src)
+   done;
+   (* Each path of unit transfers can move one token without changing the
+      intermediate counts. A marked sink can only gain from another source. *)
+   let stable=Array.find_mapi(fun p (place:Petri.place)->
+     if arrived.(p)=None && departed.(p)=None then Some place.id else None)net.places in
+   let proof=match stable with
+     | Some id->["stable_place",`String id]
+     | None->
+       let witnesses=Array.to_list(Array.mapi(fun p (place:Petri.place)->
+         match departed.(p),arrived.(p) with
+         | Some id,_->`Assoc["place",`String place.id;"departure",`String id]
+         | None,Some(src,id)->`Assoc["place",`String place.id;
+             "from",`String net.places.(src).id;"arrival",`String id]
+         | None,None->assert false)net.places) in
+       ["witnesses",`List witnesses] in
+   Some(Option.is_some stable,`Assoc(("kind",`String "stable_marking_unit_transfers")::proof))
+ with Other_effect->None
 
-let initial_stable_marking_result ~start ~parsed
+let transfer_stable_marking_result ~start ~parsed
     ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
-    ~check net witness =
- let (transition:Petri.transition),next=witness in
- check();
- let initial=Array.map(fun (place:Petri.place)->place.initial)net.Petri.places in
- let changed=Array.to_list(Array.mapi(fun i (place:Petri.place)->
-   if Z.equal place.initial next.(i) then None else
-   Some(`Assoc["place",`String place.id;
-     "initial",`String(Z.to_string place.initial);
-     "reached",`String(Z.to_string next.(i))]))net.Petri.places)
-   |>List.filter_map Fun.id in
- let proof=`Assoc["kind",`String "initial_stable_marking_change";
-   "transition",`String transition.id;"changed_places",`List changed] in
- progress ~details:["proof",proof] "properties" (Some "initial_stable_marking_change");
- Progress.verdict("StableMarking",`Bool true);
+    (answer,proof) =
+ progress ~details:["proof",proof] "properties" (Some "stable_marking_unit_transfers");
+ let verdict="StableMarking",`Bool answer in
+ Progress.verdict verdict;
  let finished=Unix.gettimeofday() in
- `Assoc["implementation",`String "explicit_witness";"states",`Null;
+ `Assoc["implementation",`String "stable_marking_unit_transfers";"states",`Null;
    "deadlocks",`Null;"nodes",`Null;"variables",`Int 0;
-   "verdicts",`Assoc["StableMarking",`Bool true];
+   "verdicts",`Assoc[verdict];
    "reachability_complete",`Bool false;"proof",proof;
-   "trace",deadlock_trace [transition.id] [initial; next];
+   "trace",`Null;
    "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;
      "solve",`Float 0.;"properties",`Float(finished-.parsed);"count_exact",`Float 0.]]
 
@@ -705,7 +726,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
  let net=Pnml.parse path in check();
  let parsed=Unix.gettimeofday() in
- let solve properties prefiltered_ids =
+ let solve solved_net certified_bounds properties prefiltered_ids =
+ let paired_model=if solved_net==net then paired_colored_model path else None in
+ let net=solved_net in
  let short_quasi_liveness=
    config.auto_strat && config.exam="QuasiLiveness" && config.bounds="certified"
    && not config.diagnostics && generic_formula=None && begin
@@ -733,10 +756,10 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    progress ~details:["proof",proof] "properties" (Some "always_enabled_transition");
    deadlock_result ~implementation:"always_enabled_transition" ~details:[] proof `Null false
  | None->
- let stable_change=if config.exam="StableMarking" && generic_formula=None
+ let transfer_stability=if config.exam="StableMarking" && generic_formula=None
       && config.bounds="certified" && not config.diagnostics then begin
-   progress "prepare" (Some "stable_marking_initial_witness");
-   initial_stable_marking_change ~check net
+   progress "prepare" (Some "stable_marking_unit_transfers");
+   transfer_stable_marking ~check net
  end else None in
  let grid_group=if config.auto_strat && config.bounds="certified" && not config.diagnostics
     && generic_formula=None && Array.length net.places>=256
@@ -769,9 +792,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    | Grid_symmetry.Complete(states,deadlocks)->
      let verdicts=if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(Z.sign deadlocks>0)] else [] in
      Some(verdicts,`String(Z.to_string states),`String(Z.to_string deadlocks),`Null,true) in
- match stable_change,grid_answer with
+ match transfer_stability,grid_answer with
  | Some witness,_->
-   initial_stable_marking_result ~start ~parsed ~progress ~check net witness
+   transfer_stable_marking_result ~start ~parsed ~progress witness
  | None,Some(verdicts,states,deadlocks,trace,complete)->
    List.iter Progress.verdict verdicts;
    if config.exam="StateSpace" then begin
@@ -1792,10 +1815,18 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    | "ReachabilityDeadlock"->
      deadlock_verdict (fun()->S.witness ~check model ~reached ~target:(Lazy.force deadlock_states))
    | "OneSafe" | "StableMarking" | "QuasiLiveness" | "Liveness" as exam->
+     if exam="StableMarking" then progress "properties" (Some "stable_marking_reachable_set");
      let verdict=match generic_formula with
      | Some formula->
        Property.validate net formula;
-       P.holds_initial ~check model reached formula
+       if exam="StableMarking" then begin
+         (* A colored place is stable when its total is invariant.
+            Each disjunct produced by the importer is a top-level AG. *)
+         let rec holds = function
+           | Property.Or formulas->List.exists holds formulas
+           | formula->P.holds_initial ~check model reached formula in
+         holds formula
+       end else P.holds_initial ~check model reached formula
      | None->match exam with
      | "OneSafe" ->
        let certified=match S.reduction model with
@@ -1808,10 +1839,10 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          && not(certified.(i) && Z.leq bounds.(i) Z.one)
          && B.(not(equals f (reached &&& not'(S.bits_le (S.token_bits model i) Z.one))))
          then Some () else None) net.places=None
-     | "StableMarking" ->Array.exists(fun (p:Petri.place)->
-       let c=Property.Tokens[p.id] and k=Property.Constant p.initial in
-       let r=P.evaluate ~check model reached (Property.AG(Property.And[Property.Le(c,k);Property.Le(k,c)])) in
-       not(B.equals B.f (B.(&&&) (S.initial model) r))) net.places
+     | "StableMarking" ->Array.find_mapi(fun i (p:Petri.place)->
+       check();
+       if B.equals reached B.(reached &&& S.token_value model i p.initial)
+       then Some () else None)net.places<>None
      | _ ->Array.for_all(fun (tr:Petri.transition)->
        let f=Property.EF(Property.Fireable[tr.id]) in
        let f=if exam="Liveness" then Property.AG f else f in
@@ -1972,7 +2003,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let prepare_progress step=progress "prepare" (Some step) in
      if config.auto_strat then prepare_progress "auto_strategy";
      let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
-       ?properties ?generic_formula ?colored_model_path:(paired_colored_model path)
+       ~certified_bounds
+       ?properties ?generic_formula ?colored_model_path:paired_model
        ~allow_population net config in
      let selected_variables=match selected with
        | Auto_strategy.Symbolic_plan(_,plan,_) | Auto_strategy.Symmetric_plan(_,plan,_,_,_,_)->
@@ -2166,27 +2198,62 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    initial_reachability_witnesses ~check ~timeout:(min 1. (config.timeout*.0.02))
      ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
    let pending ()=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
-   if config.exam="ReachabilityCardinality" && config.reduction="structural" then begin
-     let candidates=List.filter(fun (p:Property.t)->Option.is_some(witness p.formula))(pending ()) in
+   let facts=Reachability_feedback.create net in
+   if config.reduction="structural" then begin
+     let candidates=List.filter_map(fun (p:Property.t)->
+       Option.map(fun (target,answer)->p,target,answer)(witness p.formula))(pending ()) in
      if candidates<>[] then begin
        progress "properties" (Some "certified_reachability_bounds");
        let exception Probe_finished in
-       let deadline=Unix.gettimeofday()+.min 2. (config.timeout*.0.05) in
+       let budget=Planner_budget.{started=Unix.gettimeofday();seconds=min 2. (config.timeout*.0.05)} in
+       let deadline=budget.started+.budget.seconds in
        let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_finished in
        try
          let reduction=Reduction.analyze ~check:check_probe net config in
          let simplify=Property.simplify_reachable ~check:check_probe net reduction in
-         List.iter(fun (p:Property.t)->
+         let transition=Property.transition_lookup net in
+         let proved (p:Property.t) target witness_answer answer =
+           if answer<>witness_answer then Reachability_feedback.forbid facts target;
+           publish p.id answer `Certified_bounds in
+         let tasks=List.filter_map(fun ((p:Property.t),target,witness_answer)->
            check_probe();
            match simplify p.formula with
-           | Property.True->publish p.id true `Certified_bounds
-           | Property.False->publish p.id false `Certified_bounds
-           | _->())candidates
-       with Probe_finished->()
+           | Property.True->proved p target witness_answer true;None
+           | Property.False->proved p target witness_answer false;None
+           | _->Option.map(fun demands->p,target,witness_answer,demands)
+               (Reachability_feedback.demands ~transition facts target))candidates in
+         if tasks<>[] && config.encoding<>"nupn" then begin
+           let initial=Petri.initial net in
+           let initialize=Explicit.create_coverability_search ~check:check_probe ~budget net
+             ~disabled:(Reduction.disabled_transitions reduction) ~initial
+             ~certified:(Reduction.certified reduction) ~bounds:(Reduction.bounds reduction)
+             (Reduction.reachable_sums reduction) in
+           let cover=initialize ~cache_terms:16_384 in
+           let rec visit left = function
+             | []->()
+             | (p,target,witness_answer,demands)::rest->
+               check_probe();
+               let now=Unix.gettimeofday() in
+               let share=now+.(deadline-.now)/.float_of_int left in
+               if List.for_all(fun demand->cover ~deadline:share demand=Explicit.Uncoverable)demands then
+                 proved p target witness_answer (not witness_answer);
+               visit (left-1) rest in
+           visit (List.length tasks) tasks
+         end
+       with Probe_finished | Planner_budget.Exhausted->()
      end
    end;
-   if Hashtbl.length answers=0 then solve properties None else
+   if Hashtbl.length answers=0 then solve net [] properties None else
    let remaining=pending () in
+   let reduced_net,remaining,reduction_details=
+     match remaining,config.encoding with
+     | [],_ | _,"nupn"->net,remaining,[]
+     | _->match Reachability_feedback.reduce ~check facts with
+       | None->net,remaining,[]
+       | Some(reduced,rewrite,details)->
+         let remaining=List.map(fun (p:Property.t)->{p with formula=rewrite p.formula})remaining in
+         progress ~details "prepare" (Some "reachability_feedback");
+         reduced,remaining,["reachability_feedback",`Assoc details] in
    let witnesses=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
      | Some(answer,`Firing firing)->
@@ -2210,7 +2277,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
           "properties",`Float(Unix.gettimeofday()-.parsed);"count_exact",`Float 0.]], []
      | _->
        let ids=List.map(fun (p:Property.t)->p.id)remaining in
-       let result=with_request_properties remaining(fun path->solve (Some path) (Some ids)) in
+       let bounds=Reachability_feedback.certified_bounds facts in
+       let result=with_request_properties remaining(fun path->solve reduced_net bounds (Some path) (Some ids)) in
        let open Yojson.Safe.Util in
        List.remove_assoc "verdicts" (to_assoc result), member "verdicts" result |> to_assoc in
    let verdicts=List.filter_map(fun (p:Property.t)->
@@ -2227,8 +2295,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        ("proof",proof)::List.remove_assoc "proof" fields
      | _->fields in
    let certified=if certified=[] then [] else ["certified_verdicts",`Assoc certified] in
-   `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses] @ certified @ fields)
- | _->solve properties None
+   `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses] @ certified @ reduction_details @ fields)
+ | _->solve net [] properties None
 
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =
  run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config
@@ -2246,7 +2314,10 @@ let colored_upper_bounds ?native_unfolder ~start ~check ~properties path (config
  let run_unfold ~factor_reads =
    check();
    let remaining={config with timeout=config.timeout-.(Unix.gettimeofday()-.start)} in
-   Import.with_pt ?native_unfolder ~factor_reads path (Some properties) remaining
+   let empty_places=if !known=[] then [] else
+     Property.bounds properties |> List.concat_map(fun (id,places)->
+       if List.assoc_opt id !known=Some Z.zero then places else []) |> List.sort_uniq String.compare in
+   Import.with_pt ?native_unfolder ~factor_reads ~empty_places path (Some properties) remaining
      (fun model properties generic_formula->
        let solve properties=run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start model config in
        if !known=[] then solve properties else

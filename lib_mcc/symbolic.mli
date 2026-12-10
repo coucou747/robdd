@@ -25,7 +25,8 @@ val prepare_legacy :
     the configuration enables several workers. *)
 val prepare :
   ?check:(unit -> unit) -> ?progress:(string -> unit) ->
-  ?floor_bounds:Z.t array -> Petri.t -> Config.t -> plan
+  ?floor_bounds:Z.t array -> ?certified_bounds:(string * Z.t) list ->
+  Petri.t -> Config.t -> plan
 
 module Make (B : Robdds.Intf.S with type var = int) : sig
   type field

@@ -76,7 +76,7 @@ let support_band_block_size ~check net config (reduction:Reduction.t) (layout:La
   then Some (Hashtbl.length bands) else None
 
 (* Profiles with measured results, before testing any symmetry-guided order. *)
-let prepare ~check ?progress ?floor_bounds net config =
+let prepare ~check ?progress ?floor_bounds ?certified_bounds net config =
   (* For large ReachabilityFireability nets, preserve transition-specific
      guards but compute forward/backward images from chunked union relations
      in common encoded frames. This avoids applying one image per transition. *)
@@ -105,7 +105,7 @@ let prepare ~check ?progress ?floor_bounds net config =
     let binary=if adaptive then {binary with strategy="chaining";temporaries="auto"} else binary in
     let probe=config.bounds="certified" && config.seed_repeated_bounds<>Some false in
     let binary={binary with seed_repeated_bounds=Some probe} in
-    let plan=Symbolic.prepare ~check ?progress ?floor_bounds net binary in
+    let plan=Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net binary in
     (* The reduction already has the certified limits and any floors supplied
        by a retry. Report activation only if the probe grew a useful floor. *)
     let raised=match plan with
@@ -460,10 +460,10 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
       Symmetric_plan(profile,plan,reason,net,report,None)
     else Symbolic_plan(profile,plan,reason)
 
-let select ~check ?progress ?floor_bounds ?properties ?generic_formula
+let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula
     ?colored_model_path ?(allow_population=true) net (config : Config.t) =
   if not config.auto_strat then
-    Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds net config,"manual")
+    Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net config,"manual")
   else
     let structural =
       if config.bounds<>"certified" || Option.is_some floor_bounds || Option.is_some generic_formula then None
@@ -474,7 +474,7 @@ let select ~check ?progress ?floor_bounds ?properties ?generic_formula
     match structural with
     | Some selected->selected
     | None->
-      let profile,plan,reason=prepare ~check ?progress ?floor_bounds net config in
+      let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds net config in
       symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula ?colored_model_path
         ~allow_population net config profile plan reason
 

@@ -141,7 +141,7 @@ let conserves_place model place =
       | Some a,Some b->Z.equal a b
       | _->false)model.events
 
-let constant_marking model place =
+let preserves_marking place event =
   let rec terms acc = function
     | Add parts -> List.fold_left terms acc parts
     | term -> term::acc in
@@ -149,4 +149,7 @@ let constant_marking model place =
     List.fold_left (fun acc arc->
         if arc.place=place then terms acc arc.inscription else acc) [] arcs
     |> List.sort compare in
-  Array.for_all (fun event->inscriptions event.inputs=inscriptions event.outputs) model.events
+  inscriptions event.inputs=inscriptions event.outputs
+
+let constant_marking model place =
+  Array.for_all(preserves_marking place)model.events

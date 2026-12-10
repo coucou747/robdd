@@ -83,7 +83,8 @@ let prepare_legacy ?check ?floor_bounds (net:Petri.t) (config:Config.t) =
   let required=List.fold_left(fun n g->Z.add n (Z.mul (Z.of_int 2) (width_z g))) Z.zero groups in
   {compressed;bounds;groups;width_z;legacy_required=required;ordering}
 
-let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petri.t) (config:Config.t) =
+let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds ?certified_bounds
+    (net:Petri.t) (config:Config.t) =
   progress "legacy";
   if config.reduction<>"structural" || config.encoding="nupn" then
     Legacy(prepare_legacy ~check ?floor_bounds net config)
@@ -91,7 +92,7 @@ let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?floor_bounds (net:Petr
     let timings=ref [] and last=ref(Unix.gettimeofday()) in
     let mark name=let now=Unix.gettimeofday() in timings:=(name,now-. !last)::!timings;last:=now in
     progress "reduction";
-    let reduction=Layout.reduce ~check ?floor_bounds net config in mark "reduction";progress "ordering";
+    let reduction=Layout.reduce ~check ?floor_bounds ?certified_bounds net config in mark "reduction";progress "ordering";
     if Array.exists Fun.id (Array.mapi(fun i (p:Petri.place)->Z.gt p.initial (Reduction.bounds reduction).(i))net.places) then
       Status.fail Bound_exceeded "initial marking exceeds bound";
     let groups=Array.copy (Reduction.groups reduction) in

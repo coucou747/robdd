@@ -104,8 +104,8 @@ let frame ?interleaved plan ~changed =
       for bit=0 to Array.length bits-1 do assign group bit done)source);
  {source;target}
 
-let reduce ?(check=(fun()->())) ?floor_bounds net config =
- let original=Reduction.analyze ~check ?floor_bounds net config in
+let reduce ?(check=(fun()->())) ?floor_bounds ?certified_bounds net config =
+ let original=Reduction.analyze ~check ?floor_bounds ?certified_bounds net config in
  let required=lazy((make ~check net config original).required) in
  Reduction.optimize_guards ~check ~thresholds:(Reduction.guard_thresholds net original)
    ~accept:(fun candidate->Z.leq (make ~check net config candidate).required (Lazy.force required))

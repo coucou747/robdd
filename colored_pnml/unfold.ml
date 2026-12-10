@@ -1,4 +1,5 @@
 open Model
+module String_set = Set.Make(String)
 
 exception Output_limit of int
 
@@ -13,15 +14,66 @@ let escape s =
 let place_id p rank=Printf.sprintf "p%d_%d" p rank
 let transition_id event binding=Printf.sprintf "t%d_%d" event binding
 
-let write ?(workers=1) ?(factor_reads=false) ~check ~max_bytes model channel =
+let static_markings ?(empty=Int_set.empty) ~check model =
+  let places=Array.length model.places in
+  let writers=Array.make places 0 and consumers=Array.make places [] in
+  let total p arcs =
+    List.fold_left(fun total arc->
+      if arc.place<>p then total else
+      Option.bind total(fun n->Option.map (Z.add n) (fixed_count arc.inscription))
+    )(Some Z.zero)arcs in
+  let effects=Array.mapi(fun i event->
+    check();
+    let touched=List.fold_left(fun seen arc->Int_set.add arc.place seen)Int_set.empty
+      (event.inputs@event.outputs) in
+    let places=Int_set.elements touched |> List.filter(fun p->
+      not(preserves_marking p event) &&
+      not(Int_map.is_empty model.places.(p).initial &&
+        match total p event.inputs,total p event.outputs with
+        | Some before,Some after->Z.leq after before
+        | _->false)) in
+    List.iter(fun p->writers.(p)<-writers.(p)+1)places;
+    let minima=List.fold_left(fun totals arc->
+      let n=Option.value ~default:Z.zero (fixed_count arc.inscription) in
+      Int_map.update arc.place (fun previous->
+        Some(Z.add n (Option.value ~default:Z.zero previous)))totals
+    )Int_map.empty event.inputs in
+    Int_map.iter(fun p n->if Z.sign n>0 then consumers.(p)<-(i,n)::consumers.(p))minima;
+    List.iter(fun arc->
+      if Int_set.mem arc.place empty then
+        Option.iter(fun n->if Z.sign n>0 then
+          consumers.(arc.place)<-(i,n)::consumers.(arc.place))(fixed_count arc.inscription)
+    )event.outputs;
+    places)model.events in
+  let dead=Array.make (Array.length model.events) false and queue=Queue.create () in
+  Array.iteri(fun p count->if count=0 || Int_set.mem p empty then Queue.add p queue)writers;
+  while not(Queue.is_empty queue) do
+    check();
+    let p=Queue.take queue in
+    let initial=Int_map.fold(fun _ n total->Z.add total n)model.places.(p).initial Z.zero in
+    List.iter(fun (event,minimum)->
+      if not dead.(event) && Z.gt minimum initial then begin
+        dead.(event)<-true;
+        List.iter(fun q->
+          writers.(q)<-writers.(q)-1;
+          if writers.(q)=0 && not(Int_set.mem q empty) then Queue.add q queue)effects.(event)
+      end)consumers.(p)
+  done;
+  Array.mapi(fun p count->count=0 || Int_set.mem p empty)writers,dead
+
+let write ?(workers=1) ?(factor_reads=false) ?(empty_places=[]) ~check ~max_bytes model channel =
   let plan=Parametric.unfold ~check ~factor_reads model in
   let model=plan.model in
   let emitted=Array.make (Array.length model.events) 0 in
-  (* A place with identical input and output inscriptions for every event
-     keeps its initial multiset. Join against that multiset before trying
-     other colors, and omit its permanently empty places. *)
-  let static=Mcc_domains.init ~workers (Array.length model.places) (fun place->
-    check();constant_marking model place) in
+  (* Reuse the initial multiset of fixed places to rule out bindings.
+     Removing an impossible event can expose further fixed places. *)
+  let names=List.fold_left(fun names id->String_set.add id names)String_set.empty empty_places in
+  let empty=Array.fold_left(fun (p,empty) (place:place)->
+    if String_set.mem place.id names then begin
+      if not(Int_map.is_empty place.initial) then unsupported "certified empty colored place is initially marked";
+      p+1,Int_set.add p empty
+    end else p+1,empty) (0,Int_set.empty)model.places |> snd in
+  let static,dead=static_markings ~empty ~check model in
   let initial=Simulation.initial model and plans=Simulation.prepare ~check model in
   let counts=Array.mapi(fun p bag->if static.(p) then Int_map.cardinal bag else 0)initial.bags in
   let written=ref 0 in
@@ -51,11 +103,15 @@ let write ?(workers=1) ?(factor_reads=false) ~check ~max_bytes model channel =
         {plan with required})plans in
       let firings ?range ~check index emit =
         let plan=plans.(index) in
-        Simulation.each_binding ?range ~check model plan initial (fun env->
+        if not dead.(index) then Simulation.each_binding ?range ~check model plan initial (fun env->
           let pre=Bindings.bags ~check env plan.event.inputs in
           let static_pre=Int_map.filter(fun p _->static.(p))pre in
-          if Simulation.enabled initial static_pre then
-            emit pre (Bindings.bags ~check env plan.event.outputs)) in
+          if Simulation.enabled initial static_pre then begin
+            let post=Bindings.bags ~check env plan.event.outputs in
+            if Int_set.is_empty empty ||
+               not(Int_map.exists(fun p bag->Int_set.mem p empty && not(Int_map.is_empty bag))post)
+            then emit pre post
+          end) in
       let emit_event index emit map run =
         let next_arc=ref 0 in
         let arc from into weight =
@@ -130,7 +186,8 @@ let write ?(workers=1) ?(factor_reads=false) ~check ~max_bytes model channel =
               Array.init lanes (fun i->
                 let start=first+i*base+min i extra in
                 start,start+base+Bool.to_int(i<extra)) in
-            let ranges=Array.map(fun plan->
+            let ranges=Array.mapi(fun index plan->
+              if dead.(index) then None else
               let first,last=Simulation.binding_range ~check model plan initial in
               (* Split wide outer loops. Narrow events are still batched by
                  event so generating a few bindings never needs its own wave. *)

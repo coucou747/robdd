@@ -70,14 +70,18 @@ let () =
   else begin
     let args=Array.to_list Sys.argv |> List.tl in
     match args with
-    | ("--unfold-colored"::path::memory::timeout::(([ _; "factor-reads" ] | [ _ ] | []) as worker_args))->
+    | "--unfold-colored"::path::memory::timeout::worker_args->
       let expires=Unix.gettimeofday()+.float_of_string timeout in
       let workers=match worker_args with n::_->int_of_string n | []->1 in
       let factor_reads=List.mem "factor-reads" worker_args in
+      let empty_places=List.filter_map(fun option->
+        if String.starts_with ~prefix:"empty-place=" option then
+          Some(String.sub option 12 (String.length option-12))
+        else None)worker_args in
       let check ()=if Unix.gettimeofday()>=expires then Status.fail Timeout "colored unfolding timeout" in
       (try
          let net=Colored_input.load ~check path in
-         Colored_pnml.Unfold.write ~workers ~factor_reads ~check ~max_bytes:(int_of_string memory) net stdout
+         Colored_pnml.Unfold.write ~workers ~factor_reads ~empty_places ~check ~max_bytes:(int_of_string memory) net stdout
        with
        | Colored_pnml.Model.Unsupported message | Status.Error((Unsupported | Invalid_input),message)->
          prerr_endline message;exit 3

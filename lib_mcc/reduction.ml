@@ -184,7 +184,7 @@ let one_safe reduction =
  Array.for_all2(fun bound certified->certified && Z.leq bound Z.one)
    reduction.bounds reduction.invariant_bounds
 
-let analyze ?(check=(fun()->())) ?floor_bounds net config =
+let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config =
  let n=Array.length net.Petri.places in
  let original=Petri.reduction_net net in
  let structural=Petri_reduction.Engine.reduce ~check ~workers:config.Config.workers original in
@@ -213,8 +213,16 @@ let analyze ?(check=(fun()->())) ?floor_bounds net config =
    if invariant then invariant_limits.(i)<-Some(match invariant_limits.(i) with None->limit | Some b->Z.min b limit);
    bounds.(i)<-(if known.(i) || config.bounds="uniform" then Z.min bounds.(i) limit else limit);
    known.(i)<-true in
- if config.bounds="certified" then
+ if config.bounds="certified" then begin
    Option.iter (Array.iteri (certify_bound ~invariant:true)) (Petri.acyclic_bounds ~check net);
+   List.iter(fun (id,cap)->match Hashtbl.find_opt place_index id with
+     | None->()
+     | Some i->
+       check();
+       if Z.lt cap initial.(i) then
+         Status.fail Internal_error "certified bound contradicts the initial marking";
+       certify_bound ~invariant:true i cap)certified_bounds
+ end;
  let counters=Array.mapi(fun i changes->
    let initial=net.places.(i).initial in
    (* Every firing preserves the initial remainder. A place with only
