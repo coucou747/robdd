@@ -36,3 +36,19 @@ let () =
     )net.transitions
   )graph.states;
   print_endline "Same-delta preimage fusion preserves CTL predecessors and named fireability"
+
+let () =
+  let places=Array.map(fun (id,n)->{Petri.id;initial=Z.of_int n})
+    [|"source",1;"trigger",0;"counter",0|] in
+  let transitions=[|
+    Petri.Arcs.transition "arm" [0,Z.one] [1,Z.one];
+    Petri.Arcs.transition "grow" [1,Z.one] [1,Z.one;2,Z.of_int 2]
+  |] in
+  let model=S.compile Petri.{places;transitions;metadata=[]}
+    {Config.defaults with bounds="uniform";bound=Z.one;strategy="block-closure";workers=1} in
+  match S.explore ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model with
+  | _->assert false
+  | exception Bound.Overflow witness->
+    assert(witness.transition="grow");
+    assert(List.exists(fun (violation:Bound.violation)->
+      violation.place=2 && Z.equal violation.required (Z.of_int 2))witness.violations)

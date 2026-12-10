@@ -1560,7 +1560,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
    let bfs_profile=match Sys.getenv_opt "MCC_PROFILE_BFS" with
      | Some value->value="1"
-     | None->config.exam="ReachabilityDeadlock" && Option.is_some(Progress.destination "bfs-profile.json") in
+     | None->(config.exam="ReachabilityDeadlock" ||
+         (config.exam="StateSpace" && config.encoding="nupn" && config.relation="partitioned"))
+         && Option.is_some(Progress.destination "bfs-profile.json") in
    let profile=if bfs_profile then
      let checkpoint=Progress.create ~filename:"bfs-profile.json" ~started:start () in
      Some(S.create_bfs_profile(fun details->
@@ -1660,7 +1662,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let strategies=ref [] in
        let simplify=if config.bounds="certified" then Property.simplify_reachable ~check net reduction
          else Fun.id in
-       let bounded_forward_witness target =
+       let bounded_forward_witness ~check target =
          let exception Probe_budget in
          let deadline=Unix.gettimeofday()+.min 20. (max 1. (config.timeout*.0.01)) in
          let check_probe ()=check();if Unix.gettimeofday()>deadline then raise Probe_budget in
@@ -1718,6 +1720,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          progress ~details:["fixedpoint_operator",`String operator;
            "fixedpoint_iteration",`Int iteration;"fixedpoint_resolution",`String resolution]
            "properties" (Some id) in
+       let domain_cache=P.create_domain_cache model in
        let exception Probe_expired in
        let probe (property:Property.t) =
          let remaining=max 0. (config.timeout-.(Unix.gettimeofday()-.start)) in
@@ -1726,13 +1729,13 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          try
            check_probe();
            let formula=simplify property.formula in
-           let answer=P.holds_initial_from_domain ~check:check_probe
+           let answer=P.holds_initial_from_domain ~cache:domain_cache ~check:check_probe
              ~on_fixedpoint:(report_fixedpoint property.id) model formula in
            strategies:=`Assoc["property",`String property.id;
              "strategy",`String "bounded-demand-directed-fixedpoint"]::!strategies;
            Some(Property_result.publish (property.id,`Bool answer))
          with Probe_expired->None in
-       let solve_property (property:Property.t)=
+       let solve_property ~check (property:Property.t)=
          let formula=simplify property.formula in
          progress ~details:["simplified",`Bool(formula<>property.formula)]
            "properties" (Some property.id);
@@ -1746,7 +1749,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            Property_result.publish (property.id,`Bool answer)
          | None->
            let counterexample=match Property.fireability_witness formula with
-             | Some(target,false)->bounded_forward_witness target
+             | Some(target,false)->bounded_forward_witness ~check target
              | _->None in
            (match counterexample with
             | Some(transitions,_)->
@@ -1759,21 +1762,28 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
                 Property_result.publish (property.id,`Bool answer)
               | None->strategies:=`Assoc["property",`String property.id;
                   "strategy",`String "demand-directed-ctl-fixedpoint"]::!strategies;
-                Property_result.publish (property.id,`Bool(P.holds_initial_from_domain
+                Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~cache:domain_cache
                   ~check
                   ~on_fixedpoint:(report_fixedpoint property.id) model formula))) in
        let probes=List.map(fun property->property,probe property)formulas in
-       let verdicts=List.map(function _,Some verdict->verdict
-         | property,None->solve_property property)probes in
-       Some (verdicts,`List(List.rev !strategies))
+       let reclaim ()=Gc.full_major();if native then Robdds.C68MT.collect() in
+       let defer (p:Property.t) round why =
+         let reason=match why with Property_schedule.Time->"time"
+           | Memory->P.clear_domain_cache domain_cache;"memory" in
+         progress ~details:["pass",`Int round;"reason",`String reason]
+           "properties" (Some ("deferred "^p.id)) in
+       let verdicts=Property_schedule.solve ~check ~deadline:(start+.config.timeout)
+         ~memory:(Config.memory_bytes config.memory) ~reclaim ~defer probes solve_property in
+       Some (verdicts,`List(List.rev !strategies),P.domain_cache_hits domain_cache)
      | _->None in
    let reached,early=if ltl_on_the_fly then begin
      progress "solve" (Some "ltl_product_on_the_fly");
      Some(S.domain model),None
    end else match backward_verdicts with
-   | Some (verdicts,strategies)->None,Some (`Verdicts(verdicts,Some(`Assoc[
+   | Some (verdicts,strategies,cache_hits)->None,Some (`Verdicts(verdicts,Some(`Assoc[
        "kind",`String "property-directed-backward-fixpoints";
-       "properties",`Int(List.length verdicts);"strategies",strategies])))
+       "properties",`Int(List.length verdicts);"strategies",strategies;
+       "domain_cache_hits",`Int cache_hits])))
    | None->try
        Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded
          ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),None
@@ -1882,7 +1892,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            "ocaml_heap_bytes",i64 heap_bytes]]
        end in
      let check_ltl ()=check();sample_memory() in
+     let reclaim ()=Gc.full_major();if native then Robdds.C68MT.collect() in
      let verdicts,diagnostics=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile ?population
+       ~deadline:(start+.config.timeout) ~reclaim
        ~memory_status:(fun ()-> !memory_status)
        ~on_the_fly:ltl_on_the_fly model reached path in
      ltl_diagnostics:=diagnostics;verdicts
@@ -2221,7 +2233,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            | Property.True->proved p target witness_answer true;None
            | Property.False->proved p target witness_answer false;None
            | _->Option.map(fun demands->p,target,witness_answer,demands)
-               (Reachability_feedback.demands ~transition facts target))candidates in
+               (Reachability_feedback.demands ~check:check_probe ~transition facts target))candidates in
          if tasks<>[] && config.encoding<>"nupn" then begin
            let initial=Petri.initial net in
            let initialize=Explicit.create_coverability_search ~check:check_probe ~budget net
@@ -2229,14 +2241,27 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
              ~certified:(Reduction.certified reduction) ~bounds:(Reduction.bounds reduction)
              (Reduction.reachable_sums reduction) in
            let cover=initialize ~cache_terms:16_384 in
+           let concrete=Property.concrete_predicate net in
            let rec visit left = function
              | []->()
              | (p,target,witness_answer,demands)::rest->
                check_probe();
                let now=Unix.gettimeofday() in
                let share=now+.(deadline-.now)/.float_of_int left in
-               if List.for_all(fun demand->cover ~deadline:share demand=Explicit.Uncoverable)demands then
-                 proved p target witness_answer (not witness_answer);
+               let rec try_demands complete = function
+                 | []->if complete then proved p target witness_answer (not witness_answer)
+                 | demand::rest->
+                   match cover ~deadline:share demand with
+                   | Explicit.Uncoverable->try_demands complete rest
+                   | Explicit.Incomplete->
+                     if Unix.gettimeofday()<share then try_demands false rest
+                   | Explicit.Covered path->
+                     let marking=Explicit.replay_coverability ~check:check_probe net initial demand path in
+                     if not(concrete target marking) then
+                       fail Internal_error "coverability witness does not satisfy its property";
+                     let firings=List.map(fun event->net.transitions.(event).id)path in
+                     publish p.Property.id witness_answer (`Coverability firings) in
+               try_demands true demands;
                visit (left-1) rest in
            visit (List.length tasks) tasks
          end
@@ -2264,9 +2289,16 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      match Hashtbl.find_opt answers p.id with
      | Some(answer,`Certified_bounds)->Some(p.id,`Bool answer)
      | _->None)input in
+   let coverability=List.filter_map(fun (p:Property.t)->
+     match Hashtbl.find_opt answers p.id with
+     | Some(answer,`Coverability firings)->
+       Some(`Assoc["id",`String p.id;"verdict",`Bool answer;
+         "transitions",`List(List.map(fun id->`String id)firings)])
+     | _->None)input in
    let fields,computed=match remaining with
      | []->
-       let implementation=if certified=[] then "initial_reachability_witnesses"
+       let implementation=if coverability<>[] then "reachability_coverability_witnesses"
+         else if certified=[] then "initial_reachability_witnesses"
          else "certified_reachability_bounds" in
        ["implementation",`String implementation;
         "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;
@@ -2295,7 +2327,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        ("proof",proof)::List.remove_assoc "proof" fields
      | _->fields in
    let certified=if certified=[] then [] else ["certified_verdicts",`Assoc certified] in
-   `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses] @ certified @ reduction_details @ fields)
+   let coverability=if coverability=[] then [] else ["coverability_witnesses",`List coverability] in
+   `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses] @ certified @ coverability @ reduction_details @ fields)
  | _->solve net [] properties None
 
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =

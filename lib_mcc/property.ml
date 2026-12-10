@@ -455,44 +455,67 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     Evaluating CTL over the complete valid domain therefore gives the same
     truth value at the initial states, while allowing backward fixed points
     to avoid constructing the forward reachability closure. *)
- let holds_initial_from_domain ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
+ type domain_cache = { model : S.model; sets : (formula,B.t) Hashtbl.t; mutable hits : int }
+ let create_domain_cache model = {model;sets=Hashtbl.create 32;hits=0}
+ let clear_domain_cache cache = Hashtbl.clear cache.sets
+ let domain_cache_hits cache = cache.hits
+
+ let holds_initial_from_domain ?cache ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
    let universe=S.domain model in
    let deadlocks=lazy(S.deadlocks ~check model universe) in
    let decided demand states = equals f (demand &&& not' states) in
    let refuted demand states = equals f (demand &&& states) in
-   let state_cache=Hashtbl.create 32 in
-   let state_set formula = match Hashtbl.find_opt state_cache formula with
-     | Some states->states
-     | None->let states=evaluate ~check model universe formula in
-       Hashtbl.add state_cache formula states;states in
-   let existential_fixpoint operator demand initial step =
+   let cache=match cache with
+     | None->create_domain_cache model
+     | Some cache when cache.model==model->cache
+     | Some _->invalid_arg "CTL cache belongs to another symbolic model" in
+   let remember formula states =
+     (* A root for a restricted demand is only reusable after convergence.
+        Computing with the whole domain is also sufficient. *)
+     if Hashtbl.length cache.sets>=64 then clear_domain_cache cache;
+     Hashtbl.replace cache.sets formula states in
+   let existential_fixpoint operator demand initial step complete =
      let rec loop iteration states =
        check();
        if decided demand states then (on_fixedpoint operator iteration "demand_satisfied";demand)
        else begin
          if iteration mod 16=0 then on_fixedpoint operator iteration "running";
          let next=step states in
-         if equals states next then (on_fixedpoint operator iteration "stable";demand &&& states)
+         if equals states next then begin
+           on_fixedpoint operator iteration "stable";complete states;demand &&& states
+         end
          else loop (iteration+1) next
        end
      in loop 0 initial in
-   let universal_fixpoint operator demand initial step =
+   let universal_fixpoint operator demand initial step complete =
      let rec loop iteration states =
        check();
        if refuted demand states then (on_fixedpoint operator iteration "demand_refuted";f)
        else begin
          if iteration mod 16=0 then on_fixedpoint operator iteration "running";
          let next=step states in
-         if equals states next then (on_fixedpoint operator iteration "stable";demand &&& states)
+         if equals states next then begin
+           on_fixedpoint operator iteration "stable";complete states;demand &&& states
+         end
          else loop (iteration+1) next
        end
      in loop 0 initial in
    let rec satisfying demand formula =
      check();
      if equals demand f then f else
+     match Hashtbl.find_opt cache.sets formula with
+     | Some states->cache.hits<-cache.hits+1;demand &&& states
+     | None->
+       let states=compute demand formula in
+       if equals demand universe then remember formula states;
+       states
+   and compute demand formula =
      match formula with
      | True->demand | False->f
-     | (Deadlock|Fireable _|Le _) as atom->demand &&& state_set atom
+     | (Deadlock|Fireable _|Le _) as atom->
+       let states=evaluate ~check model universe atom in
+       remember formula states;
+       demand &&& states
      | Neg sub->demand &&& not'(satisfying demand sub)
      | And parts->List.fold_left satisfying demand parts
      | Or parts->List.fold_left(fun found sub->
@@ -506,30 +529,35 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | EF sub ->
        let target=satisfying universe sub in
        existential_fixpoint "EF" demand target (fun states->target ||| S.pre model states)
+         (remember formula)
      | AF sub ->
        let target=satisfying universe sub in
        existential_fixpoint "AF" demand target (fun states->target ||| (demand_strong_ax universe states))
+         (remember formula)
      | EG sub ->
        let allowed=satisfying universe sub in
        universal_fixpoint "EG" demand universe (fun states->
-         allowed &&& (S.pre model states ||| Lazy.force deadlocks))
+         allowed &&& (S.pre model states ||| Lazy.force deadlocks)) (remember formula)
      | AG sub when state_predicate sub ->
        let violation=satisfying universe (Neg sub) in
        let refuted=existential_fixpoint "AG" demand violation (fun states->
-         violation ||| S.pre model states) in
+         violation ||| S.pre model states)
+         (fun states->remember formula (universe &&& not' states)) in
        demand &&& not' refuted
      | AG sub ->
        let allowed=satisfying universe sub in
        universal_fixpoint "AG" demand universe (fun states->
          let failures=universe &&& not' states in
          let ax=universe &&& not'(S.pre ~source:universe model failures) in
-         allowed &&& (ax ||| Lazy.force deadlocks))
+         allowed &&& (ax ||| Lazy.force deadlocks)) (remember formula)
      | EU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
        existential_fixpoint "EU" demand target (fun states->target ||| (allowed &&& S.pre model states))
+         (remember formula)
      | AU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
        existential_fixpoint "AU" demand target (fun states->target ||| (allowed &&& demand_strong_ax universe states))
+         (remember formula)
    and demand_strong_ax source states =
      let failures=universe &&& not' states in
      let dead=if equals source universe then Lazy.force deadlocks else S.deadlocks ~check model source in

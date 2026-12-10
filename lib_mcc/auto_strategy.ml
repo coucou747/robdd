@@ -96,10 +96,17 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds net config =
         relation_group_divisor=4; temporaries="auto"} in
       try
         let plan=Symbolic.prepare ~check ?progress net profile in
-        if Config.fits Config.C68mt (Symbolic.required_variables plan) then Some(profile,plan) else None
+        if not(Config.fits Config.C68mt (Symbolic.required_variables plan)) then None else
+        let transitions=Array.length net.Petri.transitions in
+        let groups=match plan with
+          | Symbolic.Legacy layout->List.length(Symbolic.legacy_groups layout)
+          | Symbolic.Reduced _->assert false in
+        if transitions>=4096 && transitions/max 1 groups>=32 then
+          Some({profile with relation="partitioned"},plan,"certified_nupn_partitioned")
+        else Some(profile,plan,"certified_nupn")
       with Status.Error(Status.Unsupported,_) -> None in
   match nupn with
-  | Some(profile,plan)->profile,plan,"certified_nupn"
+  | Some choice->choice
   | None->
     let adaptive=Option.is_some floor_bounds in
     let binary=if adaptive then {binary with strategy="chaining";temporaries="auto"} else binary in

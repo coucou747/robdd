@@ -41,11 +41,38 @@ let forbid facts target =
 
 (* These targets are upward closed, so a completed backward coverability
    search can prove that they are unreachable even on an unbounded net. *)
-let demands ~transition facts = function
-  | Le(Constant n,Tokens [id]) when Z.sign n>0->Some [[facts.place id,n]]
-  | Neg(Le(Tokens [id],Constant n)) when Z.sign n>=0->Some [[facts.place id,Z.succ n]]
-  | Fireable ids->Some(List.map(fun id->(transition id).Petri.pre)ids)
-  | _->None
+let demands ~check ~transition facts target =
+  let exception Too_many_demands in
+  let limit=128 in
+  let bounded goals =
+    let goals=List.sort_uniq compare goals in
+    if List.length goals>limit then raise Too_many_demands;
+    goals in
+  let rec combine a b=match a,b with
+    | [],rest | rest,[]->rest
+    | (p,n)::ps,(q,m)::qs when p=q->(p,Z.max n m)::combine ps qs
+    | (p,n)::ps,(q,_)::_ when p<q->(p,n)::combine ps b
+    | _,(q,m)::qs->(q,m)::combine a qs in
+  let rec collect formula =
+    check();
+    match formula with
+    | True->Some [[]]
+    | False->Some []
+    | Neg(Neg formula)->collect formula
+    | Le(Constant n,Tokens [id]) when Z.sign n>0->Some [[facts.place id,n]]
+    | Neg(Le(Tokens [id],Constant n)) when Z.sign n>=0->Some [[facts.place id,Z.succ n]]
+    | Fireable ids->Some(bounded(List.map(fun id->check();(transition id).Petri.pre)ids))
+    | Or formulas->List.fold_left(fun previous formula->
+        Option.bind previous(fun goals->Option.map(fun rest->bounded(goals@rest))(collect formula))
+      )(Some [])formulas
+    | And formulas->List.fold_left(fun previous formula->
+        Option.bind previous(fun goals->Option.map(fun rest->
+          if List.length goals*List.length rest>limit then raise Too_many_demands;
+          bounded(List.concat_map(fun a->List.map(combine a)rest)goals)
+        )(collect formula))
+      )(Some [[]])formulas
+    | _->None in
+  try collect target with Too_many_demands->None
 
 let certified_bounds facts =
   Array.to_list(Array.mapi(fun p (place:Petri.place)->

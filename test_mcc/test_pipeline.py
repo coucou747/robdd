@@ -125,10 +125,11 @@ class Pipeline(unittest.TestCase):
     <property><id>can_get_ready</id><formula><exists-path><finally>{ready}</finally></exists-path></formula></property>
     <property><id>never_ready</id><formula><all-paths><globally><negation>{ready}</negation></globally></all-paths></formula></property>
     </property-set>""")
-   result=json.loads(subprocess.check_output([
+   args=[
     EXE,'--child',str(model),'--exam','ReachabilityFireability',
     '--properties',str(properties),'--auto-strat','--workers','1','--timeout','10'
-   ]))['result']
+   ]
+   result=json.loads(subprocess.check_output([*args,'--reduction','none']))['result']
    self.assertTrue(result['bound_history'])
    self.assertFalse(result['reachability_complete'])
    self.assertIsNone(result['states'])
@@ -139,6 +140,19 @@ class Pipeline(unittest.TestCase):
     {'id':'can_get_ready','verdict':True,'transitions':['add','add']},
     {'id':'never_ready','verdict':False,'transitions':['add','add']}
    ]})
+   early=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(early['verdicts'],result['verdicts'])
+   self.assertEqual(early['implementation'],'reachability_coverability_witnesses')
+   self.assertEqual(early['coverability_witnesses'],result['proof']['witnesses'][1:])
+   properties.write_text(f"""<property-set>
+    <property><id>together</id><formula><exists-path><finally>
+    <conjunction>{ready}{ready}</conjunction>
+    </finally></exists-path></formula></property>
+   </property-set>""")
+   early=json.loads(subprocess.check_output(args))['result']
+   self.assertEqual(early['coverability_witnesses'],[
+    {'id':'together','verdict':True,'transitions':['add','add']}
+   ])
  def test_initial_cardinality_witnesses(self):
   with tempfile.TemporaryDirectory() as directory:
    properties=pathlib.Path(directory,'properties.xml')

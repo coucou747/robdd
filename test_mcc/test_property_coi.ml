@@ -34,6 +34,25 @@ let () =
   List.iter(fun(formula,expected)->
     assert(P.holds_initial_from_domain ~check model formula=expected)
   )formulas;
+  let shared=Property.EF(at_least "goal" 1) in
+  let cache=P.create_domain_cache model in
+  let evaluated formula =
+    let runs=ref [] in
+    let answer=P.holds_initial_from_domain ~cache ~check model formula
+      ~on_fixedpoint:(fun operator _ _->runs:=operator::!runs) in
+    answer,List.rev !runs in
+  (* Deciding EF at the initial marking alone cannot fill the full-domain cache. *)
+  let answer,runs=evaluated shared in
+  assert(answer && List.mem "EF" runs);
+  let first=Property.AG shared in
+  let second=Property.EX shared in
+  let _,runs=evaluated first in
+  assert(List.mem "EF" runs);
+  let hits=P.domain_cache_hits cache in
+  let full=P.evaluate ~check model (S.domain model) second in
+  let expected=not(B.equals B.f B.(S.initial model &&& full)) in
+  let answer,runs=evaluated second in
+  assert(answer=expected && not(List.mem "EF" runs) && P.domain_cache_hits cache>hits);
   (* Next-time is intentionally outside the COI fragment: it must retain the
      full transition relation, including transitions which stutter on atoms. *)
   assert(P.holds_initial_from_domain ~check model
@@ -71,3 +90,24 @@ let () =
     Property.AU(at_least "source" 1,at_least "goal" 1);
   ];
   print_endline "Demand-directed CTL preserves full-evaluator verdicts, including deadlocks"
+
+let () =
+  let module L=Ltl.Make(B) in
+  let region=[|B.t;B.t;B.t|] and seed=[|B.f;B.f;B.t|] in
+  let initial=L.{seen=seed;frontier=seed} in
+  let empty=Array.for_all(B.equals B.f) in
+  let predecessor target q=if q<2 then target.(q+1) else B.f in
+  let run ~check ~save state =
+    L.backward_layers ~check ~empty ~extend:ignore ~stop:(fun _->false)
+      ~predecessor ~save region state in
+  let saved=ref initial and iterations=ref 0 in
+  let exception Suspended in
+  let check ()=incr iterations;if !iterations=2 then raise Suspended in
+  (match run ~check ~save:(fun state->saved:=state) initial with
+   | _->assert false
+   | exception Suspended->());
+  assert(Array.for_all2 B.equals (!saved).seen [|B.f;B.t;B.t|]);
+  iterations:=0;
+  let resumed=run ~check:(fun()->incr iterations) ~save:ignore !saved in
+  let fresh=run ~check:ignore ~save:ignore initial in
+  assert(Array.for_all2 B.equals fresh resumed && !iterations=2)

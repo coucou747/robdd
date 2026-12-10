@@ -1648,6 +1648,28 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let next=lower ||| grouped model.config.group(fun e->apply e lower)buckets.(k) in
         if equals lower next then lower else close k next in
       close(Array.length levels-1)model.initial
+    | "block-closure" when model.config.relation="local" && Option.is_some model.reduction->
+      (* Every source has already passed the overflow check. An image only
+         needs to retest predicates reading its writes, on newly seen states. *)
+      let check_successor=overflow_after_image ~check ?on_bound_exceeded:overflow_report model in
+      let close_block states events =
+        let rec loop old =
+          round();
+          if !incremental_overflow then begin check();visit old end else tick old;
+          let next=old ||| grouped model.config.group (fun event->
+            let successor=apply event old in
+            if !incremental_overflow then measure_overflow(fun()->
+              check_successor event (successor &&& not' old));
+            successor)(Array.to_list events) in
+          if equals old next then old else loop next in
+        loop states in
+      let rec loop old =
+        round();
+        if !incremental_overflow then begin check();visit old end else tick old;
+        let next=Array.fold_left close_block old model.event_groups in
+        if equals old next then old else loop next in
+      measure_overflow(fun()->check_overflow ~check ?on_bound_exceeded:overflow_report model model.initial);
+      loop model.initial
     | "block-closure"->
       let rec loop old=round();tick old;
         let next=Array.fold_left close_group old model.event_groups in

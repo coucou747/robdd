@@ -70,7 +70,30 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
  module P=Property.Make(B)
  open B
 
- let solve ~check ~progress ?profile ?population ?(memory_status=fun ()->[])
+ type layers = { seen : B.t array; frontier : B.t array }
+ type buchi_checkpoint =
+   | Winning of B.t array * layers option
+   | Terminal_approach of B.t array * layers
+   | Accepting_sink of layers
+
+ let backward_layers ~check ~empty ~extend ~stop ~predecessor ~save region initial =
+   let rec loop layer =
+     if empty layer.frontier then layer.seen else begin
+       check();
+       extend layer.frontier;
+       if stop layer.frontier then layer.seen else begin
+         let pre=predecessor layer.frontier in
+         let frontier=Array.mapi(fun q states->states &&& not' layer.seen.(q) &&& pre q)region in
+         let seen=Array.mapi(fun q states->states ||| frontier.(q))layer.seen in
+         let next={seen;frontier} in
+         save next;
+         loop next
+       end
+     end in
+   save initial;
+   loop initial
+
+ let solve ~check ~progress ~deadline ~reclaim ?profile ?population ?(memory_status=fun ()->[])
      ?(on_the_fly=false) model reached properties =
   let open Yojson.Safe.Util in
   let guarded_pre=
@@ -80,7 +103,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let deadlocks=lazy(S.deadlocks ~check model reached) in
   let validate=Property.validator (S.net model) in
   let atom_cache=Hashtbl.create 32 in
-  let predicate formula =
+  let predicate ~check formula =
    match Hashtbl.find_opt atom_cache formula with
    | Some set -> set
    | None ->
@@ -110,10 +133,37 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    |> Seq.memoize) in
 
   let completed=ref [] in
-  let verify ?event_ids ?(concrete_only=false) ?(publish=true) ?(check_run=check) query =
+  let checkpoints=Hashtbl.create 4 and recent=ref [] and resumes=ref 0 in
+  let forget id =
+   Hashtbl.remove checkpoints id;
+   recent:=List.filter ((<>) id) !recent in
+  let clear_checkpoints () =
+   Hashtbl.clear atom_cache;
+   Hashtbl.clear checkpoints;
+   recent:=[] in
+  let save id checkpoint =
+   (match !recent with
+    | first::_ when first=id->()
+    | _->
+      forget id;
+      recent:=id::!recent;
+      List.iteri(fun i key->if i>=4 then Hashtbl.remove checkpoints key)!recent;
+      recent:=List.filteri(fun i _->i<4)!recent);
+   Hashtbl.replace checkpoints id checkpoint in
+  let verify ?event_ids ?(concrete_only=false) ?(publish=true) ?(check_run=check)
+      ?(resumable=false) query =
    let exception Trace_budget in
    let id=member "id" query |> to_string in
-   progress ((if concrete_only then "ltl_witness_probe " else "ltl_product ")^id);
+   let checkpoint=if resumable then Hashtbl.find_opt checkpoints id else None in
+   let checkpoint_stage=match checkpoint with
+     | None->`Null | Some(Winning(_,None))->`String "buchi_outer"
+     | Some(Winning(_,Some _))->`String "buchi_backward"
+     | Some(Terminal_approach _)->`String "terminal_approach"
+     | Some(Accepting_sink _)->`String "accepting_sink" in
+   if Option.is_some checkpoint then incr resumes;
+   let save checkpoint=if resumable then save id checkpoint in
+   progress ((if concrete_only then "ltl_witness_probe "
+     else if Option.is_some checkpoint then "ltl_resumed " else "ltl_product ")^id);
    let started=Unix.gettimeofday() and next_sample=ref 0. in
    let metric name={name;calls=0;seconds=0.} in
    let atoms_cost=metric "atoms" and labels_cost=metric "labels"
@@ -132,6 +182,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     let counters=List.map(fun m->m.name,`Assoc["calls",`Int m.calls;"seconds",`Float m.seconds])
       [atoms_cost;labels_cost;pre_cost;post_cost;witness_cost] in
     ["id",`String id;"seconds",`Float(now-.started);"method",`String !method_used;
+     "resumed_from",checkpoint_stage;
      "forward_rounds",`Int !forward_rounds;"backward_rounds",`Int !backward_rounds;
      "fixpoint_iterations",`Int !fixpoints] @ counters @ memory_status() in
    let sample now operation =
@@ -149,7 +200,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         counter.calls<-counter.calls+1;
         counter.seconds<-counter.seconds+.Unix.gettimeofday()-.before) f in
    let atoms=measure atoms_cost (fun()->
-     member "atoms" query |> to_list |> List.map(fun json->predicate(atom json)) |> Array.of_list) in
+     member "atoms" query |> to_list |> List.map(fun json->predicate ~check:check_run (atom json)) |> Array.of_list) in
    let rec label = function
     | `List[`String "constant";`Bool value] -> if value then reached else f
     | `List[`String "ap";`String name] ->
@@ -237,31 +288,32 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let accept_in region=Array.mapi(fun q states->if accepting.(q) then states else f)region in
    (* Least fixed point for reaching the seed along edges inside the current
       approximation. Only the newly discovered layer needs a predecessor. *)
-   let backward ?(check_step=check_run) ?(stop=fun _->false) ~extend ~step region seed =
-    let seen=ref seed and frontier=ref seed in
-    while not(empty !frontier) do
-     check_step();
-     incr backward_rounds;
-     extend !frontier;
-     if stop !frontier then frontier:=Array.map(fun _->f)region
-     else begin
-       let pre=predecessor ~check_step step !frontier in
-       let next=Array.mapi(fun q states->states &&& not'(!seen).(q) &&& pre q)region in
-       seen:=Array.mapi(fun q states->states ||| next.(q))!seen;
-       frontier:=next
-     end
-    done;
-    !seen in
+   let backward ?(check_step=check_run) ?(stop=fun _->false)
+       ?initial ?(save=ignore) ~extend ~step region seed =
+    let initial=Option.value ~default:{seen=seed;frontier=seed} initial in
+    backward_layers ~check:check_step ~empty ~stop ~save
+      ~extend:(fun frontier->incr backward_rounds;extend frontier)
+      ~predecessor:(predecessor ~check_step step) region initial in
    (* Greatest fixed point of states that can reach an accepting state
       and then take another edge inside the approximation. *)
    let has_initial region=intersects (S.initial model) region.(start) in
-   let rec winning ~admissible ~step region =
+   let rec winning ~admissible ~step region initial =
     if not(admissible region) then None else
     let ()=incr fixpoints in
-    let pre=predecessor step region in
-    let seed=Array.mapi(fun q states->if accepting.(q) then states &&& pre q else f)region in
-    let next=backward ~extend:ignore ~step region seed in
-    if Array.for_all2 equals region next then Some next else winning ~admissible ~step next in
+    save(Winning(region,initial));
+    check_run();
+    let seed=match initial with
+      | Some layer->layer.seen
+      | None->
+        let pre=predecessor step region in
+        Array.mapi(fun q states->if accepting.(q) then states &&& pre q else f)region in
+    let next=backward ?initial ~save:(fun layer->save(Winning(region,Some layer)))
+      ~extend:ignore ~step region seed in
+    if Array.for_all2 equals region next then Some next else winning ~admissible ~step next None in
+   let winning_from ~admissible ~step initial =
+    match checkpoint with
+    | Some(Winning(region,layer))->winning ~admissible ~step region layer
+    | _->winning ~admissible ~step initial None in
    let universe=Array.map(fun _->reached)edges in
    let layers ~check_step ?stop ~step region seed =
     let frontiers=ref [] and count=ref 0 in
@@ -349,18 +401,23 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       (* Every infinite path in the ranked net stutters at a deadlock. *)
       let terminal=Array.map(fun _->Lazy.force deadlocks)edges in
       let stay ?source set=restrict source set in
-      match winning ~admissible:(fun region->not(empty region)) ~step:stay terminal with
+      let winning_region=match checkpoint with
+        | Some(Terminal_approach(region,_))->Some region
+        | _->winning_from ~admissible:(fun region->not(empty region)) ~step:stay terminal in
+      match winning_region with
       | None -> None
       | Some region ->
         let target=accept_in region in
-        (match Seq.find_map (witness_on_path region) (Lazy.force sampled_paths) with
+        let initial=match checkpoint with Some(Terminal_approach(_,layer))->Some layer | _->None in
+        (match if Option.is_some initial then None else Seq.find_map (witness_on_path region) (Lazy.force sampled_paths) with
          | Some(q,prefix,marking,point) ->
            Some(fun ~check_trace->
              let _,repeat=layers ~check_step:check_trace ~step:stay region target in
              counterexample ~check_trace ~initial_state:q ~initial_point:point
                ~initial_marking:marking ~prefix region repeat repeat)
          | None ->
-           let reached=backward ~stop:has_initial ~extend:ignore ~step:petri_pre universe target in
+           let reached=backward ?initial ~save:(fun layer->save(Terminal_approach(region,layer)))
+             ~stop:has_initial ~extend:ignore ~step:petri_pre universe target in
            if has_initial reached then Some(fun ~check_trace->
              let _,approach=layers ~check_step:check_trace ~stop:has_initial ~step:petri_pre universe target in
              let _,repeat=layers ~check_step:check_trace ~step:stay region target in
@@ -369,7 +426,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       let ()=method_used:="buchi_fixpoint" in
       Option.map(fun region ~check_trace->
         let _,ranks=layers ~check_step:check_trace ~step:petri_pre region (accept_in region) in
-        from_initial ~check_trace region ranks ranks)(winning ~admissible:has_initial ~step:petri_pre universe) in
+        from_initial ~check_trace region ranks ranks)
+        (winning_from ~admissible:has_initial ~step:petri_pre universe) in
    let sink_proof () =
     if Option.is_some event_subset then buchi_proof () else
     let sinks=Array.mapi(fun q outgoing->
@@ -390,16 +448,20 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
            | Some events->S.any(Array.to_list(Array.map(fun (event:S.event)->S.image model event source)events)) in
           reached &&& (successors ||| (source &&& Lazy.force deadlocks))) in
       let rec search seen frontier history =
+        if complete then save(Accepting_sink {seen;frontier});
         check_run();
         let hit=Array.mapi(fun q set->if sinks.(q) then set else f)frontier in
         if not(empty hit) then
           Some(fun ~check_trace->
-          let history=match history with Some history->history | None->raise Trace_budget in
-          let _,approach=List.fold_left(fun (target,layers) layer->
-            let pre=predecessor ~check_step:check_trace petri_pre target in
-            let sources=Array.mapi(fun q set->if equals set f then f else set &&& pre q)layer in
-            sources,sources::layers)(hit,[hit])history in
-          from_initial ~check_trace region (Array.of_list(List.rev approach)) [|region|])
+          let approach=match history with
+            | None->snd(layers ~check_step:check_trace ~stop:has_initial ~step:petri_pre universe hit)
+            | Some history->
+              let _,approach=List.fold_left(fun (target,layers) layer->
+                let pre=predecessor ~check_step:check_trace petri_pre target in
+                let sources=Array.mapi(fun q set->if equals set f then f else set &&& pre q)layer in
+                sources,sources::layers)(hit,[hit])history in
+              Array.of_list(List.rev approach) in
+          from_initial ~check_trace region approach [|region|])
         else if empty frontier then
           if complete then None else buchi_proof ()
         else if not complete && Unix.gettimeofday()>=deadline then buchi_proof ()
@@ -414,14 +476,19 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
             else Option.map(fun layers->frontier::layers)history in
           search (Array.mapi(fun q set->set ||| next.(q))seen) next history
         end in
-      search initial initial (Some [])
+      match checkpoint with
+      | Some(Accepting_sink layer)->search layer.seen layer.frontier None
+      | _->search initial initial (Some [])
     end in
    let proof =
     if not(List.exists(fun (guard,_)->intersects (S.initial model) guard)edges.(start)) then begin
       method_used:="no_initial_edge";None
     end else if concrete_only then
       Option.map(fun path ~check_trace:_->path)(measure witness_cost concrete_witness)
-    else sink_proof () in
+    else match checkpoint with
+      | Some(Winning _ | Terminal_approach _)->buchi_proof ()
+      | _->sink_proof () in
+   if resumable then forget id;
    let verdict=`Bool(Option.is_none proof) in
    let final=publish || Option.is_some proof in
    if final then Progress.verdict (id,verdict);
@@ -520,12 +587,20 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       | None->
         let deadline=Unix.gettimeofday()+.0.5 in
         let check_run ()=check();if Unix.gettimeofday()>=deadline then raise Por_budget in
-        (try Some(verify ~check_run query) with Por_budget->None) in
+        (try Some(verify ~check_run ~resumable:true query)
+         with Por_budget->None
+           | Out_of_memory->clear_checkpoints ();reclaim ();None) in
     probes:=(index,query,proof)::!probes) in
-  let results=List.sort (fun (a,_,_) (b,_,_)->Int.compare a b) !probes
-    |> List.map(fun (_,query,result)->match result with
-    | Some proof->proof
-    | None->verify query) in
+  let queries=List.sort (fun (a,_,_) (b,_,_)->Int.compare a b) !probes
+    |> List.map(fun (_,query,result)->query,result) in
+  let defer query _ why =
+    let reason=match why with
+      | Property_schedule.Time->"time"
+      | Memory->clear_checkpoints ();"memory" in
+    progress ("ltl_deferred "^ (member "id" query |> to_string)^" "^reason) in
+  let results=Property_schedule.solve ~check ~deadline
+    ~memory:(Config.memory_bytes (S.config model).memory) ~reclaim ~defer queries
+    (fun ~check query->verify ~check_run:check ~resumable:true query) in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
@@ -533,6 +608,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
     "guarded_pre",`Bool(per_guard || shared_guard);
     "on_the_fly",`Bool on_the_fly;
+    "fixedpoint_resumes",`Int !resumes;
     "por",`Assoc["mode",`String "bounded_ample_counterexample_probes";
       "attempts",`Int !por_attempts;
       "witnessed_properties",`List(List.map(fun id->`String id)(List.rev !por_witnesses))];

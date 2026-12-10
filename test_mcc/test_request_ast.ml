@@ -1,6 +1,22 @@
 open Lib_mcc
 
 let () =
+ let attempted=ref [] and deferred=ref [] in
+ let run ~check id =
+   check();
+   let first=not(List.mem id !attempted) in
+   attempted:= !attempted @ [id];
+   if first && id="large" then raise Out_of_memory;
+   String.length id in
+ let result=Property_schedule.solve ~check:ignore ~deadline:(Unix.gettimeofday()+.5.)
+   ~memory:max_int ~reclaim:ignore
+   ~defer:(fun id round why->deferred:=(id,round,why)::!deferred)
+   ["large",None;"fast",None;"cached",Some 42] run in
+ assert(result=[5;4;42]);
+ assert(!attempted=["large";"fast";"large"]);
+ assert(!deferred=["large",1,Property_schedule.Memory])
+
+let () =
  assert(not((Config.apply Config.defaults "requests-ast" "false").requests_ast));
  let place id initial={Petri.id;initial=Z.of_int initial} in
  let move id source target=Petri.Arcs.transition id [source,Z.one] [target,Z.one] in
