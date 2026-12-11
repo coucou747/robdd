@@ -11,6 +11,12 @@ type legacy_layout = {
   ordering:Transition_order.report option;
 }
 
+type marking_constraint =
+  | At_most of Z.t * (int * Z.t) list
+  | All of marking_constraint list
+  | Any of marking_constraint list
+  | Not of marking_constraint
+
 type plan =
   | Legacy of legacy_layout
   | Reduced of Reduction.t * Layout.t * (string * float) list
@@ -178,7 +184,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t Lazy.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
   type relation_partition={movement:transfer;factors:(B.t Lazy.t * VarsSet.t) array;written:VarsSet.t;relation:B.t Lazy.t;schedule:Symbolic_plan.schedule;expression:Symbolic_plan.relation;state_plan:Symbolic_plan.states;cache_key:string}
   type effect_fusion_stats={before:int;after:int;families:int;fused_transitions:int}
-  type model={preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:relation_partition list option;explore_events:event array;image_events:event array;preimage_events:event array;effect_fusion_stats:effect_fusion_stats;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;place_support:int list array;dependency:Dependency.t option;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
+  type model={constraint_diagnostics:(string * Yojson.Safe.t) list;preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:relation_partition list option;explore_events:event array;image_events:event array;preimage_events:event array;effect_fusion_stats:effect_fusion_stats;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;place_support:int list array;dependency:Dependency.t option;tokens:B.t array Lazy.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Lazy.t;initial:B.t;events:event array;global:B.t Lazy.t}
 
   let current_bits field = field.current
   let transfer_source transfer = transfer.source
@@ -192,6 +198,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let event_write_set (event:event) = event.write_set
   let with_event_supports (event:event) ~read_support ~write_set = { event with read_support; write_set }
 
+  let constraint_diagnostics model = model.constraint_diagnostics
   let preparation_timings model = model.preparation_timings
   let event_groups model = model.event_groups
   let filters_frontier model = model.filter_frontier
@@ -348,7 +355,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
     let global=lazy(any(Array.to_list(Array.map full_relation events))) in
     let place_support=Array.map(fun field->Array.to_list field.current)fields in
-    {preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;preimage_events=events;effect_fusion_stats={before=Array.length events;after=Array.length events;families=0;fused_transitions=0};metrics=metrics();required_variables=2*List.length vars;net;config;fields;place_support;dependency=None;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
+    {constraint_diagnostics=[];preparation_timings=[];event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;preimage_events=events;effect_fusion_stats={before=Array.length events;after=Array.length events;families=0;fused_transitions=0};metrics=metrics();required_variables=2*List.length vars;net;config;fields;place_support;dependency=None;tokens=None;reduction=None;bounds;certified=Array.make(Array.length bounds)false;vars;domain=lazy domain;initial;events;global}
   (* Logical token bits keep the original places visible after elimination. *)
   let domain model=Lazy.force model.domain
   let token_bits_cached model i =
@@ -461,7 +468,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       end in
     try Some(visit 0 limit) with Too_many_thresholds->None
   let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events
-      ~backend ~defer_relations reduction (layout:Layout.t) timings (net:Petri.t) (config:Config.t) =
+      ~constraints ~backend ~defer_relations reduction (layout:Layout.t) timings (net:Petri.t) (config:Config.t) =
     let groups=Reduction.groups reduction in
     let bounds=Reduction.bounds reduction in
     let counters=Reduction.counters reduction in
@@ -639,8 +646,55 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         | Some compare->compare limit
         | None when is_counter.(i)->bits_le stored.(i)(Reduction.counter_at_most counters.(i) limit)
         | None->bits_le (Lazy.force now.(i))limit in
+    let unique xs=List.sort_uniq Int.compare xs in
+    (* A learned predicate must hold at every reachable marking. Only embed
+       it into a local relation if this introduces no new read variables. *)
+    let initial_marking=lazy(Petri.initial net) in
+    let admitted=List.filter_map(fun constraint_->
+      check();
+      let rec holds = function
+        | At_most(limit,terms)->
+          let marking=Lazy.force initial_marking in
+          Z.leq (List.fold_left(fun n (p,w)->Z.add n (Z.mul marking.(p) w))Z.zero terms) limit
+        | All fs->List.for_all holds fs
+        | Any fs->List.exists holds fs
+        | Not f->not(holds f) in
+      let rec places acc = function
+        | At_most(_,terms)->List.fold_left(fun acc (p,_)->p::acc)acc terms
+        | All fs | Any fs->List.fold_left places acc fs
+        | Not f->places acc f in
+      let rec small = function
+        | At_most(limit,terms)->
+          let magnitude=List.fold_left(fun n (p,w)->Z.add n (Z.mul bounds.(p) (Z.abs w)))
+            (Z.abs limit)terms in
+          Z.numbits magnitude<=32
+        | All fs | Any fs->List.for_all small fs
+        | Not f->small f in
+      let places=unique (places [] constraint_) in
+      let support=List.concat_map(Array.get token_support)places |> unique in
+      if List.length places<2 || support=[] || List.length support>12 || not(small constraint_)
+      then None else begin
+        if not(holds constraint_) then Status.fail Internal_error "certified predicate excludes the initial marking";
+        let rec compile = function
+          | At_most(limit,[i,w]) when Z.equal w Z.one->place_le i limit
+          | At_most(limit,[i,w]) when Z.equal w Z.minus_one->not'(place_le i (Z.pred(Z.neg limit)))
+          | At_most(limit,terms)->
+            let bits,nonnegative=affine_numerator bounds now (Z.neg limit,terms,Z.one) in
+            signed_le bits nonnegative Z.zero
+          | All fs->all(List.map compile fs)
+          | Any fs->any(List.map compile fs)
+          | Not f->not'(compile f) in
+        let predicate=compile constraint_ in
+        if equals predicate t then None else Some(support,predicate)
+      end
+    )constraints in
+    let _,domain_factors=List.fold_left(fun (support,predicates) (vars,predicate)->
+      let combined=unique(support@vars) in
+      if List.length combined>16 then support,predicates
+      else combined,predicate::predicates)([],[])admitted in
+    let constrained_events=ref 0 and pruned_events=ref 0 in
     mark "fields";progress "domain";
-    let domain=lazy(all (List.map Lazy.force !domains)) in
+    let domain=lazy(all (List.map Lazy.force !domains @ domain_factors)) in
     mark "domain";progress "initial";
     let initial=all(Array.to_list(Array.map(fun g->
       let first=g.Reduction.places.(0) in
@@ -656,7 +710,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     )groups)) in
     mark "initial";progress "events";
     let vars=Array.to_list fields |> List.concat_map(fun fld->Array.to_list fld.current) |> List.sort_uniq Int.compare in
-    let unique xs=List.sort_uniq Int.compare xs in
     let events=Array.mapi(fun ti (tr:Petri.transition)->check();
       active_event:=Some(ti,tr.id);
       report_event ti tr.id "begin";
@@ -665,7 +718,19 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       else begin
       let predicates=time_event "guard_predicates" (fun()->
         List.map(fun (i,pre)->not'(place_le i (Z.pred pre)))tr.pre) in
-      let guard=time_event "guard_conjunction" (fun()->all predicates) in
+      let read_support=List.concat_map(fun i->token_support.(i))(Petri.Arcs.touched tr) |> unique in
+      let guard=time_event "guard_conjunction" (fun()->
+        let guard=all predicates in
+        if not local || admitted=[] || equals guard f then guard else
+        let guard_support=List.concat_map(fun (p,_)->token_support.(p))tr.pre |> unique in
+        let constrained=List.fold_left(fun guard (support,predicate)->
+          if List.for_all(fun v->List.mem v guard_support)support then guard &&& predicate
+          else guard)guard admitted in
+        if not(equals constrained guard) then begin
+          incr constrained_events;
+          if equals constrained f then incr pruned_events
+        end;
+        constrained) in
       let changed=layout.affected.(ti) in
       let assignments=layout.assignments.(ti) in
       let relational=if layout.compact then Layout.relational_groups assignments else changed in
@@ -673,7 +738,6 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let overflow=time_event "overflow" (fun()->guard &&& any(List.filter_map(fun (i,delta)->
         if Z.sign delta>0 && not invariant_bounds.(i) then Some(not'(place_le i (Z.sub bounds.(i)delta)))
         else None)tr.delta)) in
-      let read_support=List.concat_map(fun i->token_support.(i))(Petri.Arcs.touched tr) |> unique in
       let update,assignment_key,write_set,relation=time_event "update_relation" (fun()->
         let key=List.filter_map(fun (gi,assignment)->Option.map(fun value->gi,value)assignment)assignments in
         let assigned_values ()=
@@ -735,7 +799,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let global=lazy(any(Array.to_list(Array.map(fun (e:event)->Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
     let place_support=Array.map(List.sort_uniq Int.compare)token_support in
-    {preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;preimage_events=events;effect_fusion_stats={before=Array.length events;after=Array.length events;families=0;fused_transitions=0};metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;place_support;dependency=None;tokens=Some now;reduction=Some reduction;bounds;certified=Reduction.certified reduction;vars;domain;initial;events;global}
+    let constraint_diagnostics=
+      if constraints=[] then [] else [
+        "candidates",`Int(List.length constraints);"encoded",`Int(List.length admitted);
+        "domain_factors",`Int(List.length domain_factors);
+        "constrained_events",`Int !constrained_events;"disabled_events",`Int !pruned_events] in
+    {constraint_diagnostics;preparation_timings=List.rev !preparation_timings;event_groups=[||];filter_frontier=false;relation_partitions=None;explore_events=events;image_events=events;preimage_events=events;effect_fusion_stats={before=Array.length events;after=Array.length events;families=0;fused_transitions=0};metrics=metrics();required_variables=Z.to_int layout.required;net;config;fields;place_support;dependency=None;tokens=Some now;reduction=Some reduction;bounds;certified=Reduction.certified reduction;vars;domain;initial;events;global}
   let full_relation model (e:event)=Lazy.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
     if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))model.fields))
   let full_image model relation states =
@@ -1431,7 +1500,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
       Some(build_relation_partitions ~check planning_model explore_events) else None in
     {model with events;explore_events;image_events;preimage_events;effect_fusion_stats;event_groups;relation_partitions;dependency=Some dependency}
-  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ~backend plan net config =
+  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?(constraints=[]) ~backend plan net config =
     let planned_variables=match plan with
       | Legacy layout->layout.legacy_required
       | Reduced(_,layout,_)->layout.required in
@@ -1447,7 +1516,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events
           (* Partitioned exploration builds only the representatives needed by
              certified transition-family factors, plus residual events. *)
-          ~backend ~defer_relations
+          ~constraints ~backend ~defer_relations
           reduction layout timings net config in
     progress "grouping";
     let start=Unix.gettimeofday() in

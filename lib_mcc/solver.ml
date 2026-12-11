@@ -729,7 +729,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let parsed=Unix.gettimeofday() in
  let early_enabled=config.auto_strat && config.bounds="certified" && not config.diagnostics in
  let early_ltl=ref [] in
- let solve ?sum_cap solved_net certified_bounds properties prefiltered_ids =
+ let solve ?sum_cap ?(certified_predicates=[]) solved_net certified_bounds properties prefiltered_ids =
  let paired_model=if solved_net==net && net_override=None then paired_colored_model path else None in
  let net=solved_net in
  let short_quasi_liveness=
@@ -1390,7 +1390,17 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
    let module Temporal=Ltl.Make(B) in
-   let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events ~backend plan net config in check();
+   let constraints=match population with
+     | Some _->[]
+     | None->List.filter_map (Property.marking_constraint ~check net) certified_predicates in
+   let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events
+     ~constraints ~backend plan net config in
+   let domain_details=S.constraint_diagnostics model in
+   if domain_details<>[] then begin
+     Progress.write "certified-domain.json" (`Assoc domain_details);
+     progress ~details:domain_details "prepare" (Some "certified_marking_constraints")
+   end;
+   check();
    let ltl_on_the_fly =
      List.mem config.exam ["LTLCardinality";"LTLFireability"] &&
      match S.reduction model with
@@ -2245,8 +2255,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          let simplify=Property.simplify_reachable ~check:check_probe
            ~additional_sums:(Reachability_feedback.sum_bounds facts) net reduction in
          let transition=Property.transition_lookup net in
-         let proved (p:Property.t) target witness_answer answer =
-           if answer<>witness_answer then Reachability_feedback.forbid facts target;
+         let proved (p:Property.t) target witness_answer answer ~absent =
+           if answer<>witness_answer && absent then Reachability_feedback.forbid facts target;
            publish p.id answer `Certified_bounds in
          let tasks=List.filter_map(fun (p:Property.t)->
            check_probe();
@@ -2255,12 +2265,17 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            | (Property.True | Property.False) as value->
              let answer=value=Property.True in
              (match candidate with
-              | Some(target,witness_answer)->proved p target witness_answer answer
+              | Some(target,witness_answer)->
+                let absent=answer<>witness_answer &&
+                  (match Early_proofs.target p.formula with
+                   | Some(_,_,true)->simplify target=Property.False
+                   | _->true) in
+                proved p target witness_answer answer ~absent
               | None->publish p.id answer `Certified_bounds);
              None
            | _->Option.bind candidate (fun (target,witness_answer)->
              Option.map(fun demands->p,target,witness_answer,demands)
-               (Reachability_feedback.demands ~check:check_probe ~transition facts target)))(pending ()) in
+               (Reachability_feedback.demands ~multi_place:early_enabled ~check:check_probe ~transition facts target)))(pending ()) in
          if tasks<>[] && config.encoding<>"nupn" then begin
            let initial=Petri.initial net in
            let initialize=Explicit.create_coverability_search ~check:check_probe ~budget net
@@ -2276,7 +2291,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
                let now=Unix.gettimeofday() in
                let share=now+.(deadline-.now)/.float_of_int left in
                let rec try_demands complete = function
-                 | []->if complete then proved p target witness_answer (not witness_answer)
+                 | []->if complete then proved p target witness_answer (not witness_answer) ~absent:true
                  | demand::rest->
                    match cover ~deadline:share demand with
                    | Explicit.Uncoverable->try_demands complete rest
@@ -2314,15 +2329,17 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    if Hashtbl.length answers=0 then
      solve ?sum_cap net (Reachability_feedback.certified_bounds facts) properties None else
    let remaining=pending () in
-   let reduced_net,remaining,reduction_details=
+   let reduced_net,rewrite,reduction_details=
      match remaining,config.encoding with
-     | [],_ | _,"nupn"->net,remaining,[]
+     | [],_ | _,"nupn"->net,Fun.id,[]
      | _->match Reachability_feedback.reduce ~check facts with
-       | None->net,remaining,[]
+       | None->net,Fun.id,[]
        | Some(reduced,rewrite,details)->
-         let remaining=List.map(fun (p:Property.t)->{p with formula=rewrite p.formula})remaining in
          progress ~details "prepare" (Some "reachability_feedback");
-         reduced,remaining,["reachability_feedback",`Assoc details] in
+         reduced,rewrite,["reachability_feedback",`Assoc details] in
+   let certified_predicates=Reachability_feedback.invariants facts rewrite in
+   let remaining=List.map(fun (p:Property.t)->
+     {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})remaining in
    let witnesses=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
      | Some(answer,`Firing firing)->
@@ -2354,7 +2371,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->
        let ids=List.map(fun (p:Property.t)->p.id)remaining in
        let bounds=Reachability_feedback.certified_bounds facts in
-       let result=with_request_properties remaining(fun path->solve ?sum_cap reduced_net bounds (Some path) (Some ids)) in
+       let result=with_request_properties remaining(fun path->solve ?sum_cap ~certified_predicates reduced_net bounds (Some path) (Some ids)) in
        let open Yojson.Safe.Util in
        List.remove_assoc "verdicts" (to_assoc result), member "verdicts" result |> to_assoc in
    let verdicts=List.filter_map(fun (p:Property.t)->
@@ -2405,7 +2422,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      `Assoc["implementation",`String "early_ltl_proofs";
        "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;"variables",`Int 0;
        "reachability_complete",`Bool false;"verdicts",`Assoc(List.rev !early_ltl)]
-   else solve net [] properties None
+   else
+     let certified_predicates=
+       if not(List.exists(fun (_,v)->v=`Bool true)!early_ltl) then [] else
+       List.filter_map(fun (p:Property.t)->
+         match p.formula,List.assoc_opt p.id !early_ltl with
+         | Property.AG condition,Some(`Bool true)->Some condition
+         | _->None)(Property.load_ltl path) in
+     solve ~certified_predicates net [] properties None
  | _ when early_enabled && List.mem config.exam ["Liveness";"QuasiLiveness"] ->
    let result=ref None in
    progress "properties" (Some "concrete_liveness_witnesses");

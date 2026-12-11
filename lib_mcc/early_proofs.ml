@@ -83,8 +83,8 @@ let walks ~check ?lasso_depth ?(samples=512) ?(seed=38455) ?prefer (net:Petri.t)
    the request regardless of the initial marking's outgoing firings. *)
 let target formula =
   let rec request step = function
-    | EF f when fireability_predicate f || cardinality_predicate f->Some(f,true,step)
-    | AG f when not step && (fireability_predicate f || cardinality_predicate f)->
+    | EF f when marking_predicate f->Some(f,true,step)
+    | AG f when not step && marking_predicate f->
       Some(Neg f,false,false)
     | EX(EF _ as f) when not step->request true f
     | Neg f when not step->Option.map(fun (goal,answer,step)->goal,not answer,step)(request false f)

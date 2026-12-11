@@ -1,6 +1,12 @@
 module V : Robdds.Intf.IndexedVariable with type t = int
 
 type legacy_layout
+type marking_constraint =
+  | At_most of Z.t * (int * Z.t) list
+  | All of marking_constraint list
+  | Any of marking_constraint list
+  | Not of marking_constraint
+
 type plan =
   | Legacy of legacy_layout
   | Reduced of Reduction.t * Layout.t * (string * float) list
@@ -66,6 +72,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val event_write_set : event -> int list
   val with_event_supports : event -> read_support:int list -> write_set:int list -> event
 
+  val constraint_diagnostics : model -> (string * Yojson.Safe.t) list
   val preparation_timings : model -> (string * float) list
   val event_groups : model -> event array array
   val filters_frontier : model -> bool
@@ -96,9 +103,13 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val loop_shortcuts : model -> loop_shortcut list
   val shortcut_images : model -> int
 
+  (** [constraints] are marking invariants already proved on the reachable
+      states of [net]. Place indices refer to [net]; terms are normalized.
+      Reduced layouts may omit constraints that would be expensive to encode. *)
   val compile_prepared :
     ?check:(unit -> unit) -> ?progress:(string -> unit) ->
     ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
+    ?constraints:marking_constraint list ->
     backend:Config.backend -> plan -> Petri.t -> Config.t -> model
 
   val compile :

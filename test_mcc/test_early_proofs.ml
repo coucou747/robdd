@@ -168,3 +168,55 @@ let () =
     assert(member "transitions" result=`String "3");
     assert(member "max_token_per_marking" result=`String "1");
     assert(member "max_token_in_place" result=`String "1"))
+
+let () =
+  let open Property in
+  let check=ignore in
+  let make_place id count=Petri.{id;initial=Z.of_int count} in
+  let t id pre post=Petri.Arcs.transition id
+    (List.map(fun p->p,Z.one)pre)(List.map(fun p->p,Z.one)post) in
+  let net=Petri.{
+    places=[|make_place "seed" 1;make_place "p" 0;make_place "fuel" 1;make_place "q" 0|];
+    transitions=[|t "start" [0] [1];t "produce" [1;2] [1;3];t "impossible" [0;3] [0;3]|];
+    metadata=[]} in
+  let config={Config.defaults with auto_strat=true;workers=1;relation="local";
+    strategy="bfs-frontier";exam="CTLCardinality";requests_ast=false} in
+  let forbidden=Neg(Le(Tokens["seed";"q"],Constant Z.one)) in
+  let facts=Reachability_feedback.create net in
+  let demands=Reachability_feedback.demands ~check ~transition:(Property.transition_lookup net) facts forbidden
+    |> Option.get in
+  assert(List.sort compare demands=List.sort compare [[0,Z.of_int 2];[0,Z.one;3,Z.one];[3,Z.of_int 2]]);
+  let reduction=Reduction.analyze ~check net config in
+  let budget=Planner_budget.create ~timeout:2. in
+  let cover=Explicit.create_coverability_search ~check ~budget net
+    ~disabled:(Reduction.disabled_transitions reduction) ~initial:(Petri.initial net)
+    ~certified:(Reduction.certified reduction) ~bounds:(Reduction.bounds reduction)
+    (Reduction.reachable_sums reduction) ~cache_terms:512 in
+  assert(List.for_all(fun demand->cover ~deadline:(Unix.gettimeofday()+.1.) demand=Explicit.Uncoverable)demands);
+  Reachability_feedback.forbid facts forbidden;
+  assert(Reachability_feedback.simplify facts (Le(Tokens["seed";"q"],Constant Z.one))=True);
+  let constraints=Reachability_feedback.invariants facts Fun.id |>
+    List.filter_map(Property.marking_constraint ~check net) in
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let module P=Property.Make(B) in
+  let plan=Symbolic.prepare ~check net config in
+  let compile constraints=S.compile_prepared ~check ~constraints ~backend:Config.Table plan net config in
+  let before=compile [] and after=compile constraints in
+  let diagnostics=S.constraint_diagnostics after in
+  let count model states=B.count_exact (S.vars model) states in
+  assert(List.assoc "domain_factors" diagnostics=`Int 1);
+  assert(List.assoc "disabled_events" diagnostics=`Int 1);
+  assert(count before (S.domain before)="4");
+  assert(count after (S.domain after)="3");
+  let states_before=S.explore ~check before and states_after=S.explore ~check after in
+  assert(count before states_before="3" && B.equals states_before states_after);
+  let implication=Or[Neg(Le(Constant Z.one,Tokens["q"]));Le(Constant Z.one,Tokens["p"])] in
+  let implied=compile [Option.get(Property.marking_constraint ~check net implication)] in
+  assert(B.equals (S.domain implied) (S.domain after));
+  let formulas=[EF(Fireable["impossible"]),false;AG(Neg(Fireable["impossible"])),true;
+    EX(EX(Le(Constant Z.one,Tokens["q"]))),true;AG(EF(Le(Constant Z.one,Tokens["q"]))),true] in
+  List.iter(fun (f,expected)->
+    let a=P.holds_initial_from_domain ~check before f
+    and b=P.holds_initial_from_domain ~check after f in
+    assert(a=expected && b=expected))formulas

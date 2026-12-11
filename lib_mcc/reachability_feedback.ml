@@ -7,12 +7,13 @@ type t = {
   upper : Z.t option array;
   dead : (string, unit) Hashtbl.t;
   mutable total : Z.t option;
+  mutable forbidden : formula list;
 }
 
 let create net =
   let count=Array.length net.Petri.places in
   {net;place=Property.place_lookup net;lower=Array.make count Z.zero;
-   upper=Array.make count None;dead=Hashtbl.create 16;total=None}
+   upper=Array.make count None;dead=Hashtbl.create 16;total=None;forbidden=[]}
 
 let require_bound lower upper =
   if Z.gt lower upper then
@@ -40,25 +41,48 @@ let forbid facts target =
     let p=facts.place id in
     require_bound n facts.net.places.(p).initial;
     facts.lower.(p)<-Z.max n facts.lower.(p) in
+  let remember target=
+    if List.length facts.forbidden<32 && not(List.mem target facts.forbidden) then
+      facts.forbidden<-target::facts.forbidden in
   let rec learn = function
     | Or formulas->List.iter learn formulas
     | Neg(And formulas)->List.iter(fun formula->learn(Neg formula))formulas
     | Neg(Neg formula)->learn formula
     | Le(Constant n,Tokens [id])->upper id (Z.pred n)
-    | Le(Constant n,Tokens ids)
+    | Le(Constant n,Tokens ids) as target
       when List.length ids=Array.length facts.upper
         && List.length (List.sort_uniq String.compare ids)=List.length ids->
-      cap_total facts (Z.pred n)
+      cap_total facts (Z.pred n);
+      if List.length ids<=8 then remember target
     | Neg(Le(Tokens [id],Constant n))->upper id n
     | Le(Tokens [id],Constant n)->lower id (Z.succ n)
     | Neg(Le(Constant n,Tokens [id]))->lower id n
     | Fireable ids->List.iter(fun id->Hashtbl.replace facts.dead id ())ids
-    | _->() in
+    | (True|False)->()
+    | target->remember target in
   learn target
+
+let invariants facts rewrite =
+  List.rev_map(fun target->rewrite (Neg target))facts.forbidden
+
+let simplify facts formula =
+  let rec rewrite f =
+    if List.mem f facts.forbidden then False
+    else if List.mem (Neg f) facts.forbidden then True
+    else match f with
+    | Neg f->(match rewrite f with True->False | False->True | f->Neg f)
+    | And fs->And(List.map rewrite fs)
+    | Or fs->Or(List.map rewrite fs)
+    | EX f->EX(rewrite f) | AX f->AX(rewrite f)
+    | EF f->EF(rewrite f) | AF f->AF(rewrite f)
+    | EG f->EG(rewrite f) | AG f->AG(rewrite f)
+    | EU(a,b)->EU(rewrite a,rewrite b) | AU(a,b)->AU(rewrite a,rewrite b)
+    | atom->atom in
+  if facts.forbidden=[] then formula else rewrite formula
 
 (* These targets are upward closed, so a completed backward coverability
    search can prove that they are unreachable even on an unbounded net. *)
-let demands ~check ~transition facts target =
+let demands ?(multi_place=true) ~check ~transition facts target =
   let exception Too_many_demands in
   let limit=128 in
   let bounded goals =
@@ -70,14 +94,40 @@ let demands ~check ~transition facts target =
     | (p,n)::ps,(q,m)::qs when p=q->(p,Z.max n m)::combine ps qs
     | (p,n)::ps,(q,_)::_ when p<q->(p,n)::combine ps b
     | _,(q,m)::qs->(q,m)::combine a qs in
+  let sum ids minimum =
+    let places=List.map facts.place ids |> List.sort_uniq Int.compare in
+    if List.length places<>List.length ids || List.length places>8 || not(Z.fits_int minimum)
+       || Z.gt minimum (Z.of_int 8) then None
+    else begin
+      let demands=ref [] and count=ref 0 in
+      let add atoms=
+        incr count;
+        if !count>limit then raise Too_many_demands;
+        demands:=List.rev atoms::!demands in
+      let rec distribute atoms remaining = function
+        | []->if remaining=0 then add atoms
+        | [position]->
+          add (if remaining=0 then atoms else (position,Z.of_int remaining)::atoms)
+        | position::rest->
+          for n=0 to remaining do
+            check();
+            distribute (if n=0 then atoms else (position,Z.of_int n)::atoms) (remaining-n) rest
+          done in
+      distribute [] (max 0 (Z.to_int minimum)) places;
+      Some(List.rev !demands)
+    end in
   let rec collect formula =
     check();
     match formula with
     | True->Some [[]]
     | False->Some []
     | Neg(Neg formula)->collect formula
+    | Neg(And fs) when multi_place->collect (Or(List.map(fun f->Neg f)fs))
+    | Neg(Or fs) when multi_place->collect (And(List.map(fun f->Neg f)fs))
     | Le(Constant n,Tokens [id]) when Z.sign n>0->Some [[facts.place id,n]]
     | Neg(Le(Tokens [id],Constant n)) when Z.sign n>=0->Some [[facts.place id,Z.succ n]]
+    | Le(Constant n,Tokens ids) when multi_place->sum ids n
+    | Neg(Le(Tokens ids,Constant n)) when multi_place->sum ids (Z.succ n)
     | Fireable ids->Some(bounded(List.map(fun id->check();(transition id).Petri.pre)ids))
     | Or formulas->List.fold_left(fun previous formula->
         Option.bind previous(fun goals->Option.map(fun rest->bounded(goals@rest))(collect formula))

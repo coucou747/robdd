@@ -74,6 +74,12 @@ let atom net marking = function
  | Fireable ids->List.exists(fun id->Petri.enabled (Petri.transition net id) marking) ids
  | Le(a,b)->Z.leq(eval_integer net marking a)(eval_integer net marking b)
  | _->invalid_arg "expected atomic formula"
+let rec marking_predicate = function
+ | True | False | Fireable _ | Le _->true
+ | Neg f->marking_predicate f
+ | And fs | Or fs->List.for_all marking_predicate fs
+ | _->false
+
 let rec fireability_predicate = function
  | True | False | Fireable _ -> true
  | Neg formula -> fireability_predicate formula
@@ -180,6 +186,36 @@ let linear ~check lookup left right =
    collect Z.one left;collect Z.minus_one right;
    Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
  with Nonlinear->None
+
+(* Translate only marking predicates. A missing translation discards the
+   entire constraint, including when it sits below a negation. *)
+let marking_constraint ~check net formula =
+ let place=place_lookup net and transition=transition_lookup net in
+ let nodes=ref 48 in
+ let exception Unsupported_constraint in
+ let rec compile = function
+   | _ when !nodes<=0->raise Unsupported_constraint
+   | formula->
+     check();decr nodes;
+     let open Symbolic in
+     match formula with
+     | True->All []
+     | False->Any []
+     | Le(a,b)->
+       (match linear ~check place a b with
+        | Some(offset,terms)->At_most(Z.neg offset,terms)
+        | None->raise Unsupported_constraint)
+     | Neg f->Not(compile f)
+     | And fs->All(List.map compile fs)
+     | Or fs->Any(List.map compile fs)
+     | Fireable ids->
+       Any(List.map(fun id->
+         let guard=(transition id).Petri.pre in
+         nodes:= !nodes-1-List.length guard;
+         if !nodes<0 then raise Unsupported_constraint;
+         All(List.map(fun (p,n)->At_most(Z.neg n,[p,Z.minus_one]))guard))ids)
+     | _->raise Unsupported_constraint in
+ try Some(compile formula) with Unsupported_constraint->None
 
 (* These inequalities hold at every marking reachable from the original
    initial marking. They need not hold on the entire BDD encoding domain. *)
