@@ -1,0 +1,170 @@
+open Lib_mcc
+
+let () =
+  let open Property in
+  let check=ignore in
+  let net=Petri.{
+    places=[|{id="fuel";initial=Z.one};{id="out";initial=Z.zero}|];
+    transitions=[|Arcs.transition "grow" [0,Z.one] [1,Z.of_int 3]|];
+    metadata=[]} in
+  let initial=Petri.initial net in
+  let terminal=Petri.fire net.transitions.(0) initial in
+  let holds markings loop formula=Early_proofs.ltl_holds ~check net markings loop formula in
+  let has_output=Le(Constant Z.one,Tokens["out"]) in
+  assert(holds [|initial;terminal|] 1 (AX(AG has_output)));
+  assert(holds [|initial;terminal|] 1 (AU(Neg has_output,has_output)));
+  assert(not(holds [|initial;terminal|] 1 (AG(AF(Neg has_output)))));
+  assert(holds [|terminal|] 0 (AX Deadlock));
+  let answers=ref [] in
+  let queries=[{id="initial";formula=EF(Neg has_output)};
+               {id="needs_a_step";formula=Neg(EX(EF(Neg has_output)))};
+               {id="real_step";formula=Neg(EX(EF has_output))}] in
+  let observe,_=Early_proofs.observer ~check ~compile:(concrete_predicate net)
+    ~publish:(fun id answer _->answers:=(id,answer)::!answers)queries in
+  observe 0 initial [];
+  assert(!answers=["initial",true]);
+  observe 1 terminal ["grow"];
+  assert(!answers=["real_step",false;"initial",true]);
+  assert(Early_proofs.total_bound ~check net=Some(Z.of_int 3));
+  let metrics=Hashtbl.create 2 in
+  Early_proofs.state_space ~check ~deadline:(Unix.gettimeofday()+.5.) net Config.defaults
+    ~on_total:ignore (Hashtbl.replace metrics);
+  assert(Hashtbl.find metrics "max_token_per_marking"=Z.of_int 3);
+  assert(Early_proofs.group_targets ~live:false net (Some(EF(Fireable["grow";"binding"])))=
+    Some[["grow";"binding"]]);
+  let impossible=Le(Constant(Z.of_int 4),Tokens["fuel";"out"]) in
+  let feedback=Reachability_feedback.create net in
+  Reachability_feedback.forbid feedback impossible;
+  assert(Reachability_feedback.certified_bounds feedback=["fuel",Z.of_int 3;"out",Z.of_int 3])
+
+let () =
+  let path=Filename.temp_file "mcc-early-proofs" ".json" in
+  Sys.remove path;
+  Unix.mkdir path 0o700;
+  let name=Filename.concat path "partial-result.json" in
+  Fun.protect ~finally:(fun()->
+    Unix.putenv "MCC_RUN_DIR" "";
+    Progress.start_answers [];
+    if Sys.file_exists name then Sys.remove name;
+    Unix.rmdir path) (fun()->
+    Unix.putenv "MCC_RUN_DIR" path;
+    Progress.start_answers ["model_sha256",`String "original-model"];
+    (try
+      Progress.verdict("negative",`Bool false);
+      Progress.exact_metric "max_token_per_marking" (`String "3");
+      raise Early_proofs.Budget
+     with Early_proofs.Budget->());
+    let open Yojson.Safe.Util in
+    let record=Yojson.Safe.from_file name in
+    assert(member "model_sha256" record=`String "original-model");
+    let result=member "result" record in
+    assert(member "negative" (member "verdicts" result)=`Bool false);
+    assert(member "max_token_per_marking" result=`String "3"))
+
+let () =
+  let path=Filename.temp_file "mcc-early-ltl" ".xml" in
+  Fun.protect ~finally:(fun()->Sys.remove path) (fun()->
+    let xml={|
+<property-set>
+  <property><id>blocked</id><formula><all-paths><next><deadlock/></next></all-paths></formula></property>
+  <property><id>eventually_blocked</id><formula><all-paths><finally><deadlock/></finally></all-paths></formula></property>
+  <property><id>constant</id><formula><all-paths><globally><true/></globally></all-paths></formula></property>
+</property-set>
+|} in
+    Out_channel.with_open_text path (fun ch->output_string ch xml);
+    let net=Petri.{places=[||];transitions=[|Arcs.transition "loop" [] []|];metadata=[]} in
+    let answers=Hashtbl.create 3 in
+    Early_proofs.within ~check:ignore ~start:(Unix.gettimeofday()) Config.defaults (fun check deadline->
+      Early_proofs.ltl ~check ~deadline net Config.defaults path ~on_input:(fun count->assert(count=3))
+        (fun id answer witness->Hashtbl.replace answers id (answer,witness)));
+    assert(Hashtbl.find answers "blocked"=(false,Some(["loop"],0)));
+    assert(Hashtbl.find answers "eventually_blocked"=(false,Some(["loop"],0)));
+    assert(Hashtbl.find answers "constant"=(true,None)))
+
+let () =
+  let open Property in
+  let net=Petri.{
+    places=[|{id="ready";initial=Z.one};{id="done";initial=Z.zero}|];
+    transitions=[|Arcs.transition "advance" [0,Z.one] [1,Z.one]|];
+    metadata=[]} in
+  let ready=Fireable["advance"] and done_=Le(Constant Z.one,Tokens["done"]) in
+  let results=Hashtbl.create 5 in
+  let queries=[
+    {id="mixed_invariant";formula=AG(And[EX(EF ready);ready])};
+    {id="conjuncts";formula=And[EF ready;EF done_]};
+    {id="unresolved_universal";formula=AG(AF ready)};
+    {id="until_refuted";formula=AU(done_,False)};
+    {id="not_yet";formula=AX ready}] in
+  let observe,_=Early_proofs.observer ~check:ignore ~compile:(concrete_predicate net)
+    ~publish:(fun id answer _->Hashtbl.add results id answer)queries in
+  let m=Petri.initial net in
+  observe 0 m [];
+  assert(Hashtbl.find results "until_refuted"=false);
+  assert(not(Hashtbl.mem results "mixed_invariant"));
+  observe 1 (Petri.fire net.transitions.(0) m) ["advance"];
+  assert(Hashtbl.find results "mixed_invariant"=false);
+  assert(Hashtbl.find results "conjuncts"=true);
+  assert(not(Hashtbl.mem results "unresolved_universal"));
+  assert(not(Hashtbl.mem results "not_yet"));
+  let phase=Option.get(Early_proofs.initial_phase ~check:ignore net) in
+  assert(phase.entry="advance");
+  assert(phase.separator="ready");
+  assert(Array.length phase.after.transitions=0);
+  assert(Petri.initial phase.after=[|Z.zero;Z.one|]);
+  let replenishes=Petri.Arcs.transition "return" [1,Z.one] [0,Z.one] in
+  assert(Early_proofs.initial_phase ~check:ignore
+    {net with transitions=Array.append net.transitions [|replenishes|]}=None)
+
+let () =
+  let open Property in
+  let net=Petri.{
+    places=[|{id="visible";initial=Z.zero};{id="hidden";initial=Z.zero}|];
+    transitions=[|Arcs.transition "gated" [1,Z.one] [0,Z.one]|];
+    metadata=[]} in
+  let bounds=[|Some Z.one;None|] in
+  let label=Le(Constant Z.one,Tokens["visible"]) in
+  let labels,edges,count=Ltl.projection ~check:ignore ~bounds net [label] in
+  assert(count=2 && labels.(0)=[|false|] && labels.(1)=[|true|]);
+  assert(edges.(0)=[0;1] && edges.(1)=[1]);
+  let automaton guard accepting=`Assoc [
+     "start",`Int 0;"accepting",`List(List.map(fun n->`Int n)accepting);
+     "edges",`List[`List[`List[guard;`Int 0]]]] in
+  let ap=`List[`String "ap";`String "p0"] in
+  assert(Ltl.projection_accepts ~check:ignore labels edges
+    (automaton (`List[`String "not";ap]) [0]));
+  assert(not(Ltl.projection_accepts ~check:ignore labels edges (automaton ap [0])));
+  let accept_after_one=`Assoc[
+    "start",`Int 0;"accepting",`List[`Int 1];
+    "edges",`List[`List[`List[`List[`String "constant";`Bool true];`Int 1]];
+                   `List[`List[ap;`Int 1]]]] in
+  assert(Ltl.projection_accepts ~check:ignore labels edges accept_after_one)
+
+let () =
+  let path=Filename.temp_file "mcc-state-space-phase" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path) (fun()->
+    let pnml={|
+<pnml xmlns="http://www.pnml.org/version-2009/grammar/pnml">
+ <net id="phase" type="http://www.pnml.org/version-2009/grammar/ptnet">
+  <page id="p">
+   <place id="initial"><initialMarking><text>1</text></initialMarking></place>
+   <place id="running"/>
+   <transition id="enter"/><transition id="loop"/><transition id="other_loop"/>
+   <arc id="a0" source="initial" target="enter"/>
+   <arc id="a1" source="enter" target="running"/>
+   <arc id="a2" source="running" target="loop"/>
+   <arc id="a3" source="loop" target="running"/>
+   <arc id="a4" source="running" target="other_loop"/>
+   <arc id="a5" source="other_loop" target="running"/>
+  </page>
+ </net>
+</pnml>
+|} in
+    Out_channel.with_open_text path (fun ch->output_string ch pnml);
+    let config={Config.defaults with auto_strat=true;workers=1} in
+    let result=Solver.run_pt path config in
+    let open Yojson.Safe.Util in
+    assert(member "initial_phase" result |> member "entry_transition" = `String "enter");
+    assert(member "states" result=`String "2");
+    assert(member "transitions" result=`String "3");
+    assert(member "max_token_per_marking" result=`String "1");
+    assert(member "max_token_in_place" result=`String "1"))

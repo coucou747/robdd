@@ -15,6 +15,7 @@ val inputs : event -> arc list
 val outputs : event -> arc list
 val places : plan -> place array
 val events : plan -> event array
+val without_events : plan -> (string -> bool) -> plan
 val coordinates : plan -> int array
 val anchor_size : plan -> int
 val projection_states : plan -> int

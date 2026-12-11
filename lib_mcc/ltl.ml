@@ -1,8 +1,32 @@
 open Status
 
-let compile_each ~workers ~check ~before_read properties on_automaton =
+let compile_each ?(skip=[]) ?(timed=false) ~workers ~check ~before_read properties on_automaton =
  let input=Unix.open_process_args_in "python3"
-   [|"python3";"scripts/mcc_ltl.py";properties;"--stream";string_of_int workers|] in
+   (Array.of_list(["python3";"scripts/mcc_ltl.py";properties;"--stream";string_of_int workers] @ skip)) in
+ let read_line=
+   if not timed then fun ()->input_line input else
+   let fd=Unix.descr_of_in_channel input in
+   let chunk=Bytes.create 8192 and pos=ref 0 and available=ref 0 in
+   let rec read line =
+     check();
+     if !pos= !available then begin
+       let ready,_,_=Unix.select [fd] [] [] 0.05 in
+       if ready<>[] then begin
+         available:=Unix.read fd chunk 0 (Bytes.length chunk);
+         pos:=0;
+         if !available=0 then raise End_of_file
+       end;
+       read line
+     end else match Bytes.index_from_opt chunk !pos '\n' with
+     | Some stop when stop< !available->
+       Buffer.add_subbytes line chunk !pos (stop- !pos);
+       pos:=stop+1;Buffer.contents line
+     | _->
+       Buffer.add_subbytes line chunk !pos (!available- !pos);
+       pos:= !available;
+       if Buffer.length line>4*1024*1024 then raise Early_proofs.Budget;
+       read line in
+   fun ()->read (Buffer.create 8192) in
  let completed=ref false in
  Fun.protect ~finally:(fun()->
    if not !completed then begin
@@ -12,7 +36,7 @@ let compile_each ~workers ~check ~before_read properties on_automaton =
    let open Yojson.Safe.Util in
    let rec read converter =
      check();before_read();
-     let json=match input_line input with
+     let json=match read_line () with
        | line->Yojson.Safe.from_string line
        | exception End_of_file->fail Internal_error "LTL compiler interrupted" in
      match member "status" json,member "automaton" json with
@@ -42,6 +66,174 @@ let atom = function
  | `List[`String "fireable";`List ids] -> Property.Fireable(List.map Yojson.Safe.Util.to_string ids)
  | `List[`String "le";left;right] -> Property.Le(integer left,integer right)
  | _ -> fail Internal_error "invalid LTL atom"
+
+(* Erase guards and effects outside the atom support. Real steps still have
+   a projected edge, including steps that only change hidden places. Adding
+   stutter everywhere also covers terminal words of the original net. *)
+let projection ~check ~bounds (net:Petri.t) atoms =
+ let needed=Hashtbl.create 32 in
+ let place=Property.place_lookup net and transition=Property.transition_lookup net in
+ let add p=Hashtbl.replace needed p () in
+ let rec integer = function
+   | Property.Constant _->()
+   | Tokens ids->List.iter(fun id->add(place id))ids
+   | Sum xs | Product xs->List.iter integer xs
+   | Difference(x,y)->integer x;integer y in
+ List.iter(function
+   | Property.Deadlock->raise Early_proofs.Budget
+   | Fireable ids->List.iter(fun id->List.iter(fun (p,_)->add p)(transition id).Petri.pre)ids
+   | Le(a,b)->integer a;integer b
+   | _->())atoms;
+ let keep=Hashtbl.to_seq_keys needed |> List.of_seq |> List.sort Int.compare |> Array.of_list in
+ if Array.length keep>24 || (Array.length keep>=Array.length net.places && Array.length keep>8)
+ then raise Early_proofs.Budget;
+ let index=Array.make (Array.length net.places) (-1) in
+ Array.iteri(fun i p->index.(p)<-i)keep;
+ let arcs xs=List.filter_map(fun (p,w)->if index.(p)<0 then None else Some(index.(p),w))xs in
+ let moves=Hashtbl.create 64 in
+ Array.iter(fun (tr:Petri.transition)->
+   check();
+   let delta=arcs tr.delta in
+   if delta<>[] then Hashtbl.replace moves (arcs tr.pre,delta) ()
+ )net.transitions;
+ let moves=Hashtbl.to_seq_keys moves |> Array.of_seq in
+ let bounds=Array.map (Array.get bounds) keep in
+ let concrete=Property.concrete_predicate_with
+   ~tokens:(fun marking->List.fold_left(fun n id->Z.add n marking.(index.(place id)))Z.zero)
+   ~fireable:(fun ids->
+     let guards=List.map(fun id->arcs (transition id).Petri.pre)ids in
+     fun m->List.exists(List.for_all(fun (p,n)->Z.geq m.(p) n))guards) in
+ let initial=Array.map(fun p->net.places.(p).initial)keep in
+ let size=4096 in
+ let labels=Array.make size [||] and edges=Array.make size [] in
+ let pending=Queue.create() and visited=Hashtbl.create 64 in
+ let push m=match Hashtbl.find_opt visited m with
+   | Some i->i
+   | None->
+     let i=Hashtbl.length visited in
+     if i=size then raise Early_proofs.Budget;
+     Hashtbl.add visited m i;Queue.push (i,m) pending;i in
+ let predicates=Array.of_list(List.map concrete atoms) in
+ ignore(push initial);
+ let edge_count=ref 0 in
+ while not(Queue.is_empty pending) do
+   check();
+   let i,m=Queue.pop pending in
+   labels.(i)<-Array.map(fun holds->holds m)predicates;
+   let next=ref [i] in
+   Array.iter(fun (guard,delta)->
+     check();
+     if List.for_all(fun (p,n)->Z.geq m.(p) n)guard then begin
+       let marking=Array.copy m in
+       List.iter(fun (p,d)->marking.(p)<-Z.add marking.(p) d)delta;
+       if Array.for_all2(fun x upper->Option.fold ~none:true ~some:(Z.leq x)upper)marking bounds
+       then next:=push marking::!next
+     end
+   )moves;
+   let next=List.sort_uniq Int.compare !next in
+   edge_count:= !edge_count+List.length next;
+   if !edge_count>65536 then raise Early_proofs.Budget;
+   edges.(i)<-next
+ done;
+ labels,edges,Hashtbl.length visited
+
+let projection_accepts ~check labels edges automaton =
+ let open Yojson.Safe.Util in
+ let rec label = function
+   | `List[`String "constant";`Bool b]->fun _->b
+   | `List[`String "ap";`String atom]->
+     let i=int_of_string (String.sub atom 1 (String.length atom-1)) in
+     fun values->values.(i)
+   | `List[`String "not";arg]->let f=label arg in fun values->not(f values)
+   | `List[`String op;left;right] when op="and" || op="or"->
+     let l=label left and r=label right in
+     if op="and" then (fun v->l v && r v) else (fun v->l v || r v)
+   | _->fail Internal_error "invalid projected LTL label" in
+ let accepting=member "accepting" automaton |> to_list |> List.map to_int in
+ let aut=member "edges" automaton |> to_list |> List.map(fun targets->
+   to_list targets |> List.map(function
+     | `List[guard;`Int target]->label guard,target
+     | _->fail Internal_error "invalid projected LTL edge")) |> Array.of_list in
+ let size=32768 in
+ let successors=Array.make size [] and predecessors=Array.make size [] in
+ let accepting_product=Array.make size false in
+ let seen=Hashtbl.create 512 and pending=Queue.create() in
+ let push s q=match Hashtbl.find_opt seen (s,q) with
+   | Some i->i
+   | None->
+     let i=Hashtbl.length seen in
+     if i=size then raise Early_proofs.Budget;
+     Hashtbl.add seen (s,q)i;Queue.push(i,s,q)pending;
+     accepting_product.(i)<-List.mem q accepting;i in
+ ignore(push 0 (member "start" automaton |> to_int));
+ let edge_count=ref 0 in
+ while not(Queue.is_empty pending) do
+   check();
+   let i,s,q=Queue.pop pending in
+   let targets=List.fold_left(fun next (test,r)->
+     if test labels.(s) then List.fold_left(fun acc t->check();push t r::acc)next edges.(s)
+     else next)[] aut.(q) |> List.sort_uniq Int.compare in
+   edge_count:= !edge_count+List.length targets;
+   if !edge_count>262144 then raise Early_proofs.Budget;
+   successors.(i)<-targets;
+   List.iter(fun j->predecessors.(j)<-i::predecessors.(j))targets
+ done;
+ let order=ref [] and visited=Array.make size false in
+ let stack=Stack.create() in
+ let visit i=if not visited.(i) then begin
+   visited.(i)<-true;Stack.push(i,successors.(i))stack
+ end in
+ visit 0;
+ while not(Stack.is_empty stack) do
+   check();
+   match Stack.pop stack with
+   | i,[]->order:=i::!order
+   | i,j::rest->Stack.push(i,rest)stack;visit j
+ done;
+ Array.fill visited 0 size false;
+ let exception Accepting in
+ let todo=Stack.create() in
+ let push i=if not visited.(i) then (visited.(i)<-true;Stack.push i todo) in
+ try
+   List.iter(fun start->
+     if not visited.(start) then begin
+       let count=ref 0 and accepting=ref false in
+       push start;
+       while not(Stack.is_empty todo) do
+         check();
+         let i=Stack.pop todo in
+         incr count;accepting:= !accepting || accepting_product.(i);
+         List.iter push predecessors.(i)
+       done;
+       if !accepting && (!count>1 || List.mem start successors.(start)) then raise Accepting
+     end)!order;
+   false
+ with Accepting->true
+
+let prove_projections ~check ~deadline ~progress ~skip net config properties publish =
+ let open Yojson.Safe.Util in
+ let n=Array.length (Petri.initial net) in
+ let bounds=Array.make n None in
+ (try
+    let now=Unix.gettimeofday() in
+    let limit=now+.(deadline-.now)*.0.2 in
+    let check ()=check();if Unix.gettimeofday()>=limit then raise Early_proofs.Budget in
+    let reduction=Reduction.analyze ~check net config in
+    Array.iteri(fun p b->if b then bounds.(p)<-Some(Reduction.bounds reduction).(p))
+      (Reduction.certified reduction)
+  with Early_proofs.Budget->());
+ ignore(compile_each ~timed:true ~skip ~workers:1 ~check ~before_read:(fun()->())
+   properties (fun _ automaton->
+     let id=member "id" automaton |> to_string in
+     progress "properties" (Some("ltl_projection "^id));
+     let now=Unix.gettimeofday() in
+     let limit=now+.min 2. (max 0. (deadline-.now)) in
+     let check ()=check();if Unix.gettimeofday()>=limit then raise Early_proofs.Budget in
+     try
+       let atoms=member "atoms" automaton |> to_list |> List.map atom in
+       let labels,edges,states=projection ~check ~bounds net atoms in
+       if not(projection_accepts ~check labels edges automaton) then publish id states
+     with Early_proofs.Budget->()))
 
 (* Find a nonnegative integer ranking, with a bounded search. Every firing
    must strictly decrease it before we use the result. *)
@@ -94,7 +286,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    loop initial
 
  let solve ~check ~progress ~deadline ~reclaim ?profile ?population ?(memory_status=fun ()->[])
-     ?(on_the_fly=false) model reached properties =
+     ?(on_the_fly=false) ?(skip=[]) model reached properties =
   let open Yojson.Safe.Util in
   let guarded_pre=
    if (S.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
@@ -574,7 +766,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      result in
   let probes=ref [] in
   let workers=max 1 ((S.config model).Config.workers-1) in
-  let converter=compile_each ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
+  let converter=compile_each ~skip ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
     let query=match population with
       | None->query
       | Some quotient->

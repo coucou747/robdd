@@ -6,16 +6,29 @@ type t = {
   lower : Z.t array;
   upper : Z.t option array;
   dead : (string, unit) Hashtbl.t;
+  mutable total : Z.t option;
 }
 
 let create net =
   let count=Array.length net.Petri.places in
   {net;place=Property.place_lookup net;lower=Array.make count Z.zero;
-   upper=Array.make count None;dead=Hashtbl.create 16}
+   upper=Array.make count None;dead=Hashtbl.create 16;total=None}
 
 let require_bound lower upper =
   if Z.gt lower upper then
     Status.fail Internal_error "reachability certificate contradicts the initial marking"
+
+let cap_total facts cap =
+  let initial=Array.fold_left(fun n (p:Petri.place)->Z.add n p.initial)Z.zero facts.net.places in
+  require_bound initial cap;
+  facts.total<-Some(Option.fold ~none:cap ~some:(Z.min cap)facts.total)
+
+let total_bound facts = facts.total
+
+let sum_bounds facts =
+  match facts.total with
+  | None->[]
+  | Some total->[Array.init (Array.length facts.upper) Fun.id,total]
 
 (* A refuted reachability target is absent from every reachable marking. *)
 let forbid facts target =
@@ -32,6 +45,10 @@ let forbid facts target =
     | Neg(And formulas)->List.iter(fun formula->learn(Neg formula))formulas
     | Neg(Neg formula)->learn formula
     | Le(Constant n,Tokens [id])->upper id (Z.pred n)
+    | Le(Constant n,Tokens ids)
+      when List.length ids=Array.length facts.upper
+        && List.length (List.sort_uniq String.compare ids)=List.length ids->
+      cap_total facts (Z.pred n)
     | Neg(Le(Tokens [id],Constant n))->upper id n
     | Le(Tokens [id],Constant n)->lower id (Z.succ n)
     | Neg(Le(Constant n,Tokens [id]))->lower id n
@@ -76,7 +93,11 @@ let demands ~check ~transition facts target =
 
 let certified_bounds facts =
   Array.to_list(Array.mapi(fun p (place:Petri.place)->
-    Option.map(fun upper->place.id,upper)facts.upper.(p))facts.net.places)
+    let upper=match facts.upper.(p),facts.total with
+      | Some local,Some total->Some(Z.min local total)
+      | Some cap,None | None,Some cap->Some cap
+      | None,None->None in
+    Option.map(fun cap->place.id,cap)upper)facts.net.places)
   |> List.filter_map Fun.id
 
 let reduce ~check facts =

@@ -198,8 +198,81 @@ let prefix_verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_
     | _->None in
   List.filter_map(fun (p:Property.t)->Option.map(fun answer->p.id,answer)(prove 0 p.formula))properties
 
+let early_ctl ~start ~check ~progress config plan inputs =
+  let proved=Hashtbl.create 16 and dead=Hashtbl.create 16 in
+  let publish id answer =
+    Progress.verdict(id,`Bool answer);Hashtbl.replace proved id answer in
+  Early_proofs.within ~check ~start config (fun check deadline->
+    let events=Colored_slots.events plan in
+    let event_index=Colored_slots.index(Array.to_list(Array.map Colored_slots.event_id events)) in
+    let places=Colored_slots.index(Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+    let tokens marking=List.fold_left(fun n id->
+      Z.add n (Colored_slots.token_total plan marking (Hashtbl.find places id)))Z.zero in
+    let fireable ids=
+      let events=List.map(fun id->events.(Hashtbl.find event_index id))ids in
+      let exception Enabled in
+      fun marking->try
+        List.iter(fun event->Colored_slots.each_successor ~check plan event marking (fun _->raise Enabled))events;
+        false
+      with Enabled->true in
+    let compile=Property.concrete_predicate_with ~tokens ~fireable in
+    let observe,done_=Early_proofs.observer ~check ~compile inputs
+      ~publish:(fun id answer _->publish id answer) in
+    if not(done_()) then begin
+      progress "properties" (Some "concrete_colored_witnesses");
+      let now=Unix.gettimeofday() in
+      let sampling_deadline=now+.(deadline-.now)*.0.7 in
+      let sample_check ()=check();if Unix.gettimeofday()>=sampling_deadline then raise Early_proofs.Budget in
+      let random=Random.State.make [|38455;1270|] in
+      let rec walk depth m =
+        sample_check();
+        observe depth m [];
+        if done_() then raise Early_proofs.Finished;
+        if depth<400 then begin
+          let count=ref 0 and selected=ref None in
+          Colored_slots.each_marking_successor ~check:sample_check plan m (fun _ next->
+            incr count;
+            if Random.State.int random !count=0 then selected:=Some next);
+          Option.iter (walk(depth+1)) !selected
+        end in
+      (try for _=1 to 128 do walk 0 Colored_slots.initial done with Early_proofs.Budget->())
+    end;
+    if config.reduction="structural" then begin
+      let aggregate=Colored_invariants.aggregate plan in
+      let net=Petri.{
+        places=Array.map(fun (p:Petri_reduction.Net.place)->{id=p.id;initial=p.initial})aggregate.places;
+        transitions=aggregate.transitions;metadata=[]} in
+      let reduction=Reduction.analyze ~check net config in
+      let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
+      Array.iter(fun (tr:Petri.transition)->
+        check();
+        if List.exists(fun (i,n)->certified.(i) && Z.gt n bounds.(i))tr.pre then
+          Hashtbl.replace dead tr.id ()
+      )net.transitions;
+      let simplify=Property.simplify_reachable ~check net reduction in
+      List.iter(fun (p:Property.t)->
+        if not(Hashtbl.mem proved p.id) then
+          match Early_proofs.target p.formula with
+          | Some(goal,answer,_) when simplify goal=Property.False->publish p.id (not answer)
+          | _->())inputs
+    end);
+  let removed id=Hashtbl.mem dead id in
+  let open Property in
+  let rec rewrite = function
+    | Property.Fireable ids->
+      (match List.filter(fun id->not(removed id))ids with []->Property.False | ids->Property.Fireable ids)
+    | Neg f->Neg(rewrite f)
+    | And fs->And(List.map rewrite fs) | Or fs->Or(List.map rewrite fs)
+    | EX f->EX(rewrite f) | AX f->AX(rewrite f) | EF f->EF(rewrite f) | AF f->AF(rewrite f)
+    | EG f->EG(rewrite f) | AG f->AG(rewrite f)
+    | EU(a,b)->EU(rewrite a,rewrite b) | AU(a,b)->AU(rewrite a,rewrite b)
+    | (True | False | Deadlock | Le _) as atom->atom in
+  let pending=List.filter_map(fun (p:Property.t)->
+    if Hashtbl.mem proved p.id then None else Some {p with formula=rewrite p.formula})inputs in
+  let plan=if Hashtbl.length dead=0 then plan else Colored_slots.without_events plan removed in
+  plan,pending,proved,Hashtbl.length dead
+
 let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
-  let symmetry=symmetry config plan in
   let inputs=if config.Config.exam="StateSpace" then [] else
       match properties with
       | Some path->Property.load path
@@ -210,11 +283,18 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
       metadata=[]} in
   let validate=Property.validator identifiers in
   List.iter(fun (p:Property.t)->validate p.formula)inputs;
+  let progress=Progress.create ~started:start () in
+  let original=inputs in
+  let plan,inputs,early_answers,removed =
+    if config.auto_strat && List.mem config.exam ["CTLCardinality";"CTLFireability"] then
+      early_ctl ~start ~check ~progress config plan inputs
+    else plan,inputs,Hashtbl.create 0,0 in
+  let symmetry=symmetry config plan in
   let witnesses=cardinality_witnesses config inputs in
   let choice=choice ~witnesses:(Option.is_some witnesses) config plan in
   Progress.write "auto-strategy-history.json" (`List[choice]);
-  let progress=Progress.create ~started:start () in
-  let details=["auto_strategy",choice;"proof",certificate plan] in
+  let details=["auto_strategy",choice;"proof",certificate plan;
+    "early_dead_transitions",`Int removed] in
   let proved=match witnesses with
     | None->[]
     | Some queries->
@@ -261,6 +341,8 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
           let on_marking _ marking=observe "bfs" !current_round marking in
           Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover ~on_marking plan in
       traversal,evaluate
+    | None when inputs=[] && original<>[]->
+      Colored_slots.{stored=0;deadlocks=0;rounds=0;complete=false},(fun()->[])
     | None when inputs=[]->
       Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover
         ~on_marking:(fun _ _->false) plan,(fun ()->[])
@@ -286,7 +368,11 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
   let solved=Unix.gettimeofday() in
   let measurements=("stored_markings",`Int traversal.stored)::witness_details() in
   progress ~details:(details @ measurements) "properties" None;
-  let verdicts=evaluate() in
+  let computed=evaluate() in
+  let verdicts=List.map(fun (p:Property.t)->
+    match Hashtbl.find_opt early_answers p.id with
+    | Some answer->p.id,`Bool answer
+    | None->p.id,List.assoc p.id computed)original in
   check();
   let count n=`String(string_of_int n) in
   let states=if traversal.complete then count traversal.stored else `Null in

@@ -139,7 +139,7 @@ def accepting_cycle(graph,automaton,values):
         if any(q in accepting for _,q in component) and (len(component)>1 or v in edges[v]):return True
     return False
 
-def compile_properties(properties, emit=None, workers=1):
+def compile_properties(properties, emit=None, workers=1, skip=()):
     command=os.environ.get('MCC_SPOT','ltl2tgba');lock=json.loads(pathlib.Path('data_mcc/converters.json').read_text())['spot']
     try: version=subprocess.check_output([command,'--version'],text=True).splitlines()[0]
     except (OSError,subprocess.CalledProcessError):raise Unsupported('Spot '+VERSION+' is unavailable')
@@ -151,12 +151,13 @@ def compile_properties(properties, emit=None, workers=1):
         library=resolved.resolve().parent.parent/'lib'/name
         if not library.exists() or hashlib.sha256(library.read_bytes()).hexdigest()!=expected:raise Unsupported('Spot shared-library digest mismatch: '+name)
     converter=dict(version=version,binary_sha256=digest)
-    automata=[];ids=set();queries=[]
+    automata=[];ids=set();queries=[];skip=set(skip)
     for p in ET.parse(properties).getroot():
         id=next(x.text.strip() for x in p if tag(x)=='id');node=next(x for x in p if tag(x)=='formula')[0]
         if id in ids:raise ValueError('duplicate property '+id)
         ids.add(id)
-        queries.append((id,node))
+        if id not in skip:
+            queries.append((id,node))
     if emit is not None:
         emit(dict(converter=converter))
     workers=max(1,min(workers,len(queries)))
@@ -235,7 +236,7 @@ def compile_properties(properties, emit=None, workers=1):
     return dict(status='SOLVED',automata=[value for _,value in sorted(automata)],converter=converter)
 
 if __name__=='__main__':
-    stream='--stream' in sys.argv[2:]
+    stream=sys.argv[2:3]==['--stream']
     def emit(message):
         print(json.dumps(message),flush=True)
     if stream:
@@ -244,7 +245,8 @@ if __name__=='__main__':
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM,terminate)
     try: emit(compile_properties(sys.argv[1],emit if stream else None,
-                                 int(sys.argv[3]) if stream and len(sys.argv)>3 else 1))
+                                 int(sys.argv[3]) if stream and len(sys.argv)>3 else 1,
+                                 sys.argv[4:] if stream else ()))
     except Unsupported as e:print(json.dumps(dict(status='UNSUPPORTED',message=str(e))));sys.exit(2)
     except Exception as e:print(json.dumps(dict(status='INVALID_INPUT',message=str(e))));sys.exit(2)
     except KeyboardInterrupt:sys.exit(130)

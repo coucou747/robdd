@@ -20,7 +20,9 @@ let rec integer n = match Xml.tag n with
  | "integer-product"->Product(List.map integer (children n))
  | "integer-difference"->let a,b=binary n in Difference(integer a,integer b)
  | name->fail Unsupported ("integer expression "^name)
-let rec parse_formula n = match Xml.tag n with
+let rec parse_formula_with ~linear n =
+ let parse_formula=parse_formula_with ~linear in
+ match Xml.tag n with
  | "true"->True | "false"->False | "deadlock"->Deadlock
  | "is-fireable"->Fireable(List.map(fun x->if Xml.tag x<>"transition" then fail Unsupported "fireability operand";Xml.text x)(children n))
  | "integer-le"->let a,b=binary n in Le(integer a,integer b)
@@ -31,6 +33,13 @@ let rec parse_formula n = match Xml.tag n with
  | "exclusive-disjunction"->let a,b=binary n in let a=parse_formula a and b=parse_formula b in Or[And[a;Neg b];And[Neg a;b]]
  | "implication"->let a,b=binary n in Or[Neg(parse_formula a);parse_formula b]
  | "equivalence"->let a,b=binary n in let a=parse_formula a and b=parse_formula b in Or[And[a;b];And[Neg a;Neg b]]
+ | "next" when linear->AX(parse_formula(unary n))
+ | "finally" when linear->AF(parse_formula(unary n))
+ | "globally" when linear->AG(parse_formula(unary n))
+ | "until" when linear->
+   AU(parse_formula(unary(Xml.one "before" n)),parse_formula(unary(Xml.one "reach" n)))
+ | "all-paths" when linear->parse_formula(unary n)
+ | "exists-path" when linear->fail Unsupported "existential LTL"
  | "exists-path" | "all-paths" as quantifier ->
    let path=unary n and exists=quantifier="exists-path" in
    let apply_unary ctor=ctor(parse_formula(unary path)) in
@@ -41,7 +50,8 @@ let rec parse_formula n = match Xml.tag n with
    | "until",e->let a=Xml.one "before" path |> unary |> parse_formula and b=Xml.one "reach" path |> unary |> parse_formula in if e then EU(a,b) else AU(a,b)
    | name,_->fail Unsupported ("path operator "^name))
  | name->fail Unsupported ("formula "^name)
-let load path =
+let parse_formula=parse_formula_with ~linear:false
+let load_with parse_formula path =
  let root=Xml.load path in
  if Xml.tag root<>"property-set" then fail Invalid_input "expected property-set";
  let ids=Hashtbl.create 32 in
@@ -50,6 +60,8 @@ let load path =
    let id=Xml.text(Xml.one "id" node) in
    if Hashtbl.mem ids id then fail Invalid_input ("duplicate property "^id);
    Hashtbl.add ids id (); {id;formula=parse_formula(unary(Xml.one "formula" node))}) (children root)
+let load=load_with parse_formula
+let load_ltl=load_with (parse_formula_with ~linear:true)
 let rec eval_integer_with tokens = function
  | Constant n->n | Tokens ids->tokens ids
  | Sum xs->List.fold_left(fun acc x->Z.add acc (eval_integer_with tokens x)) Z.zero xs
@@ -101,18 +113,15 @@ let transition_lookup net =
  fun id->match Hashtbl.find_opt (Lazy.force index) id with
  | Some tr->tr | None->fail Invalid_input ("unknown transition "^id)
 
-let concrete_predicate net =
- let place=place_lookup net and transition=transition_lookup net in
+let concrete_predicate_with ~tokens ~fireable =
  let rec compile = function
   | True->fun _->true
   | False->fun _->false
-  | Fireable ids->
-    let transitions=List.map transition ids in
-    fun marking->List.exists(fun tr->Petri.enabled tr marking)transitions
+  | Fireable ids->fireable ids
   | Le(left,right)->
     fun marking->
-      let tokens=List.fold_left(fun total id->Z.add total marking.(place id))Z.zero in
-      Z.leq(eval_integer_with tokens left)(eval_integer_with tokens right)
+      let eval=eval_integer_with (tokens marking) in
+      Z.leq(eval left)(eval right)
   | Neg formula->let holds=compile formula in fun marking->not(holds marking)
   | And formulas->
     let predicates=List.map compile formulas in
@@ -120,8 +129,16 @@ let concrete_predicate net =
   | Or formulas->
     let predicates=List.map compile formulas in
     fun marking->List.exists(fun holds->holds marking)predicates
-  | _->invalid_arg "Property.concrete_predicate: expected a marking predicate" in
+  | _->invalid_arg "expected a marking predicate" in
  compile
+
+let concrete_predicate net =
+ let place=place_lookup net and transition=transition_lookup net in
+ let tokens marking=List.fold_left(fun total id->Z.add total marking.(place id))Z.zero in
+ let fireable ids=
+   let transitions=List.map transition ids in
+   fun marking->List.exists(fun tr->Petri.enabled tr marking)transitions in
+ concrete_predicate_with ~tokens ~fireable
 
 let stable_marking_groups ~check net = function
  | None when Array.length net.Petri.places<=32 ->
@@ -166,10 +183,11 @@ let linear ~check lookup left right =
 
 (* These inequalities hold at every marking reachable from the original
    initial marking. They need not hold on the entire BDD encoding domain. *)
-let simplify_reachable ~check net reduction =
+let simplify_reachable ?(additional_sums=[]) ~check net reduction =
  let lookup=place_lookup net in
  let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
- let sums=Reduction.reachable_sums reduction in
+ let sums=additional_sums @ Reduction.reachable_sums reduction in
+ let transition=transition_lookup net in
  let upper terms =
    let weights=Hashtbl.create (List.length terms) in
    let total=List.fold_left(fun total (i,weight)->
@@ -193,6 +211,10 @@ let simplify_reachable ~check net reduction =
         else if Z.gt offset (upper (List.map(fun (place,w)->place,Z.neg w)terms)) then False
         else formula
       | _->formula)
+   | Fireable ids as formula->
+     if List.for_all(fun id->List.exists(fun (place,need)->
+       certified.(place) && Z.gt need bounds.(place))(transition id).Petri.pre)ids
+     then False else formula
    | Neg x->(match simplify x with True->False | False->True | Neg y->y | y->Neg y)
    | And xs->combine True False (fun xs->And xs) xs
    | Or xs->combine False True (fun xs->Or xs) xs

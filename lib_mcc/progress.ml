@@ -44,7 +44,15 @@ let verdict (id,value) =
     | Some _->Status.fail Internal_error ("conflicting completed verdicts for "^id)
     | None->a.verdicts<-(id,value)::a.verdicts;true)
 
+let metric_transform=ref (fun _ value->value)
+
+let with_metric_transform transform run =
+  let previous= !metric_transform in
+  metric_transform:=(fun key value->previous key (transform key value));
+  Fun.protect ~finally:(fun()->metric_transform:=previous) run
+
 let exact_metric key value =
+  let value= !metric_transform key value in
   if value<>`Null then update_answers(fun a->
     match List.assoc_opt key a.metrics with
     | Some previous when previous=value->false

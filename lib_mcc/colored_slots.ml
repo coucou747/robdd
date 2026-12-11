@@ -25,6 +25,9 @@ let inputs event = event.inputs
 let outputs event = event.outputs
 let places plan = plan.places
 let events plan = plan.events
+let without_events plan dead =
+  let events=Array.to_list plan.events |> List.filter(fun event->not(dead event.id)) |> Array.of_list in
+  {plan with events}
 let coordinates plan = plan.coordinates
 let anchor_size plan = plan.sizes.(plan.anchor)
 let projection_states plan = plan.projection_states

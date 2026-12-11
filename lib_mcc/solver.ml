@@ -719,15 +719,18 @@ let initial_reachability_witnesses ~check ~timeout ~on_result net witness formul
  with Probe_finished->()
 
 let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
-    ?variable_fallback ?(start=Unix.gettimeofday()) path config =
+    ?variable_fallback ?net_override ?(start=Unix.gettimeofday()) path config =
  Config.validate config;
  let progress=Progress.create ~started:start () in
  progress "parse" parse_step;
  let check()=if Unix.gettimeofday()-.start > config.Config.timeout then fail Timeout "solver wall time exceeded" in
- let net=Pnml.parse path in check();
+ let net=match net_override with Some net->net | None->Pnml.parse path in
+ check();
  let parsed=Unix.gettimeofday() in
- let solve solved_net certified_bounds properties prefiltered_ids =
- let paired_model=if solved_net==net then paired_colored_model path else None in
+ let early_enabled=config.auto_strat && config.bounds="certified" && not config.diagnostics in
+ let early_ltl=ref [] in
+ let solve ?sum_cap solved_net certified_bounds properties prefiltered_ids =
+ let paired_model=if solved_net==net && net_override=None then paired_colored_model path else None in
  let net=solved_net in
  let short_quasi_liveness=
    config.auto_strat && config.exam="QuasiLiveness" && config.bounds="certified"
@@ -1660,7 +1663,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        when not config.diagnostics &&
          Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction) ->
        let strategies=ref [] in
-       let simplify=if config.bounds="certified" then Property.simplify_reachable ~check net reduction
+       let additional_sums=match sum_cap,population with
+         | Some total,None->[Array.init (Array.length net.places) Fun.id,total]
+         | _->[] in
+       let simplify=if config.bounds="certified" then
+         Property.simplify_reachable ~additional_sums ~check net reduction
          else Fun.id in
        let bounded_forward_witness ~check target =
          let exception Probe_budget in
@@ -1896,8 +1903,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let verdicts,diagnostics=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile ?population
        ~deadline:(start+.config.timeout) ~reclaim
        ~memory_status:(fun ()-> !memory_status)
-       ~on_the_fly:ltl_on_the_fly model reached path in
-     ltl_diagnostics:=diagnostics;verdicts
+       ~on_the_fly:ltl_on_the_fly ~skip:(List.map fst !early_ltl) model reached path in
+     ltl_diagnostics:=diagnostics;List.rev_append !early_ltl verdicts
    | "UpperBounds" ->
      let queries=Lazy.force bound_queries in
      let unresolved=List.filter(fun (id,_)->not(List.mem_assoc id bound_witnesses))queries in
@@ -1940,15 +1947,21 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        metric_max bits (S.bounds model).(i))place_bits
        |> Array.fold_left Z.max Z.zero |> metric_done "max_token_in_place" in
      progress "count_exact" (Some "transitions");
-     let transition_count=Array.fold_left(fun total (tr:Petri.transition)->
+     let guards=Hashtbl.create 128 in
+     Array.iter(fun (tr:Petri.transition)->
+       check();
+       let count=Option.value ~default:0 (Hashtbl.find_opt guards tr.pre) in
+       Hashtbl.replace guards tr.pre (count+1)
+     )net.transitions;
+     let transition_count=Hashtbl.fold(fun guard multiplicity total->
        check();
        let enabled=List.map(fun (place,needed)->
-         B.not'(S.bits_le place_bits.(place) (Z.pred needed)))tr.pre in
+         B.not'(S.bits_le place_bits.(place) (Z.pred needed)))guard in
        let markings=B.(reached &&& S.all enabled) in
        let count=match weighted_count with
          | None->Z.of_string(B.count_exact (S.vars model) markings)
          | Some count->count markings in
-       Z.add total count)Z.zero net.transitions |> metric_done "transitions" in
+       Z.add total (Z.mul count (Z.of_int multiplicity)))guards Z.zero |> metric_done "transitions" in
      progress "count_exact" (Some "max_token_per_marking");
      let places=Array.to_list(Array.map(fun (place:Petri.place)->place.id)net.places) in
      let max_per_marking=match P.upper_bounds ~check model reached ["max_token_per_marking",places] with
@@ -2195,6 +2208,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let witness=match config.exam with
    | "ReachabilityFireability"->Some Property.fireability_witness
    | "ReachabilityCardinality"->Some Property.cardinality_witness
+   | ("CTLCardinality"|"CTLFireability") when early_enabled->
+     Some(fun f->Option.map(fun (goal,answer,_)->goal,answer)(Early_proofs.target f))
    | _->None in
  match properties,witness with
  | Some path,Some witness when generic_formula=None && config.bounds="certified"
@@ -2207,39 +2222,51 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let publish id answer proof =
      Progress.verdict(id,`Bool answer);
      Hashtbl.add answers id (answer,proof) in
-   initial_reachability_witnesses ~check ~timeout:(min 1. (config.timeout*.0.02))
-     ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
+   let is_ctl=List.mem config.exam ["CTLCardinality";"CTLFireability"] in
+   if not is_ctl then
+     initial_reachability_witnesses ~check
+       ~timeout:(min 1. (max 0. (start+.config.timeout-.Unix.gettimeofday())*.0.02))
+       ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
    let pending ()=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
    let facts=Reachability_feedback.create net in
-   if config.reduction="structural" then begin
-     let candidates=List.filter_map(fun (p:Property.t)->
-       Option.map(fun (target,answer)->p,target,answer)(witness p.formula))(pending ()) in
-     if candidates<>[] then begin
+   let probe ~check:check_probe ~deadline =
+     if early_enabled && config.reduction="structural" then
+       Option.iter (Reachability_feedback.cap_total facts) (Early_proofs.total_bound ~check:check_probe net);
+     if pending ()<>[] && config.reduction="structural" then begin
        progress "properties" (Some "certified_reachability_bounds");
-       let exception Probe_finished in
-       let budget=Planner_budget.{started=Unix.gettimeofday();seconds=min 2. (config.timeout*.0.05)} in
-       let deadline=budget.started+.budget.seconds in
-       let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_finished in
+       let sample_reserve=if early_enabled then 0.4 else 0. in
+       let now=Unix.gettimeofday() in
+       let deadline=now+.(deadline-.now)*.(1.-.sample_reserve) in
+       let check_probe ()=check_probe();if Unix.gettimeofday()>=deadline then raise Early_proofs.Budget in
+       let budget=Planner_budget.{started=now;seconds=deadline-.now} in
        try
-         let reduction=Reduction.analyze ~check:check_probe net config in
-         let simplify=Property.simplify_reachable ~check:check_probe net reduction in
+         let reduction=Reduction.analyze ~check:check_probe
+           ~certified_bounds:(Reachability_feedback.certified_bounds facts) net config in
+         let simplify=Property.simplify_reachable ~check:check_probe
+           ~additional_sums:(Reachability_feedback.sum_bounds facts) net reduction in
          let transition=Property.transition_lookup net in
          let proved (p:Property.t) target witness_answer answer =
            if answer<>witness_answer then Reachability_feedback.forbid facts target;
            publish p.id answer `Certified_bounds in
-         let tasks=List.filter_map(fun ((p:Property.t),target,witness_answer)->
+         let tasks=List.filter_map(fun (p:Property.t)->
            check_probe();
+           let candidate=witness p.formula in
            match simplify p.formula with
-           | Property.True->proved p target witness_answer true;None
-           | Property.False->proved p target witness_answer false;None
-           | _->Option.map(fun demands->p,target,witness_answer,demands)
-               (Reachability_feedback.demands ~check:check_probe ~transition facts target))candidates in
+           | (Property.True | Property.False) as value->
+             let answer=value=Property.True in
+             (match candidate with
+              | Some(target,witness_answer)->proved p target witness_answer answer
+              | None->publish p.id answer `Certified_bounds);
+             None
+           | _->Option.bind candidate (fun (target,witness_answer)->
+             Option.map(fun demands->p,target,witness_answer,demands)
+               (Reachability_feedback.demands ~check:check_probe ~transition facts target)))(pending ()) in
          if tasks<>[] && config.encoding<>"nupn" then begin
            let initial=Petri.initial net in
            let initialize=Explicit.create_coverability_search ~check:check_probe ~budget net
              ~disabled:(Reduction.disabled_transitions reduction) ~initial
              ~certified:(Reduction.certified reduction) ~bounds:(Reduction.bounds reduction)
-             (Reduction.reachable_sums reduction) in
+             (Reachability_feedback.sum_bounds facts @ Reduction.reachable_sums reduction) in
            let cover=initialize ~cache_terms:16_384 in
            let concrete=Property.concrete_predicate net in
            let rec visit left = function
@@ -2260,15 +2287,32 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
                      if not(concrete target marking) then
                        fail Internal_error "coverability witness does not satisfy its property";
                      let firings=List.map(fun event->net.transitions.(event).id)path in
-                     publish p.Property.id witness_answer (`Coverability firings) in
+                     let needs_step=match Early_proofs.target p.Property.formula with
+                       | Some(_,_,step)->step | None->false in
+                     if not needs_step || path<>[] then
+                       publish p.Property.id witness_answer (`Coverability firings) in
                try_demands true demands;
                visit (left-1) rest in
            visit (List.length tasks) tasks
          end
-       with Probe_finished | Planner_budget.Exhausted->()
-     end
-   end;
-   if Hashtbl.length answers=0 then solve net [] properties None else
+       with Early_proofs.Budget | Planner_budget.Exhausted->()
+     end;
+     if early_enabled && (is_ctl || config.reduction="structural") then begin
+       let observe,done_=Early_proofs.observer ~check:check_probe
+          ~compile:(Property.concrete_predicate net) (pending ())
+          ~publish:(fun id answer path->publish id answer (`Walk(List.rev path))) in
+       if not(done_()) then begin
+         progress "properties" (Some "concrete_property_witnesses");
+         Early_proofs.walks ~check:check_probe net
+           ~observe:(fun depth marking path->observe depth marking path;
+             if done_() then raise Early_proofs.Finished)
+           ~deadlock:(fun _->()) ~lasso:(fun _ _ _->())
+       end
+     end in
+   Early_proofs.within ~check ~start config (fun check deadline->probe ~check ~deadline);
+   let sum_cap=Reachability_feedback.total_bound facts in
+   if Hashtbl.length answers=0 then
+     solve ?sum_cap net (Reachability_feedback.certified_bounds facts) properties None else
    let remaining=pending () in
    let reduced_net,remaining,reduction_details=
      match remaining,config.encoding with
@@ -2291,7 +2335,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->None)input in
    let coverability=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
-     | Some(answer,`Coverability firings)->
+     | Some(answer,(`Coverability firings | `Walk firings))->
        Some(`Assoc["id",`String p.id;"verdict",`Bool answer;
          "transitions",`List(List.map(fun id->`String id)firings)])
      | _->None)input in
@@ -2310,7 +2354,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->
        let ids=List.map(fun (p:Property.t)->p.id)remaining in
        let bounds=Reachability_feedback.certified_bounds facts in
-       let result=with_request_properties remaining(fun path->solve reduced_net bounds (Some path) (Some ids)) in
+       let result=with_request_properties remaining(fun path->solve ?sum_cap reduced_net bounds (Some path) (Some ids)) in
        let open Yojson.Safe.Util in
        List.remove_assoc "verdicts" (to_assoc result), member "verdicts" result |> to_assoc in
    let verdicts=List.filter_map(fun (p:Property.t)->
@@ -2329,6 +2373,102 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let certified=if certified=[] then [] else ["certified_verdicts",`Assoc certified] in
    let coverability=if coverability=[] then [] else ["coverability_witnesses",`List coverability] in
    `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses] @ certified @ coverability @ reduction_details @ fields)
+ | _ when early_enabled && List.mem config.exam ["LTLCardinality";"LTLFireability"] ->
+   let path=match properties with Some path->path | None->fail Invalid_input "--properties is required" in
+   let expected=ref None and evidence=ref [] in
+   let publish id answer details =
+     let verdict=id,`Bool answer in
+     Progress.verdict verdict;
+     early_ltl:=verdict::!early_ltl;
+     evidence:=`Assoc(("id",`String id)::details)::!evidence in
+   progress "properties" (Some "concrete_ltl_lassos");
+   (try Early_proofs.within ~check ~start config (fun check deadline->
+     let now=Unix.gettimeofday() in
+     let witness_deadline=now+.(deadline-.now)*.0.8 in
+     let check_witness ()=check();if Unix.gettimeofday()>=witness_deadline then raise Early_proofs.Budget in
+     (try Early_proofs.ltl ~check:check_witness ~deadline:witness_deadline net config path
+        ~on_input:(fun count->expected:=Some count)
+        (fun id answer witness->
+          let details=match witness with
+            | None->["kind",`String "certified_ltl_predicate"]
+            | Some(path,loop)->["kind",`String "concrete_lasso";
+                "transitions",`List(List.map(fun id->`String id)path);"loop",`Int loop] in
+          publish id answer details)
+      with Early_proofs.Budget | Early_proofs.Finished | Planner_budget.Exhausted->());
+     if !expected<>Some(List.length !early_ltl) then
+       Ltl.prove_projections ~check ~deadline ~progress:(fun phase step->progress phase step)
+         ~skip:(List.map fst !early_ltl) net config path
+         (fun id states->publish id true ["kind",`String "ltl_projection";"states",`Int states]))
+    with Error(Unsupported,_)->());
+   if !evidence<>[] then Progress.write "early-ltl-witnesses.json" (`List(List.rev !evidence));
+   if !expected=Some(List.length !early_ltl) then
+     `Assoc["implementation",`String "early_ltl_proofs";
+       "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;"variables",`Int 0;
+       "reachability_complete",`Bool false;"verdicts",`Assoc(List.rev !early_ltl)]
+   else solve net [] properties None
+ | _ when early_enabled && List.mem config.exam ["Liveness";"QuasiLiveness"] ->
+   let result=ref None in
+   progress "properties" (Some "concrete_liveness_witnesses");
+   Early_proofs.within ~check ~start config (fun check deadline->
+     Early_proofs.global_exam ~check ~deadline net config generic_formula
+       (fun answer kind evidence->
+         let verdict=config.exam,`Bool answer in
+         Progress.verdict verdict;
+         result:=Some(`Assoc["implementation",`String kind;
+           "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;"variables",`Int 0;
+           "reachability_complete",`Bool false;"verdicts",`Assoc[verdict];
+           "proof",`Assoc(("kind",`String kind)::evidence)])));
+   (match !result with Some result->result | None->solve net [] properties None)
+ | _ when early_enabled && config.exam="StateSpace"->
+   let metrics=Hashtbl.create 2 and bounds=ref [] in
+   progress "properties" (Some "certified_state_space_maxima");
+   Early_proofs.within ~check ~start config (fun check deadline->
+     Early_proofs.state_space ~check ~deadline net config
+       ~on_total:(fun total->
+         bounds:=Array.to_list(Array.map(fun (p:Petri.place)->p.id,total)net.places))
+       (fun key value->
+         let value=`String(Z.to_string value) in
+         Progress.exact_metric key value;Hashtbl.replace metrics key value));
+   let phase=ref None in
+   if net_override=None && config.requests_ast && config.reduction="structural" then
+     Early_proofs.within ~check ~start config (fun check _->
+       phase:=Early_proofs.initial_phase ~check net);
+   let from_after=match !phase with
+     | None->None
+     | Some phase->
+       let initial=Petri.initial net in
+       let max_place=Array.fold_left Z.max Z.zero initial
+       and total=Array.fold_left Z.add Z.zero initial in
+       let transform key = function
+         | `String n as value->
+           let exactly f=`String(Z.to_string(f(Z.of_string n))) in
+           (match key with
+            | "states" | "transitions"->exactly Z.succ
+            | "max_token_in_place"->exactly (Z.max max_place)
+            | "max_token_per_marking"->exactly (Z.max total)
+            | _->value)
+         | value->value in
+       let proof=["entry_transition",`String phase.entry;"separator",`String phase.separator] in
+       progress ~details:proof "prepare" (Some "state_space_initial_phase");
+       Progress.write "state-space-phase.json" (`Assoc proof);
+       try
+         let result=Progress.with_metric_transform transform (fun()->
+           run_pt_with_fallback ~start ~net_override:phase.after path config) in
+         (match result with
+          | `Assoc fields->
+            let fields=List.map(fun (key,value)->key,transform key value)fields in
+            Some(`Assoc(("initial_phase",`Assoc proof)::fields))
+          | _->None)
+       with Error((Unsupported | Variable_limit),_) | Adaptive_error((Unsupported | Variable_limit),_,_)->None in
+   let result=match from_after with Some result->result | None->solve net !bounds properties None in
+   (match result with
+    | `Assoc fields->
+      `Assoc(Hashtbl.fold(fun key value fields->
+        match List.assoc_opt key fields with
+        | None | Some `Null->(key,value)::List.remove_assoc key fields
+        | Some exact when exact=value->fields
+        | Some _->fail Internal_error ("conflicting exact measures for "^key))metrics fields)
+    | result->result)
  | _->solve net [] properties None
 
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =
