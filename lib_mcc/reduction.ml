@@ -309,6 +309,32 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config
    excluded ~check ~timeout:(min 4. (config.timeout*.0.05)) original goals
    |> List.iter(fun (place,cap)->certify_bound ~invariant:true place cap;incr certificates)
  end;
+ (* The CTL solver needs a certified domain before it can work backwards
+    from individual properties. Try to close a small gap in the bounds. *)
+ if config.bounds="certified" && not config.diagnostics &&
+    List.mem config.exam ["CTLFireability";"CTLCardinality"] then begin
+   let missing=Array.map not known in
+   let targets=Array.to_list(Array.mapi(fun place needed->
+     if needed then Some place else None)missing) |> List.filter_map Fun.id in
+   let count=List.length targets in
+   if count>0 && count<=32 then begin
+     let exception Targeted_budget in
+     let deadline=Unix.gettimeofday()+.min 5. (config.timeout*.0.05) in
+     let check_targeted () =
+       check();
+       if Unix.gettimeofday()>=deadline then raise Targeted_budget in
+     let on_group places cap =
+       Array.iter(fun place->
+         if missing.(place) && (not known.(place) || Z.lt cap bounds.(place)) then begin
+           certify_bound ~invariant:true place cap;
+           if Z.equal cap Z.zero then constants.(place)<-Some Z.zero;
+           incr certificates
+         end)places in
+     (try ignore(targeted_place_bounds ~workers:config.workers
+        ~check:check_targeted ~deadline ~on_group net targets)
+      with Targeted_budget->())
+   end
+ end;
  let repeated_firing_floor=
    if config.bounds<>"certified" || config.seed_repeated_bounds<>Some true then Array.make n false else begin
      let previous=Array.copy bounds in
