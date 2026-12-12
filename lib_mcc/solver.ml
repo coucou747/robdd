@@ -105,14 +105,14 @@ let transfer_stable_marking ~check (net:Petri.t) =
    Some(Option.is_some stable,`Assoc(("kind",`String "stable_marking_unit_transfers")::proof))
  with Other_effect->None
 
-let transfer_stable_marking_result ~start ~parsed
+let stable_marking_proof_result ~start ~parsed
     ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
-    (answer,proof) =
- progress ~details:["proof",proof] "properties" (Some "stable_marking_unit_transfers");
+    (implementation,answer,proof) =
+ progress ~details:["proof",proof] "properties" (Some implementation);
  let verdict="StableMarking",`Bool answer in
  Progress.verdict verdict;
  let finished=Unix.gettimeofday() in
- `Assoc["implementation",`String "stable_marking_unit_transfers";"states",`Null;
+ `Assoc["implementation",`String implementation;"states",`Null;
    "deadlocks",`Null;"nodes",`Null;"variables",`Int 0;
    "verdicts",`Assoc[verdict];
    "reachability_complete",`Bool false;"proof",proof;
@@ -759,10 +759,25 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    progress ~details:["proof",proof] "properties" (Some "always_enabled_transition");
    deadlock_result ~implementation:"always_enabled_transition" ~details:[] proof `Null false
  | None->
- let transfer_stability=if config.exam="StableMarking" && generic_formula=None
+ let stable_marking_proof=if config.exam="StableMarking" && generic_formula=None
       && config.bounds="certified" && not config.diagnostics then begin
-   progress "prepare" (Some "stable_marking_unit_transfers");
-   transfer_stable_marking ~check net
+   let transfers="stable_marking_unit_transfers" in
+   progress "prepare" (Some transfers);
+   match transfer_stable_marking ~check net with
+   | Some(answer,proof)->Some(transfers,answer,proof)
+   | None when config.auto_strat->
+     let local="stable_marking_local_groups" in
+     progress "properties" (Some local);
+     let proof=ref None in
+     Early_proofs.within ~check ~start config (fun check _->
+       proof:=Stable_marking.prove ~check net);
+     Option.map(fun (proof:Stable_marking.proof)->
+       local,false,`Assoc["kind",`String local;
+         "startup",`List(List.map(fun id->`String id)proof.startup);
+         "active_groups",`Int proof.groups;"pairs_explored",`Int proof.pairs;
+         "triples_explored",`Int proof.triples;"local_markings_visited",`Int proof.visited;
+         "changed_places",`Int(Array.length net.places)])!proof
+   | None->None
  end else None in
  let grid_group=if config.auto_strat && config.bounds="certified" && not config.diagnostics
     && generic_formula=None && Array.length net.places>=256
@@ -795,9 +810,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    | Grid_symmetry.Complete(states,deadlocks)->
      let verdicts=if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(Z.sign deadlocks>0)] else [] in
      Some(verdicts,`String(Z.to_string states),`String(Z.to_string deadlocks),`Null,true) in
- match transfer_stability,grid_answer with
+ match stable_marking_proof,grid_answer with
  | Some witness,_->
-   transfer_stable_marking_result ~start ~parsed ~progress witness
+   stable_marking_proof_result ~start ~parsed ~progress witness
  | None,Some(verdicts,states,deadlocks,trace,complete)->
    List.iter Progress.verdict verdicts;
    if config.exam="StateSpace" then begin
@@ -2400,10 +2415,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      evidence:=`Assoc(("id",`String id)::details)::!evidence in
    progress "properties" (Some "concrete_ltl_lassos");
    (try Early_proofs.within ~check ~start config (fun check deadline->
+     let structure=Ltl_structure.analyze ~check net in
      let now=Unix.gettimeofday() in
      let witness_deadline=now+.(deadline-.now)*.0.8 in
      let check_witness ()=check();if Unix.gettimeofday()>=witness_deadline then raise Early_proofs.Budget in
-     (try Early_proofs.ltl ~check:check_witness ~deadline:witness_deadline net config path
+     (try Early_proofs.ltl ~check:check_witness ~deadline:witness_deadline ~structure net config path
         ~on_input:(fun count->expected:=Some count)
         (fun id answer witness->
           let details=match witness with
@@ -2413,7 +2429,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
           publish id answer details)
       with Early_proofs.Budget | Early_proofs.Finished | Planner_budget.Exhausted->());
      if !expected<>Some(List.length !early_ltl) then
-       Ltl.prove_projections ~check ~deadline ~progress:(fun phase step->progress phase step)
+       Ltl.prove_projections ~check ~deadline ~structure ~progress:(fun phase step->progress phase step)
          ~skip:(List.map fst !early_ltl) net config path
          (fun id states->publish id true ["kind",`String "ltl_projection";"states",`Int states]))
     with Error(Unsupported,_)->());

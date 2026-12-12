@@ -220,3 +220,104 @@ let () =
     let a=P.holds_initial_from_domain ~check before f
     and b=P.holds_initial_from_domain ~check after f in
     assert(a=expected && b=expected))formulas
+
+let () =
+  let place i=({Petri.id=string_of_int i;initial=if i=0 then Z.one else Z.zero}:Petri.place) in
+  let event id pre post=
+    let arcs=List.map(fun p->p,Z.one) in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let net=Petri.{
+    places=Array.init 9 place;
+    transitions=[|
+      event "boot" [0] [1;2];
+      event "split" [1] [5;7];
+      event "return_b" [3] [2];
+      event "return_c" [4] [2];
+      event "return_left" [6] [5];
+      event "return_right" [8] [7];
+      event "first_sync" [2;5] [3;6];
+      event "second_sync" [3;7] [4;8]
+    |];
+    metadata=[]} in
+  let witness=Option.get(Stable_marking.prove ~check:ignore net) in
+  assert(witness.startup=["boot";"split"]);
+  assert(witness.groups=3 && witness.triples>0);
+  let unreachable={net with transitions=Array.sub net.transitions 0 7} in
+  assert(Stable_marking.prove ~check:ignore unreachable=None);
+  let weighted=Array.copy net.transitions in
+  weighted.(7)<-Petri.Arcs.transition "weighted_sync" [3,Z.one;7,Z.of_int 2] [4,Z.one;8,Z.one];
+  assert(Stable_marking.prove ~check:ignore {net with transitions=weighted}=None);
+  let graph=Explicit.explore ~bound:Z.one net in
+  assert(Array.for_all Fun.id (Array.mapi(fun p (place:Petri.place)->
+    Array.exists(fun marking->not(Z.equal marking.(p) place.initial))graph.states)net.places))
+
+let () =
+  let open Property in
+  let check=ignore in
+  let buffer j=3*j and reservoir j=3*j+1 and spare j=3*j+2 in
+  let ready j=9+2*j and busy j=10+2*j in
+  let p i=
+    let n=if List.mem i [buffer 0;reservoir 1;reservoir 2;ready 0;ready 1;ready 2]
+      then Z.one else Z.zero in
+    ({Petri.id=string_of_int i;initial=n}:Petri.place) in
+  let event id pre post=
+    let arcs=List.map(fun p->p,Z.one) in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let net=Petri.{
+    places=Array.init 15 p;
+    transitions=List.init 3 (fun j->
+      let next=(j+1) mod 3 and id=string_of_int j in
+      [event ("send"^id) [buffer j;ready j] [reservoir j;busy j];
+       event ("receive"^id) [reservoir next;busy j] [buffer next;ready j];
+       event ("spill"^id) [reservoir j] [spare j]])
+      |>List.concat |>Array.of_list;
+    metadata=[]} in
+  let structure=Ltl_structure.analyze ~check net in
+  assert(List.length structure.sums=6);
+  assert(Array.for_all ((=) (Some Z.one))structure.bounds);
+  let init=Petri.initial net in
+  let cycles=Ltl_circuits.discover ~check net structure in
+  let cycle=List.find (fun (c:Ltl_circuits.cycle)->List.length c.events=6)cycles in
+  let finish=List.fold_left(fun m e->
+    let tr=net.transitions.(e) in assert(Petri.enabled tr m);Petri.fire tr m)init cycle.events in
+  assert(finish=init);
+  let has i=Le(Constant Z.one,Tokens[string_of_int i]) in
+  let formula=AG(has (buffer 0)) in
+  let answers=ref [] in
+  Early_proofs.short_ltl_witnesses ~check ~deadline:(Unix.gettimeofday()+.1.)
+    net structure [{id="always_marked";formula}]
+    (fun id answer witness->answers:=(id,answer,witness)::!answers);
+  assert(match !answers with [("always_marked",false,Some(_,0))]->true | _->false);
+  let _,_,with_bounds=Ltl.projection ~check ~bounds:structure.bounds net
+    [has (buffer 0);has (spare 0)] in
+  let _,_,with_sums=Ltl.projection ~check ~bounds:structure.bounds ~sums:structure.sums net
+    [has (buffer 0);has (spare 0)] in
+  assert(with_bounds=4 && with_sums=3);
+  let holds=Early_proofs.ltl_prefix
+    ~simplify:(Ltl_structure.simplify_atoms ~check net structure)
+    ~concrete:(Property.concrete_predicate net) (AF(Neg(AX(has (buffer 0))))) in
+  assert(holds [|init|]=None);
+  assert(holds [|init;Petri.fire net.transitions.(0) init|]=Some true)
+
+let () =
+  let open Property in
+  let place i=
+    ({Petri.id=string_of_int i;initial=if List.mem i [0;1;2] then Z.one else Z.zero}:Petri.place) in
+  let event id pre post=
+    Petri.Arcs.transition id (List.map(fun p->p,Z.one)pre) (List.map(fun p->p,Z.one)post) in
+  let dormant=Array.init 40 (fun i->event ("guarded"^string_of_int i) [3+i] [0]) in
+  let net=Petri.{
+    places=Array.init 43 place;
+    transitions=Array.append dormant [|
+      event "left" [0] [];event "right" [1] [];event "cycle" [2] [2]
+    |];
+    metadata=[]} in
+  let nonempty i=Le(Constant Z.one,Tokens[string_of_int i]) in
+  let f=AX(AX(Or[nonempty 0;nonempty 1])) in
+  let proof=ref None in
+  let check=ignore in
+  let structure=Ltl_structure.analyze ~check net in
+  Early_proofs.short_ltl_witnesses ~check ~deadline:(Unix.gettimeofday()+.1.)
+    net structure [{id="two_steps";formula=f}]
+    (fun _ answer witness->if not answer then proof:=witness);
+  assert(!proof=Some(["left";"right";"cycle"],2))

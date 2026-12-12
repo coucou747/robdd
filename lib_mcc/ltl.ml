@@ -70,21 +70,12 @@ let atom = function
 (* Erase guards and effects outside the atom support. Real steps still have
    a projected edge, including steps that only change hidden places. Adding
    stutter everywhere also covers terminal words of the original net. *)
-let projection ~check ~bounds (net:Petri.t) atoms =
- let needed=Hashtbl.create 32 in
+let projection ~check ~bounds ?(sums=[]) ?(size=4096) (net:Petri.t) atoms =
+ let needed=match Ltl_structure.affected_places ~check net atoms with
+   | Some places->places
+   | None->raise Early_proofs.Budget in
  let place=Property.place_lookup net and transition=Property.transition_lookup net in
- let add p=Hashtbl.replace needed p () in
- let rec integer = function
-   | Property.Constant _->()
-   | Tokens ids->List.iter(fun id->add(place id))ids
-   | Sum xs | Product xs->List.iter integer xs
-   | Difference(x,y)->integer x;integer y in
- List.iter(function
-   | Property.Deadlock->raise Early_proofs.Budget
-   | Fireable ids->List.iter(fun id->List.iter(fun (p,_)->add p)(transition id).Petri.pre)ids
-   | Le(a,b)->integer a;integer b
-   | _->())atoms;
- let keep=Hashtbl.to_seq_keys needed |> List.of_seq |> List.sort Int.compare |> Array.of_list in
+ let keep=Array.of_list needed in
  if Array.length keep>24 || (Array.length keep>=Array.length net.places && Array.length keep>8)
  then raise Early_proofs.Budget;
  let index=Array.make (Array.length net.places) (-1) in
@@ -98,13 +89,20 @@ let projection ~check ~bounds (net:Petri.t) atoms =
  )net.transitions;
  let moves=Hashtbl.to_seq_keys moves |> Array.of_seq in
  let bounds=Array.map (Array.get bounds) keep in
+ let local_sums=List.filter_map(fun (places,cap)->
+   check();
+   let retained=Array.to_list places |> List.filter_map(fun p->
+     if index.(p)<0 then None else Some index.(p)) in
+   if List.length retained<2 then None else Some(retained,cap))sums in
+ let within_sums marking=
+   List.for_all(fun (places,cap)->
+     Z.leq (List.fold_left(fun total p->Z.add total marking.(p))Z.zero places)cap)local_sums in
  let concrete=Property.concrete_predicate_with
    ~tokens:(fun marking->List.fold_left(fun n id->Z.add n marking.(index.(place id)))Z.zero)
    ~fireable:(fun ids->
      let guards=List.map(fun id->arcs (transition id).Petri.pre)ids in
      fun m->List.exists(List.for_all(fun (p,n)->Z.geq m.(p) n))guards) in
  let initial=Array.map(fun p->net.places.(p).initial)keep in
- let size=4096 in
  let labels=Array.make size [||] and edges=Array.make size [] in
  let pending=Queue.create() and visited=Hashtbl.create 64 in
  let push m=match Hashtbl.find_opt visited m with
@@ -127,12 +125,12 @@ let projection ~check ~bounds (net:Petri.t) atoms =
        let marking=Array.copy m in
        List.iter(fun (p,d)->marking.(p)<-Z.add marking.(p) d)delta;
        if Array.for_all2(fun x upper->Option.fold ~none:true ~some:(Z.leq x)upper)marking bounds
-       then next:=push marking::!next
+          && within_sums marking then next:=push marking::!next
      end
    )moves;
    let next=List.sort_uniq Int.compare !next in
    edge_count:= !edge_count+List.length next;
-   if !edge_count>65536 then raise Early_proofs.Budget;
+   if !edge_count>max 65536 (16*size) then raise Early_proofs.Budget;
    edges.(i)<-next
  done;
  labels,edges,Hashtbl.length visited
@@ -210,18 +208,24 @@ let projection_accepts ~check labels edges automaton =
    false
  with Accepting->true
 
-let prove_projections ~check ~deadline ~progress ~skip net config properties publish =
+let prove_projections ~check ~deadline ~progress ~skip ~structure net config properties publish =
  let open Yojson.Safe.Util in
- let n=Array.length (Petri.initial net) in
- let bounds=Array.make n None in
- (try
-    let now=Unix.gettimeofday() in
-    let limit=now+.(deadline-.now)*.0.2 in
-    let check ()=check();if Unix.gettimeofday()>=limit then raise Early_proofs.Budget in
-    let reduction=Reduction.analyze ~check net config in
-    Array.iteri(fun p b->if b then bounds.(p)<-Some(Reduction.bounds reduction).(p))
-      (Reduction.certified reduction)
-  with Early_proofs.Budget->());
+ let bounds=Array.copy structure.Ltl_structure.bounds and sums=ref structure.sums in
+ if Array.exists Option.is_none bounds then begin
+   try
+     let now=Unix.gettimeofday() in
+     let limit=now+.(deadline-.now)*.0.2 in
+     let check ()=check();if Unix.gettimeofday()>=limit then raise Early_proofs.Budget in
+     let reduction=Reduction.analyze ~check net config in
+     Array.iteri(fun p b->
+       if b then begin
+         let value=(Reduction.bounds reduction).(p) in
+         bounds.(p)<-Some(Option.fold ~none:value ~some:(Z.min value)bounds.(p))
+       end)(Reduction.certified reduction);
+     sums:= !sums @ Reduction.reachable_sums reduction
+   with Early_proofs.Budget->()
+ end;
+ let size=max 4096 (min 16_384 (Config.memory_bytes config.Config.memory/65_536)) in
  ignore(compile_each ~timed:true ~skip ~workers:1 ~check ~before_read:(fun()->())
    properties (fun _ automaton->
      let id=member "id" automaton |> to_string in
@@ -231,7 +235,7 @@ let prove_projections ~check ~deadline ~progress ~skip net config properties pub
      let check ()=check();if Unix.gettimeofday()>=limit then raise Early_proofs.Budget in
      try
        let atoms=member "atoms" automaton |> to_list |> List.map atom in
-       let labels,edges,states=projection ~check ~bounds net atoms in
+       let labels,edges,states=projection ~check ~bounds ~sums:!sums ~size net atoms in
        if not(projection_accepts ~check labels edges automaton) then publish id states
      with Early_proofs.Budget->()))
 

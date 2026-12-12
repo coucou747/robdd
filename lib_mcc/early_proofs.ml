@@ -250,8 +250,7 @@ and ltl_boolean simplify decisive formulas =
   else if List.mem None values then None
   else Some(not decisive)
 
-let ltl_holds ~check net markings loop formula =
-  let n=Array.length markings in
+let ltl_holds_with ~check ~atom n loop formula =
   let successor i=if i+1<n then i+1 else loop in
   let close found allowed =
     let queue=Queue.create() in
@@ -265,7 +264,6 @@ let ltl_holds ~check net markings loop formula =
       if i=loop then add (n-1)
     done;
     found in
-  let concrete=Property.concrete_predicate net in
   let rec evaluate f =
     check();
     match f with
@@ -277,22 +275,203 @@ let ltl_holds ~check net markings loop formula =
     | AG f->Array.map not (close (Array.map not (evaluate f)) (fun _->true))
     | AU(before,reach)->
       let before=evaluate before in close (evaluate reach) (fun i->before.(i))
-    | Deadlock->Array.map(fun marking->
-       check();not(Array.exists(fun tr->Petri.enabled tr marking)net.Petri.transitions))markings
-    | f->let holds=concrete f in Array.map(fun marking->check();holds marking)markings
+    | f->Array.init n (fun i->check();atom f i)
   and combine op identity fs =
     List.fold_left(fun values f->Array.map2 op values (evaluate f))(Array.make n identity)fs in
   (evaluate formula).(0)
 
-let ltl ~check ~deadline (net:Petri.t) config properties ~on_input publish =
+let ltl_holds ~check (net:Petri.t) markings loop formula =
+  let concrete=Property.concrete_predicate net in
+  let atom f=match f with
+    | Deadlock->fun i->not(Array.exists(fun tr->check();Petri.enabled tr markings.(i))net.transitions)
+    | _->let holds=concrete f in fun i->holds markings.(i) in
+  let cache=Hashtbl.create 8 in
+  ltl_holds_with ~check ~atom:(fun f i->
+    let holds=match Hashtbl.find_opt cache f with
+      | Some holds->holds
+      | None->let holds=atom f in Hashtbl.add cache f holds;holds in
+    holds i) (Array.length markings) loop formula
+
+(* For a finite prefix, unknown suffix values remain unknown. In particular
+   globally and strong until cannot be concluded from an unfinished prefix. *)
+let ltl_prefix ~simplify ~concrete formula =
+  let rec compile f=
+    match ltl_constant simplify f with
+    | Some value->fun _ _->Some value
+    | None->
+      let at = match f with
+        | Neg f->let rule=compile f in fun trace i->Option.map not (rule trace i)
+        | And fs->boolean false fs
+        | Or fs->boolean true fs
+        | AX f->let rule=compile f in fun trace i->rule trace (i+1)
+        | (AF child | AG child) as temporal->
+          let rule=compile child and decisive=match temporal with AF _->true | _->false in
+          fun trace i->
+            let rec loop j=
+              if j=Array.length trace then None
+              else if rule trace j=Some decisive then Some decisive else loop(j+1) in
+            loop i
+        | AU(left,right)->
+          let l=compile left and r=compile right in
+          fun trace i->
+            let rec loop j=
+              if j=Array.length trace then None
+              else match r trace j with
+              | Some true->Some true
+              | r->combine_answers true [r;combine_answers false [l trace j;loop(j+1)]] in
+            loop i
+        | Deadlock->fun _ _->None
+        | f->let rule=concrete f in fun trace i->Some(rule trace.(i)) in
+      fun trace i->if i>=Array.length trace then None else at trace i
+  and boolean decisive fs =
+    let rules=List.map compile fs in
+    fun trace i->combine_answers decisive (List.map(fun rule->rule trace i)rules) in
+  let rule=compile formula in fun trace->rule trace 0
+
+let short_ltl_witnesses ~check ~deadline net structure pending publish =
+  let cycles=Ltl_circuits.discover ~check net structure in
+  if cycles<>[] then begin
+    let events=net.Petri.transitions and initial=Petri.initial net in
+    let marking=Array.copy initial in
+    let writers=Array.make (Array.length initial) [] in
+    Array.iteri(fun event (tr:Petri.transition)->
+      check();List.iter(fun(p,_)->writers.(p)<-event::writers.(p))tr.delta)events;
+    let update=Ltl_circuits.update net marking in
+    let enabled event=Petri.enabled events.(event) marking in
+    let random=Random.State.make [|38455; 4342|] in
+    let concrete=Property.concrete_predicate net in
+    let exception Witness of string list * int in
+    let try_property ~check (p:Property.t) observed =
+      let stable_cycle=List.filter(fun (cycle:Ltl_circuits.cycle)->
+        not(List.exists(fun p->List.mem p observed)cycle.support))cycles in
+      let preferred=stable_cycle @ List.filter(fun c->not(List.memq c stable_cycle))cycles in
+      let atoms=Hashtbl.create 8 in
+      let rec collect=function
+        | Neg f | AX f | AF f | AG f->collect f
+        | And fs | Or fs->List.iter collect fs
+        | AU(a,b)->collect a;collect b
+        | f when not(Hashtbl.mem atoms f)->Hashtbl.add atoms f (Hashtbl.length atoms,concrete f)
+        | _->() in
+      collect p.formula;
+      let valuation ()=
+        let values=Array.make (Hashtbl.length atoms) false in
+        Hashtbl.iter(fun _ (i,holds)->values.(i)<-holds marking)atoms;values in
+      let rec replay path values next =
+        match path with
+        | []->next values
+        | event::rest when enabled event->
+          let value=valuation() in
+          update true event;
+          Fun.protect ~finally:(fun()->update false event) (fun()->replay rest (value::values) next)
+        | _->() in
+      let attempt path=
+        check();
+        replay path [] (fun prefix->
+          let rec try_cycles left = function
+            | _ when left=0->()
+            | []->()
+            | (cycle:Ltl_circuits.cycle)::rest->
+              let played=ref false in
+              replay cycle.events prefix (fun values->
+                played:=true;
+                let values=Array.of_list(List.rev values) in
+                let atom f i=let column,_=Hashtbl.find atoms f in values.(i).(column) in
+                if not(ltl_holds_with ~check ~atom (Array.length values) (List.length path) p.formula)
+                then raise(Witness(List.map(fun i->events.(i).id)(path@cycle.events),List.length path)));
+              let changes_observed (c:Ltl_circuits.cycle)=
+                List.exists(fun p->List.mem p observed)c.support in
+              let rest=if !played then List.filter changes_observed rest else rest in
+              try_cycles (left-1) rest in
+          try_cycles 4 preferred) in
+      let candidates=List.concat_map(Array.get writers)observed |>List.sort_uniq Int.compare in
+      let ready,blocked=List.partition enabled candidates in
+      let direct=List.take 256 (ready@blocked) in
+      let first_steps=List.take 32 ready in
+      let extend candidates=
+        List.fold_left(fun xs i->List.fold_left(fun xs (q,_)->writers.(q)@xs)xs events.(i).pre)candidates candidates
+        |>List.sort_uniq Int.compare |>List.take 2048 in
+      let local=extend(extend direct) in
+      let after first q=Z.add initial.(q)(Petri.delta events.(first) q) in
+      let enabled_after first i=
+        List.for_all(fun(q,w)->Z.geq(after first q)w)events.(i).pre in
+      attempt [];
+      List.iter(fun first->attempt [first])first_steps;
+      List.iter(fun first->
+        List.iter(fun last->if enabled_after first last then attempt [first;last])direct
+      )first_steps;
+      List.iter(fun first->
+        List.iter(fun last->
+          if not(enabled_after first last) then
+            List.iter(fun(q,w)->
+              if Z.lt (after first q)w then
+                writers.(q) |> List.filter (enabled_after first) |> List.take 16
+                |> List.iter(fun setup->attempt [first;setup;last]))events.(last).pre
+        )direct
+      )first_steps;
+      let rec sample rev depth =
+        if depth=0 then List.rev rev else begin
+          check();
+          let primary=List.filter enabled direct in
+          let choices=if primary<>[] && Random.State.int random 20<13 then primary
+            else List.filter enabled local in
+          match choices with []->List.rev rev | _->
+            let event=List.nth choices (Random.State.int random (List.length choices)) in
+            update true event;
+            Fun.protect ~finally:(fun()->update false event)
+              (fun()->sample (event::rev)(depth-1))
+        end in
+      for _=1 to 512 do
+        attempt (sample [] (1+Random.State.int random 24))
+      done in
+    List.iteri(fun i (p:Property.t)->
+      check();
+      let now=Unix.gettimeofday() in
+      let limit=now+.(deadline-.now)/.float_of_int(List.length pending-i) in
+      let check_local ()=check();if Unix.gettimeofday()>=limit then raise Budget in
+      match Ltl_structure.affected_places ~check net [p.formula] with
+      | Some places when places<>[]->
+        (try try_property ~check:check_local p places with
+         | Witness(path,loop)->publish p.id false (Some(path,loop))
+         | Budget->())
+      | _->())pending
+  end
+
+let ltl ~check ~deadline ?structure (net:Petri.t) config properties ~on_input publish =
   let input=Property.load_ltl properties in
   on_input(List.length input);
   let validate=Property.validator net in
   List.iter(fun (p:Property.t)->check();validate p.formula)input;
+  let structure=match structure with Some structure->structure | None->Ltl_structure.analyze ~check net in
+  let simplify=Ltl_structure.simplify_atoms ~check net structure in
+  let concrete=Property.concrete_predicate net and initial=Petri.initial net in
+  let first=Array.to_list net.transitions |> List.filter(fun tr->check();Petri.enabled tr initial) in
+  let can_check_first=first<>[] && List.length first<=4096 in
+  let next=Array.copy initial in
+  let first_pass f =
+    let holds=ltl_prefix ~simplify ~concrete f in
+    holds [|initial|]=Some true ||
+    if not can_check_first then false else
+    List.for_all(fun (tr:Petri.transition)->
+      check();
+      List.iter(fun (p,d)->next.(p)<-Z.add initial.(p)d)tr.delta;
+      let value=holds [|initial;next|] in
+      List.iter(fun (p,_)->next.(p)<-initial.(p))tr.delta;
+      value=Some true)first in
   let pending=ref(List.filter(fun (p:Property.t)->
-    match ltl_constant Fun.id p.formula with
-    | None->true
-    | Some answer->publish p.id answer None;false)input) in
+    match ltl_constant simplify p.formula with
+    | Some answer->publish p.id answer None;false
+    | None when first_pass p.formula->publish p.id true None;false
+    | None->true)input) in
+  if !pending=[] then raise Finished;
+  let now=Unix.gettimeofday() in
+  let quick_deadline=now+.(deadline-.now)*.0.7 in
+  let publish_quick id answer witness =
+    publish id answer witness;
+    pending:=List.filter(fun (p:Property.t)->p.id<>id)!pending in
+  (try short_ltl_witnesses
+    ~check:(fun()->check();if Unix.gettimeofday()>=quick_deadline then raise Budget)
+    ~deadline:quick_deadline net structure !pending publish_quick
+   with Budget->());
   if !pending=[] then raise Finished;
   let now=Unix.gettimeofday() in
   let sampling_deadline=now+.(deadline-.now)*.0.85 in
