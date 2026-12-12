@@ -22,10 +22,17 @@ let start_answers input =
   answers:=Option.map(fun path->{path;input;verdicts=[];metrics=[]})
     (destination "partial-result.json")
 
+let verdict_observer=ref ignore
+
+let with_verdict_observer observe run =
+  let previous= !verdict_observer in
+  verdict_observer:=observe;
+  Fun.protect ~finally:(fun()->verdict_observer:=previous) run
+
 let without_answers run =
   let saved= !answers in
   answers:=None;
-  Fun.protect ~finally:(fun()->answers:=saved) run
+  Fun.protect ~finally:(fun()->answers:=saved) (fun()->with_verdict_observer ignore run)
 
 let answer_snapshot () = match !answers with
  | Some a when a.verdicts<>[] || a.metrics<>[] ->
@@ -38,11 +45,14 @@ let update_answers update =
     with Sys_error _ | Unix.Unix_error _ -> ()) !answers
 
 let verdict (id,value) =
-  if value<>`Null then update_answers(fun a->
+  if value<>`Null then begin
+    !verdict_observer (id,value);
+    update_answers(fun a->
     match List.assoc_opt id a.verdicts with
     | Some previous when previous=value->false
     | Some _->Status.fail Internal_error ("conflicting completed verdicts for "^id)
     | None->a.verdicts<-(id,value)::a.verdicts;true)
+  end
 
 let metric_transform=ref (fun _ value->value)
 

@@ -70,11 +70,13 @@ let atom = function
 (* Erase guards and effects outside the atom support. Real steps still have
    a projected edge, including steps that only change hidden places. Adding
    stutter everywhere also covers terminal words of the original net. *)
-let projection ~check ~bounds ?(sums=[]) ?(size=4096) (net:Petri.t) atoms =
- let needed=match Ltl_structure.affected_places ~check net atoms with
-   | Some places->places
-   | None->raise Early_proofs.Budget in
- let place=Property.place_lookup net and transition=Property.transition_lookup net in
+type projected_graph = {
+  index : int array;
+  markings : Z.t array array;
+  edges : int list array;
+}
+
+let project_graph ~check ~bounds ~sums ~size (net:Petri.t) needed =
  let keep=Array.of_list needed in
  if Array.length keep>24 || (Array.length keep>=Array.length net.places && Array.length keep>8)
  then raise Early_proofs.Budget;
@@ -97,13 +99,8 @@ let projection ~check ~bounds ?(sums=[]) ?(size=4096) (net:Petri.t) atoms =
  let within_sums marking=
    List.for_all(fun (places,cap)->
      Z.leq (List.fold_left(fun total p->Z.add total marking.(p))Z.zero places)cap)local_sums in
- let concrete=Property.concrete_predicate_with
-   ~tokens:(fun marking->List.fold_left(fun n id->Z.add n marking.(index.(place id)))Z.zero)
-   ~fireable:(fun ids->
-     let guards=List.map(fun id->arcs (transition id).Petri.pre)ids in
-     fun m->List.exists(List.for_all(fun (p,n)->Z.geq m.(p) n))guards) in
  let initial=Array.map(fun p->net.places.(p).initial)keep in
- let labels=Array.make size [||] and edges=Array.make size [] in
+ let markings=Array.make size [||] and edges=Array.make size [] in
  let pending=Queue.create() and visited=Hashtbl.create 64 in
  let push m=match Hashtbl.find_opt visited m with
    | Some i->i
@@ -111,13 +108,12 @@ let projection ~check ~bounds ?(sums=[]) ?(size=4096) (net:Petri.t) atoms =
      let i=Hashtbl.length visited in
      if i=size then raise Early_proofs.Budget;
      Hashtbl.add visited m i;Queue.push (i,m) pending;i in
- let predicates=Array.of_list(List.map concrete atoms) in
  ignore(push initial);
  let edge_count=ref 0 in
  while not(Queue.is_empty pending) do
    check();
    let i,m=Queue.pop pending in
-   labels.(i)<-Array.map(fun holds->holds m)predicates;
+   markings.(i)<-m;
    let next=ref [i] in
    Array.iter(fun (guard,delta)->
      check();
@@ -133,7 +129,28 @@ let projection ~check ~bounds ?(sums=[]) ?(size=4096) (net:Petri.t) atoms =
    if !edge_count>max 65536 (16*size) then raise Early_proofs.Budget;
    edges.(i)<-next
  done;
- labels,edges,Hashtbl.length visited
+ let count=Hashtbl.length visited in
+ {index;markings=Array.sub markings 0 count;edges=Array.sub edges 0 count}
+
+let project_labels ~check net graph atoms =
+ let place=Property.place_lookup net and transition=Property.transition_lookup net in
+ let index=graph.index in
+ let arcs xs=List.map(fun (p,w)->index.(p),w)xs in
+ let concrete=Property.concrete_predicate_with
+   ~tokens:(fun marking->List.fold_left(fun n id->Z.add n marking.(index.(place id)))Z.zero)
+   ~fireable:(fun ids->
+     let guards=List.map(fun id->arcs (transition id).Petri.pre)ids in
+     fun m->List.exists(List.for_all(fun (p,n)->Z.geq m.(p) n))guards) in
+ let predicates=List.map concrete atoms |> Array.of_list in
+ Array.map(fun marking->check();Array.map(fun holds->holds marking)predicates)graph.markings
+
+let projection ~check ~bounds ?(sums=[]) ?(size=4096) net atoms =
+ let places=match Ltl_structure.affected_places ~check net atoms with
+   | Some places->places
+   | None->raise Early_proofs.Budget in
+ let graph=project_graph ~check ~bounds ~sums ~size net places in
+ project_labels ~check net graph atoms,graph.edges,Array.length graph.markings
+
 
 let projection_accepts ~check labels edges automaton =
  let open Yojson.Safe.Util in
@@ -226,6 +243,15 @@ let prove_projections ~check ~deadline ~progress ~skip ~structure net config pro
    with Early_proofs.Budget->()
  end;
  let size=max 4096 (min 16_384 (Config.memory_bytes config.Config.memory/65_536)) in
+ let dependencies=lazy(Property_cone.create ~check net) in
+ let cache=Hashtbl.create 4 in
+ let graph ~check places=
+   match Hashtbl.find_opt cache places with
+   | Some graph->graph
+   | None->
+     let graph=project_graph ~check ~bounds ~sums:!sums ~size net places in
+     if Hashtbl.length cache<4 && Array.length graph.markings<=4096 then Hashtbl.add cache places graph;
+     graph in
  ignore(compile_each ~timed:true ~skip ~workers:1 ~check ~before_read:(fun()->())
    properties (fun _ automaton->
      let id=member "id" automaton |> to_string in
@@ -235,8 +261,14 @@ let prove_projections ~check ~deadline ~progress ~skip ~structure net config pro
      let check ()=check();if Unix.gettimeofday()>=limit then raise Early_proofs.Budget in
      try
        let atoms=member "atoms" automaton |> to_list |> List.map atom in
-       let labels,edges,states=projection ~check ~bounds ~sums:!sums ~size net atoms in
-       if not(projection_accepts ~check labels edges automaton) then publish id states
+       let rec verify remaining places =
+         let current=graph ~check places in
+         let labels=project_labels ~check net current atoms in
+         if not(projection_accepts ~check labels current.edges automaton) then
+           publish id (Array.length current.markings)
+         else if remaining>0 then
+           Option.iter (verify(remaining-1)) (Property_cone.refine ~check ~bounds (Lazy.force dependencies) places) in
+       Option.iter (verify 2) (Ltl_structure.affected_places ~check net atoms)
      with Early_proofs.Budget->()))
 
 (* Find a nonnegative integer ranking, with a bounded search. Every firing

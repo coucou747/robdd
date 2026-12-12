@@ -321,3 +321,47 @@ let () =
     net structure [{id="two_steps";formula=f}]
     (fun _ answer witness->if not answer then proof:=witness);
   assert(!proof=Some(["left";"right";"cycle"],2))
+
+let () =
+  let open Property in
+  let check=ignore in
+  let place id count=({Petri.id;initial=Z.of_int count}:Petri.place) in
+  let event id pre post=
+    let arcs=List.map(fun p->p,Z.one) in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let net=Petri.{
+    places=[|place "start" 1;place "gate" 0;place "goal" 0;
+      place "unobserved" 0;place "unrelated" 1;place "unused" 0|];
+    transitions=[|event "enable" [0] [1];event "advance" [1] [2;3];
+      event "read_goal" [2] [2];event "unrelated_loop" [4] [4]|];
+    metadata=[]} in
+  let analysis=Property_cone.create ~check net in
+  let formula=And[Fireable["read_goal"];Le(Constant Z.one,Tokens["goal"])] in
+  let key=Option.get(Property_cone.support ~check analysis formula) in
+  assert(key=([0;1;2],[0;1;2]));
+  let projected=Property_cone.project analysis key in
+  let actual net=
+    let graph=Explicit.explore ~bound:Z.one net in
+    Array.exists(Property.concrete_predicate net formula)graph.states in
+  assert(actual projected && actual net);
+  assert((projected.transitions.(1)).post=[2,Z.one]);
+  let impossible=And[Fireable["advance"];Neg(Fireable["read_goal"])] in
+  let encode=Property.state_equation_goals ~check net in
+  assert(encode impossible=Some "(and (>= p1 1) (<= p2 0))")
+
+let () =
+  let net=Petri.{
+    places=[|{id="p";initial=Z.of_int 3}|];
+    transitions=[|Arcs.transition "consume" [0,Z.one] []|];metadata=[]} in
+  let config={Config.defaults with workers=1} in
+  let plan=Symbolic.prepare net config in
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let model=S.compile_prepared ~backend:Config.Table ~defer_event_relations:true plan net config in
+  let event=(S.events model).(0) in
+  assert(not(Lazy.is_val(S.event_relation event)));
+  assert(B.equals B.f (S.image model event B.f));
+  assert(B.equals B.f (S.preimage model event B.f));
+  assert(not(Lazy.is_val(S.event_relation event)));
+  assert(not(B.equals B.f (S.image model event (S.initial model))));
+  assert(Lazy.is_val(S.event_relation event))

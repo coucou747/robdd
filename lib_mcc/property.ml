@@ -187,6 +187,41 @@ let linear ~check lookup left right =
    Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
  with Nonlinear->None
 
+(* Translate integral marking predicates into the real relaxation of the
+   state equation. Negate complete atoms only; unsupported goals are skipped. *)
+let state_equation_goals ~check net =
+ let open State_equation in
+ let place=place_lookup net and transition=transition_lookup net in
+ let exception Unsupported_goal in
+ let boolean operator identity = function
+   | []->identity | [term]->term | terms->application operator terms in
+ let rec encode positive formula =
+   check();
+   match formula with
+   | True->string_of_bool positive
+   | False->string_of_bool(not positive)
+   | Neg child->encode (not positive) child
+   | And terms | Or terms->
+     let conjunction=match formula with And _->positive | _->not positive in
+     boolean (if conjunction then "and" else "or") (string_of_bool conjunction)
+       (List.map (encode positive) terms)
+   | Fireable ids->
+     let guard id=
+       let atoms=List.map(fun (p,w)->
+         application (if positive then ">=" else "<=")
+           [place_name p;number(if positive then w else Z.pred w)])(transition id).Petri.pre in
+       boolean (if positive then "and" else "or") (string_of_bool positive) atoms in
+     boolean (if positive then "or" else "and") (string_of_bool(not positive)) (List.map guard ids)
+   | Le(a,b)->
+     (match linear ~check place a b with
+      | None->raise Unsupported_goal
+      | Some(offset,terms)->
+        let terms=List.map(fun(p,w)->application "*" [number w;place_name p])terms in
+        let lhs=match terms with []->number offset | _->application "+" (number offset::terms) in
+        application (if positive then "<=" else ">=") [lhs;if positive then "0" else "1"])
+   | _->raise Unsupported_goal in
+ fun formula->try Some(encode true formula) with Unsupported_goal->None
+
 (* Translate only marking predicates. A missing translation discards the
    entire constraint, including when it sits below a negation. *)
 let marking_constraint ~check net formula =

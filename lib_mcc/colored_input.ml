@@ -71,7 +71,7 @@ let property_result ~start implementation verdicts =
     "proof",`Assoc["kind",`String implementation];
     "timings",`Assoc["properties",`Float(Unix.gettimeofday()-.start)]]
 
-let cardinality ~start ~check ~properties path (config:Config.t) =
+let cardinality ?(on_answer=fun _ _->()) ~start ~check ~properties path (config:Config.t) =
   let check_probe=probe_check ~check ~timeout:(min 8. (config.timeout*.0.05)) in
   try
     let model=load ~check:check_probe path in
@@ -89,7 +89,8 @@ let cardinality ~start ~check ~properties path (config:Config.t) =
     let record id answer =
       let value=`Bool answer in
       Hashtbl.add answers id value;
-      Progress.verdict (id,value) in
+      Progress.verdict (id,value);
+      on_answer id value in
     List.iter(fun (id,answer)->record id answer)excluded;
     let pending=ref(List.filter(fun (id,_,_)->not(Hashtbl.mem answers id))goals) in
     let observe marking =

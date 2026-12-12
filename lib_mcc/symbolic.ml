@@ -821,12 +821,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     model.metrics.images<-model.metrics.images+1;
     let without_overflow ()=
       (if guarded then states else states &&& event.guard) &&& not' event.overflow in
-    match event.update with
+    if equals states f then f else match event.update with
     | Simple update->post_simple states update
     | Mixed update->
       (* Guards read old values. Project every written source bit before
          installing the constant outputs in the stable frame. *)
-      let framed=remap update.movement.enter_source (without_overflow ()) in
+      let filtered=without_overflow () in
+      if equals filtered f then f else
+      let framed=remap update.movement.enter_source filtered in
       update.fixed_values &&& and_exists_flip update.project_source update.movement.leave_target
         framed (Lazy.force event.relation)
     | Local_relation movement->
@@ -834,11 +836,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let states=match model.reduction with
       | None->states
       | Some _->without_overflow () in
+    if equals states f then f else
     let states=remap movement.enter_source states in
     and_exists_flip movement.source movement.leave_target states (Lazy.force event.relation)
   let preimage ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
-    match source,event.update with
+    if equals states f then f else match source,event.update with
     | _,Mixed update->
       let guard=event.guard &&& not' event.overflow in
       let guard=match source with Some s->s &&& guard | None->guard in
@@ -847,6 +850,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let target=and_exists update.project_target states update.fixed_values in
       let target=remap update.movement.enter_target target in
       let filtered=target &&& remap update.movement.enter_source guard in
+      if equals filtered f then f else
       and_exists_flip update.movement.target update.movement.leave_source (Lazy.force event.relation) filtered
     | Some source,Simple update->
       let condition=source &&& update.condition in
@@ -857,6 +861,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if equals guard f then f else
       let target=remap movement.enter_target states in
       let filtered=target &&& remap movement.enter_source guard in
+      if equals filtered f then f else
       and_exists_flip movement.target movement.leave_source (Lazy.force event.relation) filtered
     | _,Simple update->pre_simple states update
     | _,Local_relation movement->
@@ -1500,7 +1505,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
       Some(build_relation_partitions ~check planning_model explore_events) else None in
     {model with events;explore_events;image_events;preimage_events;effect_fusion_stats;event_groups;relation_partitions;dependency=Some dependency}
-  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?(constraints=[]) ~backend plan net config =
+  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?(constraints=[])
+      ?(defer_event_relations=false) ~backend plan net config =
     let planned_variables=match plan with
       | Legacy layout->layout.legacy_required
       | Reduced(_,layout,_)->layout.required in
@@ -1510,7 +1516,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             (backend=Config.Table && config.exam="StateSpace" && Array.length net.Petri.transitions>=128) ||
             Petri.is_unit_marked_graph ~check net) in
     let defer_relations=config.relation="partitioned" ||
-      (filter_frontier && Option.is_none profile_events) in
+      ((filter_frontier || (defer_event_relations && config.relation="local"))
+       && Option.is_none profile_events) in
     let model=match plan with
       | Legacy layout->compile_legacy ~backend layout net config
       | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events

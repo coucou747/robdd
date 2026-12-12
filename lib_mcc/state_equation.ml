@@ -39,9 +39,14 @@ exception Probe_expired
 
 (* The counts of actual firings satisfy the relaxed state equation. An
    unsatisfiable goal is therefore unreachable in the original network. *)
-let excluded ~check ~timeout (net:Petri_reduction.Net.t) goals =
+let excluded ?(sparse=false) ~check ~timeout (net:Petri_reduction.Net.t) goals =
   let places=Array.length net.places and events=Array.length net.transitions in
-  if goals=[] || places=0 || places>384 || events>100_000/places then [] else
+  let exceeds_budget =
+    if sparse then
+      places>12_000 || events>24_000 ||
+      Array.fold_left(fun n (tr:Petri_reduction.Net.transition)->n+List.length tr.delta)0 net.transitions>120_000
+    else places>384 || (places>0 && events>100_000/places) in
+  if goals=[] || places=0 || exceeds_budget then [] else
   let deadline=Unix.gettimeofday()+.timeout in
   let check_probe () =
     check();
@@ -56,7 +61,7 @@ let excluded ~check ~timeout (net:Petri_reduction.Net.t) goals =
     let effects=Array.make places [] in
     line "(set-logic QF_LRA)";
     line "(set-option :print-success false)";
-    line "(set-option :timeout 100)";
+    line (if sparse then "(set-option :timeout 350)" else "(set-option :timeout 100)");
     Array.iteri(fun event (tr:Petri_reduction.Net.transition)->
       check_probe();
       let name=firing_name event in

@@ -109,7 +109,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val compile_prepared :
     ?check:(unit -> unit) -> ?progress:(string -> unit) ->
     ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
-    ?constraints:marking_constraint list ->
+    ?constraints:marking_constraint list -> ?defer_event_relations:bool ->
     backend:Config.backend -> plan -> Petri.t -> Config.t -> model
 
   val compile :
