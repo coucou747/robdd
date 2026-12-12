@@ -111,6 +111,88 @@ let cardinality ?(on_answer=fun _ _->()) ~start ~check ~properties path (config:
     Some(property_result ~start "colored_cardinality_state_equation_and_witnesses" verdicts)
   with Probe_expired | Model.Unsupported _ | Status.Error(Unsupported,_)->None
 
+let fireability ~on_answer ~start ~check ~properties path (config:Config.t) =
+  let check=probe_check ~check ~timeout:(min 30. (config.timeout*.0.05)) in
+  let answers=Hashtbl.create 16 and evidence=ref [] in
+  let record id answer proof =
+    let value=`Bool answer in
+    Hashtbl.replace answers id value;
+    Progress.verdict(id,value);
+    on_answer id value;
+    evidence:=`Assoc(("id",`String id)::("verdict",value)::proof)::!evidence;
+    Progress.write "colored-fireability-witnesses.json" (`List(List.rev !evidence)) in
+  try
+    let model=load ~check path in
+    let queries=Property.load properties in
+    let plans=Simulation.prepare ~check model in
+    let events=Hashtbl.create (Array.length plans) in
+    Array.iteri(fun i (event:Model.event)->Hashtbl.add events event.id i)model.events;
+    let event id=match Hashtbl.find_opt events id with
+      | Some i->i
+      | None->Status.fail Invalid_input ("unknown colored transition "^id) in
+    let compile=Property.concrete_predicate_with
+      ~tokens:(fun _ _->assert false)
+      ~fireable:(fun ids->
+        let indices=List.map event ids in
+        fun enabled->List.exists enabled indices) in
+    let pending=List.filter_map(fun (p:Property.t)->
+      match Property.fireability_witness p.formula with
+      | None->None
+      | Some(target,answer)->Some(p.id,compile target,answer))queries |> ref in
+    if Array.length plans<=10 then
+      pending:=List.filter(fun (id,holds,answer)->
+        let rec possible mask =
+          check();
+          mask<(1 lsl Array.length plans) &&
+          (holds(fun i->mask land (1 lsl i)<>0) || possible (mask+1)) in
+        if possible 0 then true else begin
+          record id (not answer) ["kind",`String "boolean_fireability_predicate"];
+          false
+        end)!pending;
+    let random=Random.State.make [|38455;913|] in
+    let initial=Simulation.initial model in
+    let rec walk depth marking firings =
+      check();
+      let next=Array.map(fun plan->lazy(Simulation.first_firing ~check model plan marking))plans in
+      let enabled i=Option.is_some(Lazy.force next.(i)) in
+      pending:=List.filter(fun (id,holds,answer)->
+        if holds enabled then begin
+          record id answer ["kind",`String "colored_firing_trace";"firings",`List(List.rev firings)];
+          false
+        end else true)!pending;
+      if !pending<>[] && depth<400 then begin
+        let count=ref 0 and selected=ref None in
+        Array.iteri(fun i result->match Lazy.force result with
+          | None->()
+          | Some firing->
+            incr count;
+            if Random.State.int random !count=0 then selected:=Some(i,firing))next;
+        Option.iter(fun (i,first)->
+          let firing=ref first in
+          let exception Enough in
+          (* Sample more than the first binding to vary identities and
+             resource choices while taking only concrete colored steps. *)
+          let choices=ref 0 in
+          (try Simulation.each_projected_firing ~check model plans.(i) marking (fun env next->
+             incr choices;
+             if Random.State.int random !choices=0 then firing:=(Array.copy env,next);
+             if !choices=8 then raise Enough) with Enough->());
+          let env,next= !firing in
+          let step=`Assoc["transition",`String model.events.(i).id;
+            "binding",`List(Array.to_list(Array.map(fun rank->`Int rank)env))] in
+          walk (depth+1) next (step::firings))!selected
+      end in
+    let sample=ref 0 in
+    while !pending<>[] && !sample<256 do
+      check();
+      walk 0 initial [];
+      incr sample
+    done;
+    if Hashtbl.length answers<>List.length queries then None else
+    Some(property_result ~start "colored_fireability_witnesses"
+      (List.map(fun (p:Property.t)->p.id,Hashtbl.find answers p.id)queries))
+  with Probe_expired | Model.Unsupported _ | Status.Error(Unsupported,_)->None
+
 let upper_bounds ?(on_answer=fun _ _->()) ~start ~check ~properties path (config:Config.t) =
   let check_probe=probe_check ~check ~timeout:(min 5. (config.timeout*.0.05)) in
   try

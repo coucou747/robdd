@@ -355,32 +355,50 @@ let solve_independent_upper_bounds ~check ~run_component (config:Config.t)
  | Status.Error _ | Failure _ -> None
  | Out_of_memory -> Gc.full_major();Robdds.C68MT.collect();None
 
-let rec request_integer_xml = function
- | Property.Constant value->"<integer-constant>"^Z.to_string value^"</integer-constant>"
- | Property.Tokens places->"<tokens-count>"^String.concat ""(List.map(fun id->"<place>"^xml_escape id^"</place>")places)^"</tokens-count>"
- | Property.Sum terms->"<integer-sum>"^String.concat ""(List.map request_integer_xml terms)^"</integer-sum>"
- | Property.Product terms->"<integer-product>"^String.concat ""(List.map request_integer_xml terms)^"</integer-product>"
- | Property.Difference(left,right)->"<integer-difference>"^request_integer_xml left^request_integer_xml right^"</integer-difference>"
+let xml_element ch tag body =
+ Printf.fprintf ch "<%s>" tag;
+ body();
+ Printf.fprintf ch "</%s>" tag
 
-let rec request_formula_xml =
- let quantified quantifier operator operand =
-   Printf.sprintf "<%s><%s>%s</%s></%s>" quantifier operator operand operator quantifier in
+let xml_value ch tag value =
+ xml_element ch tag (fun()->output_string ch (xml_escape value))
+
+let rec write_request_integer ch term =
+ let operand=write_request_integer ch in
+ let terms tag xs=xml_element ch tag (fun()->List.iter operand xs) in
+ match term with
+ | Property.Constant value->xml_value ch "integer-constant" (Z.to_string value)
+ | Property.Tokens places->
+   xml_element ch "tokens-count" (fun()->List.iter (xml_value ch "place") places)
+ | Property.Sum xs->terms "integer-sum" xs
+ | Property.Product xs->terms "integer-product" xs
+ | Property.Difference(left,right)->terms "integer-difference" [left;right]
+
+let rec write_request_formula ch formula =
+ let operand=write_request_formula ch in
+ let compound tag xs=xml_element ch tag (fun()->List.iter operand xs) in
+ let quantified quantifier operator formula =
+   xml_element ch quantifier (fun()->compound operator [formula]) in
  let until quantifier before reach =
-   quantified quantifier "until"
-     ("<before>"^request_formula_xml before^"</before><reach>"^request_formula_xml reach^"</reach>") in
- function
- | Property.True->"<true/>" | Property.False->"<false/>" | Property.Deadlock->"<deadlock/>"
- | Property.Fireable ids->"<is-fireable>"^String.concat ""(List.map(fun id->"<transition>"^xml_escape id^"</transition>")ids)^"</is-fireable>"
- | Property.Le(left,right)->"<integer-le>"^request_integer_xml left^request_integer_xml right^"</integer-le>"
- | Property.Neg formula->"<negation>"^request_formula_xml formula^"</negation>"
- | Property.And formulas->"<conjunction>"^String.concat ""(List.map request_formula_xml formulas)^"</conjunction>"
- | Property.Or formulas->"<disjunction>"^String.concat ""(List.map request_formula_xml formulas)^"</disjunction>"
- | Property.EX formula->quantified "exists-path" "next" (request_formula_xml formula)
- | Property.AX formula->quantified "all-paths" "next" (request_formula_xml formula)
- | Property.EF formula->quantified "exists-path" "finally" (request_formula_xml formula)
- | Property.AF formula->quantified "all-paths" "finally" (request_formula_xml formula)
- | Property.EG formula->quantified "exists-path" "globally" (request_formula_xml formula)
- | Property.AG formula->quantified "all-paths" "globally" (request_formula_xml formula)
+   xml_element ch quantifier (fun()->xml_element ch "until" (fun()->
+     compound "before" [before];compound "reach" [reach])) in
+ match formula with
+ | Property.True->output_string ch "<true/>"
+ | Property.False->output_string ch "<false/>"
+ | Property.Deadlock->output_string ch "<deadlock/>"
+ | Property.Fireable ids->
+   xml_element ch "is-fireable" (fun()->List.iter (xml_value ch "transition") ids)
+ | Property.Le(left,right)->xml_element ch "integer-le" (fun()->
+   write_request_integer ch left;write_request_integer ch right)
+ | Property.Neg f->compound "negation" [f]
+ | Property.And fs->compound "conjunction" fs
+ | Property.Or fs->compound "disjunction" fs
+ | Property.EX f->quantified "exists-path" "next" f
+ | Property.AX f->quantified "all-paths" "next" f
+ | Property.EF f->quantified "exists-path" "finally" f
+ | Property.AF f->quantified "all-paths" "finally" f
+ | Property.EG f->quantified "exists-path" "globally" f
+ | Property.AG f->quantified "all-paths" "globally" f
  | Property.EU(before,reach)->until "exists-path" before reach
  | Property.AU(before,reach)->until "all-paths" before reach
 
@@ -391,8 +409,9 @@ let with_request_properties properties run =
    Fun.protect ~finally:(fun()->close_out ch)(fun()->
      output_string ch "<property-set>";
      List.iter(fun (property:Property.t)->
-       Printf.fprintf ch "<property><id>%s</id><formula>%s</formula></property>"
-         (xml_escape property.id) (request_formula_xml property.formula))properties;
+       xml_element ch "property" (fun()->
+         xml_value ch "id" property.id;
+         xml_element ch "formula" (fun()->write_request_formula ch property.formula)))properties;
      output_string ch "</property-set>");
    run path)
 
@@ -753,12 +772,28 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    && not config.diagnostics && generic_formula=None && (config.auto_strat || config.strategy<>"explicit") in
  let always_enabled=if component_deadlock then Array.find_opt(fun (tr:Petri.transition)->
    check();tr.pre=[] && tr.post=[])net.transitions else None in
- match always_enabled with
- | Some tr->
+ let early_deadlock=if early_enabled && generic_formula=None && config.exam="ReachabilityDeadlock"
+     && Option.is_none always_enabled then begin
+   progress "properties" (Some "structural_deadlock_proofs");
+   let answer=ref None in
+   Early_proofs.within ~check ~start config (fun check _->
+     answer:=match Deadlock_proof.drain_tokens ~check net with
+       | Some(firings,markings)->
+         let kind="single_input_deadlock_witness" in
+         Some(deadlock_result ~implementation:kind ~details:[]
+           (`Assoc["kind",`String kind]) (deadlock_trace firings markings) true)
+       | None->
+         Option.map(fun proof->deadlock_result ~implementation:"unit_invariant_propagation"
+           ~details:[] proof `Null false)(Deadlock_proof.unit_invariant_cover ~check net));
+   !answer
+ end else None in
+ match always_enabled,early_deadlock with
+ | Some tr,_->
    let proof=`Assoc["kind",`String "always_enabled_transition";"transition",`String tr.id] in
    progress ~details:["proof",proof] "properties" (Some "always_enabled_transition");
    deadlock_result ~implementation:"always_enabled_transition" ~details:[] proof `Null false
- | None->
+ | None,Some result->result
+ | None,None->
  let stable_marking_proof=if config.exam="StableMarking" && generic_formula=None
       && config.bounds="certified" && not config.diagnostics then begin
    let transfers="stable_marking_unit_transfers" in
@@ -1696,7 +1731,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          | Some total,None->[Array.init (Array.length net.places) Fun.id,total]
          | _->[] in
        let simplify=if config.bounds="certified" then
-         Property.simplify_reachable ~additional_sums ~check net reduction
+         Property.simplify_reachable ~ctl:true ~additional_sums ~check net reduction
          else Fun.id in
        let bounded_forward_witness ~check target =
          let exception Probe_budget in
@@ -2058,6 +2093,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      if config.auto_strat then prepare_progress "auto_strategy";
      let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
        ~certified_bounds
+       ?pending_properties:(Option.map List.length prefiltered_ids)
        ?properties ?generic_formula ?colored_model_path:paired_model
        ~allow_population net config in
      let selected_variables=match selected with
@@ -2252,7 +2288,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      Progress.verdict(id,`Bool answer);
      Hashtbl.add answers id (answer,proof) in
    let is_ctl=List.mem config.exam ["CTLCardinality";"CTLFireability"] in
-   if not is_ctl then
+   if is_ctl then begin
+     progress "properties" (Some "ctl_logic");
+     let simplify=Property.simplify_ctl ~check Fun.id in
+     List.iter(fun (p:Property.t)->match simplify p.formula with
+       | Property.True->publish p.id true `Ctl_logic
+       | Property.False->publish p.id false `Ctl_logic
+       | _->())input
+   end else
      initial_reachability_witnesses ~check
        ~timeout:(min 1. (max 0. (start+.config.timeout-.Unix.gettimeofday())*.0.02))
        ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
@@ -2285,7 +2328,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        try
          let reduction=Reduction.analyze ~check:check_probe
            ~certified_bounds:(Reachability_feedback.certified_bounds facts) net config in
-         let simplify=Property.simplify_reachable ~check:check_probe
+         let simplify=Property.simplify_reachable ~ctl:is_ctl ~check:check_probe
            ~additional_sums:(Reachability_feedback.sum_bounds facts) net reduction in
          let transition=Property.transition_lookup net in
          let proved (p:Property.t) target witness_answer answer ~absent =
@@ -2347,7 +2390,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      end;
      if early_enabled && (is_ctl || config.reduction="structural") then begin
        let observe,done_=Early_proofs.observer ~check:check_probe
-          ~compile:(Property.concrete_predicate net) (pending ())
+          ~compile:(Property.concrete_predicate ~check:check_probe net) (pending ())
           ~publish:(fun id answer path->publish id answer (`Walk(List.rev path))) in
        if not(done_()) then begin
          progress "properties" (Some "concrete_property_witnesses");
@@ -2358,6 +2401,31 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        end
      end in
    Early_proofs.within ~check ~start config (fun check deadline->probe ~check ~deadline);
+   if early_enabled && config.exam="ReachabilityFireability" && config.reduction="structural"
+      && Array.length net.transitions<=2048 && pending ()<>[] then
+     Early_proofs.within ~check ~start config (fun check deadline->
+       let queries=pending () in
+       let count=List.length queries in
+       let observe,done_=Early_proofs.observer ~check
+         ~compile:(Property.concrete_predicate ~check net) queries
+         ~publish:(fun id answer path->publish id answer (`Walk(List.rev path))) in
+       let prefer=Early_proofs.fireability_preference ~check net in
+       let exception Slice in
+       List.iteri(fun i (p:Property.t)->
+         check();
+         if not(Hashtbl.mem answers p.id) then Option.iter(fun (goal,_)->
+           progress "properties" (Some ("targeted_fireability_witness "^p.id));
+           let now=Unix.gettimeofday() in
+           let until=now+.(deadline-.now)/.float_of_int (count-i) in
+           let check_slice ()=check();if Unix.gettimeofday()>=until then raise Slice in
+           try Early_proofs.walks ~check:check_slice ~samples:128 ~seed:(38455+i)
+             ~prefer:(prefer goal) net
+             ~observe:(fun depth marking path->
+               observe depth marking path;
+               if done_() then raise Early_proofs.Finished;
+               if Hashtbl.mem answers p.id then raise Slice)
+             ~deadlock:(fun _->()) ~lasso:(fun _ _ _->())
+           with Slice->())(Property.fireability_witness p.formula))queries);
    if early_enabled && net_override=None && pending ()<>[] then begin
      Early_proofs.within ~check ~start config (fun check deadline->
        let analysis=Property_cone.create ~check net in
@@ -2436,7 +2504,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->None)input in
    let certified=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
-     | Some(answer,(`Certified_bounds | `State_equation | `Cone))->Some(p.id,`Bool answer)
+     | Some(answer,(`Certified_bounds | `State_equation | `Cone | `Ctl_logic))->Some(p.id,`Bool answer)
      | _->None)input in
    let coverability=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
@@ -2482,8 +2550,13 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | Some(answer,`State_equation)->Some(p.id,`Bool answer)
      | _->None)input in
    let equation_details=if state_equation=[] then [] else ["state_equation_verdicts",`Assoc state_equation] in
+   let ctl_logic=List.filter_map(fun (p:Property.t)->
+     match Hashtbl.find_opt answers p.id with
+     | Some(answer,`Ctl_logic)->Some(p.id,`Bool answer)
+     | _->None)input in
+   let logic_details=if ctl_logic=[] then [] else ["ctl_logic_verdicts",`Assoc ctl_logic] in
    `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses]
-     @ certified @ coverability @ equation_details @ reduction_details @ fields)
+     @ certified @ coverability @ equation_details @ logic_details @ reduction_details @ fields)
  | _ when early_enabled && List.mem config.exam ["LTLCardinality";"LTLFireability"] ->
    let path=match properties with Some path->path | None->fail Invalid_input "--properties is required" in
    let expected=ref None and evidence=ref [] in
@@ -2851,6 +2924,10 @@ let run ?native_unfolder ?properties path config =
          | "ReachabilityCardinality"->
            progress "properties" (Some "colored_cardinality_state_equation");
            Colored_input.cardinality ~on_answer:(Hashtbl.replace colored_answers)
+             ~start ~check ~properties path config
+         | "ReachabilityFireability"->
+           progress "properties" (Some "colored_fireability_witnesses");
+           Colored_input.fireability ~on_answer:(Hashtbl.replace colored_answers)
              ~start ~check ~properties path config
          | _->None)
      else None in

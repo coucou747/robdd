@@ -52,14 +52,21 @@ let rec parse_formula_with ~linear n =
  | name->fail Unsupported ("formula "^name)
 let parse_formula=parse_formula_with ~linear:false
 let load_with parse_formula path =
- let root=Xml.load path in
- if Xml.tag root<>"property-set" then fail Invalid_input "expected property-set";
- let ids=Hashtbl.create 32 in
- List.map(fun node->
-   if Xml.tag node<>"property" then fail Unsupported "property-set member";
-   let id=Xml.text(Xml.one "id" node) in
-   if Hashtbl.mem ids id then fail Invalid_input ("duplicate property "^id);
-   Hashtbl.add ids id (); {id;formula=parse_formula(unary(Xml.one "formula" node))}) (children root)
+ let ids=Hashtbl.create 32 and properties=ref [] in
+ let on_start ancestors name _ =
+   if ancestors=[] && name<>"property-set" then fail Invalid_input "expected property-set" in
+ let keep_child parents node =
+   if parents<>["property-set"] then true
+   else if Xml.tag node="#text" then false else begin
+     if Xml.tag node<>"property" then fail Unsupported "property-set member";
+     let id=Xml.text(Xml.one "id" node) in
+     if Hashtbl.mem ids id then fail Invalid_input ("duplicate property "^id);
+     Hashtbl.add ids id ();
+     properties:={id;formula=parse_formula(unary(Xml.one "formula" node))}::!properties;
+     false
+   end in
+ ignore(Xml.load ~on_start ~keep_child path);
+ List.rev !properties
 let load=load_with parse_formula
 let load_ltl=load_with (parse_formula_with ~linear:true)
 let rec eval_integer_with tokens = function
@@ -138,12 +145,24 @@ let concrete_predicate_with ~tokens ~fireable =
   | _->invalid_arg "expected a marking predicate" in
  compile
 
-let concrete_predicate net =
+let concrete_predicate ?(check=ignore) net =
  let place=place_lookup net and transition=transition_lookup net in
  let tokens marking=List.fold_left(fun total id->Z.add total marking.(place id))Z.zero in
  let fireable ids=
-   let transitions=List.map transition ids in
-   fun marking->List.exists(fun tr->Petri.enabled tr marking)transitions in
+   let pending=ref ids in
+   let transitions=Array.init (List.length ids)(fun i->
+     if i land 4095=0 then check();
+     match !pending with
+     | id::rest->pending:=rest;transition id
+     | []->assert false) in
+   fun marking->
+     let rec enabled i =
+       if i=Array.length transitions then false
+       else begin
+         if i land 4095=0 then check();
+         Petri.enabled transitions.(i) marking || enabled (i+1)
+       end in
+     enabled 0 in
  concrete_predicate_with ~tokens ~fireable
 
 let stable_marking_groups ~check net = function
@@ -252,13 +271,65 @@ let marking_constraint ~check net formula =
      | _->raise Unsupported_constraint in
  try Some(compile formula) with Unsupported_constraint->None
 
+let contradictory_conjunction ~check formulas =
+ let required=Hashtbl.create (List.length formulas) in
+ let rec conflict formula =
+   check();
+   let atom,positive=match formula with Neg x->x,false | x->x,true in
+   match Hashtbl.find_opt required atom with
+   | Some previous->previous<>positive
+   | None->
+     Hashtbl.add required atom positive;
+     (* AG and EG both impose their operand at the current marking. *)
+     match formula with
+     | False->true
+     | And xs->List.exists conflict xs
+     | AG x | EG x->conflict x
+     | _->false in
+ List.exists conflict formulas
+
+let simplify_ctl ?(impossible_ag=fun _->false) ~check atom =
+ let rec simplify = function
+   | Neg x->(match simplify x with True->False | False->True | Neg y->y | y->Neg y)
+   | And xs->combine True False (fun xs->
+     if contradictory_conjunction ~check xs then False else And xs) xs
+   | Or xs->combine False True (fun xs->Or xs) xs
+   | EX x->(match simplify x with False->False | x->EX x)
+   | AX x->(match simplify x with True->True | x->AX x)
+   | EF x->unary (fun x->EF x) x
+   | AF x->unary (fun x->AF x) x
+   | EG x->unary (fun x->EG x) x
+   | AG x->unary (fun x->if impossible_ag x then False else AG x) x
+   | EU(a,b)->until (fun a b->EU(a,b)) (fun b->EF b) a b
+   | AU(a,b)->until (fun a b->AU(a,b)) (fun b->AF b) a b
+   | x->check();atom x
+ and combine neutral absorbing make xs =
+   let rec collect acc = function
+     | []->(match List.rev acc with []->neutral | [x]->x | ys->make ys)
+     | x::rest->
+       let x=simplify x in
+       if x=absorbing then absorbing
+       else collect (if x=neutral then acc else x::acc) rest in
+   collect [] xs
+ and unary make x=match simplify x with (True|False) as value->value | x->make x
+ and until make finally a b=match simplify b with
+   | (True|False) as value->value
+   | b->match simplify a with False->b | True->finally b | a->make a b in
+ simplify
+
 (* These inequalities hold at every marking reachable from the original
    initial marking. They need not hold on the entire BDD encoding domain. *)
-let simplify_reachable ?(additional_sums=[]) ~check net reduction =
+let simplify_reachable ?(ctl=false) ?(additional_sums=[]) ~check net reduction =
  let lookup=place_lookup net in
  let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
  let sums=additional_sums @ Reduction.reachable_sums reduction in
  let transition=transition_lookup net in
+ let impossible_ag = function
+   | Fireable [id] when ctl->
+     let tr=transition id in
+     List.exists(fun (place,need)->
+       certified.(place) && Z.lt (Z.add bounds.(place) (Petri.delta tr place)) need)tr.Petri.pre
+   | _->false in
  let upper terms =
    let weights=Hashtbl.create (List.length terms) in
    let total=List.fold_left(fun total (i,weight)->
@@ -274,7 +345,7 @@ let simplify_reachable ?(additional_sums=[]) ~check net reduction =
        | Some weight->Z.add independent (Z.mul weight bounds.(place)),Z.max largest weight)
        (Z.zero,Z.zero) places in
      Z.min best (Z.add (Z.sub total independent) (Z.mul capacity largest)))total sums in
- let rec simplify = function
+ simplify_ctl ~check ~impossible_ag (function
    | Le(a,b) as formula->
      (match linear ~check lookup a b with
       | Some(offset,terms) when List.for_all(fun (place,_)->certified.(place))terms->
@@ -286,31 +357,7 @@ let simplify_reachable ?(additional_sums=[]) ~check net reduction =
      if List.for_all(fun id->List.exists(fun (place,need)->
        certified.(place) && Z.gt need bounds.(place))(transition id).Petri.pre)ids
      then False else formula
-   | Neg x->(match simplify x with True->False | False->True | Neg y->y | y->Neg y)
-   | And xs->combine True False (fun xs->And xs) xs
-   | Or xs->combine False True (fun xs->Or xs) xs
-   | EX x->(match simplify x with False->False | x->EX x)
-   | AX x->(match simplify x with True->True | x->AX x)
-   | EF x->unary (fun x->EF x) x
-   | AF x->unary (fun x->AF x) x
-   | EG x->unary (fun x->EG x) x
-   | AG x->unary (fun x->AG x) x
-   | EU(a,b)->until (fun a b->EU(a,b)) a b
-   | AU(a,b)->until (fun a b->AU(a,b)) a b
-   | x->x
- and combine neutral absorbing make xs =
-   let rec collect acc = function
-     | []->(match List.rev acc with []->neutral | [x]->x | ys->make ys)
-     | x::rest->
-       let x=simplify x in
-       if x=absorbing then absorbing
-       else collect (if x=neutral then acc else x::acc) rest in
-   collect [] xs
- and unary make x=match simplify x with (True|False) as value->value | x->make x
- and until make a b=match simplify b with
-   | (True|False) as value->value
-   | b->match simplify a with False->b | a->make a b in
- simplify
+   | formula->formula)
 
 (* Under the solver's CTL semantics, next is existentially false and
    universally vacuous at a deadlock. All other temporal tests reduce to
@@ -769,13 +816,14 @@ let observed_places ~check ?properties ?generic_formula (net:Petri.t) exam =
   if List.mem exam ["UpperBounds";"ReachabilityCardinality";"ReachabilityFireability";
                     "CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability"]
   then Option.iter(fun path->
-    let rec visit node =
+    let keep_child _ node =
       check();
       match Xml.tag node with
-      | "place"->place(Xml.text node)
-      | "transition"->transition(Xml.text node)
-      | _->List.iter visit (Xml.elements node) in
-    visit(Xml.load path)
+      | "place"->place(Xml.text node);false
+      | "transition"->transition(Xml.text node);false
+      | "#text"->true
+      | _->false in
+    ignore(Xml.load ~keep_child path)
   )properties;
   let fixed=Array.map(fun (p:Petri.place)->Hashtbl.mem places p.id)net.places in
   if Hashtbl.length transitions>0 then

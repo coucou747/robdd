@@ -41,7 +41,10 @@ let support_band_block_size ~check net config (reduction:Reduction.t) (layout:La
     place_support.(place)<-List.concat_map(fun (stored,_)->place_support.(stored))expression.terms
   )(Reduction.equations reduction);
   let dependency=Dependency.make ~net ~place_support ~place_variables:place_support () in
-  let interleaved=if config.Config.order="bit-interleaved" then Some(Layout.bit_order layout) else None in
+  let interleaved=match layout.positions with
+    | Some _ as positions->positions
+    | None when config.Config.order="bit-interleaved"->Some(Layout.bit_order layout)
+    | None->None in
   let frame=Layout.frame ?interleaved layout ~changed:[] in
   let total=ref Z.zero in
   Array.iter(fun width->total:=Z.add !total width)layout.widths;
@@ -75,13 +78,38 @@ let support_band_block_size ~check net config (reduction:Reduction.t) (layout:La
      && Z.mul local_work (Z.of_int 4)<=global_work
   then Some (Hashtbl.length bands) else None
 
+(* A guard on a reconstructed place can read the code of many exclusive
+   groups. Interleaving their bits makes the ROBDD track partial codes for
+   several groups at once. Keep each code contiguous in that case, using
+   the group order already selected from transition interactions. *)
+let keep_exclusive_codes_together ~check net reduction (layout:Layout.t) =
+  let groups=Reduction.groups reduction in
+  let fields=Layout.groups_by_place (Array.length net.Petri.places) groups in
+  let thresholds=Reduction.guard_thresholds net reduction in
+  let wide_guard=List.exists(fun (place,(equation:Petri_reduction.Equations.affine))->
+    check();
+    thresholds.(place)<>[] &&
+    (List.filter_map(fun (stored,_)->
+      let gi=fields.(stored) in
+      if gi>=0 && groups.(gi).kind=Reduction.Exclusive && Z.gt layout.widths.(gi) Z.one
+      then Some gi else None)equation.terms
+     |> List.sort_uniq Int.compare |> List.length)>=4
+  )(Reduction.equations reduction) in
+  if wide_guard && layout.compact && Config.fits Config.C68mt layout.required then
+    let positions=Array.to_list(Array.mapi(fun group width->
+      List.init (Z.to_int width)(fun bit->group,bit))layout.widths) |> List.concat in
+    Some {layout with positions=Some positions}
+  else None
+
 (* Profiles with measured results, before testing any symmetry-guided order. *)
-let prepare ~check ?progress ?floor_bounds ?certified_bounds net config =
-  (* For large ReachabilityFireability nets, preserve transition-specific
-     guards but compute forward/backward images from chunked union relations
-     in common encoded frames. This avoids applying one image per transition. *)
+let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties net config =
+  (* Chunked union relations amortize images across a full examination.
+     With few pending properties, local updates avoid constructing those
+     unions before a targeted backward search can use individual guards. *)
+  let few_pending=Option.fold ~none:false ~some:(fun count->count<=4) pending_properties in
   let factor_transition_relations =
-    config.Config.exam="ReachabilityFireability" && Array.length net.Petri.transitions>100 in
+    config.Config.exam="ReachabilityFireability" && Array.length net.Petri.transitions>100
+    && not few_pending in
   let binary={config with Config.auto_strat=false; seed_repeated_bounds=Some false;
     encoding="binary"; order="transition-interleaved";
     relation=(if factor_transition_relations then "partitioned" else "local");
@@ -113,6 +141,21 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds net config =
     let probe=config.bounds="certified" && config.seed_repeated_bounds<>Some false in
     let binary={binary with seed_repeated_bounds=Some probe} in
     let plan=Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net binary in
+    let binary,plan,capacity_fallback=match plan with
+      | Symbolic.Reduced(reduction,layout,timings)
+        when factor_transition_relations && Z.gt layout.required Config.symbolic_variable_limit
+             && Z.leq layout.state Config.symbolic_variable_limit->
+        Option.iter(fun emit->emit "local_layout_capacity_probe")progress;
+        let started=Unix.gettimeofday() in
+        let local={binary with relation="local";temporaries="shared"} in
+        let candidate=Layout.make ~check net local reduction in
+        if Z.lt candidate.required layout.required then
+          let candidate={candidate with ordering=layout.ordering} in
+          local,Symbolic.Reduced(reduction,candidate,
+            ("local_layout_capacity_probe",Unix.gettimeofday()-.started)::timings),true
+        else binary,plan,false
+      | _->binary,plan,false in
+    let factor_transition_relations=binary.relation="partitioned" in
     (* The reduction already has the certified limits and any floors supplied
        by a retry. Report activation only if the probe grew a useful floor. *)
     let raised=match plan with
@@ -130,10 +173,20 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds net config =
           match equation.terms with
           | _::_::_ ->fst(estimate place equation)>=Reduction.guard_work_limit
           | _->false)(Reduction.equations reduction) in
+    let plan,grouped_codes=match plan with
+      | Symbolic.Reduced(reduction,layout,timings)->
+        (match keep_exclusive_codes_together ~check net reduction layout with
+         | Some layout->Symbolic.Reduced(reduction,layout,timings),true
+         | None->plan,false)
+      | Symbolic.Legacy _->plan,false in
     let profile=binary in
-    let reason=if factor_transition_relations then
+    let reason=if capacity_fallback then "local_updates_for_capacity"
+      else if factor_transition_relations then
         if expensive_guard then "transition_relation_factorization_and_affine_guard"
         else "transition_relation_factorization"
+      else if grouped_codes then "contiguous_exclusive_codes_for_affine_guards"
+      else if few_pending && config.exam="ReachabilityFireability" then
+        "local_updates_for_remaining_fireability"
       else match adaptive,expensive_guard with
       | true,true->"adaptive_bounds_affine_guard_and_transition_interactions"
       | true,false->"adaptive_bounds_and_transition_interactions"
@@ -468,7 +521,7 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
     else Symbolic_plan(profile,plan,reason)
 
 let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula
-    ?colored_model_path ?(allow_population=true) net (config : Config.t) =
+    ?colored_model_path ?pending_properties ?(allow_population=true) net (config : Config.t) =
   if not config.auto_strat then
     Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net config,"manual")
   else
@@ -481,7 +534,8 @@ let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic
     match structural with
     | Some selected->selected
     | None->
-      let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds net config in
+      let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds
+        ?pending_properties net config in
       symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula ?colored_model_path
         ~allow_population net config profile plan reason
 

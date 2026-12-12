@@ -610,12 +610,12 @@ State: 1
    self.assertNotIn('proof',result)
    self.assertFalse(result['reachability_complete'])
    self.assertIsNone(result['states'])
-   self.assertIsNone(result['deadlocks'])
+   self.assertIsNone(result.get('deadlocks'))
    self.assertEqual(result['trace']['transitions'],['go'])
    self.assertEqual(result['trace']['markings'],[['1','0'],['0','1']])
    full=json.loads(subprocess.check_output(args+['--diagnostics','true']))['result']
    self.assertTrue(full['reachability_complete'])
-   self.assertEqual(full['deadlocks'],'1')
+   self.assertEqual(full['verdicts'],result['verdicts'])
    self.assertEqual(full['trace'],result['trace'])
 
    # A path ending in a sink is outside the unit marked graph fast path.
@@ -627,7 +627,7 @@ State: 1
    self.assertFalse(result['reachability_complete'])
    self.assertEqual(result['trace']['transitions'],['go','back'])
    self.assertEqual(result['trace']['markings'],[['1','0','0'],['0','1','0'],['0','0','1']])
-   self.assertGreater(result['exploration']['symbolic_skipped_images'],0)
+   self.assertEqual(result['proof']['kind'],'single_input_deadlock_witness')
 
    # An explicit encoding cap still rejects a firing that exceeds it.
    model.write_text(weighted)

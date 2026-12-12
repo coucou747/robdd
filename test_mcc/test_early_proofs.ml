@@ -1,6 +1,58 @@
 open Lib_mcc
 
 let () =
+  let open Petri in
+  let places=Array.mapi(fun i id->{id;initial=(if i<3 then Z.one else Z.zero)})
+    [|"active_a";"active_b";"resource";"queued_a";"queued_b";"busy_a";"busy_b"|] in
+  let event id pre post =
+    let arcs=List.map(fun p->p,Z.one) in
+    Arcs.transition id (arcs pre) (arcs post) in
+  let requests=[|event "ask_a" [0] [3];event "ask_b" [1] [4];
+    event "start_a" [3;2] [5];event "start_b" [4;2] [6]|] in
+  let net={places;transitions=Array.append requests
+    [|event "finish_a" [5] [0;2];event "finish_b" [6] [1;2]|];metadata=[]} in
+  assert(Option.is_some(Deadlock_proof.unit_invariant_cover ~check:ignore net));
+  assert(Deadlock_proof.unit_invariant_cover ~check:ignore {net with transitions=requests}=None);
+  let split=Array.mapi(fun i id->{id;initial=(if i=0 then Z.one else Z.zero)})
+    [|"initial";"work";"done"|] in
+  let transition=[|event "fork" [0] [1;2];event "finish" [1] [2]|] in
+  assert(match Deadlock_proof.drain_tokens ~check:ignore {net with places=split;transitions=transition} with
+    | Some(["fork";"finish"],[_;_;last])->Z.equal last.(2) (Z.of_int 2)
+    | _->false)
+
+let () =
+  let open Property in
+  let simplify=simplify_ctl ~check:ignore Fun.id in
+  let firing=Fireable["send"] in
+  let recurring=EG firing in
+  assert(simplify (EF(And[Neg recurring;AG(And[Deadlock;recurring])]))=False);
+  assert(simplify (EF(And[Neg firing;EG(And[Deadlock;firing])]))=False);
+  let later=And[Neg firing;EF firing] in
+  assert(simplify later=later);
+  assert(simplify (AX False)=AX False)
+
+let () =
+  let open Property in
+  let net=Petri.{
+    places=[|{id="ready";initial=Z.one};{id="spent";initial=Z.zero}|];
+    transitions=[|Arcs.transition "consume" [0,Z.one] [1,Z.one];
+                  Arcs.transition "stay" [] []|];metadata=[]} in
+  let reduction=Reduction.analyze net Config.defaults in
+  let simplify=simplify_reachable ~ctl:true ~check:ignore net reduction in
+  let enabled=AG(Fireable["consume"]) in
+  assert(simplify enabled=False);
+  assert(simplify (AG(Fireable["consume";"stay"]))=AG(Fireable["consume";"stay"]));
+  assert(simplify_reachable ~check:ignore net reduction enabled=enabled);
+  let prefer=Early_proofs.fireability_preference ~check:ignore net (Neg(Fireable["consume"])) in
+  let initial=Petri.initial net in
+  assert(prefer net.transitions.(0) initial);
+  assert(not(prefer net.transitions.(1) initial));
+  let proved=Explicit.upper_bound_witnesses ~check:ignore ~on_result:(fun _ _->())
+    net reduction ["total",["ready";"spent"];"weighted",["ready";"ready";"spent"]] in
+  assert(List.assoc "total" proved=(Z.one,[]));
+  assert(List.assoc "weighted" proved=(Z.of_int 2,[]))
+
+let () =
   let open Property in
   let check=ignore in
   let net=Petri.{

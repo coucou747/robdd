@@ -378,6 +378,24 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
   let lookup=Property.place_lookup net in
   let queries=List.map(fun (id,places)->
     check();id,List.map lookup places)queries in
+  let initial=Petri.initial net in
+  let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in
+  let proved=ref [] in
+  let publish id bound path =
+    on_result id bound;
+    proved:=(id,(bound,path))::!proved in
+  let queries=List.filter(fun (id,places)->
+    let weights=Hashtbl.create (List.length places) in
+    List.iter(fun place->
+      Hashtbl.replace weights place (1+Option.value ~default:0 (Hashtbl.find_opt weights place)))places;
+    let nonincreasing=Array.for_all(fun (tr:Petri.transition)->
+      check();
+      Z.sign(List.fold_left(fun n (place,delta)->
+        match Hashtbl.find_opt weights place with
+        | None->n
+        | Some weight->Z.add n (Z.mul (Z.of_int weight) delta))Z.zero tr.delta)<=0)net.transitions in
+    if nonincreasing then publish id (total initial places) [];
+    not nonincreasing)queries in
   let budget=Planner_budget.create ~timeout in
   let deadline=budget.started+.Planner_budget.limit budget in
   let targets=List.concat_map(fun (_,places)->
@@ -392,7 +410,6 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
       let certified=Array.copy certified and bounds=Array.copy bounds in
       List.iter(fun (place,bound)->certified.(place)<-true;bounds.(place)<-bound)additional;
       certified,bounds in
-  let total values places=List.fold_left(fun n place->Z.add n values.(place))Z.zero places in
   let certified_total places =
     if List.for_all(fun place->certified.(place))places then Some(total bounds places) else None in
   let groups=Array.of_list !sums in
@@ -429,17 +446,12 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
     )group_usage (if !unknown=0 then Some !known else None) in
     Option.map(fun bound->id,places,bound)bound)queries |> ref in
   on_certified (List.map(fun (id,_,bound)->id,bound) !pending);
-  let proved=ref [] in
-  let publish id bound path =
-    on_result id bound;
-    proved:=(id,(bound,path))::!proved in
   let observe marking path=
     pending:=List.filter(fun (id,places,bound)->
       if Z.equal (total marking places) bound then begin
         publish id bound (List.rev path);
         false
       end else true) !pending in
-  let initial=Petri.initial net in
   observe initial [];
   if !pending<>[] && budget.seconds>0. then begin
     let prefix_deadline=min deadline (Unix.gettimeofday()+.min 1. (budget.seconds/.4.)) in

@@ -91,6 +91,51 @@ let target formula =
     | _->None in
   request false formula
 
+(* Distance to a Boolean fireability goal. Score how many tokens are
+   missing from guards, or would have to move to disable a guard. This
+   only guides choices among actual enabled firings. *)
+let fireability_preference ~check net =
+  let transition=Property.transition_lookup net in
+  let scratch=Petri.initial net in
+  let cap n=Z.to_int(Z.max Z.zero (Z.min (Z.of_int 32) n)) in
+  let add a b=min 64 (a+b) in
+  let combine op initial evaluate formulas =
+    let scores=List.map evaluate formulas in
+    fun marking->List.fold_left(fun n score->op n (score marking))initial scores in
+  let rec score positive = function
+    | True->fun _->if positive then 0 else 64
+    | False->fun _->if positive then 64 else 0
+    | Neg f->score (not positive) f
+    | And fs when positive->combine add 0 (score true) fs
+    | Or fs when not positive->combine add 0 (score false) fs
+    | And fs | Or fs->combine min 64 (score positive) fs
+    | Fireable ids->
+      let guards=List.map(fun id->(transition id).Petri.pre)ids in
+      if positive then fun marking->
+        List.fold_left(fun best guard->
+          min best (List.fold_left(fun n (p,needed)->add n (cap(Z.sub needed marking.(p))))0 guard))
+          64 guards
+      else fun marking->
+        List.fold_left(fun total guard->
+          add total (List.fold_left(fun n (p,needed)->
+            min n (cap(Z.succ(Z.sub marking.(p) needed))))64 guard))
+          0 guards
+    | _->invalid_arg "expected fireability predicate" in
+  fun goal->
+    let distance=score true goal in
+    let previous=ref None and base=ref 0 in
+    fun (tr:Petri.transition) marking->
+      check();
+      if not(Option.fold ~none:false ~some:(fun m->m==marking) !previous) then begin
+        previous:=Some marking;
+        Array.blit marking 0 scratch 0 (Array.length scratch);
+        base:=distance marking
+      end;
+      List.iter(fun (p,delta)->scratch.(p)<-Z.add scratch.(p) delta)tr.delta;
+      let improvement=distance scratch < !base in
+      List.iter(fun (p,_)->scratch.(p)<-marking.(p))tr.delta;
+      improvement
+
 (* A partial answer is monotone: only combine certified values. In particular
    conjunctions of existential CTL subformulas may use different paths. *)
 let combine_answers decisive values =
