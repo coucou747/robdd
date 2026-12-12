@@ -71,27 +71,24 @@ let property_result ~start implementation verdicts =
     "proof",`Assoc["kind",`String implementation];
     "timings",`Assoc["properties",`Float(Unix.gettimeofday()-.start)]]
 
-let cardinality ?(on_answer=fun _ _->()) ~start ~check ~properties path (config:Config.t) =
+let cardinality ~on_answer ~on_absence ~on_witness ~start ~check ~queries model (config:Config.t) =
   let check_probe=probe_check ~check ~timeout:(min 8. (config.timeout*.0.05)) in
   try
-    let model=load ~check:check_probe path in
     let lookup=place_lookup model in
     let initial=Simulation.initial model in
-    let queries=Property.load properties in
     let goals=List.filter_map(fun (p:Property.t)->
       Option.map(fun (target,answer)->p.id,target,answer)(Property.cardinality_witness p.formula))queries in
     if goals=[] then None else
     let net=aggregate ~check:check_probe model initial in
     let excluded=List.map(fun (id,target,answer)->
-      (id,not answer),Colored_invariants.predicate ~check:check_probe lookup true target)goals
+      (id,target,not answer),Colored_invariants.predicate ~check:check_probe lookup true target)goals
       |> State_equation.excluded ~check:check_probe ~timeout:3. net in
     let answers=Hashtbl.create 16 in
     let record id answer =
       let value=`Bool answer in
       Hashtbl.add answers id value;
-      Progress.verdict (id,value);
       on_answer id value in
-    List.iter(fun (id,answer)->record id answer)excluded;
+    List.iter(fun (id,target,answer)->on_absence target;record id answer)excluded;
     let pending=ref(List.filter(fun (id,_,_)->not(Hashtbl.mem answers id))goals) in
     let observe marking =
       let tokens=List.fold_left(fun total name->
@@ -104,26 +101,23 @@ let cardinality ?(on_answer=fun _ _->()) ~start ~check ~properties path (config:
         | And terms->List.for_all holds terms | Or terms->List.exists holds terms
         | _->assert false in
       pending:=List.filter(fun (id,target,answer)->
-        if holds target then (record id answer;false) else true)!pending in
+        if holds target then (on_witness marking;record id answer;false) else true)!pending in
     probe_markings ~check:check_probe ~observe ~finished:(fun ()-> !pending=[]) model initial;
     if Hashtbl.length answers<>List.length queries then None else
     let verdicts=List.map(fun (p:Property.t)->p.id,Hashtbl.find answers p.id)queries in
     Some(property_result ~start "colored_cardinality_state_equation_and_witnesses" verdicts)
   with Probe_expired | Model.Unsupported _ | Status.Error(Unsupported,_)->None
 
-let fireability ~on_answer ~start ~check ~properties path (config:Config.t) =
+let fireability ~on_answer ~on_witness ~start ~check ~queries model (config:Config.t) =
   let check=probe_check ~check ~timeout:(min 30. (config.timeout*.0.05)) in
   let answers=Hashtbl.create 16 and evidence=ref [] in
   let record id answer proof =
     let value=`Bool answer in
     Hashtbl.replace answers id value;
-    Progress.verdict(id,value);
     on_answer id value;
     evidence:=`Assoc(("id",`String id)::("verdict",value)::proof)::!evidence;
     Progress.write "colored-fireability-witnesses.json" (`List(List.rev !evidence)) in
   try
-    let model=load ~check path in
-    let queries=Property.load properties in
     let plans=Simulation.prepare ~check model in
     let events=Hashtbl.create (Array.length plans) in
     Array.iteri(fun i (event:Model.event)->Hashtbl.add events event.id i)model.events;
@@ -157,6 +151,7 @@ let fireability ~on_answer ~start ~check ~properties path (config:Config.t) =
       let enabled i=Option.is_some(Lazy.force next.(i)) in
       pending:=List.filter(fun (id,holds,answer)->
         if holds enabled then begin
+          on_witness marking;
           record id answer ["kind",`String "colored_firing_trace";"firings",`List(List.rev firings)];
           false
         end else true)!pending;

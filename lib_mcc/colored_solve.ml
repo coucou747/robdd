@@ -257,16 +257,7 @@ let early_ctl ~start ~check ~progress config plan inputs =
           | _->())inputs
     end);
   let removed id=Hashtbl.mem dead id in
-  let open Property in
-  let rec rewrite = function
-    | Property.Fireable ids->
-      (match List.filter(fun id->not(removed id))ids with []->Property.False | ids->Property.Fireable ids)
-    | Neg f->Neg(rewrite f)
-    | And fs->And(List.map rewrite fs) | Or fs->Or(List.map rewrite fs)
-    | EX f->EX(rewrite f) | AX f->AX(rewrite f) | EF f->EF(rewrite f) | AF f->AF(rewrite f)
-    | EG f->EG(rewrite f) | AG f->AG(rewrite f)
-    | EU(a,b)->EU(rewrite a,rewrite b) | AU(a,b)->AU(rewrite a,rewrite b)
-    | (True | False | Deadlock | Le _) as atom->atom in
+  let rewrite=Property_optimization.rewrite ~check ~dead:removed ~constant:(fun _->None) in
   let pending=List.filter_map(fun (p:Property.t)->
     if Hashtbl.mem proved p.id then None else Some {p with formula=rewrite p.formula})inputs in
   let plan=if Hashtbl.length dead=0 then plan else Colored_slots.without_events plan removed in

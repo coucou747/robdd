@@ -44,10 +44,7 @@ let forbid facts target =
   let remember target=
     if List.length facts.forbidden<32 && not(List.mem target facts.forbidden) then
       facts.forbidden<-target::facts.forbidden in
-  let rec learn = function
-    | Or formulas->List.iter learn formulas
-    | Neg(And formulas)->List.iter(fun formula->learn(Neg formula))formulas
-    | Neg(Neg formula)->learn formula
+  let learn = function
     | Le(Constant n,Tokens [id])->upper id (Z.pred n)
     | Le(Constant n,Tokens ids) as target
       when List.length ids=Array.length facts.upper
@@ -60,7 +57,7 @@ let forbid facts target =
     | Fireable ids->List.iter(fun id->Hashtbl.replace facts.dead id ())ids
     | (True|False)->()
     | target->remember target in
-  learn target
+  Property_optimization.absent_parts learn target
 
 let invariants facts rewrite =
   List.rev_map(fun target->rewrite (Neg target))facts.forbidden
@@ -180,30 +177,7 @@ let reduce ~check facts =
     end else if Hashtbl.length constants=0 then Some tr
     else Some(Petri.Arcs.transition tr.id (arcs tr.pre) (arcs tr.post))) |> Array.of_list in
   if !removed=0 && Hashtbl.length constants=0 then None else
-  let rec integer = function
-    | Tokens ids->
-      let total,places=List.fold_right(fun id (total,places)->
-        match Hashtbl.find_opt constants id with
-        | Some n->Z.add total n,places
-        | None->total,id::places)ids (Z.zero,[]) in
-      (match places with []->Constant total | _ when Z.equal total Z.zero->Tokens places
-        | _->Sum[Constant total;Tokens places])
-    | Constant _ as value->value
-    | Sum terms->Sum(List.map integer terms)
-    | Product terms->Product(List.map integer terms)
-    | Difference(a,b)->Difference(integer a,integer b) in
-  let rec rewrite = function
-    | Fireable ids->
-      (match List.filter(fun id->not(Hashtbl.mem facts.dead id))ids with
-       | []->False | ids->Fireable ids)
-    | Le(a,b)->Le(integer a,integer b)
-    | Neg formula->Neg(rewrite formula)
-    | And formulas->And(List.map rewrite formulas)
-    | Or formulas->Or(List.map rewrite formulas)
-    | EX x->EX(rewrite x) | AX x->AX(rewrite x)
-    | EF x->EF(rewrite x) | AF x->AF(rewrite x)
-    | EG x->EG(rewrite x) | AG x->AG(rewrite x)
-    | EU(a,b)->EU(rewrite a,rewrite b) | AU(a,b)->AU(rewrite a,rewrite b)
-    | (True|False|Deadlock) as atom->atom in
+  let rewrite formula=Property_optimization.rewrite ~check
+    ~dead:(Hashtbl.mem facts.dead) ~constant:(Hashtbl.find_opt constants) formula in
   Some(Petri.{places;transitions;metadata=[]},rewrite,
     ["constant_places",`Int(Hashtbl.length constants);"dead_transitions",`Int !removed])

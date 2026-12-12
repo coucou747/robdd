@@ -288,8 +288,13 @@ let contradictory_conjunction ~check formulas =
      | _->false in
  List.exists conflict formulas
 
-let simplify_ctl ?(impossible_ag=fun _->false) ~check atom =
- let rec simplify = function
+let simplify_ctl ?(impossible_ag=fun _->false) ?(known=fun _->None) ~check atom =
+ let rec simplify formula =
+   match known formula with
+   | Some true->True
+   | Some false->False
+   | None->simplify_known formula
+ and simplify_known = function
    | Neg x->(match simplify x with True->False | False->True | Neg y->y | y->Neg y)
    | And xs->combine True False (fun xs->
      if contradictory_conjunction ~check xs then False else And xs) xs

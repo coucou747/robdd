@@ -26,8 +26,7 @@ type decomposition = {
   disabled_transitions : string list;
 }
 
-let certify_independence ?(disabled=fun _->false) ~check (net : Petri.t) =
-  let places = Array.length net.places in
+let certify_supports ~check ~places ~disabled supports =
   let parent = Array.init places Fun.id and size = Array.make places 1 in
   let rec root i =
     if parent.(i) = i then i else begin
@@ -39,10 +38,7 @@ let certify_independence ?(disabled=fun _->false) ~check (net : Petri.t) =
       let a,b = if size.(a) >= size.(b) then a,b else b,a in
       parent.(b) <- a; size.(a) <- size.(a) + size.(b)
     end in
-  let supports = Array.mapi (fun i (tr : Petri.transition) ->
-    check();
-    if disabled i then [] else
-    List.map fst tr.pre @ List.map fst tr.post |> List.sort_uniq Int.compare) net.transitions in
+  let supports = Array.mapi(fun i support->if disabled i then [] else support)supports in
   Array.iter (function [] -> () | first::rest -> List.iter (join first) rest) supports;
   let roots = Hashtbl.create places in
   let component_of_root r = match Hashtbl.find_opt roots r with
@@ -61,6 +57,11 @@ let certify_independence ?(disabled=fun _->false) ~check (net : Petri.t) =
       c) supports in
   {place_component; transition_component;
    component_count=Hashtbl.length roots;has_global_stutter= !has_global_stutter}
+
+let certify_independence ?(disabled=fun _->false) ~check (net:Petri.t) =
+  let supports=Array.map(fun (tr:Petri.transition)->
+    check();List.map fst tr.pre @ List.map fst tr.post)net.transitions in
+  certify_supports ~check ~places:(Array.length net.places) ~disabled supports
 
 let verify_certificate ?(disabled=fun _->false) ~check (net:Petri.t) certificate =
   if Array.length certificate.place_component<>Array.length net.places

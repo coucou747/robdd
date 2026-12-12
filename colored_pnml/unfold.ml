@@ -14,7 +14,7 @@ let escape s =
 let place_id p rank=Printf.sprintf "p%d_%d" p rank
 let transition_id event binding=Printf.sprintf "t%d_%d" event binding
 
-let static_markings ?(empty=Int_set.empty) ~check model =
+let static_markings ?(empty=Int_set.empty) ?(disabled=fun _->false) ~check model =
   let places=Array.length model.places in
   let writers=Array.make places 0 and consumers=Array.make places [] in
   let total p arcs =
@@ -22,8 +22,10 @@ let static_markings ?(empty=Int_set.empty) ~check model =
       if arc.place<>p then total else
       Option.bind total(fun n->Option.map (Z.add n) (fixed_count arc.inscription))
     )(Some Z.zero)arcs in
+  let dead=Array.map(fun (event:event)->disabled event.id)model.events in
   let effects=Array.mapi(fun i event->
     check();
+    if dead.(i) then [] else begin
     let touched=List.fold_left(fun seen arc->Int_set.add arc.place seen)Int_set.empty
       (event.inputs@event.outputs) in
     let places=Int_set.elements touched |> List.filter(fun p->
@@ -44,8 +46,8 @@ let static_markings ?(empty=Int_set.empty) ~check model =
         Option.iter(fun n->if Z.sign n>0 then
           consumers.(arc.place)<-(i,n)::consumers.(arc.place))(fixed_count arc.inscription)
     )event.outputs;
-    places)model.events in
-  let dead=Array.make (Array.length model.events) false and queue=Queue.create () in
+    places end)model.events in
+  let queue=Queue.create () in
   Array.iteri(fun p count->if count=0 || Int_set.mem p empty then Queue.add p queue)writers;
   while not(Queue.is_empty queue) do
     check();
@@ -61,7 +63,7 @@ let static_markings ?(empty=Int_set.empty) ~check model =
   done;
   Array.mapi(fun p count->count=0 || Int_set.mem p empty)writers,dead
 
-let write ?(workers=1) ?(factor_reads=false) ?(empty_places=[]) ~check ~max_bytes model channel =
+let write ?(workers=1) ?(factor_reads=false) ?(empty_places=[]) ?(dead_events=[]) ~check ~max_bytes model channel =
   let plan=Parametric.unfold ~check ~factor_reads model in
   let model=plan.model in
   let emitted=Array.make (Array.length model.events) 0 in
@@ -73,7 +75,8 @@ let write ?(workers=1) ?(factor_reads=false) ?(empty_places=[]) ~check ~max_byte
       if not(Int_map.is_empty place.initial) then unsupported "certified empty colored place is initially marked";
       p+1,Int_set.add p empty
     end else p+1,empty) (0,Int_set.empty)model.places |> snd in
-  let static,dead=static_markings ~empty ~check model in
+  let disabled=List.fold_left(fun names id->String_set.add id names)String_set.empty dead_events in
+  let static,dead=static_markings ~empty ~disabled:(fun id->String_set.mem id disabled) ~check model in
   let initial=Simulation.initial model and plans=Simulation.prepare ~check model in
   let counts=Array.mapi(fun p bag->if static.(p) then Int_map.cardinal bag else 0)initial.bags in
   let written=ref 0 in

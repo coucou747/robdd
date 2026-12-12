@@ -2301,22 +2301,27 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
    let pending ()=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
    let facts=Reachability_feedback.create net in
+   let exclude_by_state_equation ~check ~deadline model requests =
+     let encode=Property.state_equation_goals ~check model in
+     let goals=List.filter_map(fun ((p:Property.t),formula)->
+       Option.bind (witness formula)(fun (target,answer)->
+         Option.bind (witness p.formula)(fun (original,original_answer)->
+           if answer<>original_answer then None else
+           Option.map(fun smt->(p.id,original,not answer),smt)(encode target))))requests in
+     if goals<>[] then begin
+       progress "properties" (Some "property_state_equation");
+       let remaining=max 0. (deadline-.Unix.gettimeofday()) in
+       State_equation.excluded ~sparse:true ~check ~timeout:(min 6. (remaining*.0.3))
+         (Petri.reduction_net model) goals
+       |> List.iter(fun (id,target,answer)->
+         Reachability_feedback.forbid facts target;
+         publish id answer `State_equation)
+     end in
    let probe ~check:check_probe ~deadline =
      if early_enabled && config.reduction="structural" then begin
        Option.iter (Reachability_feedback.cap_total facts) (Early_proofs.total_bound ~check:check_probe net);
-       let encode=Property.state_equation_goals ~check:check_probe net in
-       let goals=List.filter_map(fun (p:Property.t)->
-         Option.bind (witness p.formula)(fun (target,answer)->
-           Option.map(fun smt->(p.id,target,not answer),smt)(encode target)))(pending ()) in
-       if goals<>[] then begin
-         progress "properties" (Some "property_state_equation");
-         let remaining=max 0. (deadline-.Unix.gettimeofday()) in
-         State_equation.excluded ~sparse:true ~check:check_probe ~timeout:(min 6. (remaining*.0.3))
-           (Petri.reduction_net net) goals
-         |> List.iter(fun (id,target,answer)->
-           Reachability_feedback.forbid facts target;
-           publish id answer `State_equation)
-       end
+       exclude_by_state_equation ~check:check_probe ~deadline net
+         (List.map(fun (p:Property.t)->p,p.formula)(pending ()))
      end;
      if pending ()<>[] && config.reduction="structural" then begin
        progress "properties" (Some "certified_reachability_bounds");
@@ -2400,8 +2405,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            ~deadlock:(fun _->()) ~lasso:(fun _ _ _->())
        end
      end in
-   Early_proofs.within ~check ~start config (fun check deadline->probe ~check ~deadline);
-   if early_enabled && config.exam="ReachabilityFireability" && config.reduction="structural"
+   let focused () = if early_enabled && config.exam="ReachabilityFireability" && config.reduction="structural"
       && Array.length net.transitions<=2048 && pending ()<>[] then
      Early_proofs.within ~check ~start config (fun check deadline->
        let queries=pending () in
@@ -2425,24 +2429,51 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
                if done_() then raise Early_proofs.Finished;
                if Hashtbl.mem answers p.id then raise Slice)
              ~deadlock:(fun _->()) ~lasso:(fun _ _ _->())
-           with Slice->())(Property.fireability_witness p.formula))queries);
+           with Slice->())(Property.fireability_witness p.formula))queries) in
+   let requests (_,rewrite,_) =
+     List.map(fun (p:Property.t)->
+       {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})(pending ()) in
+   let symmetry ((net,_,_) as problem) =
+     let queries=requests problem in
+     let baseline=net,queries in
+     if not early_enabled || net_override<>None ||
+        not(List.mem config.exam ["ReachabilityFireability";"CTLFireability"]) then baseline
+     else
+       let exception Limit in
+       let until=Unix.gettimeofday()+.min 2. (config.timeout*.0.02) in
+       let check_local ()=check();if Unix.gettimeofday()>=until then raise Limit in
+       try
+         with_request_properties queries (fun properties->
+           match Auto_strategy.select ~check:check_local ~properties net config with
+           | Auto_strategy.Symmetric_plan(_,_,_,_,_,Some quotient)->
+             (match Population.map_properties quotient queries with
+              | Some mapped->quotient.net,mapped
+              | None->baseline)
+           | _->baseline)
+       with Limit | Error((Unsupported | Variable_limit),_)->baseline
+          | Out_of_memory->Gc.full_major();baseline in
+   let split _ (net,queries) =
    if early_enabled && net_override=None && pending ()<>[] then begin
      Early_proofs.within ~check ~start config (fun check deadline->
        let analysis=Property_cone.create ~check net in
        let scopes=Hashtbl.create 8 in
        let ordered=ref [] in
+       let original=Hashtbl.create (List.length input) in
+       List.iter(fun (p:Property.t)->Hashtbl.add original p.id p.formula)input;
        List.iter(fun (p:Property.t)->
          check();
-         match witness p.formula with
-         | Some(target,answer) when
-             (match Early_proofs.target p.formula with Some(_,_,true)->false | _->true)->
+         let formula=Hashtbl.find original p.id in
+         match witness p.formula,witness formula with
+         | Some(target,answer),Some(original_target,original_answer) when answer=original_answer &&
+             (match Early_proofs.target formula,Early_proofs.target p.formula with
+              | Some(_,_,true),_ | _,Some(_,_,true)->false | _->true)->
            Option.iter(fun key->
              let peers=match Hashtbl.find_opt scopes key with
                | Some peers->peers
                | None->ordered:=key::!ordered;[] in
-             Hashtbl.replace scopes key ((p,target,answer)::peers)
+             Hashtbl.replace scopes key ((p,original_target,answer)::peers)
            )(Property_cone.support ~check analysis target)
-         | _->())(pending ());
+         | _->())queries;
        let details=ref [] in
        let work=List.rev !ordered in
        List.iteri(fun index ((places,events) as key)->
@@ -2480,19 +2511,42 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
              "verdicts",`Assoc verdicts]::!details;
            Progress.write "property-cones.json" (`List(List.rev !details))
          end)work)
-   end;
-   let sum_cap=Reachability_feedback.total_bound facts in
-   if Hashtbl.length answers=0 then
-     solve ?sum_cap net (Reachability_feedback.certified_bounds facts) properties None else
-   let remaining=pending () in
-   let reduced_net,rewrite,reduction_details=
-     match remaining,config.encoding with
-     | [],_ | _,"nupn"->net,Fun.id,[]
-     | _->match Reachability_feedback.reduce ~check facts with
-       | None->net,Fun.id,[]
+   end in
+   let last_reduction=ref (-1) in
+   let reduce _ =
+     let revision=Hashtbl.length answers in
+     if revision= !last_reduction || config.encoding="nupn" then None else begin
+       last_reduction:=revision;
+       match Reachability_feedback.reduce ~check facts with
+       | None->None
        | Some(reduced,rewrite,details)->
          progress ~details "prepare" (Some "reachability_feedback");
-         reduced,rewrite,["reachability_feedback",`Assoc details] in
+         Some(reduced,rewrite,["reachability_feedback",`Assoc details])
+     end in
+   let prove ~pass (model,rewrite,_) =
+     if pass=1 then begin
+       Early_proofs.within ~check ~start config (fun check deadline->probe ~check ~deadline);
+       focused ()
+     end else begin
+       let simplify (p:Property.t)=rewrite (Reachability_feedback.simplify facts p.formula) in
+       List.iter(fun (p:Property.t)->
+         match simplify p with
+         | Property.True->publish p.id true `Certified_bounds
+         | Property.False->publish p.id false `Certified_bounds
+         | _->())(pending ());
+       if model!=net && pending ()<>[] then
+         Early_proofs.within ~check ~start config (fun check deadline->
+           exclude_by_state_equation ~check ~deadline model
+             (List.map(fun p->p,simplify p)(pending ())))
+     end in
+   let deadline=Unix.gettimeofday()+.min 90. (config.timeout*.0.15) in
+   let reduced_net,rewrite,reduction_details=Property_optimization.run
+     ~check ~available:(fun()->Unix.gettimeofday()<deadline) ~pending ~prove ~reduce
+     ~symmetry ~split (net,Fun.id,[]) in
+   let sum_cap=Reachability_feedback.total_bound facts in
+   if Hashtbl.length answers=0 && reduced_net==net then
+     solve ?sum_cap net (Reachability_feedback.certified_bounds facts) properties None else
+   let remaining=pending () in
    let certified_predicates=Reachability_feedback.invariants facts rewrite in
    let remaining=List.map(fun (p:Property.t)->
      {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})remaining in
@@ -2907,55 +2961,73 @@ let run ?native_unfolder ?properties path config =
      let progress=Progress.create ~started:start () in
      initial_unsafe_result ~start ~parsed ~check ~progress config witness
    | None->
-   let slots=if config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then begin
-       let progress=Progress.create ~started:start () in
+   let progress=Progress.create ~started:start () in
+   let optimized=
+     if config.auto_strat && config.bounds="certified" && not config.diagnostics
+        && List.mem config.exam ["ReachabilityCardinality";"ReachabilityFireability";"CTLCardinality";"CTLFireability"] then
+       Option.bind properties (fun properties->
+         let model=try Some(Colored_input.load ~check path) with
+           | Colored_pnml.Model.Unsupported _ | Status.Error((Unsupported|Invalid_input),_)->None in
+         Option.map(fun (model:Colored_pnml.Model.t)->
+           let queries=Property.load properties in
+           let identifiers=Petri.{
+             places=Array.map(fun (p:Colored_pnml.Model.place)->{id=p.id;initial=Z.zero})model.places;
+             transitions=Array.map(fun (e:Colored_pnml.Model.event)->Arcs.transition e.id [] [])model.events;
+             metadata=[]} in
+           let validate=Property.validator identifiers in
+           List.iter(fun (p:Property.t)->check();validate p.formula)queries;
+           let reserve=max 0. (start+.config.timeout-.Unix.gettimeofday())*.0.10 in
+           let deadline=Unix.gettimeofday()+.min 45. reserve in
+           let prove model queries ~on_answer ~on_absence ~on_witness =
+             match config.exam with
+             | "ReachabilityCardinality"->
+               progress "properties" (Some "colored_cardinality_state_equation");
+               ignore(Colored_input.cardinality ~on_answer ~on_absence ~on_witness ~start ~check ~queries model config)
+             | "ReachabilityFireability"->
+               progress "properties" (Some "colored_fireability_witnesses");
+               ignore(Colored_input.fireability ~on_answer ~on_witness ~start ~check ~queries model config)
+             | _->() in
+           let result=Colored_optimization.run ~check
+             ~available:(fun()->Unix.gettimeofday()<deadline) ~deadline
+             ~structural:(config.reduction="structural") ~progress ~prove model queries in
+           queries,result)model)
+     else None in
+   let solve ?(dead_events=[]) ?(empty_places=[]) properties =
+     let slots=if config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then begin
        progress "prepare" (Some "colored_slot_projection");
        Colored_slots.compile ~check path
      end else None in
-   match slots with
-   | Some plan->Colored_solve.run ~start ~parsed ~check ?properties config plan
-   | None->
-   let colored_answers=Hashtbl.create 16 in
-   let colored_properties=
-     if config.auto_strat && config.bounds="certified" && not config.diagnostics then
-       Option.bind properties (fun properties->
-         let progress=Progress.create ~started:start () in
-         match config.exam with
-         | "ReachabilityCardinality"->
-           progress "properties" (Some "colored_cardinality_state_equation");
-           Colored_input.cardinality ~on_answer:(Hashtbl.replace colored_answers)
-             ~start ~check ~properties path config
-         | "ReachabilityFireability"->
-           progress "properties" (Some "colored_fireability_witnesses");
-           Colored_input.fireability ~on_answer:(Hashtbl.replace colored_answers)
-             ~start ~check ~properties path config
-         | _->None)
-     else None in
-   match colored_properties with
-   | Some result->result
-   | None->
-   match Colored_input.direct ~check path config with
-     | Some plan->Colored_input.run_direct ~start ~check config plan
+     match slots with
+     | Some plan->
+       let plan=Colored_slots.without_events plan (fun id->List.mem id dead_events) in
+       Colored_solve.run ~start ~parsed ~check ?properties config plan
      | None->
-       let unfold properties =
-         Import.with_pt ?native_unfolder path properties config (fun path properties generic_formula->
-           run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config) in
-       match properties with
-       | Some path when Hashtbl.length colored_answers>0->
-         let queries=Property.load path in
-         let remaining=List.filter(fun (p:Property.t)->not(Hashtbl.mem colored_answers p.id))queries in
-         let fields,computed=match remaining with
-           | []->["implementation",`String "colored_cardinality_state_equation_and_witnesses";
-                  "variables",`Int 0;"reachability_complete",`Bool false],[]
-           | _->
-             let open Yojson.Safe.Util in
-             let result=with_request_properties remaining (fun path->unfold (Some path)) in
-             List.remove_assoc "verdicts" (to_assoc result), member "verdicts" result |> to_assoc in
-         let verdicts=List.filter_map(fun (p:Property.t)->
-           Option.map(fun value->p.id,value)
-             (match Hashtbl.find_opt colored_answers p.id with
-              | Some _ as verdict->verdict
-              | None->List.assoc_opt p.id computed))queries in
-         `Assoc(["verdicts",`Assoc verdicts;
-           "colored_verdicts_reused",`Int(Hashtbl.length colored_answers)] @ fields)
-       | _->unfold properties
+       match Colored_input.direct ~check path config with
+       | Some plan->Colored_input.run_direct ~start ~check config plan
+       | None->
+         Import.with_pt ?native_unfolder ~dead_events ~empty_places path properties config
+           (fun path properties generic_formula->
+             run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config) in
+   match optimized with
+   | None->solve properties
+   | Some(queries,(preparation:Colored_optimization.result))->
+     let computed=match preparation.remaining with
+       | []->Colored_input.property_result ~start "colored_property_optimization" []
+       | _ when preparation.dead_events=[] && preparation.empty_places=[]
+                       && preparation.remaining=queries->solve properties
+       | remaining->
+         with_request_properties remaining (fun path->
+           solve ~dead_events:preparation.dead_events ~empty_places:preparation.empty_places (Some path)) in
+     let open Yojson.Safe.Util in
+     let fields=to_assoc computed in
+     let computed=member "verdicts" computed |> to_assoc in
+     let verdicts=List.filter_map(fun (p:Property.t)->
+       Option.map(fun value->p.id,value)
+         (match Hashtbl.find_opt preparation.answers p.id with
+          | Some _ as verdict->verdict
+          | None->List.assoc_opt p.id computed))queries in
+     `Assoc(["verdicts",`Assoc verdicts;
+       "colored_verdicts_reused",`Int(Hashtbl.length preparation.answers);
+       "colored_dead_events",`List(List.map(fun id->`String id)preparation.dead_events);
+       "colored_empty_places",`List(List.map(fun id->`String id)preparation.empty_places)]
+       @ List.remove_assoc "verdicts" fields)

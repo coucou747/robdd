@@ -212,7 +212,7 @@ def convert(path,properties,exam,out,native=None):
     factorization=tools[0].find('{*}binding-factorization')
     auxiliary_ids=[] if auxiliary is None else [p.get('id') for p in auxiliary]
     if auxiliary is not None:
-        if exam!='UpperBounds' or workers[-1:]!=['factor-reads'] or factorization is None:
+        if exam!='UpperBounds' or 'factor-reads' not in workers or factorization is None:
             raise Unsupported('unexpected binding factorization')
         if len(set(auxiliary_ids))!=len(auxiliary_ids) or any(
                 tag(p)!='place' or not p.get('id') or len(p) for p in auxiliary):
