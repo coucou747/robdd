@@ -116,20 +116,33 @@ let focus ~check ~deadline ~memory ?symmetry ~observe ~on_target targets plan =
       end in
   visit (List.length ranked) 0 ranked
 
-let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
-  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+let graph_fireable (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
   let events=Colored_slots.index (Array.to_list(Array.map Colored_slots.event_id (Colored_slots.events plan))) in
+  let atoms=Hashtbl.create 32 in
+  fun i ids->
+    let templates,has_templates,bindings=match Hashtbl.find_opt atoms ids with
+      | Some entry->entry
+      | None->
+        let templates,bindings=List.partition_map(fun id->
+          match Hashtbl.find_opt events id with Some n->Either.Left n | None->Either.Right id)ids in
+        let selected=Array.make (Array.length (Colored_slots.events plan)) false in
+        List.iter(fun event->selected.(event)<-true)templates;
+        let entry=selected,templates<>[],bindings in Hashtbl.add atoms ids entry;entry in
+    let enabled=List.exists(fun id->
+      Colored_slots.observation_enabled plan graph.markings.(i) id=Some true)bindings in
+    if enabled then Some true else if not has_templates then Some false else
+    let found=ref false in
+    Colored_slots.iter_edges graph i (fun event _->if templates.(event) then found:=true);
+    if !found || i<graph.expanded_count then Some !found else None
+
+let verdicts ~check ?(on_answer=fun _ _->()) ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
+  let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+  let fireable=graph_fireable plan graph in
   let lookup kind table id=match Hashtbl.find_opt table id with
     | Some i->i | None->Status.fail Invalid_input ("unknown "^kind^" "^id) in
   let atom i = function
-    | Property.Fireable ids->
-      let ids=List.map(lookup "transition" events)ids in
-      let selected=Array.make (Array.length (Colored_slots.events plan)) false in
-      List.iter(fun event->selected.(event)<-true)ids;
-      let found=ref false in
-      Colored_slots.iter_edges graph i (fun event _->
-          if selected.(event) then found:=true);
-      !found
+    | Property.Fireable ids->Option.get(fireable i ids)
+    | Property.Deadlock->graph.edge_offsets.(i)=graph.edge_offsets.(i+1)
     | Property.Le(left,right)->
       let tokens ids=List.fold_left(fun total id->
           let p=lookup "place" places id in Z.add total (Colored_slots.token_total plan graph.markings.(i) p))
@@ -138,70 +151,48 @@ let verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.g
     | _->invalid_arg "colored atomic formula" in
   let evaluate=Explicit_ctl.make_csr ~check graph.edge_offsets graph.edge_targets ~atom in
   List.map(fun (p:Property.t)->
-    Property_result.publish (p.id, `Bool ((evaluate p.formula).(0)))) properties
+    let answer=(evaluate p.formula).(0) in
+    on_answer p.id answer;
+    Property_result.publish (p.id, `Bool answer)) properties
 
-(* Sound proofs on an explored prefix. Only positive existential witnesses and
-   universal counterexamples can settle a result before the graph is complete. *)
-let prefix_verdicts ~check ~properties (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
+let prefix_verdicts ~check ?(abstract_bindings=Hashtbl.create 0) ~properties
+    (plan:Colored_slots.plan) (graph:Colored_slots.graph) =
   let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
-  let events=Colored_slots.index (Array.to_list(Array.map Colored_slots.event_id (Colored_slots.events plan))) in
-  let lookup table kind id=match Hashtbl.find_opt table id with Some i->i | None->Status.fail Invalid_input ("unknown "^kind^" "^id) in
+  let observed=Colored_slots.index (Colored_slots.observation_ids plan) in
+  let fireable=graph_fireable plan graph in
+  let n=min 4096 (Array.length graph.markings) in
+  let complete=Array.init n (fun i->i<graph.expanded_count) in
+  let successors=Array.init n (fun i->
+    check();
+    let targets=ref [] in
+    Colored_slots.iter_edges graph i (fun _ target->
+      check();
+      if target<n then targets:=target::!targets else complete.(i)<-false);
+    !targets) in
   let atom i = function
     | Property.Fireable ids->
-      let selected=List.map(lookup events "transition")ids in
-      let found=ref false in
-      Colored_slots.iter_edges graph i (fun event _->if List.mem event selected then found:=true);
-      !found
+      let exact,abstract=List.partition_map(fun id->
+        match if Hashtbl.mem observed id then None else Hashtbl.find_opt abstract_bindings id with
+        | None->Either.Left id
+        | Some template->Either.Right template)ids in
+      (match fireable i exact with
+       | Some false when List.exists(fun template->fireable i [template]<>Some false)abstract->None
+       | value->value)
     | Property.Le(left,right)->
       let tokens ids=List.fold_left(fun total id->
-        Z.add total (Colored_slots.token_total plan graph.markings.(i) (lookup places "place" id))) Z.zero ids in
-      Z.leq (Property.eval_integer_with tokens left) (Property.eval_integer_with tokens right)
+        Z.add total (Colored_slots.token_total plan graph.markings.(i) (Hashtbl.find places id)))Z.zero ids in
+      Some(Z.leq (Property.eval_integer_with tokens left) (Property.eval_integer_with tokens right))
+    | Property.Deadlock->
+      if graph.edge_offsets.(i)<graph.edge_offsets.(i+1) then Some false
+      else if i<graph.expanded_count then Some true else None
     | _->invalid_arg "colored atomic formula" in
-  let n=Array.length graph.markings in
-  let reachable goal =
-    let seen=Array.make n false and pending=Queue.create() in
-    seen.(0)<-true;Queue.push 0 pending;
-    let found=ref false in
-    while not(Queue.is_empty pending) && not !found do
-      check();let i=Queue.pop pending in
-      if goal i then found:=true else
-      Colored_slots.iter_edges graph i (fun _ j->if not seen.(j) then (seen.(j)<-true;Queue.push j pending))
-    done;!found in
-  let rec prove state = function
-    | Property.True->Some true | Property.False->Some false
-    | Property.Fireable ids->
-      let selected=List.map(lookup events "transition")ids in
-      let found=ref false in
-      Colored_slots.iter_edges graph state (fun event _->if List.mem event selected then found:=true);
-      if !found then Some true
-      else if state<graph.expanded_count then Some false else None
-    | Property.Le _ as f->Some(atom state f)
-    | Property.Neg f->Option.map not (prove state f)
-    | Property.And fs->
-      let rs=List.map(prove state)fs in
-      if List.exists((=) (Some false))rs then Some false
-      else if List.for_all((=) (Some true))rs then Some true else None
-    | Property.Or fs->
-      let rs=List.map(prove state)fs in
-      if List.exists((=) (Some true))rs then Some true
-      else if List.for_all((=) (Some false))rs then Some false else None
-    | Property.EX f->
-      let found=ref false in
-      Colored_slots.iter_edges graph state (fun _ j->if prove j f=Some true then found:=true);
-      if !found then Some true else None
-    | Property.AX f->
-      let refuted=ref false in
-      Colored_slots.iter_edges graph state (fun _ j->if prove j f=Some false then refuted:=true);
-      if !refuted then Some false else None
-    | Property.EF f->if reachable(fun i->prove i f=Some true) then Some true else None
-    | Property.AG f->if reachable(fun i->prove i f=Some false) then Some false else None
-    | _->None in
-  List.filter_map(fun (p:Property.t)->Option.map(fun answer->p.id,answer)(prove 0 p.formula))properties
+  let decide=Explicit_ctl.make_prefix ~check ~successors ~complete ~atom in
+  List.filter_map(fun (p:Property.t)->Option.map(fun answer->p.id,answer)(decide p.formula))properties
 
-let early_ctl ~start ~check ~progress config plan inputs =
+let early_ctl ?(sample=true) ~start ~check ~progress ~on_answer config plan inputs =
   let proved=Hashtbl.create 16 and dead=Hashtbl.create 16 in
   let publish id answer =
-    Progress.verdict(id,`Bool answer);Hashtbl.replace proved id answer in
+    on_answer id answer;Progress.verdict(id,`Bool answer);Hashtbl.replace proved id answer in
   Early_proofs.within ~check ~start config (fun check deadline->
     let events=Colored_slots.events plan in
     let event_index=Colored_slots.index(Array.to_list(Array.map Colored_slots.event_id events)) in
@@ -209,16 +200,19 @@ let early_ctl ~start ~check ~progress config plan inputs =
     let tokens marking=List.fold_left(fun n id->
       Z.add n (Colored_slots.token_total plan marking (Hashtbl.find places id)))Z.zero in
     let fireable ids=
-      let events=List.map(fun id->events.(Hashtbl.find event_index id))ids in
+      let events,bindings=List.partition_map(fun id->
+        match Hashtbl.find_opt event_index id with
+        | Some i->Either.Left events.(i) | None->Either.Right id)ids in
       let exception Enabled in
       fun marking->try
+        if List.exists(fun id->Colored_slots.observation_enabled plan marking id=Some true)bindings then raise Enabled;
         List.iter(fun event->Colored_slots.each_successor ~check plan event marking (fun _->raise Enabled))events;
         false
       with Enabled->true in
     let compile=Property.concrete_predicate_with ~tokens ~fireable in
     let observe,done_=Early_proofs.observer ~check ~compile inputs
       ~publish:(fun id answer _->publish id answer) in
-    if not(done_()) then begin
+    if sample && not(done_()) then begin
       progress "properties" (Some "concrete_colored_witnesses");
       let now=Unix.gettimeofday() in
       let sampling_deadline=now+.(deadline-.now)*.0.7 in
@@ -237,7 +231,7 @@ let early_ctl ~start ~check ~progress config plan inputs =
         end in
       (try for _=1 to 128 do walk 0 Colored_slots.initial done with Early_proofs.Budget->())
     end;
-    if config.reduction="structural" then begin
+    if config.reduction="structural" && Colored_slots.observation_ids plan=[] then begin
       let aggregate=Colored_invariants.aggregate plan in
       let net=Petri.{
         places=Array.map(fun (p:Petri_reduction.Net.place)->{id=p.id;initial=p.initial})aggregate.places;
@@ -263,22 +257,26 @@ let early_ctl ~start ~check ~progress config plan inputs =
   let plan=if Hashtbl.length dead=0 then plan else Colored_slots.without_events plan removed in
   plan,pending,proved,Hashtbl.length dead
 
-let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
+let run ~start ~parsed ~check ?properties ?inputs ?(on_answer=fun _ _->())
+    ?(sample_ctl=true) ?(on_prefix=fun _ _->()) ?dead config (plan:Colored_slots.plan) =
   let inputs=if config.Config.exam="StateSpace" then [] else
-      match properties with
-      | Some path->Property.load path
-      | None->Status.fail Invalid_input "--properties is required" in
+      match inputs,properties with
+      | Some inputs,_->inputs | None,Some path->Property.load path
+      | None,None->Status.fail Invalid_input "--properties is required" in
   let identifiers=Petri.{
       places=Array.map(fun (p:Colored_slots.place)->{id=Colored_slots.place_id p;initial=Z.zero})(Colored_slots.places plan);
-      transitions=Array.map(fun (e:Colored_slots.event)->Arcs.transition (Colored_slots.event_id e) [] [])(Colored_slots.events plan);
+      transitions=Array.append
+        (Array.map(fun (e:Colored_slots.event)->Arcs.transition (Colored_slots.event_id e) [] [])(Colored_slots.events plan))
+        (Array.of_list(List.map(fun id->Arcs.transition id [] [])(Colored_slots.observation_ids plan)));
       metadata=[]} in
   let validate=Property.validator identifiers in
   List.iter(fun (p:Property.t)->validate p.formula)inputs;
   let progress=Progress.create ~started:start () in
   let original=inputs in
+  let plan=Option.fold ~none:plan ~some:(Colored_slots.without_events plan)dead in
   let plan,inputs,early_answers,removed =
     if config.auto_strat && List.mem config.exam ["CTLCardinality";"CTLFireability"] then
-      early_ctl ~start ~check ~progress config plan inputs
+      early_ctl ~sample:sample_ctl ~start ~check ~progress ~on_answer config plan inputs
     else plan,inputs,Hashtbl.create 0,0 in
   let symmetry=symmetry config plan in
   let witnesses=cardinality_witnesses config inputs in
@@ -338,24 +336,57 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
       Colored_slots.traverse ~check ~memory ?symmetry ~on_round ~on_discover
         ~on_marking:(fun _ _->false) plan,(fun ()->[])
     | None->
-      let early=ref [] in
+      let answers=Hashtbl.create (List.length inputs) in
+      let pending ()=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))inputs in
+      let publish id value =
+        if not(Hashtbl.mem answers id) then begin
+          Hashtbl.add answers id value;
+          on_answer id value;
+          Progress.verdict(id,`Bool value)
+        end in
+      let on_expansion=
+        let targets=if config.auto_strat then List.filter(fun (p:Property.t)->
+          Option.is_some(Early_proofs.target p.formula))inputs else [] in
+        if targets=[] then None else
+        let events=Colored_slots.index (Array.to_list(Array.map Colored_slots.event_id (Colored_slots.events plan))) in
+        let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+        let tokens marking=List.fold_left(fun n id->
+          Z.add n (Colored_slots.token_total plan marking (Hashtbl.find places id)))Z.zero in
+        let fireable ids =
+          let templates,bindings=List.partition_map(fun id->
+            match Hashtbl.find_opt events id with Some n->Either.Left n | None->Either.Right id)ids in
+          fun (marking,edges)->List.exists(fun (event,_)->List.mem event templates)edges ||
+            List.exists(fun id->Colored_slots.observation_enabled plan marking id=Some true)bindings in
+        let compile=Property.concrete_predicate_with ~tokens:(fun (marking,_)->tokens marking) ~fireable in
+        let observe,done_=Early_proofs.observer ~check ~compile targets
+          ~publish:(fun id answer _->publish id answer) in
+        Some(fun id marking edges->
+          if id land 31=0 && not(done_()) then observe (if id=0 then 0 else 1) (marking,edges) [];
+          Hashtbl.length answers=List.length inputs) in
       let on_checkpoint (graph:Colored_slots.graph) =
         if graph.rounds mod 8=0 then begin
-          early:=prefix_verdicts ~check ~properties:inputs plan graph;
-          List.iter(fun (id,value)->Progress.verdict (id,`Bool value)) !early;
-          List.length !early=List.length inputs
+          List.iter(fun (id,value)->publish id value)
+            (prefix_verdicts ~check ~properties:(pending ()) plan graph);
+          on_prefix plan graph;
+          Hashtbl.length answers=List.length inputs
         end else false in
-      let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover ~on_checkpoint plan in
+      let graph=Colored_slots.explore ~check ~memory ?symmetry ~on_round ~on_discover
+          ?on_expansion ~checkpoint_limit:4096 ~on_checkpoint plan in
       let deadlocks=ref 0 in
-      for i=0 to Array.length graph.markings-1 do
+      for i=0 to graph.expanded_count-1 do
         if graph.edge_offsets.(i)=graph.edge_offsets.(i+1) then incr deadlocks
       done;
       let traversal=Colored_slots.{
           stored=Array.length graph.markings;
           deadlocks= !deadlocks;
           rounds=graph.rounds;complete=graph.complete} in
-      traversal,(fun ()->if graph.complete then verdicts ~check ~properties:inputs plan graph
-        else List.map(fun (p:Property.t)->p.id,`Bool(List.assoc p.id !early))inputs) in
+      traversal,(fun ()->
+      if graph.complete then begin
+        let remaining=pending () in
+        if remaining<>[] then ignore(verdicts ~check ~on_answer:publish ~properties:remaining plan graph);
+        on_prefix plan graph;
+      end;
+      List.map(fun (p:Property.t)->p.id,`Bool(Hashtbl.find answers p.id))inputs) in
   let solved=Unix.gettimeofday() in
   let measurements=("stored_markings",`Int traversal.stored)::witness_details() in
   progress ~details:(details @ measurements) "properties" None;
@@ -378,3 +409,177 @@ let run ~start ~parsed ~check ?properties config (plan:Colored_slots.plan) =
     "exploration",`Assoc(("rounds",`Int traversal.rounds)::measurements);
     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(solved-.prepared);
                      "properties",`Float(Unix.gettimeofday()-.solved)]] @ counts)
+
+let unfolded_ctl_queries ~check plan unfolding properties =
+  let event_names=Array.map Colored_slots.event_id (Colored_slots.events plan) in
+  let names=Colored_slots.index (Array.to_list event_names) in
+  let aliases=Hashtbl.create 32 in
+  let next=ref 0 in
+  let alias id binding =
+    match Hashtbl.find_opt aliases id with
+    | Some entry->entry
+    | None->
+      let rec fresh ()=
+        incr next;
+        let name="__mcc_binding_"^string_of_int !next in
+        if Hashtbl.mem names name then fresh () else name in
+      let entry=fresh (),binding in
+      Hashtbl.add aliases id entry;entry in
+  let exception Unsupported_observation in
+  try Some(List.map(fun (p:Property.t)->
+    let observed=Hashtbl.create 8 in
+    let atom = function
+      | Property.Fireable ids->
+        let groups=Hashtbl.create 8 in
+        List.iter(fun id->
+          check();
+          match Colored_slots.lookup_binding unfolding id with
+          | None->raise Unsupported_observation
+          | Some binding->
+            let t=Colored_slots.binding_template binding in
+            let previous=Option.value ~default:[] (Hashtbl.find_opt groups t) in
+            Hashtbl.replace groups t ((id,binding)::previous))
+          (List.sort_uniq String.compare ids);
+        let labels=Hashtbl.to_seq groups |>List.of_seq |>List.sort compare
+          |>List.concat_map(fun (t,bindings)->
+            if List.length bindings=Colored_slots.binding_count unfolding t then [event_names.(t)]
+            else List.map(fun (id,binding)->
+              let name,binding=alias id binding in
+              Hashtbl.replace observed name binding;name)bindings) in
+        Property.Fireable labels
+      | (Property.Deadlock | Property.True | Property.False) as formula->formula
+      | _->raise Unsupported_observation in
+    let formula=Property.simplify_ctl ~check atom p.formula in
+    let used=Hashtbl.to_seq observed |>List.of_seq in
+    {p with formula},used)properties)
+  with Unsupported_observation->None
+
+let run_unfolded_ctl ~start ~check config plan queries =
+  let results=Hashtbl.create (List.length queries) in
+  let original=Hashtbl.create (List.length queries) in
+  List.iter(fun ((p:Property.t),_)->Hashtbl.add original p.id p.formula)queries;
+  let absent=Hashtbl.create 32 and dead=Hashtbl.create 32 in
+  let record id answer =
+    match Hashtbl.find_opt results id with
+    | Some previous when previous=answer->()
+    | Some _->Status.fail Internal_error ("conflicting colored CTL verdict for "^id)
+    | None->
+      Hashtbl.add results id answer;
+      Progress.verdict(id,`Bool answer);
+      match Early_proofs.target (Hashtbl.find original id) with
+      | Some(goal,witness_answer,false) when answer<>witness_answer->
+        Property_optimization.absent_parts (fun fact->
+          Hashtbl.replace absent fact ();
+          match fact with
+          | Property.Fireable ids->List.iter(fun id->Hashtbl.replace dead id ())ids
+          | _->())goal
+      | _->() in
+  let published=ref [] in
+  let base=Config.memory_bytes config.Config.memory in
+  let deadline=start+.config.timeout in
+  let event_names=Array.map Colored_slots.event_id (Colored_slots.events plan) in
+  let all_observations=List.concat_map snd queries |> List.sort_uniq (fun (a,_) (b,_)->String.compare a b) in
+  let abstract_bindings=Hashtbl.create (List.length all_observations) in
+  List.iter(fun (id,binding)->
+    Hashtbl.add abstract_bindings id event_names.(Colored_slots.binding_template binding))all_observations;
+  let progress=Progress.create ~started:start () in
+  let dead_from_complete_graph current (graph:Colored_slots.graph) check_group =
+    let enabled=Array.make (Array.length (Colored_slots.events current)) false in
+    let remaining=ref (Array.length enabled) and edge=ref 0 in
+    while !remaining>0 && !edge<Array.length graph.edge_events do
+      if !edge land 4095=0 then check_group();
+      let event=graph.edge_events.(!edge) in
+      if not enabled.(event) then begin enabled.(event)<-true;decr remaining end;
+      incr edge
+    done;
+    Array.iteri(fun event active->
+      if not active then Hashtbl.replace dead (Colored_slots.event_id (Colored_slots.events current).(event)) ())enabled in
+  let rec observed_transitions used = function
+    | Property.Fireable ids->List.iter(fun id->Hashtbl.replace used id ())ids
+    | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->observed_transitions used f
+    | And fs | Or fs->List.iter (observed_transitions used)fs
+    | EU(a,b) | AU(a,b)->observed_transitions used a;observed_transitions used b
+    | _->() in
+  let pending queries =
+    let rewrite=Property_optimization.rewrite ~check ~dead:(Hashtbl.mem dead)
+      ~absent:(Hashtbl.mem absent) ~constant:(fun _->None) in
+    List.filter_map(fun ((p:Property.t),labels)->
+      if Hashtbl.mem results p.id then None else
+      match rewrite p.formula with
+      | Property.True->record p.id true;None
+      | Property.False->record p.id false;None
+      | formula->
+        let used=Hashtbl.create (List.length labels) in
+        if labels<>[] then observed_transitions used formula;
+        Some({p with formula},List.filter(fun (id,_)->Hashtbl.mem used id)labels))queries in
+  let run_group ~coarse group budget =
+    let now=Unix.gettimeofday() in
+    let until=min deadline (now+.budget) in
+    let check_group ()=check();if Unix.gettimeofday()>=until then Status.fail Timeout "color quotient slice ended" in
+    let observed=List.concat_map snd group |> List.sort_uniq (fun (a,_) (b,_)->String.compare a b) in
+    let selected=Colored_slots.with_binding_observations plan observed in
+    let inputs=List.map fst group in
+    let ids=List.map(fun (p:Property.t)->`String p.id)inputs in
+    let config={config with timeout=budget;memory=string_of_int(base/4*3)} in
+    (* A coarse orbit can rule out a named binding if its entire template is
+       disabled. Its enabled templates give unknown values for such bindings. *)
+    let on_prefix current (graph:Colored_slots.graph) =
+      if graph.complete then dead_from_complete_graph current graph check_group;
+      if coarse && all_observations<>[] then begin
+        let remaining=List.filter_map(fun ((p:Property.t),labels)->
+          if Hashtbl.mem results p.id || labels=[] then None else Some p)queries in
+        if remaining<>[] then
+          List.iter(fun (id,answer)->record id answer)
+            (prefix_verdicts ~check:check_group ~abstract_bindings ~properties:remaining current graph)
+      end in
+    let status=
+      try
+        ignore(run ~start:now ~parsed:now ~check:check_group ~inputs ~on_answer:record
+          ~sample_ctl:(all_observations=[]) ~on_prefix ~dead:(Hashtbl.mem dead) config selected);
+        "complete"
+      with
+      | Status.Error(Status.Timeout,_)->"timeout"
+      | Status.Error(Status.Out_of_memory,_) | Out_of_memory->Gc.full_major();"memory" in
+    published:=`Assoc["properties",`List ids;"named_bindings",`Int(List.length observed);
+      "status",`String status;"seconds",`Float(Unix.gettimeofday()-.now)]::!published;
+    Progress.write "paired-colored-ctl.json" (`List(List.rev !published)) in
+  if all_observations<>[] then begin
+    progress ~details:["properties",`Int(List.length queries)] "properties" (Some "shared_colored_witnesses");
+    let scoped=Colored_slots.with_binding_observations plan all_observations in
+    ignore(early_ctl ~start ~check ~progress ~on_answer:record config scoped (List.map fst queries))
+  end;
+  let footprint (_,labels) =
+    List.concat_map(fun (_,binding)->Colored_slots.binding_colors plan binding)labels
+    |>List.sort_uniq compare in
+  let remaining=ref queries in
+  let rec explore () =
+    let available=deadline-.Unix.gettimeofday() in
+    if available>0.01 then begin
+      remaining:=pending !remaining;
+      match !remaining with
+      | []->()
+      | first::_->
+        let key=if List.exists(fun q->footprint q=[]) !remaining then [] else footprint first in
+        let group,rest=List.partition(fun q->List.for_all(fun color->List.mem color key)(footprint q)) !remaining in
+        remaining:=rest;
+        let weight group=sqrt(float_of_int(List.length group)) in
+        let counts=Hashtbl.create 8 in
+        List.iter(fun q->
+          let key=footprint q in
+          Hashtbl.replace counts key (1+Option.value ~default:0 (Hashtbl.find_opt counts key)))rest;
+        let total=Hashtbl.fold(fun _ n total->total+.sqrt(float_of_int n))counts (weight group) in
+        let ids=List.map(fun ((p:Property.t),_)->p.id)group in
+        let previously_attempted=List.filter(fun ((p:Property.t),_)->
+          not(List.mem p.id ids) && not(List.exists(fun ((q:Property.t),_)->p.id=q.id)rest))queries
+          |>pending
+          |>List.filter(fun q->List.for_all(fun color->List.mem color key)(footprint q)) in
+        run_group ~coarse:(key=[])
+          (group@previously_attempted) (available*.weight group/.total);
+        explore ()
+    end in
+  explore ();
+  if Unix.gettimeofday()<deadline then ignore(pending queries);
+  if Hashtbl.length results<>List.length queries then
+    Status.fail Timeout "verified colored CTL quotient left open formulas";
+  let verdicts=List.map(fun ((p:Property.t),_)->p.id,`Bool(Hashtbl.find results p.id))queries in
+  Colored_input.property_result ~start "verified_unfolding_color_quotient" verdicts

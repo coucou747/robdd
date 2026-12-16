@@ -70,6 +70,7 @@ let () =
   else begin
     let args=Array.to_list Sys.argv |> List.tl in
     match args with
+    | ["--ltl-worker";job]->emit(Solver.run_ltl_job job)
     | "--unfold-colored"::path::memory::timeout::worker_args->
       let expires=Unix.gettimeofday()+.float_of_string timeout in
       let workers=match worker_args with n::_->int_of_string n | []->1 in

@@ -17,6 +17,38 @@ let create ~check (net:Petri.t) =
   )net.transitions;
   {net;writers;transition_index}
 
+(* A common backward dependency cone makes per-property workers rebuild most
+   of the same symbolics. This is a scheduling heuristic, not a CTL reduction. *)
+let share_context ~check net (properties:Property.t list) =
+  let analysis=create ~check net in
+  let scope (property:Property.t) =
+    Option.map(fun places->
+      let seen=Hashtbl.create 32 and selected=Hashtbl.create 64 in
+      let pending=Queue.create() in
+      let add p=if not(Hashtbl.mem seen p) then begin
+        Hashtbl.add seen p ();Queue.add p pending
+      end in
+      List.iter add places;
+      while not(Queue.is_empty pending) do
+        check();
+        List.iter(fun event->
+          if not(Hashtbl.mem selected event) then begin
+            Hashtbl.add selected event ();
+            List.iter(fun (p,_)->add p)net.Petri.transitions.(event).pre
+          end)analysis.writers.(Queue.take pending)
+      done;
+      selected)(Ltl_structure.affected_places ~ctl:true ~check net [property.formula]) in
+  match properties with
+  | first::(_::_ as rest)->
+    Option.fold ~none:false ~some:(fun first_scope->
+      let first_size=Hashtbl.length first_scope in
+      first_size>0 && List.for_all(fun property->
+        Option.fold ~none:false ~some:(fun other->
+          let overlap=Hashtbl.fold(fun event () n->
+            if Hashtbl.mem first_scope event then n+1 else n)other 0 in
+          4*overlap>=3*max first_size (Hashtbl.length other))(scope property))rest)(scope first)
+  | _->false
+
 let support ~check analysis formula =
   let open Property in
   let rec named acc = function

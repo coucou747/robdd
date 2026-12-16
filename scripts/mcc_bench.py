@@ -19,7 +19,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
-from mcc_bench_store import REPLAY_OUTCOMES, Store
+from mcc_bench_store import REPLAY_OUTCOMES, Store, utcnow
 from mcc_bench_worker import (
     BINARY, DATA, LOG, PROJECT, BuildUnavailable, Cancellation, Interrupted, Preempted, cpu_slots,
     delegated_root, run_attempt,
@@ -35,6 +35,8 @@ TESTS_URL = '/api/v1/tests'
 REPLAY_URL = f'{TESTS_URL}/replay'
 RESTART_URL = '/api/v1/service/restart'
 CLEAR_RESTART_URL = '/api/v1/service/clear-and-restart'
+ARCHIVE_RESTART_URL = '/api/v1/service/archive-and-restart'
+ARCHIVES_URL = '/api/v1/archives'
 PAGE = Path(__file__).with_name('mcc_bench.html')
 SPOT_DEFAULT = {'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba'}
 DIAGNOSTICS = (
@@ -48,6 +50,7 @@ ENUM_OPTIONS = {
     'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure hierarchical-closure explicit',
     'encoding': 'binary one-hot nupn',
     'order': 'transition-interleaved interaction nupn leaf-6 hybrid force bit-interleaved',
+    'comparison-order': 'auto baseline candidate',
     'relation': 'local partitioned global groups-same-write groups groups-fixed-mask',
     'transition-repr': 'auto relation',
     'temporaries': 'auto shared',
@@ -80,23 +83,66 @@ def submission(payload, cases):
         elif key == 'bound':
             valid = (type(value) is int and value >= 0) or (
                 isinstance(value, str) and (value == 'auto' or (value.isascii() and value.isdecimal())))
+        elif key == 'focus-property':
+            valid = isinstance(value, str) and 0 < len(value) <= 256 and exam in {'LTLCardinality', 'LTLFireability'}
         else:
             valid = False
         if not valid:
             raise ValueError(f'Unknown option or invalid value for {key}')
     if 'colored-engine' in options and options['colored-engine'] != 'auto' and exam != 'UpperBounds':
         raise ValueError('colored-engine is available for UpperBounds')
-    automatic = not (options.keys() & ((ENUM_OPTIONS.keys() - {'colored-engine'}) | INT_OPTIONS))
+    automatic = not (options.keys() & ((ENUM_OPTIONS.keys() - {'colored-engine', 'comparison-order'}) | INT_OPTIONS))
     return instance, exam, {'auto-strat': automatic, **options}
 
 
+def campaigns(state):
+    try:
+        return json.loads((state / 'campaigns.json').read_text())
+    except FileNotFoundError:
+        return {'active': None, 'archives': {}}
+
+
+def campaign_directory(state, campaign):
+    return state if campaign is None else state / 'campaigns' / str(UUID(campaign))
+
+
+def archive_campaign(state, archive_id, scorecard):
+    """Switch to an empty campaign while the service lock is held."""
+    manifest = campaigns(state)
+    if archive_id in manifest['archives']:
+        return
+    active = manifest['active']
+    database = campaign_directory(state, active) / 'queue.sqlite3'
+    summary = Store(database, scorecard=scorecard, read_only=True).summary()
+    campaign_directory(state, archive_id).mkdir(mode=0o700, parents=True, exist_ok=True)
+    manifest['archives'][archive_id] = {
+        'directory': active, 'archived_at': utcnow(), 'summary': summary,
+    }
+    manifest['active'] = archive_id
+    # One atomic switch publishes the archive and selects the empty campaign.
+    # Old databases and artifacts stay at their original paths.
+    temporary = state / 'campaigns.json.tmp'
+    with temporary.open('w') as stream:
+        json.dump(manifest, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    temporary.replace(state / 'campaigns.json')
+
+
+def archive_metadata(archive_id, entry):
+    return {'id': archive_id, 'archived_at': entry['archived_at'],
+            'url': f'{ARCHIVES_URL}/{archive_id}', 'summary': entry['summary']}
+
+
 class HttpServer(ThreadingHTTPServer):
-    def __init__(self, port, store, cases, wakeup, preempt_background=None):
+    def __init__(self, port, store, cases, wakeup, preempt_background=None, *, state=None):
         self.store = store
-        self.state = Path(store.path).parent
+        self.campaign = Path(store.path).parent
+        self.state = self.campaign if state is None else state
         self.cases = cases
         self.wakeup = wakeup
         self.preempt_background = preempt_background or threading.Event()
+        self.maintenance = threading.Lock()
         super().__init__(('127.0.0.1', port), Handler)
         self.allowed_hosts = {
             f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}',
@@ -135,6 +181,30 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return
         path = urlsplit(self.path).path
+        store, directory = self.server.store, self.server.campaign
+        if path == ARCHIVES_URL:
+            entries = campaigns(self.server.state)['archives']
+            archives = [archive_metadata(key, value) for key, value in entries.items()]
+            self.respond(200, {'archives': sorted(archives, key=lambda a: a['archived_at'], reverse=True)})
+            return
+        if path.startswith(f'{ARCHIVES_URL}/'):
+            archive_id, _, suffix = path[len(ARCHIVES_URL) + 1:].partition('/')
+            entry = campaigns(self.server.state)['archives'].get(archive_id)
+            if entry is None:
+                self.respond(404, {'error': 'Archive not found'})
+                return
+            if not suffix:
+                self.respond(200, archive_metadata(archive_id, entry))
+                return
+            if suffix == 'summary':
+                self.respond(200, entry['summary'])
+                return
+            directory = campaign_directory(self.server.state, entry['directory'])
+            store = Store(directory / 'queue.sqlite3', read_only=True)
+            path = f'/api/v1/{suffix}'
+            if path != '/api/v1/cases' and path != TESTS_URL and not path.startswith(f'{TESTS_URL}/'):
+                self.respond(404, {'error': 'Not found'})
+                return
         if path == TESTS_URL:
             query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
             allowed = {'state', 'outcome', 'instance', 'exam', 'source', 'limit', 'offset'}
@@ -163,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self.respond(400, {'error': 'limit must be 1–100 and offset must be non-negative'})
                 return
-            self.respond(200, self.server.store.list_jobs(
+            self.respond(200, store.list_jobs(
                 state=state, outcome=outcome, instance=instance, exam=exam,
                 source=source, limit=limit, offset=offset))
             return
@@ -192,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self.respond(400, {'error': 'limit must be 1–100 and offset must be non-negative'})
                 return
-            self.respond(200, self.server.store.list_cases(
+            self.respond(200, store.list_cases(
                 outcome=outcome, limit=limit, offset=offset))
             return
         if path.startswith(f'{TESTS_URL}/'):
@@ -210,7 +280,11 @@ class Handler(BaseHTTPRequestHandler):
                                  'bdd-roots-profile.json', 'progress.json',
                                  'bound-history.json', 'auto-strategy-history.json', 'partial-result.json',
                                  'colored-parametric.json', 'colored-fallback.json',
-                                 'colored-upper-witnesses.json'}
+                                 'colored-upper-witnesses.json', 'ctl-lassos.json',
+                                 'paired-colored-ctl.json', 'paired-colored-ctl-certificate.json',
+                                 'certified-domain.json', 'certified-domain-application.json',
+                                 'ctl-isolated-profile.json', 'structural-pruning.json',
+                                 'deadlock-state-equation.json', 'forced-deadlock-prefix.json'}
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if name not in allowed_files or set(query) - {'attempt', 'tail'}:
                     self.respond(400, {'error': 'Invalid artifact request'})
@@ -223,11 +297,11 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     self.respond(400, {'error': 'attempt must be positive and tail must be 1–1048576'})
                     return
-                job = self.server.store.get(job_id)
+                job = store.get(job_id)
                 if not job:
                     self.respond(404, {'error': 'Not found'})
                     return
-                artifact = self.server.state / 'runs' / job_id / f'attempt-{attempt:03}' / name
+                artifact = directory / 'runs' / job_id / f'attempt-{attempt:03}' / name
                 try:
                     with artifact.open('rb') as stream:
                         stream.seek(max(0, artifact.stat().st_size - tail))
@@ -237,10 +311,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self.send_body(200, content, 'application/json' if name.endswith('.json') else 'text/plain; charset=utf-8')
                 return
-            if not job_id:
+            if not job_id or len(parts) != 1:
                 self.respond(404, {'error': 'Not found'})
                 return
-            job = self.server.store.get(job_id)
+            job = store.get(job_id)
             if job:
                 self.respond(200, job)
                 return
@@ -254,16 +328,33 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get('Origin') and urlsplit(self.headers['Origin']).netloc not in self.server.allowed_hosts:
                 self.respond(403, {'error': 'Expected a local Origin'})
                 return
+            if self.server.maintenance.locked():
+                self.respond(409, {'error': 'A campaign restart is already scheduled'})
+                return
             self.respond(202, {'state': 'restarting'})
             threading.Thread(target=self.restart_service, daemon=True).start()
             return
-        if path == CLEAR_RESTART_URL:
+        if path in {CLEAR_RESTART_URL, ARCHIVE_RESTART_URL}:
             if self.headers.get('Origin') and urlsplit(self.headers['Origin']).netloc not in self.server.allowed_hosts:
                 self.respond(403, {'error': 'Expected a local Origin'})
                 return
-            self.respond(202, {'state': 'clearing-and-restarting'})
-            threading.Thread(target=self.clear_and_restart_service,
-                             args=(self.server.state,), daemon=True).start()
+            if not self.server.maintenance.acquire(blocking=False):
+                self.respond(409, {'error': 'A campaign restart is already scheduled'})
+                return
+            archive_id = str(uuid4()) if path == ARCHIVE_RESTART_URL else None
+            try:
+                self.schedule_campaign_restart(self.server.state, archive_id)
+            except (OSError, subprocess.SubprocessError) as error:
+                self.server.maintenance.release()
+                LOG.error('could not schedule campaign restart: %s', error)
+                self.respond(503, {'error': 'Could not schedule campaign restart'})
+                return
+            if archive_id is not None:
+                location = f'{ARCHIVES_URL}/{archive_id}'
+                self.respond(202, {'state': 'archiving-and-restarting', 'id': archive_id,
+                                   'url': location}, location)
+            else:
+                self.respond(202, {'state': 'clearing-and-restarting'})
             return
         if path not in {TESTS_URL, REPLAY_URL}:
             self.respond(404, {'error': 'Not found'})
@@ -307,21 +398,19 @@ class Handler(BaseHTTPRequestHandler):
         subprocess.run(['systemctl', '--user', 'restart', 'mcc-bench.service'], check=False)
 
     @staticmethod
-    def clear_and_restart_service(state):
-        time.sleep(0.2)
-        # A child process inherits the service cgroup and is killed by
-        # KillMode=mixed when it stops mcc-bench. Run the destructive sequence
-        # as a transient user unit so it can stop the server, clear state, and
-        # start it again safely.
-        unit = f'mcc-bench-clear-{uuid4().hex[:12]}'
-        launch = subprocess.run([
+    def schedule_campaign_restart(state, archive_id):
+        # A transient user unit survives the service stop. Delay its start so
+        # the caller receives the archive URL before the HTTP server stops.
+        unit = f'mcc-bench-campaign-{uuid4().hex[:12]}'
+        action = (['--archive-and-restart', archive_id] if archive_id is not None
+                  else ['--clear-data-and-restart'])
+        subprocess.run([
             'systemd-run', '--user', f'--unit={unit}', '--collect', '--no-block',
+            '--on-active=1s', '--timer-property=AccuracySec=100ms',
             '--property=Type=oneshot', '--', sys.executable,
-            str(Path(__file__).resolve()), '--clear-data-and-restart',
+            str(Path(__file__).resolve()), *action,
             '--state', str(state),
-        ], check=False, capture_output=True, text=True)
-        if launch.returncode:
-            LOG.error('could not start clear-and-restart unit: %s', launch.stderr.strip())
+        ], check=True, capture_output=True, text=True, timeout=5)
 
 
 def dispatch(store, cases, state, root, slots, environment, stopping, wakeup, notify_wakeup,
@@ -455,19 +544,25 @@ def converter_environment(state, *, prepare=False):
     return env
 
 
+def catalogue_cases():
+    catalogue = read(DATA / 'catalogue.json')
+    if catalogue['edition'] != 2026:
+        raise ValueError('mcc-bench requires the 2026 MCC catalogue')
+    return {(case['instance'], case['exam']): case for case in panel(catalogue)}
+
+
 def serve(state, port):
     with (state / 'service.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         cpus = cpu_slots()
         root = delegated_root()
         environment = converter_environment(state)
-        catalogue = read(DATA / 'catalogue.json')
-        if catalogue['edition'] != 2026:
-            raise ValueError('mcc-bench requires the 2026 MCC catalogue')
-        cases = {(case['instance'], case['exam']): case for case in panel(catalogue)}
-        store = Store(state / 'queue.sqlite3', cases.values(), Scorecard(cases.values(), DATA))
-        shutil.rmtree(state / 'scratch', ignore_errors=True)
-        (state / 'scratch').mkdir()
+        cases = catalogue_cases()
+        directory = campaign_directory(state, campaigns(state)['active'])
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        store = Store(directory / 'queue.sqlite3', cases.values(), Scorecard(cases.values(), DATA))
+        shutil.rmtree(directory / 'scratch', ignore_errors=True)
+        (directory / 'scratch').mkdir()
         stopping, wakeup, notify_wakeup = threading.Event(), threading.Event(), threading.Event()
         preempt_background = threading.Event()
 
@@ -478,7 +573,7 @@ def serve(state, port):
 
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
-        with HttpServer(port, store, cases, wakeup, preempt_background) as server:
+        with HttpServer(port, store, cases, wakeup, preempt_background, state=state) as server:
             address = f'http://127.0.0.1:{server.server_port}'
             web = threading.Thread(target=server.serve_forever, name='http')
             notifications = threading.Thread(
@@ -487,7 +582,7 @@ def serve(state, port):
             notifications.start()
             LOG.info('listening at %s for %d MCC 2026 cases with CPU slots %s', address, len(cases), cpus)
             try:
-                dispatch(store, cases, state, root, cpus, environment, stopping, wakeup,
+                dispatch(store, cases, directory, root, cpus, environment, stopping, wakeup,
                          notify_wakeup, preempt_background=preempt_background)
             finally:
                 stop(None, None)
@@ -496,25 +591,40 @@ def serve(state, port):
                 notifications.join()
 
 
+def restart_campaign(state, archive_id):
+    with (state / 'campaign-maintenance.lock').open('a') as maintenance:
+        fcntl.flock(maintenance, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        subprocess.run(['systemctl', '--user', 'stop', 'mcc-bench.service'], check=True)
+        try:
+            with (state / 'service.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if archive_id is not None:
+                    archive_campaign(state, archive_id, Scorecard(catalogue_cases().values(), DATA))
+                else:
+                    directory = campaign_directory(state, campaigns(state)['active'])
+                    for name in ('queue.sqlite3', 'queue.sqlite3-shm', 'queue.sqlite3-wal'):
+                        (directory / name).unlink(missing_ok=True)
+                    for name in ('runs', 'scratch'):
+                        shutil.rmtree(directory / name, ignore_errors=True)
+        finally:
+            subprocess.run(['systemctl', '--user', 'start', 'mcc-bench.service'], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     default_state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'mcc-bench'
     parser.add_argument('--state', type=Path, default=default_state)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--prepare', action='store_true', help='validate inputs and install pinned converters')
-    parser.add_argument('--clear-data-and-restart', action='store_true',
-                        help=argparse.SUPPRESS)
+    maintenance = parser.add_mutually_exclusive_group()
+    maintenance.add_argument('--clear-data-and-restart', action='store_true', help=argparse.SUPPRESS)
+    maintenance.add_argument('--archive-and-restart', type=UUID, help=argparse.SUPPRESS)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
     state = args.state.resolve()
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if args.clear_data_and_restart:
-        subprocess.run(['systemctl', '--user', 'stop', 'mcc-bench.service'], check=True)
-        for name in ('queue.sqlite3', 'queue.sqlite3-shm', 'queue.sqlite3-wal'):
-            (state / name).unlink(missing_ok=True)
-        for name in ('runs', 'scratch'):
-            shutil.rmtree(state / name, ignore_errors=True)
-        subprocess.run(['systemctl', '--user', 'start', 'mcc-bench.service'], check=True)
+    if args.clear_data_and_restart or args.archive_and_restart is not None:
+        restart_campaign(state, None if args.archive_and_restart is None else str(args.archive_and_restart))
         return
     if args.prepare:
         cpu_slots()

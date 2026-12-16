@@ -1,6 +1,7 @@
 exception Adaptive_error of Status.t * string * Yojson.Safe.t
 
 val sha : string -> string
+val run_ltl_job : string -> Yojson.Safe.t
 
 val run :
   ?native_unfolder:string -> ?properties:string ->

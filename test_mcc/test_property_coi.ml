@@ -111,3 +111,35 @@ let () =
   let resumed=run ~check:(fun()->incr iterations) ~save:ignore !saved in
   let fresh=run ~check:ignore ~save:ignore initial in
   assert(Array.for_all2 B.equals fresh resumed && !iterations=2)
+
+let () =
+  let bit_vector width index=Array.init width (fun i->B.asserttrue(index i)) in
+  let width=8 in
+  let paired=S.compare_unsigned ~check
+    (bit_vector width (fun i->2*i)) (bit_vector width (fun i->2*i+1)) in
+  let blocked=S.compare_unsigned ~check
+    (bit_vector width Fun.id) (bit_vector width (fun i->width+i)) in
+  assert(B.count_nodes paired < B.count_nodes blocked);
+  let left=bit_vector 3 (fun i->2*i) and right=bit_vector 5 (fun i->2*i+1) in
+  let predicate=S.compare_unsigned ~check left right in
+  for x=0 to 7 do
+    for y=0 to 31 do
+      let value i=let n=if i mod 2=0 then x else y in n land (1 lsl (i/2))<>0 in
+      assert(B.fetch value predicate=(x<=y))
+    done
+  done;
+  assert(B.equals B.t (S.compare_unsigned ~check [||] right));
+  assert(B.equals B.f (S.compare_unsigned ~check [|B.t|] [||]));
+  let places=Array.map(fun id->({Petri.id;initial=Z.zero}:Petri.place))[|"left";"right"|] in
+  let net=Petri.{places;transitions=[||];metadata=[]} in
+  let config={Config.defaults with reduction="none";encoding="binary";bounds="uniform";bound=z 3} in
+  let model=S.compile ~check net config in
+  let reached=S.domain model in
+  let formula=Property.Le(Property.Tokens["left"],Property.Tokens["right"]) in
+  let predicate=P.evaluate ~check model reached formula in
+  for x=0 to 3 do
+    for y=0 to 3 do
+      let marking=S.marking model [|z x;z y|] in
+      assert(B.(not(equals (marking &&& predicate) f))=(x<=y))
+    done
+  done

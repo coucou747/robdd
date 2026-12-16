@@ -304,6 +304,26 @@ curl -fsS 'http://127.0.0.1:8765/api/v1/tests?outcome=timeout&limit=20' \
   | python3 -m json.tool
 ```
 
+**Archive data & restart** interrompt les essais en cours, conserve la campagne
+avec ses résultats, son score, sa file et ses artefacts, puis démarre une
+campagne vide. La couverture, le score, l’historique courant et le rejeu sont
+calculés sur la nouvelle campagne. Le bouton d’effacement s’applique à la
+campagne active.
+
+`POST /api/v1/service/archive-and-restart` renvoie `202 Accepted` avec
+l’identifiant et l’URL de l’archive, qui devient accessible après le
+redémarrage. Les routes de consultation sont en lecture seule.
+
+| Route GET | Contenu |
+| --- | --- |
+| `/api/v1/archives` | Liste des archives et aperçu de leurs scores |
+| `/api/v1/archives/{archive}` | Date d’archivage et résumé figé |
+| `/api/v1/archives/{archive}/summary` | Couverture, file et score au moment de l’archivage |
+| `/api/v1/archives/{archive}/cases` | Couples et couverture, avec les filtres usuels |
+| `/api/v1/archives/{archive}/tests` | Essais, avec les filtres et la pagination habituels |
+| `/api/v1/archives/{archive}/tests/{id}` | Détail d’un essai |
+| `/api/v1/archives/{archive}/tests/{id}/artifacts/{nom}` | Artefact d’une tentative |
+
 Le champ `id` d’un essai permet ensuite de consulter sa fiche directement.
 Les fichiers de diagnostic d’une tentative sont accessibles sous
 `/api/v1/tests/IDENTIFIANT/artifacts/NOM`. Les noms autorisés sont

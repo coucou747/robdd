@@ -7,6 +7,8 @@ type t = { groups:group array;
            residual:Petri_reduction.Equations.affine list; constants:Z.t option array; bounds:Z.t array; counters:counter array;
            certified:bool array; invariant_bounds:bool array; initial_floor:bool array;
            reachable_sums:(int array * Z.t) list;
+           marking_sums:Marking_facts.sum list;
+           retained_guards:int list;
            repeated_firing_floor:bool array;
            transition_representative:int array; disabled_transitions:bool array;
            invariant_rank:int; positive_invariant_search_complete:bool;
@@ -20,6 +22,8 @@ let counters reduction = reduction.counters
 let certified reduction = reduction.certified
 let invariant_bounds reduction = reduction.invariant_bounds
 let reachable_sums reduction = reduction.reachable_sums
+let marking_sums reduction = reduction.marking_sums
+let retained_guards reduction = reduction.retained_guards
 let initial_floor reduction = reduction.initial_floor
 let repeated_firing_floor reduction = reduction.repeated_firing_floor
 let transition_representative reduction = reduction.transition_representative
@@ -184,7 +188,9 @@ let one_safe reduction =
  Array.for_all2(fun bound certified->certified && Z.leq bound Z.one)
    reduction.bounds reduction.invariant_bounds
 
-let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config =
+let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_seeds=[])
+    ?marking_certificates net config =
+ let marking_certificates=Option.value ~default:config.Config.auto_strat marking_certificates in
  let n=Array.length net.Petri.places in
  let original=Petri.reduction_net net in
  let structural=Petri_reduction.Engine.reduce ~check ~workers:config.Config.workers original in
@@ -260,6 +266,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config
      add(Array.to_list(Array.mapi(fun i c->i,c)vector)|>List.filter_map(fun(i,c)->if Z.equal c Z.one then Some i else None))
    else incr certificates
  ) invariants.nonnegative;
+ let reachable_sums ()=List.rev_map(fun (places,total,_)->places,total) !candidates in
  (* Connected incidence components yield conservation laws without elimination. *)
  let parent=Array.init n Fun.id in
  let rec find i=if parent.(i)=i then i else let r=find parent.(i) in parent.(i)<-r;r in
@@ -341,6 +348,57 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config
      Petri.seed_repeated_firing_bounds ~check ~eligible:(fun i->not known.(i)) net initial bounds;
      Array.mapi(fun i bound->Z.gt bound previous.(i))bounds
    end in
+ let marking_sums=if marking_certificates then
+   Marking_facts.sums ~check ~initial ~vectors:(Array.append invariants.nonnegative invariants.basis)
+     (reachable_sums ())
+   else [] in
+ let disabled_transitions=Array.make (Array.length net.transitions) false in
+ let disable ~check ~certified_guards =
+   let impossible=Marking_facts.guard_checker ~check ~limits:invariant_limits marking_sums in
+   Array.iteri(fun i (tr:Petri.transition)->
+     check();
+     if not disabled_transitions.(i)
+        && (List.exists(fun (p,need)->Option.fold ~none:false
+          ~some:(fun tokens->Z.gt need tokens)constants.(p))tr.pre
+            || (certified_guards && impossible tr.pre)) then
+       disabled_transitions.(i)<-true)net.transitions in
+ disable ~check ~certified_guards:false;
+ if marking_certificates then begin
+   let exception Expired in
+   let deadline=Unix.gettimeofday()+.min 5. (config.timeout*.0.02) in
+   let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Expired in
+   (try
+      disable ~check:check_probe ~certified_guards:true;
+      if n<=384 && Array.length net.transitions<=100_000/max 1 n then begin
+        let open State_equation in
+        let priority=Array.make n false in
+        List.iter(fun p->priority.(p)<-true)guard_seeds;
+        let rank pre=List.exists(fun (p,_)->priority.(p))pre,List.length pre in
+        let goals=Array.to_list(Array.mapi(fun i (tr:Petri.transition)->
+          check_probe();
+          if disabled_transitions.(i) || List.length tr.pre<2 || Petri.enabled tr initial
+          then None else Some(i,tr.pre))net.transitions)
+          |>List.filter_map Fun.id
+          |>List.stable_sort(fun (_,a) (_,b)->compare (rank b) (rank a))
+          |>List.take 32
+          |>List.map(fun (i,pre)->i,application "and"
+            (List.map(fun (p,need)->application ">=" [place_name p;number need])pre)) in
+        let timeout=min 0.5 (max 0. (deadline-.Unix.gettimeofday())) in
+        excluded ~check:check_probe ~timeout original goals
+        |>List.iter(fun i->disabled_transitions.(i)<-true)
+      end;
+      Array.iteri(fun i changes->
+        check_probe();
+        let initially_empty=Z.equal initial.(i) Z.zero in
+        if constants.(i)=None && List.for_all(fun (t,change)->
+          disabled_transitions.(t) || (initially_empty && Z.sign change<0))changes then begin
+          constants.(i)<-Some initial.(i);
+          certify_bound ~invariant:true i initial.(i)
+        end)effects;
+      disable ~check:check_probe ~certified_guards:true
+    with Expired->());
+   disable ~check ~certified_guards:false
+ end;
  let cost i=width config.encoding (counter_bound counters.(i) bounds.(i)) in
  let options=List.filter_map(fun (ids,total,exact)->
    let removed=Array.fold_left(fun n i->match constants.(i) with None->n | Some v->Z.add n v)Z.zero ids in
@@ -380,9 +438,6 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config
      if width<>0 then width else
      let reads=Int.compare consumption.(i) consumption.(j) in
      if reads<>0 then reads else Int.compare i j) in
- let disabled_transitions=Array.map(fun (tr:Petri.transition)->
-   List.exists(fun (i,pre)->Option.fold ~none:false ~some:(fun tokens->Z.gt pre tokens) constants.(i))tr.pre
- )net.transitions in
  let active_effects=Array.map(List.filter(fun (t,_)->not disabled_transitions.(t)))effects in
  let module E=Petri_reduction.Equations in
  let verify pivot equation=E.verify ~initial ~effects:active_effects pivot equation in
@@ -422,12 +477,35 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) net config
  Array.iteri(fun i (tr:Petri.transition)->match Hashtbl.find_opt transition_aliases tr.id with
    | None->() | Some representative->transition_representative.(i)<-Hashtbl.find transition_index representative
  )net.transitions;
+ if marking_certificates then begin
+   let peers=Hashtbl.create 32 in
+   let guard=Array.map(fun (tr:Petri.transition)->
+     check();List.filter(fun (p,need)->
+       not(Option.fold ~none:false ~some:(fun tokens->Z.geq tokens need)constants.(p)))tr.pre
+   )net.transitions in
+   Array.iteri(fun i (tr:Petri.transition)->
+     if not disabled_transitions.(i) && transition_representative.(i)=i then begin
+       let same=Option.value ~default:[] (Hashtbl.find_opt peers tr.delta) in
+       if List.length same<32 then Hashtbl.replace peers tr.delta (i::same)
+     end)net.transitions;
+   Array.iteri(fun i (tr:Petri.transition)->
+     check();
+     if not disabled_transitions.(i) && transition_representative.(i)=i then
+       match Hashtbl.find_opt peers tr.delta with
+       | None->()
+       | Some same->
+         Option.iter(fun j->transition_representative.(i)<-j)
+           (List.find_opt(fun j->
+             (guard.(i)<>guard.(j) || j<i)
+             && List.for_all(fun (p,need)->Z.geq (Petri.Arcs.weight p guard.(i)) need)guard.(j)
+           )same))net.transitions
+ end;
  let invariant_bounds=Array.mapi(fun i bound->
    match constants.(i),invariant_limits.(i) with
    | Some v, _ | None, Some v -> Z.leq v bound
    | None, None -> false)bounds in
  let reachable_sums=List.rev_map(fun (places,total,_)->places,total) !candidates in
- {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;reachable_sums;repeated_firing_floor;transition_representative;disabled_transitions;
+ {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;reachable_sums;marking_sums;retained_guards=[];repeated_firing_floor;transition_representative;disabled_transitions;
   invariant_rank=Array.length invariants.basis;
   positive_invariant_search_complete=invariants.nonnegative_complete;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
@@ -520,6 +598,45 @@ let guard_estimator ~check ~thresholds net config reduction =
    | Some value->value
    | None->let value=calculate i equation in Hashtbl.add estimates (i,equation) value;value
 
+let dense_domain_equation (equation:Petri_reduction.Equations.affine) =
+ List.length equation.terms>=32
+
+let retain_guard_places ~check ~accept net config reduction =
+ let thresholds=guard_thresholds net reduction in
+ let estimate=guard_estimator ~check ~thresholds net config reduction in
+ let uses=Array.make (Array.length net.Petri.places) 0 in
+ Array.iteri(fun i (event:Petri.transition)->
+   check();
+   if not reduction.disabled_transitions.(i) then
+     List.iter(fun (p,_)->uses.(p)<-uses.(p)+1)event.pre)net.transitions;
+ let bits place=
+   width config.Config.encoding (counter_bound reduction.counters.(place) reduction.bounds.(place)) in
+ let candidates=List.filter_map(fun (place,(equation:Petri_reduction.Equations.affine))->
+   check();
+   let terms=List.length equation.terms in
+   let domain=List.mem config.Config.exam ["LTLCardinality";"LTLFireability"] && dense_domain_equation equation in
+   let work,_=if terms<8 then 0,0 else estimate place equation in
+   if domain || (uses.(place)>0 && terms>=48) || work>=guard_work_limit then
+     let benefit=Int64.mul (Int64.of_int(max work terms)) (Int64.of_int(max 1 uses.(place))) in
+     let cost=Z.to_int (Z.min (Z.of_int 256) (Z.max Z.one (bits place))) in
+     Some(terms>=64 && uses.(place)>=64,Int64.div benefit (Int64.of_int cost),work,terms,place)
+   else None)
+   reduction.equations |> List.sort (fun a b->compare b a) |> List.take 32 in
+ let retained=ref 0 in
+ List.fold_left(fun reduction (critical,_,_,_,place)->
+   check();
+   if !retained>=8 then reduction else
+   let bound=reduction.bounds.(place) in
+   let group={places=[|place|];coefficients=[|Z.one|];kind=Counter;exact=false;total=bound} in
+   let bits=bits place in
+   let candidate={reduction with
+     groups=Array.append reduction.groups [|group|];
+     equations=List.remove_assoc place reduction.equations;
+     retained_guards=place::reduction.retained_guards;
+     after=Z.add reduction.after (Z.mul (Z.of_int 2) bits)} in
+   if accept ~critical candidate then (incr retained;candidate) else reduction)
+   reduction candidates
+
 let optimize_guards ~check ~accept ~thresholds net config reduction =
  let module E=Petri_reduction.Equations in
  let calculate=guard_cost ~check ~thresholds net config reduction in
@@ -598,6 +715,9 @@ let to_json ?required ?(capacity=256) net r =
  "initial_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.initial_floor);
  "repeated_firing_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.repeated_firing_floor);
  "certificates",`Int r.certificates;"discovery_seeds",`Int r.searched;"discovery_truncated",`Bool r.truncated;
+ "positive_marking_sums",`Int(List.length r.marking_sums);
+ "retained_guard_places",`List(List.rev_map place r.retained_guards);
+ "disabled_transitions",`Int(Array.fold_left(fun n disabled->if disabled then n+1 else n)0 r.disabled_transitions);
  "p_invariant_rank",`Int r.invariant_rank;"positive_p_invariant_search_complete",`Bool r.positive_invariant_search_complete;
  "bounds",`List(Array.to_list(Array.mapi(fun i b->
    `Assoc["place",place i;"bound",`String(Z.to_string b);"certificate",`Bool r.certified.(i);

@@ -141,11 +141,13 @@ let each_binding ?range ?reservations ~check model plan marking emit =
   let env=Array.make (Array.length model.variables) (-1) in
   join_bindings ?range ?reservations ~check plan marking env plan.search plan.required emit
 
-let each_firing_with_reservations reservations ~check model plan marking emit =
+let each_firing_with_reservations ?(accept=fun _->true) reservations ~check model plan marking emit =
   each_binding ?reservations ~check model plan marking (fun env->
+    if accept env then begin
       let pre=Bindings.bags ~check env plan.event.inputs in
       let post=Bindings.bags ~check env plan.event.outputs in
-      Option.iter(fun next->emit env next)(successor marking pre post))
+      Option.iter(fun next->emit env next)(successor marking pre post)
+    end)
 
 let each_firing ~check model plan marking emit =
   each_firing_with_reservations None ~check model plan marking emit
@@ -161,11 +163,12 @@ let first_firing ~check model plan marking =
 let each_successor ~check model plan marking emit =
   each_firing ~check model plan marking (fun _ next->emit next)
 
-let each_projected_firing ~check model plan marking emit =
+let each_projected_matching_firing ~accept ~check model plan marking emit =
   match plan.parametric,plan.projected with
   | Some event,Some (search,required) ->
     let env=Array.make (Array.length model.variables) (-1) in
     join_bindings ~partial:true ~check plan marking env search required (fun env->
+      if accept env then begin
       let exception Found of int array * marking in
       let witness=
         try
@@ -179,8 +182,12 @@ let each_projected_firing ~check model plan marking emit =
               | None -> assert false);
           None
         with Found(env,next)->Some(env,next) in
-      Option.iter(fun (env,next)->emit env next)witness)
-  | _ -> each_firing ~check model plan marking emit
+        Option.iter(fun (env,next)->emit env next)witness
+      end)
+  | _ -> each_firing_with_reservations ~accept None ~check model plan marking emit
+
+let each_projected_firing ~check model plan marking emit =
+  each_projected_matching_firing ~accept:(fun _->true) ~check model plan marking emit
 
 let token_total marking p=Int_map.fold(fun _ n sum->Z.add sum n)marking.bags.(p) Z.zero
 

@@ -92,3 +92,56 @@ let make ~check edges ~atom =
       let edge=ref offsets.(state) in
       List.iter(fun(label,target)->labels.(!edge)<-label;targets.(!edge)<-target;incr edge)row)edges;
   make_csr ~check offsets targets ~atom
+
+(* A frontier can omit successors. Compute lower and upper truth sets
+   independently and report a verdict only when the two agree. *)
+let make_prefix ~check ~successors ~complete ~atom =
+  let n=Array.length successors in
+  let all=Array.make n true and none=Array.make n false in
+  let negate (lower,upper)=Array.map not upper,Array.map not lower in
+  let step ~universal ~strong ~upper set =
+    Array.mapi(fun i edges->
+      check();
+      if universal then
+        let progress=edges<>[] || (upper && not complete.(i)) in
+        (not strong || progress) && (complete.(i) || upper) &&
+          List.for_all (Array.get set) edges
+      else (upper && not complete.(i)) || List.exists (Array.get set) edges)successors in
+  let least ~universal allowed goal =
+    let close upper allowed goal =
+      let rec loop set =
+        check();
+        let pre=step ~universal ~strong:true ~upper set in
+        let next=Array.mapi(fun i value->value || (allowed.(i) && pre.(i)))goal in
+        if next=set then next else loop next in
+      loop goal in
+    close false (fst allowed) (fst goal),close true (snd allowed) (snd goal) in
+  let boolean op (al,au) (bl,bu)=Array.map2 op al bl,Array.map2 op au bu in
+  let memo=Hashtbl.create 32 in
+  let rec evaluate formula =
+    check();
+    match Hashtbl.find_opt memo formula with
+    | Some value->value
+    | None->
+      let value=match formula with
+        | True->all,all | False->none,none
+        | Fireable _ | Le _ | Deadlock->
+          let values=Array.init n (fun i->check();atom i formula) in
+          Array.map ((=) (Some true))values,Array.map ((<>) (Some false))values
+        | Neg f->negate(evaluate f)
+        | And fs->List.fold_left(fun a f->boolean (&&) a (evaluate f))(all,all)fs
+        | Or fs->List.fold_left(fun a f->boolean (||) a (evaluate f))(none,none)fs
+        | EX f | AX f->
+          let universal=match formula with AX _->true | _->false in
+          let lower,upper=evaluate f in
+          step ~universal ~strong:false ~upper:false lower,step ~universal ~strong:false ~upper:true upper
+        | EF f->least ~universal:false (all,all) (evaluate f)
+        | AF f->least ~universal:true (all,all) (evaluate f)
+        | EG f->negate(least ~universal:true (all,all) (negate(evaluate f)))
+        | AG f->negate(least ~universal:false (all,all) (negate(evaluate f)))
+        | EU(a,b)->least ~universal:false (evaluate a) (evaluate b)
+        | AU(a,b)->least ~universal:true (evaluate a) (evaluate b) in
+      Hashtbl.add memo formula value;value in
+  fun formula->
+    let lower,upper=evaluate formula in
+    if lower.(0) then Some true else if not upper.(0) then Some false else None

@@ -104,12 +104,34 @@ let frame ?interleaved plan ~changed =
       for bit=0 to Array.length bits-1 do assign group bit done)source);
  {source;target}
 
-let reduce ?(check=(fun()->())) ?floor_bounds ?certified_bounds net config =
- let original=Reduction.analyze ~check ?floor_bounds ?certified_bounds net config in
+let reduce ?(check=(fun()->())) ?(prefer_local_guards=false) ?floor_bounds ?certified_bounds
+    ?marking_certificates net config =
+ let original=Reduction.analyze ~check ?floor_bounds ?certified_bounds ?marking_certificates net config in
  let required=lazy((make ~check net config original).required) in
- Reduction.optimize_guards ~check ~thresholds:(Reduction.guard_thresholds net original)
+ let reduced=Reduction.optimize_guards ~check ~thresholds:(Reduction.guard_thresholds net original)
    ~accept:(fun candidate->Z.leq (make ~check net config candidate).required (Lazy.force required))
-   net config original
+   net config original in
+ if prefer_local_guards then
+   let baseline=lazy((make ~check net config reduced).required) in
+   let dense_domain=List.mem config.Config.exam ["LTLCardinality";"LTLFireability"] &&
+     List.exists(fun (_,eq)->Reduction.dense_domain_equation eq)(Reduction.equations reduced) in
+   let allow_wider_domain=dense_domain && Option.is_none(Phase_domain.detect ~check net reduced) in
+   (* Keep the conservation equation on native layouts for unit moves.
+      Materializing its eliminated place loses the exact sum in the layout. *)
+   let compact_transfers=List.mem config.Config.exam
+     ["CTLCardinality";"CTLFireability";"ReachabilityCardinality"] &&
+     Reduction.equations reduced<>[] && Config.fits Config.C68mt (Lazy.force baseline) &&
+     Option.is_some(Petri.connected_unit_transfers ~check net) in
+   if compact_transfers then reduced else
+   Reduction.retain_guard_places ~check ~accept:(fun ~critical candidate->
+     let before=Lazy.force baseline and after=(make ~check net config candidate).required in
+     let limit=if Config.fits Config.C68mt before && not allow_wider_domain then Z.of_int(Config.variable_capacity Config.C68mt)
+       else Config.symbolic_variable_limit in
+     (* A hot affine guard can justify switching Table to dedicated
+        temporaries. Keep the existing limit on native layouts. *)
+     let extra=if critical && not(Config.fits Config.C68mt before) then 64 else 32 in
+     Z.leq after limit && Z.leq after (Z.add before (Z.of_int extra)))net config reduced
+ else reduced
 
 let to_json plan =`Assoc(["state_variables",`String(Z.to_string plan.state);
  "temporary_variables",`String(Z.to_string plan.temporary);

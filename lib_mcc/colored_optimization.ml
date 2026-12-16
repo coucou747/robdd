@@ -11,7 +11,7 @@ type result = {
 (* A common rotation of one enumeration is an automorphism if all guards,
    inscriptions, and the initial marking commute with it. A singleton
    occupied tuple gives a cheap, equivariant choice of origin. *)
-let rotation ~check (model:Model.t) =
+let rotation ?(complete=false) ~check (model:Model.t) =
   let open Model in
   let rec contains name sort =
     sort.name=name || match sort.domain with
@@ -73,17 +73,31 @@ let rotation ~check (model:Model.t) =
     let indices=Array.to_list(Array.mapi(fun i (place:place)->i,place.sort)model.places)
       |> List.filter(fun (_,s)->contains sort.name s) in
     Some(fun (marking:Simulation.marking)->
+      let move color =
+        let bags=Array.copy marking.bags in
+        List.iter(fun (i,_)->bags.(i)<-rename color model.places.(i) bags.(i))indices;
+        Simulation.of_bags bags in
       let origin=List.find_map(fun (i,s)->
         let bag=marking.bags.(i) in
         match Int_map.choose_opt bag with
         | Some(rank,_) when Int_map.cardinal bag=1->origin sort.name s rank
         | _->None)indices in
       match origin with
-      | None | Some 0->marking
-      | Some color->
-        let bags=Array.copy marking.bags in
-        List.iter(fun (i,_)->bags.(i)<-rename (sort.size-color) model.places.(i) bags.(i))indices;
-        Simulation.of_bags bags))colors
+      | Some 0->marking,sort.size
+      | Some color->move (sort.size-color),sort.size
+      | None when not complete->marking,1
+      | None->
+        let compare a b=Array.compare (Int_map.compare Z.compare) a.Simulation.bags b.Simulation.bags in
+        let best=ref marking and period=ref 1 and done_=ref false in
+        while !period<sort.size && not !done_ do
+          check();
+          let other=move !period in
+          if compare other marking=0 then done_:=true else begin
+            if compare other !best<0 then best:=other;
+            incr period
+          end
+        done;
+        !best,!period))colors
 
 let target property =
   Property.reachability_witness Property.marking_predicate property.Property.formula
@@ -136,6 +150,34 @@ let explore ~check ~deadline ?key ~starts ~publish model requests =
     List.iter(fun (id,goal,answer,_)->publish id (not answer) (Some goal))!open_queries
   with Exhausted | Model.Unsupported _->()
 
+let aggregate_dead_events ~check ~deadline (model:Model.t) =
+  let exception Exhausted in
+  let exception Variable_weight in
+  let check ()=check();if Unix.gettimeofday()>=deadline then raise Exhausted in
+  let count=Array.length model.places in
+  if count>256 || Array.length model.events>100_000/max 1 count then [] else
+  try
+    let arcs=List.map(fun (arc:Model.arc)->
+      check();
+      match Model.fixed_count arc.inscription with
+      | Some weight->arc.place,weight
+      | None->raise Variable_weight) in
+    let places=Array.map(fun (place:Model.place)->
+      let tokens=Model.Int_map.fold(fun _ n total->Z.add total n)place.initial Z.zero in
+      ({Petri.id=place.id;initial=tokens}:Petri.place))model.places in
+    let transitions=Array.map(fun (event:Model.event)->
+      check();Petri.Arcs.transition event.id (arcs event.inputs) (arcs event.outputs))model.events in
+    let net=Petri.{places;transitions;metadata=[]} in
+    let initial=Petri.initial net in
+    let structure=Ltl_structure.analyze ~check net in
+    let incidence=Petri_reduction.Incidence.make (Petri.reduction_net net) in
+    let vectors=Petri_reduction.Invariants.basis ~check incidence in
+    let sums=Marking_facts.sums ~check ~initial ~vectors structure.sums in
+    let impossible=Marking_facts.guard_checker ~check ~limits:structure.bounds sums in
+    Array.fold_left(fun found (event:Petri.transition)->
+      check();if impossible event.pre then event.id::found else found)[] transitions
+  with Exhausted | Variable_weight->[]
+
 let run ~check ~available ~deadline ~structural
     ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
     ~prove original queries =
@@ -169,6 +211,8 @@ let run ~check ~available ~deadline ~structural
     List.map(fun (p:Property.t)->{p with formula=rewrite p.formula})(pending ()) in
   let reduce model = if not structural then None else
     let old_constants=Hashtbl.length constants and old_events=Array.length model.Model.events in
+    List.iter(fun id->Hashtbl.replace dead id ())
+      (aggregate_dead_events ~check ~deadline:(min deadline (Unix.gettimeofday()+.2.)) model);
     let empty_indices=Array.fold_left(fun (i,indices) (place:Model.place)->
       if Hashtbl.mem empty place.id then begin
         if not(Model.Int_map.is_empty place.initial) then
@@ -217,11 +261,29 @@ let run ~check ~available ~deadline ~structural
       | Property.Neg x->components acc x
       | _->acc in
     let groups=Hashtbl.create 8 in
+    let summarize ~check component terms =
+      let events=Array.to_list(Array.mapi(fun i event->
+        if partition.transition_component.(i)=component then Some event else None)model.events)
+        |> List.filter_map Fun.id |> Array.of_list in
+      let local={model with events} in
+      let plans=Simulation.prepare ~check local in
+      Additive_reachability.tuples ~check ~terms ~tokens:Simulation.token_total
+        ~initial:(Simulation.initial local) ~successors:(fun marking emit->
+          Array.iter(fun plan->Simulation.each_projected_firing ~check local plan marking
+            (fun _ next->emit next))plans) in
     List.iter(fun (p:Property.t)->
       Option.iter(fun (goal,answer)->
         let scope=List.sort_uniq Int.compare (components [] goal) in
-        let peers=Option.value ~default:[] (Hashtbl.find_opt groups scope) in
-        Hashtbl.replace groups scope ((p.id,goal,answer)::peers))(target p))(current ());
+        let composed=if List.length scope>=2 && Property.cardinality_predicate goal then
+            Additive_reachability.decide ~check ~deadline:(min deadline (Unix.gettimeofday()+.0.5))
+              ~place ~owner:(Array.get partition.place_component) ~summarize goal
+          else None in
+        match composed with
+        | Some true->publish p.id answer None
+        | Some false->publish p.id (not answer) (Some goal)
+        | None->
+          let peers=Option.value ~default:[] (Hashtbl.find_opt groups scope) in
+          Hashtbl.replace groups scope ((p.id,goal,answer)::peers))(target p))(current ());
     let work=Hashtbl.to_seq groups |> List.of_seq |> List.sort compare in
     let count=List.length work in
     List.iteri(fun i (scope,requests)->
@@ -245,7 +307,121 @@ let run ~check ~available ~deadline ~structural
         explore ~check ~deadline:until ?key ~starts ~publish {model with events} requests
       end)work in
   ignore(Property_optimization.run ~check ~available ~pending ~prove ~reduce
-    ~symmetry:(rotation ~check) ~split original);
+    ~symmetry:(fun model->Option.map(fun orbit marking->fst(orbit marking))(rotation ~check model))
+    ~split original);
   let remaining=current () in
   let names table=Hashtbl.to_seq_keys table |> List.of_seq |> List.sort String.compare in
   {remaining;answers;dead_events=names dead;empty_places=names empty}
+
+type graph_summary = {
+  states:Z.t;
+  transitions:Z.t;
+  deadlocks:Z.t;
+  maximum:Z.t;
+  maximum_sum:Z.t;
+  liveness:bool option;
+  orbits:int;
+}
+
+let exact_graph ~check ~deadline ~count (model:Model.t) =
+  let exception Exhausted in
+  let exception Deadlock in
+  let check ()=check();if Unix.gettimeofday()>=deadline then raise Exhausted in
+  let limit=max 1 (min 4096 (262_144/max 1 (Array.length model.places))) in
+  try
+    let plans=Simulation.prepare ~check model in
+    (* An orbit of markings can change the identity of an enabled binding.
+       Keep concrete markings when checking liveness of individual bindings. *)
+    let concrete m=m,1 in
+    let orbit=if count then Option.value ~default:concrete (rotation ~complete:true ~check model)
+      else concrete in
+    let queue=Queue.create () and ids=Simulation.States.create 128 in
+    let predecessors=Array.make limit [] in
+    let enabled=Array.init (Array.length plans) (fun _->Hashtbl.create 8) in
+    let states=ref Z.zero and transitions=ref Z.zero and maximum=ref Z.zero
+    and maximum_sum=ref Z.zero and deadlocks=ref Z.zero and edges=ref 0 in
+    let initial=Simulation.initial model in
+    let binding event env=List.map (Array.get env) model.events.(event).variables in
+    let binding_count=ref 0 in
+    if not count then begin
+      let open Colored_pnml in
+      let fixed,dead=Unfold.static_markings ~check model in
+      Array.iteri(fun event definition->
+        if not dead.(event) then begin
+          let search=Bindings.prepare ~check model definition in
+          let env=Array.make (Array.length model.variables) (-1) in
+          Bindings.complete ~check search env (fun env->
+            check();
+            let pre=Bindings.bags ~check env definition.Model.inputs
+              |> Model.Int_map.filter(fun p _->fixed.(p)) in
+            if Simulation.enabled initial pre then begin
+              incr binding_count;
+              if !binding_count>4096 then raise Exhausted;
+              Hashtbl.replace enabled.(event) (binding event env) []
+            end)
+        end)model.events
+    end;
+    let add marking =
+      check();
+      let key,weight=orbit marking in
+      match Simulation.States.find_opt ids key with
+      | Some id->id
+      | None->
+        let id=Simulation.States.length ids in
+        if id=limit then raise Exhausted;
+        Simulation.States.add ids key id;
+        states:=Z.add !states (Z.of_int weight);
+        Queue.add (id,marking,weight) queue;
+        id in
+    ignore(add initial);
+    while not(Queue.is_empty queue) do
+      check();
+      let id,marking,weight=Queue.take queue in
+      if count then begin
+        let sum=Array.fold_left(fun total bag->Model.Int_map.fold(fun _ n total->
+          maximum:=Z.max !maximum n;Z.add total n)bag total)Z.zero marking.Simulation.bags in
+        maximum_sum:=Z.max !maximum_sum sum
+      end;
+      let successors=Hashtbl.create 16 and live=ref false in
+      Array.iteri(fun event plan->
+        check();
+        Simulation.each_firing ~check model plan marking (fun env next->
+          check();incr edges;
+          if !edges>200_000 then raise Exhausted;
+          live:=true;
+          if count then transitions:=Z.add !transitions (Z.of_int weight)
+          else begin
+            let key=binding event env in
+            match Hashtbl.find_opt enabled.(event) key with
+            | Some (first::_) when first=id->()
+            | Some seeds->Hashtbl.replace enabled.(event) key (id::seeds)
+            | None->raise Exhausted
+          end;
+          let target=add next in
+          if not count then Hashtbl.replace successors target ()))plans;
+      if not !live then begin
+        if count then deadlocks:=Z.add !deadlocks (Z.of_int weight)
+        else if !binding_count>0 then raise Deadlock
+      end;
+      Hashtbl.iter(fun target ()->predecessors.(target)<-id::predecessors.(target))successors
+    done;
+    let orbits=Simulation.States.length ids in
+    let reaches_everywhere starts =
+      let seen=Array.make orbits false and todo=Stack.create () and visited=ref 0 in
+      let add i=if not seen.(i) then begin seen.(i)<-true;incr visited;Stack.push i todo end in
+      List.iter add starts;
+      while not(Stack.is_empty todo) do
+        check();List.iter add predecessors.(Stack.pop todo)
+      done;
+      !visited=orbits in
+    let liveness=if count then None else
+      let home=reaches_everywhere [0] in
+      Some(Array.for_all(fun bindings->
+        Hashtbl.to_seq_values bindings |> Seq.for_all(fun starts->
+          check();if home then starts<>[] else reaches_everywhere starts))enabled) in
+    Some {states= !states;transitions= !transitions;deadlocks= !deadlocks;maximum= !maximum;
+      maximum_sum= !maximum_sum;liveness;orbits}
+  with
+  | Deadlock->Some {states=Z.zero;transitions=Z.zero;deadlocks=Z.zero;maximum=Z.zero;maximum_sum=Z.zero;
+      liveness=Some false;orbits=0}
+  | Exhausted | Model.Unsupported _->None

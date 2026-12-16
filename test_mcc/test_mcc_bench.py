@@ -14,9 +14,10 @@ from threading import Event, Thread
 import time
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from mcc_bench import HttpServer, dispatch, notify
+from mcc_bench import HttpServer, archive_campaign, campaign_directory, campaigns, dispatch, notify
 from mcc_bench_store import Store
 from mcc_bench_worker import Interrupted, collect_solver, run_solver, snapshot_binary, timeout_for
 from mcc_reference import Scorecard
@@ -28,8 +29,8 @@ SUCCESS = {'outcome': 'success', 'solver': {'status': 'SOLVED'}}
 
 
 @contextmanager
-def running_http(store, wakeup):
-    with HttpServer(0, store, CASES, wakeup) as server:
+def running_http(store, wakeup, *, state=None):
+    with HttpServer(0, store, CASES, wakeup, state=state) as server:
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -60,6 +61,67 @@ class BenchTests(unittest.TestCase):
         self.state = Path(temporary.name)
         self.db = self.state / 'queue.sqlite3'
         self.store = Store(self.db, CASES.values())
+
+    def test_archive_preserves_history_and_resets_active_scores(self):
+        case = dict(instance='A', exam='StateSpace', model_sha256='a', properties_sha256=None)
+        reference = dict(case, result={'states': '10', 'deadlocks': '3'}, source={})
+        (self.state / 'references.json').write_text(json.dumps({'references': [reference]}))
+        scorecard = Scorecard([case], self.state)
+        original = Store(self.db, [case], scorecard)
+        original.submit('A', 'StateSpace', {})
+        job = original.claim(forced_only=True)
+        artifact = self.state / 'runs' / job['id'] / 'attempt-001' / 'stdout.log'
+        artifact.parent.mkdir(parents=True)
+        artifact.write_text('old attempt\n')
+        original.finish(job, {'outcome': 'success', 'solver': {
+            'status': 'SOLVED', 'model_sha256': 'a', 'properties_sha256': None,
+            'config': {'exam': 'StateSpace'}, 'result': reference['result'],
+        }})
+        original.submit('A', 'StateSpace', {})
+        archive_id = str(uuid4())
+        archive_campaign(self.state, archive_id, scorecard)
+        active = campaigns(self.state)['active']
+        self.assertEqual(active, archive_id)
+        store = Store(campaign_directory(self.state, active) / 'queue.sqlite3', [case], scorecard)
+        prefix = f'/api/v1/archives/{archive_id}'
+        with running_http(store, Event(), state=self.state) as port:
+            summary = http(port, 'GET', '/api/v1/summary')[1]
+            self.assertEqual(summary['counts']['not-tested'], 1)
+            self.assertEqual(summary['score']['verified']['points'], 0)
+            self.assertEqual(summary['queued'], [])
+            self.assertEqual(http(port, 'GET', '/api/v1/tests')[1]['total'], 0)
+            self.assertEqual(http(port, 'GET', f"/api/v1/tests/{job['id']}")[0], 404)
+            archives = http(port, 'GET', '/api/v1/archives')[1]['archives']
+            self.assertEqual([archive['url'] for archive in archives], [prefix])
+            archived = http(port, 'GET', f'{prefix}/summary')[1]
+            self.assertEqual(archived, original.summary())
+            self.assertGreater(archived['score']['verified']['points'], 0)
+            self.assertEqual(http(port, 'GET', f'{prefix}/tests?state=queued')[1]['total'], 1)
+            self.assertEqual(http(port, 'GET', f'{prefix}/cases?outcome=success')[1]['total'], 1)
+            self.assertEqual(http(port, 'GET', f"{prefix}/tests/{job['id']}")[1], original.get(job['id']))
+            self.assertEqual(http(port, 'GET', f"{prefix}/tests/{job['id']}/artifacts/stdout.log?tail=8"),
+                             (200, b'attempt\n'))
+            self.assertEqual(http(port, 'POST', f'{prefix}/tests', {})[0], 404)
+        # A second archive preserves both the legacy and the first new campaign.
+        current_job = store.submit('A', 'StateSpace', {})
+        next_id = str(uuid4())
+        archive_campaign(self.state, next_id, scorecard)
+        manifest = campaigns(self.state)
+        self.assertIsNone(manifest['archives'][archive_id]['directory'])
+        self.assertEqual(manifest['archives'][next_id]['directory'], archive_id)
+        self.assertIsNotNone(Store(campaign_directory(self.state, archive_id) / 'queue.sqlite3',
+                                   read_only=True).get(current_job))
+
+    def test_archive_request_reserves_a_single_restart(self):
+        route = '/api/v1/service/archive-and-restart'
+        with running_http(self.store, Event()) as port, patch(
+                'mcc_bench.Handler.schedule_campaign_restart') as schedule:
+            self.assertEqual(http(port, 'POST', route, headers={'Origin': 'https://example.org'})[0], 403)
+            status, result = http(port, 'POST', route)
+            self.assertEqual(status, 202)
+            self.assertEqual(result['url'], f"/api/v1/archives/{result['id']}")
+            self.assertEqual(http(port, 'POST', route)[0], 409)
+            schedule.assert_called_once_with(self.state, result['id'])
 
     def wait_result(self, job_id):
         end = time.monotonic() + 5

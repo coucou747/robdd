@@ -405,13 +405,13 @@ let () =
  let filtered=S.compile interleaved
    {Config.defaults with representation="relation";group=2;workers=1} in
  assert(S.filters_frontier filtered);
- assert(Array.for_all(fun (event:S.event)->not(Lazy.is_val (S.event_relation event)))(S.events filtered));
+ assert(Array.for_all(fun (event:S.event)->not(Symbolic.Deferred.is_val (S.event_relation event)))(S.events filtered));
  let initial=Petri.initial interleaved in
  let on_frontier _ frontier =
    if (S.rounds filtered)=2 then begin
      assert((S.images filtered)=3 && (S.skipped_images filtered)=3);
      assert(Array.for_all(fun (event:S.event)->
-       Lazy.is_val (S.event_relation event)=Petri.enabled (Petri.transition interleaved (S.event_id event)) initial)
+       Symbolic.Deferred.is_val (S.event_relation event)=Petri.enabled (Petri.transition interleaved (S.event_id event)) initial)
        (S.events filtered));
      let expected=Petri.successors interleaved initial
        |> List.map(fun (_,marking)->S.marking filtered marking) |> S.any in
@@ -915,6 +915,37 @@ let test_colored_slots () =
     ^arc "a5" "permit" "finish" (bind "b")^arc "a6" "finish" "done" (bind "a") in
   let model ?(residents=["resident"]) extra=header residents^body^extra^"</page></net></pnml>" in
   let config={Config.defaults with auto_strat=true} in
+  temp (model (place "unused" "B" "")) (fun model_path->
+      let plan=Option.get(Colored_slots.compile ~check:ignore model_path) in
+      let places=Array.of_list(List.mapi(fun i id->
+        Petri.{id; initial=(if i=0 then Z.one else Z.zero)})
+        ["start_resident";"packet_resident_blue";"packet_resident_red";
+         "packet_resident_green";"permit_blue";"permit_red";"permit_green";
+         "done_resident"]) in
+      let picks=List.concat_map(fun packet->
+        List.map(fun permit->
+          Petri.Arcs.transition (Printf.sprintf "p%d%d" packet permit)
+            [0,Z.one] [packet,Z.one;permit,Z.one]) [4;5;6]) [1;2;3] in
+      let finish=Petri.Arcs.transition "f" [1,Z.one;4,Z.one] [7,Z.one] in
+      let net=Petri.{places;transitions=Array.of_list(finish::picks);metadata=[]} in
+      let check=ignore in
+      let unfolding=Result.get_ok(Colored_slots.verify_unfolding ~check plan net) in
+      let changed=Array.copy net.transitions in
+      changed.(0)<-Petri.Arcs.transition "f" [1,Z.one;4,Z.of_int 2] [7,Z.one];
+      assert(Result.is_error(Colored_slots.verify_unfolding ~check plan {net with transitions=changed}));
+      let queries=Option.get(Colored_solve.unfolded_ctl_queries ~check plan unfolding
+        Property.[{id="family";formula=Fireable(List.map(fun (t:Petri.transition)->t.id)picks)};
+                  {id="binding";formula=EF(Fireable ["p14"])};
+                  {id="finish";formula=EF(Fireable ["f"])}]) in
+      let properties=List.map fst queries in
+      let observations=List.concat_map snd queries in
+      assert(List.length observations=1);
+      let observed=Colored_slots.with_binding_observations plan observations in
+      let quotient=Colored_slots.explore ~check ~memory:1_000_000_000
+          ?symmetry:(Colored_slots.Symmetry.create observed)
+          ~on_round:(fun _ _->()) observed in
+      assert(Colored_solve.verdicts ~check ~properties observed quotient=
+        ["family",`Bool true;"binding",`Bool true;"finish",`Bool true]));
   temp (model "") (fun model_path->
       let plan=Option.get(Colored_slots.compile ~check:ignore model_path) in
       let graph=Colored_slots.explore ~check:ignore ~memory:1_000_000_000
@@ -1366,6 +1397,28 @@ let independent_population n =
     symmetry_place ((if i<n then "start" else "done")^string_of_int(i mod n)) (if i<n then 1 else 0)) in
   let transitions=Array.init n(fun i->symmetry_transition ("finish"^string_of_int i) [i] [i+n]) in
   {Petri.places;transitions;metadata=[]}
+
+let () =
+  let first=independent_population 3 and second=independent_population 2 in
+  let offset=Array.length first.places in
+  let places=Array.append first.places (Array.map(fun (p:Petri.place)->
+    {p with id="other_"^p.id})second.places) in
+  let transitions=Array.append first.transitions (Array.map(fun (t:Petri.transition)->
+    let shift=List.map(fun (p,w)->p+offset,w) in
+    Petri.Arcs.transition ("other_"^t.id) (shift t.pre) (shift t.post))second.transitions) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let all=Property.Fireable["finish0";"finish1";"finish2"] in
+  let specific=Property.Fireable["finish0"] in
+  let queries=Property.[{id="all";formula=EF all};{id="none";formula=AF(Neg all)};
+    {id="specific";formula=EX specific}] in
+  match Population.ctl_plan ~check:ignore net queries with
+  | [(full,shared);(partial,[mapped])]->
+    assert(Array.length full.net.transitions=2);
+    assert(List.map(fun (p:Property.t)->p.id)shared=["all";"none"]);
+    assert(Array.length partial.net.transitions=3);
+    assert(mapped.id="specific");
+    assert(Population.map_properties ~check:ignore full [List.nth queries 2]=None)
+  | _->failwith "CTL population quotients should compose, share and preserve individual observations"
 
 let () =
   let config={Config.defaults with auto_strat=true;workers=1;diagnostics=true} in

@@ -64,6 +64,57 @@ let probe_markings ~check ~observe ~finished model initial =
     done
   with Finished->()
 
+let state_space_maxima ~check ~deadline ~publish config model =
+  let check_until until ()=check();if Unix.gettimeofday()>=until then raise Probe_expired in
+  let check=check_until deadline in
+  try
+    let initial=Simulation.initial model in
+    let equation=aggregate ~check model initial in
+    let aggregate=Petri.{places=Array.map(fun (p:Arcs.place)->{id=p.id;initial=p.initial})equation.places;
+      transitions=equation.transitions;metadata=[]} in
+    let total=ref (Early_proofs.total_bound ~check aggregate) in
+    let place=ref !total in
+    let best_total=ref Z.zero and best_place=ref Z.zero in
+    let total_done=ref false and place_done=ref false in
+    let done_ ()= !total_done && !place_done in
+    let observe (marking:Simulation.marking) =
+      check();
+      let sum=Array.fold_left(fun total bag->Model.Int_map.fold(fun _ n total->
+        best_place:=Z.max !best_place n;Z.add total n)bag total)Z.zero marking.bags in
+      best_total:=Z.max !best_total sum;
+      if not !place_done && !place=Some !best_place then begin
+        place_done:=true;publish "max_token_in_place" !best_place
+      end;
+      if not !total_done && !total=Some !best_total then begin
+        total_done:=true;publish "max_token_per_marking" !best_total
+      end in
+    observe initial;
+    let until=min deadline (Unix.gettimeofday()+.2.) in
+    (try probe_markings ~check:(check_until until) ~observe ~finished:done_ model initial
+     with Probe_expired->());
+    if not(done_()) then begin
+      let indices=List.init (Array.length aggregate.places) Fun.id in
+      let prove per_place best bound done_ =
+        if not !done_ then
+          match State_equation.threshold_marking ~per_place ~check ~deadline equation indices (Z.succ !best) with
+          | Excluded->bound:=Some !best;observe initial
+          | _->() in
+      prove false best_total total total_done;
+      prove true best_place place place_done;
+      if not(done_()) then begin
+        let reduction=Reduction.analyze ~check aggregate config in
+        let bounds=Reduction.bounds reduction in
+        if Array.for_all Fun.id (Reduction.certified reduction) then begin
+          let cap=Array.fold_left Z.max Z.zero bounds in
+          place:=Some(Option.fold ~none:cap ~some:(Z.min cap) !place);
+          let cap=Array.fold_left Z.add Z.zero bounds in
+          total:=Some(Option.fold ~none:cap ~some:(Z.min cap) !total);
+          observe initial
+        end
+      end
+    end
+  with Probe_expired | Model.Unsupported _->()
+
 let property_result ~start implementation verdicts =
   `Assoc["implementation",`String implementation;
     "states",`Null;"deadlocks",`Null;"trace",`Null;"nodes",`Null;

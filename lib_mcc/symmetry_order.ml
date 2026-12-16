@@ -89,7 +89,7 @@ let measure ~check net config plan =
         | S.Simple u->count+nodes u.assigned
         | S.Mixed u->count+nodes (S.fixed_values u)
         | S.Local_relation _->count in
-      if Lazy.is_val (S.event_relation e) then count+nodes(Lazy.force (S.event_relation e)) else count
+      if Symbolic.Deferred.is_val (S.event_relation e) then count+nodes(Symbolic.Deferred.force (S.event_relation e)) else count
     )(nodes (S.initial model))(S.events model) in
     let rec sample rounds reached frontier =
       check();

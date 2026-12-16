@@ -3,6 +3,8 @@ type arc
 type event
 type plan
 type marking
+type unfolding
+type ground_binding
 
 val place_id : place -> string
 val place_initial : place -> int
@@ -21,6 +23,14 @@ val anchor_size : plan -> int
 val projection_states : plan -> int
 val dense_slots : plan -> Z.t
 val payload_slots : plan -> Z.t
+val verify_unfolding : check:(unit -> unit) -> plan -> Petri.t -> (unfolding,string) result
+val lookup_binding : unfolding -> string -> ground_binding option
+val binding_template : ground_binding -> int
+val binding_count : unfolding -> int -> int
+val binding_colors : plan -> ground_binding -> (int * int) list
+val with_binding_observations : plan -> (string * ground_binding) list -> plan
+val observation_ids : plan -> string list
+val observation_enabled : plan -> marking -> string -> bool option
 
 val index : string list -> (string, int) Hashtbl.t
 val compile : check:(unit -> unit) -> string -> plan option
@@ -77,13 +87,15 @@ val each_marking_successor :
 val traverse :
   check:(unit -> unit) -> memory:int -> ?symmetry:Symmetry.t ->
   ?on_edges:(int -> (int * int) list -> unit) -> ?on_discover:(int -> unit) ->
+  ?on_expansion:(int -> marking -> (int * int) list -> bool) ->
   ?on_checkpoint:(int -> int -> bool) ->
   on_marking:(int -> marking -> bool) -> on_round:(int -> int -> unit) ->
   plan -> traversal
 
 val explore :
   check:(unit -> unit) -> memory:int -> ?symmetry:Symmetry.t ->
-  ?on_discover:(int -> unit) -> ?on_checkpoint:(graph -> bool) ->
+  ?on_discover:(int -> unit) -> ?on_expansion:(int -> marking -> (int * int) list -> bool) ->
+  ?checkpoint_limit:int -> ?on_checkpoint:(graph -> bool) ->
   on_round:(int -> int -> unit) -> plan -> graph
 
 val iter_edges : graph -> int -> (int -> int -> unit) -> unit

@@ -170,7 +170,7 @@ let identifier_parts id =
         (String.sub id i (!j-i)::numbers) in
   scan 0 0 [] []
 
-let coupled_families ~check g =
+let coupled_families ~check ?(all_axes=false) g =
   let net=g.net in
   let templates=Hashtbl.create 16 and place_ids=Hashtbl.create (Array.length net.places) in
   let parts=Array.mapi(fun p (place:Petri.place)->
@@ -233,8 +233,10 @@ let coupled_families ~check g =
           family::partition others
         end else partition others in
     partition (List.filter(Hashtbl.mem by_label)labels) in
-  List.find_map(fun labels->match proposal labels with []->None | families->Some families)
-    (List.filteri(fun i _->i<3)proposals) |> Option.value ~default:[]
+  let proposals=List.take 3 proposals in
+  if all_axes then List.concat_map proposal proposals else
+    List.find_map(fun labels->match proposal labels with []->None | families->Some families)
+      proposals |> Option.value ~default:[]
 
 let detect ~check ?transition_labels ~observed net =
   let g=graph ~check ?transition_labels ~observed net in
@@ -248,6 +250,10 @@ let detect ~check ?transition_labels ~observed net =
 let detect_coupled ~check ?transition_labels ~observed net =
   let g=graph ~check ~refine_colors:false ?transition_labels ~observed net in
   coupled_families ~check g
+
+let detect_all_coupled ~check ?transition_labels ~observed net =
+  let g=graph ~check ~refine_colors:false ?transition_labels ~observed net in
+  coupled_families ~check ~all_axes:true g
 
 (* Verify color-derived population candidates without building the global
    place/transition refinement graph. A set of star transpositions generates

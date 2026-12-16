@@ -1,5 +1,5 @@
-type t = { auto_strat:bool; colored_engine:string; multispace:string; requests_ast:bool; seed_repeated_bounds:bool option; effect_fusion:bool; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={auto_strat=false;colored_engine="auto";multispace="auto";requests_ast=true;seed_repeated_bounds=None;effect_fusion=true;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="transition-interleaved";group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type t = { auto_strat:bool; colored_engine:string; multispace:string; requests_ast:bool; seed_repeated_bounds:bool option; effect_fusion:bool; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; comparison_order:string; focus_property:string option; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={auto_strat=false;colored_engine="auto";multispace="auto";requests_ast=true;seed_repeated_bounds=None;effect_fusion=true;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="transition-interleaved";comparison_order="auto";focus_property=None;group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 type backend = C68mt | Table
 let backend_name = function C68mt->"c68mt" | Table->"table"
 let variable_capacity = function C68mt->256 | Table->Sys.max_array_length
@@ -34,6 +34,8 @@ let apply c k v =
   | "relation"->{c with relation=v}
   | "relation-group-divisor"->{c with relation_group_divisor=int_of_string v}
   | "exam"->{c with exam=v} | "strategy"->{c with strategy=v} | "encoding"->{c with encoding=v}
+  | "comparison-order"->{c with comparison_order=v}
+  | "focus-property"->{c with focus_property=Some v}
   | "order"->{c with order=v} | "group"->{c with group=int_of_string v} | "bound"->if v="auto" then {c with bounds="certified";bound=Z.one} else {c with bounds="uniform";bound=Z.of_string v}
   | "workers"->{c with workers=int_of_string v} | "timeout"->{c with timeout=float_of_string v}
   | "memory"->{c with memory=v} | _->Status.fail Invalid_input ("unknown option "^k)
@@ -95,12 +97,17 @@ let validate c =
       c.encoding="nupn" || c.strategy="explicit") then
     Status.fail Unsupported "shared temporaries require a structurally reduced local symbolic layout with transition-repr auto";
   if not(List.mem c.order ["transition-interleaved";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);
+  if not(List.mem c.comparison_order ["auto";"baseline";"candidate"]) then Status.fail Invalid_input "invalid comparison order";
+  if Option.is_some c.focus_property && not(List.mem c.exam ["LTLCardinality";"LTLFireability"]) then
+    Status.fail Invalid_input "focus-property requires an LTL examination";
   if c.order="bit-interleaved" && (c.encoding<>"binary" || c.reduction<>"structural" || c.strategy="explicit") then
     Status.fail Unsupported "bit-interleaved order requires structurally reduced binary symbolic encoding";
   if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
 let to_json c =
   let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"requests-ast",`Bool c.requests_ast;"reduction",`String c.reduction;"effect-fusion",`Bool c.effect_fusion;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
   let fields=if c.auto_strat then ("auto-strat",`String "true")::fields else fields in
+  let fields=if c.comparison_order="auto" then fields else ("comparison-order",`String c.comparison_order)::fields in
+  let fields=match c.focus_property with None->fields | Some id->("focus-property",`String id)::fields in
   let fields=("multispace",`String c.multispace)::fields in
   let fields=if c.colored_engine="auto" then fields else ("colored-engine",`String c.colored_engine)::fields in
   let fields=match c.seed_repeated_bounds with

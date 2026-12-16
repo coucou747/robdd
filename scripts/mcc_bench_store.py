@@ -21,11 +21,14 @@ def utcnow():
 
 
 class Store:
-    def __init__(self, path, cases, scorecard=None):
+    def __init__(self, path, cases=(), scorecard=None, *, read_only=False):
         self.path = path
         self.scorecard = scorecard
         self.score_cache = None
         self.score_lock = Lock()
+        self.read_only = read_only
+        if read_only:
+            return
         with self.connect() as db:
             db.execute('PRAGMA journal_mode = WAL')
             db.executescript("""
@@ -101,7 +104,8 @@ class Store:
 
     @contextmanager
     def connect(self):
-        db = sqlite3.connect(self.path, timeout=5)
+        path = self.path.resolve().as_uri() + '?mode=ro' if self.read_only else self.path
+        db = sqlite3.connect(path, timeout=5, uri=self.read_only)
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA foreign_keys = ON')
         try:

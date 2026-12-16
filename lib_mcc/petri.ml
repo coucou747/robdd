@@ -71,6 +71,35 @@ let unit_marked_graph ~check net =
 let is_unit_marked_graph ~check net =
   Option.is_some(unit_marked_graph ~check net)
 
+(* With only unguarded unit moves on a strongly connected place graph,
+   any token can reach any place independently of the other tokens. *)
+let connected_unit_transfers ~check net =
+  let count=Array.length net.places in
+  if count=0 then None else
+  let forward=Array.make count [] and backward=Array.make count [] in
+  let unit_moves=Array.for_all(fun tr->
+    check();
+    match tr.pre,tr.post with
+    | [source,input],[target,output] when Z.equal input Z.one && Z.equal output Z.one->
+      forward.(source)<-target::forward.(source);
+      backward.(target)<-source::backward.(target);
+      true
+    | _->false)net.transitions in
+  let spans edges =
+    let seen=Array.make count false and pending=Queue.create () in
+    let add place=
+      if not seen.(place) then begin seen.(place)<-true;Queue.add place pending end in
+    add 0;
+    let visited=ref 0 in
+    while not(Queue.is_empty pending) do
+      check();incr visited;
+      List.iter add edges.(Queue.take pending)
+    done;
+    !visited=count in
+  if unit_moves && spans forward && spans backward then
+    Some(Array.fold_left(fun total p->Z.add total p.initial)Z.zero net.places)
+  else None
+
 (* Before the kth firing, p holds marking[p] + (k-1) * delta[p].
    The caller has already checked that the first firing is enabled. *)
 let max_enabled_repetitions tr marking =

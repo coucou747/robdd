@@ -102,7 +102,8 @@ let keep_exclusive_codes_together ~check net reduction (layout:Layout.t) =
   else None
 
 (* Profiles with measured results, before testing any symmetry-guided order. *)
-let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties net config =
+let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
+    ?comparison_supports net config =
   (* Chunked union relations amortize images across a full examination.
      With few pending properties, local updates avoid constructing those
      unions before a targeted backward search can use individual guards. *)
@@ -140,7 +141,8 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
     let binary=if adaptive then {binary with strategy="chaining";temporaries="auto"} else binary in
     let probe=config.bounds="certified" && config.seed_repeated_bounds<>Some false in
     let binary={binary with seed_repeated_bounds=Some probe} in
-    let plan=Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net binary in
+    let plan=Symbolic.prepare ~check ?progress ~prefer_local_guards:true
+      ~marking_certificates:true ?floor_bounds ?certified_bounds ?comparison_supports net binary in
     let binary,plan,capacity_fallback=match plan with
       | Symbolic.Reduced(reduction,layout,timings)
         when factor_transition_relations && Z.gt layout.required Config.symbolic_variable_limit
@@ -284,7 +286,7 @@ let pin_property_members ~check (net:Petri.t) properties candidates =
       |> List.filter_map(fun(i,member)->if pinned.(i) then None else Some member)))candidates
   |> List.filter(fun members->Array.length members>1)
 
-let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
+let symmetry_plan ~check ?progress ?floor_bounds ?(certified_bounds=[]) ?properties ?generic_formula
     ?colored_model_path ~allow_population net config profile plan reason =
   let before=Symbolic.required_variables plan in
   let exceeds_limit=not(Config.fits Config.C68mt before) in
@@ -437,7 +439,9 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
          Option.iter(fun emit->emit "population_layout")progress;
          let choices=List.filter_map(fun quotient->
            try
-             let quotient_plan=Symbolic.prepare ~check ?progress quotient.Population.net profile in
+             let quotient_plan=Symbolic.prepare ~check ?progress ~marking_certificates:true
+               ~certified_bounds:(Population.map_bounds ~check quotient certified_bounds)
+               quotient.Population.net profile in
              let after=Symbolic.required_variables quotient_plan in
              if Z.geq after before || Z.gt after Config.symbolic_variable_limit then None
              else Some(quotient,quotient_plan,after)
@@ -476,7 +480,9 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
                                    with Status.Error _ | Sys_error _->false) in
                    if not properties_ok then None else
                    try
-                     let candidate_plan=Symbolic.prepare ~check ?progress layer.net profile in
+                     let candidate_plan=Symbolic.prepare ~check ?progress ~marking_certificates:true
+                       ~certified_bounds:(Population.map_bounds ~check combined certified_bounds)
+                       layer.net profile in
                      let cost=Symbolic.required_variables candidate_plan in
                      if Z.geq cost variables then None else Some(combined,candidate_plan,cost)
                    with Status.Error(Status.Unsupported,_) -> None))candidates
@@ -521,7 +527,7 @@ let symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula
     else Symbolic_plan(profile,plan,reason)
 
 let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula
-    ?colored_model_path ?pending_properties ?(allow_population=true) net (config : Config.t) =
+    ?colored_model_path ?pending_properties ?pending_ids ?(allow_population=true) net (config : Config.t) =
   if not config.auto_strat then
     Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net config,"manual")
   else
@@ -534,9 +540,24 @@ let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic
     match structural with
     | Some selected->selected
     | None->
+      let comparisons=
+        match generic_formula,properties,config.exam with
+        | Some formula,_,_->[formula]
+        | None,Some path,("CTLCardinality" | "ReachabilityCardinality" | "LTLCardinality")->
+          let load=if config.exam="LTLCardinality" then Property.load_ltl else Property.load in
+          (try
+             load path |> List.filter_map(fun (p:Property.t)->
+               if Option.fold ~none:true ~some:(List.mem p.id) pending_ids then Some p.formula else None)
+           with Status.Error((Status.Unsupported | Status.Invalid_input),_) | Sys_error _->[])
+        | _->[] in
+      let comparison_supports=match comparisons with
+        | []->None
+        | _->Some(fun reduction->
+          try Property.ordering_comparisons ~check net comparisons reduction
+          with Status.Error(Status.Invalid_input,_)->[]) in
       let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds
-        ?pending_properties net config in
-      symmetry_plan ~check ?progress ?floor_bounds ?properties ?generic_formula ?colored_model_path
+        ?pending_properties ?comparison_supports net config in
+      symmetry_plan ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula ?colored_model_path
         ~allow_population net config profile plan reason
 
 let symmetry_json net report =

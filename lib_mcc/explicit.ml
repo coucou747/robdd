@@ -332,6 +332,44 @@ let short_quasi_liveness ~check ~timeout (net:Petri.t) =
     Array.for_all(fun (tr:Petri.transition)->prefix 2 tr.pre)net.transitions
   with Probe_expired -> false
 
+let growing_cycle ~check ~deadline (net:Petri.t) ~event ~places =
+  let exception Exhausted in
+  let check ()=check();if Unix.gettimeofday()>=deadline then raise Exhausted in
+  let initial=Petri.initial net in
+  let producers=Array.make (Array.length initial) [] in
+  let extension=Petri.transition net event in
+  let dominates before after=
+    Array.for_all2 Z.leq before after &&
+    List.exists(fun p->Z.gt after.(p) before.(p))places in
+  let replay events =
+    let rec run marking prefix history = function
+      | []->
+        List.find_map(fun (before,length)->
+          if dominates before marking then begin
+            let path=List.rev prefix in
+            Some(List.take length path,List.drop length path)
+          end else None)history
+      | (tr:Petri.transition)::tail->
+        if not(Petri.enabled tr marking) then None else
+        let next=Petri.fire tr marking in
+        run next (tr.id::prefix) ((marking,List.length prefix)::history) tail in
+    run initial [] [] events in
+  let rec search depth demand suffix =
+    check();
+    match List.find_opt(fun (p,n)->Z.lt initial.(p) n)demand with
+    | None->replay suffix
+    | Some _ when depth=0->None
+    | Some(p,_)->List.find_map(fun (tr:Petri.transition)->
+        search (depth-1) (bound_predecessor tr demand) (tr::suffix))producers.(p) in
+  try
+    for i=Array.length net.transitions-1 downto 0 do
+      check();
+      let tr=net.transitions.(i) in
+      List.iter(fun (p,d)->if Z.sign d>0 then producers.(p)<-tr::producers.(p))tr.delta
+    done;
+    List.find_map(fun depth->search depth extension.pre [extension])[0;1;2;3;4]
+  with Exhausted->None
+
 let direct_safety_or_quasi ?(workers=1) ~timeout ~check (net:Petri.t) reduction ~one_safe =
   check();
   let budget=Planner_budget.create ~timeout in
@@ -372,7 +410,45 @@ let direct_safety_or_quasi ?(workers=1) ~timeout ~check (net:Petri.t) reduction 
     match !answer with Some _ as result->result | None when !remaining=0->Some(true,None) | None->None
   with Planner_budget.Exhausted -> None
 
+let schedule_firings ?(on_stop=fun _ _->false) ~check ~deadline net initial counts ~observe =
+  let indices=Array.to_list(Array.mapi(fun i count->i,count)counts)
+    |>List.filter_map(fun (i,n)->if Z.sign n>0 then Some i else None)
+    |>Array.of_list in
+  let random=Random.State.make [|137;507|] in
+  let exception Finished in
+  let check ()=check();if Unix.gettimeofday()>=deadline then raise Finished in
+  try
+    for sample=0 to 63 do
+      check();
+      if sample>0 then
+        for i=Array.length indices-1 downto 1 do
+          let j=Random.State.int random (i+1) in
+          let index=indices.(i) in indices.(i)<-indices.(j);indices.(j)<-index
+        done;
+      let marking=Array.copy initial and remaining=Array.copy counts in
+      let rec replay steps path =
+        check();
+        if steps>0 then
+          match Array.find_map(fun i->
+            let tr=net.Petri.transitions.(i) in
+            if Z.sign remaining.(i)<=0 || not(Petri.enabled tr marking) then None else
+            let count=Option.fold ~none:remaining.(i) ~some:(Z.min remaining.(i))
+              (Petri.max_enabled_repetitions tr marking) in
+            Some(i,tr,if sample mod 3=2 then Z.one else count))indices with
+          | None->if on_stop marking path then raise Finished
+          | Some(i,tr,count)->
+            remaining.(i)<-Z.sub remaining.(i) count;
+            List.iter(fun (p,delta)->marking.(p)<-Z.add marking.(p) (Z.mul count delta))tr.delta;
+            let path=(tr.id,count)::path in
+            if observe marking path then raise Finished;
+            replay (steps-1) path
+        else if on_stop marking path then raise Finished in
+      replay 4096 []
+    done
+  with Finished->()
+
 let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_certified=ignore)
+    ?(state_equation=false)
     ?(on_excluded=(fun _ _->())) ~check ~on_result net reduction queries =
   let certified=Reduction.certified reduction and bounds=Reduction.bounds reduction in
   let lookup=Property.place_lookup net in
@@ -417,7 +493,7 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
   Array.iteri(fun index (places,_)->
     check();
     Array.iter(fun place->membership.(place)<-index::membership.(place))places)groups;
-  let pending=List.filter_map(fun (id,places)->
+  let structural=List.filter_map(fun (id,places)->
     check();
     let counts=Hashtbl.create (List.length places) in
     List.iter(fun place->
@@ -444,6 +520,21 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
       let limit=Z.add (Z.sub !known covered) (Z.mul (Z.of_int weight) capacity) in
       Some(match best with None->limit | Some bound->Z.min bound limit)
     )group_usage (if !unknown=0 then Some !known else None) in
+    Option.map(fun bound->id,bound)bound)queries in
+  let candidates=if state_equation then begin
+    let until=min deadline (Unix.gettimeofday()+.3.) in
+    let equation=Petri.reduction_net net in
+    List.filter_map(fun (id,places)->
+      Option.map(fun (cap,firings)->id,cap,firings)
+        (State_equation.maximize_marking ~check ~deadline:until equation places))queries
+  end else [] in
+  let candidate_index=Hashtbl.create (List.length candidates) in
+  List.iter(fun (id,cap,_)->Hashtbl.add candidate_index id cap)candidates;
+  let pending=List.filter_map(fun (id,places)->
+    let bound=match List.assoc_opt id structural,Hashtbl.find_opt candidate_index id with
+      | Some a,Some b->Some(Z.min a b)
+      | Some _ as bound,None | None,(Some _ as bound)->bound
+      | None,None->None in
     Option.map(fun bound->id,places,bound)bound)queries |> ref in
   on_certified (List.map(fun (id,_,bound)->id,bound) !pending);
   let observe marking path=
@@ -453,6 +544,10 @@ let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_c
         false
       end else true) !pending in
   observe initial [];
+  List.iter(fun (_,_,counts)->
+    if !pending<>[] then
+      schedule_firings ~check ~deadline:(min deadline (Unix.gettimeofday()+.0.2))
+        net initial counts ~observe:(fun marking path->observe marking path;!pending=[]))candidates;
   if !pending<>[] && budget.seconds>0. then begin
     let prefix_deadline=min deadline (Unix.gettimeofday()+.min 1. (budget.seconds/.4.)) in
     let limit=max 1 (min 256 (262_144 / max 1 (Array.length initial))) in

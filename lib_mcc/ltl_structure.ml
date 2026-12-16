@@ -70,7 +70,7 @@ let analyze ~check (net:Petri.t) =
     ps,total)groups in
   {bounds;sums;paired}
 
-let affected_places ~check net roots =
+let affected_places ?(ctl=false) ~check net roots =
   let place=Property.place_lookup net and transition=Property.transition_lookup net in
   let found=Hashtbl.create 16 in
   let add p=Hashtbl.replace found p () in
@@ -90,6 +90,8 @@ let affected_places ~check net roots =
     | Neg f | AX f | AF f | AG f->visit f
     | And fs | Or fs->List.for_all visit fs
     | AU(a,b)->visit a && visit b
+    | (EX f | EF f | EG f) when ctl->visit f
+    | EU(a,b) when ctl->visit a && visit b
     | _->false in
   if List.for_all visit roots then Some(Hashtbl.to_seq_keys found |> List.of_seq |> List.sort Int.compare)
   else None

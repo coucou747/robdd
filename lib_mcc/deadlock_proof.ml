@@ -2,6 +2,8 @@ type upper_bound = { tokens : Z.t; transition : string option }
 
 type t =
   | Always_enabled of string
+  | Invariant_unsatisfiable
+  | State_equation_unsatisfiable
   | Invariant_cover of {
       constant : Z.t;
       terms : (int * Z.t) list;
@@ -9,6 +11,77 @@ type t =
       lower : Z.t option;
       upper : Z.t option;
     }
+
+type forced_prefix =
+  | Terminal_prefix of string list
+  | Repeating_prefix of string list * int
+  | Prefix_suffix of string list * Petri.t
+
+(* A place can become marked only if it is initially marked or some
+   transition that can supply it has all its input places in the closure. *)
+let prune_suffix ~check (net:Petri.t) marking =
+  let possible=Array.map(fun n->Z.sign n>0)marking in
+  let consumers=Array.make (Array.length marking) [] in
+  let ready=Queue.create () in
+  let waiting=Array.mapi(fun i (tr:Petri.transition)->
+    check();
+    let missing=List.fold_left(fun n (p,_)->
+      if possible.(p) then n else begin
+        consumers.(p)<-i::consumers.(p);n+1
+      end)0 tr.pre in
+    if missing=0 then Queue.add i ready;
+    missing)net.transitions in
+  while not(Queue.is_empty ready) do
+    check();
+    let event=net.transitions.(Queue.take ready) in
+    List.iter(fun (p,_)->
+      if not possible.(p) then begin
+        possible.(p)<-true;
+        List.iter(fun i->
+          waiting.(i)<-waiting.(i)-1;
+          if waiting.(i)=0 then Queue.add i ready)consumers.(p)
+      end)event.post
+  done;
+  let index=Array.make (Array.length marking) (-1) and next=ref 0 in
+  let places=Array.to_list(Array.mapi(fun p (place:Petri.place)->
+    if not possible.(p) then None else begin
+      index.(p)<- !next;incr next;
+      Some{place with initial=marking.(p)}
+    end)net.places) |>List.filter_map Fun.id |>Array.of_list in
+  let map arcs=List.map(fun (p,w)->index.(p),w)arcs in
+  let transitions=Array.to_list(Array.mapi(fun i (tr:Petri.transition)->
+    check();
+    if waiting.(i)=0 then Some(Petri.Arcs.transition tr.id (map tr.pre) (map tr.post))
+    else None)net.transitions) |>List.filter_map Fun.id |>Array.of_list in
+  let metadata=if Array.length places=Array.length net.places then net.metadata else [] in
+  Petri.{places;transitions;metadata}
+
+let forced_prefix ~check (net:Petri.t) =
+  let exception Branch in
+  let enabled marking =
+    let firing=ref None in
+    Array.iter(fun tr->
+      check();
+      if Petri.enabled tr marking then
+        if Option.is_some !firing then raise Branch else firing:=Some tr)net.transitions;
+    !firing in
+  let seen=Hashtbl.create 32 in
+  let suffix marking reverse =
+    if reverse=[] then None
+    else Some(Prefix_suffix(List.rev reverse,prune_suffix ~check net marking)) in
+  let limit=min 128 (262_144/max 1 (Array.length net.places)) in
+  let rec follow depth marking reverse =
+    if depth=limit then suffix marking reverse else
+    match Hashtbl.find_opt seen marking with
+    | Some entry->Some(Repeating_prefix(List.rev reverse,entry))
+    | None->
+      Hashtbl.add seen marking depth;
+      match enabled marking with
+      | None when reverse=[]->None
+      | None->Some(Terminal_prefix(List.rev reverse))
+      | Some tr->follow (depth+1) (Petri.fire tr marking)(tr.id::reverse)
+      | exception Branch->suffix marking reverse in
+  follow 0 (Petri.initial net) []
 
 (* A token can be drained into terminal places if one transition consuming
    only that token produces tokens that can themselves be drained. The
@@ -222,11 +295,81 @@ let prove ~check (net : Petri.t) (reduction : Reduction.t) =
       | None -> List.find_map (affine None) (Reduction.residual reduction)
   with Unconditional transition -> Some (Always_enabled transition)
 
+let prove_with_constraints ~check ~timeout (net:Petri.t) reduction =
+  if Array.length net.transitions>8192 then None else
+  let events=Array.to_list(Array.map(fun (tr:Petri.transition)->tr.id)net.transitions) in
+  let places=Array.fold_left(fun acc (tr:Petri.transition)->
+    List.fold_left(fun acc (p,_)->p::acc)acc tr.pre)[]net.transitions
+    |> List.sort_uniq Int.compare in
+  let encode=Property.state_equation_goals ~check net in
+  Option.bind (encode (Property.Neg(Property.Fireable events)))(fun goal->
+    match State_equation.exclude_with_invariants ~check ~timeout ~bounds:(Reduction.bounds reduction)
+      ~certified:(Reduction.certified reduction) ~sums:(Reduction.reachable_sums reduction)
+      [(),places,goal] with
+    | [()]->Some Invariant_unsatisfiable | _->None)
+
+let search_state_equation ~check ~deadline (net:Petri.t) reduction =
+  let initial=Petri.initial net and events=net.transitions in
+  let model=Petri.reduction_net net in
+  let query ?max_firings ?blocked ~deadline () =
+    State_equation.deadlock_candidate ~check ~deadline ?max_firings ?blocked model
+      ~bounds:(Reduction.bounds reduction) ~certified:(Reduction.certified reduction)
+      ~sums:(Reduction.marking_sums reduction) in
+  let report status fields =
+    Progress.write "deadlock-state-equation.json" (`Assoc(("status",`String status)::fields)) in
+  let replays=ref 0 in
+  (* Keep the concrete trace within a bounded number of marking cells. A
+     longer firing vector can still yield a shorter deadlocking prefix. *)
+  let limit=min 4096 (2_000_000/max 1 (Array.length initial)) in
+  let max_firings=Z.of_int limit in
+  let replay counts =
+    incr replays;
+    let witness=ref None in
+    let on_stop marking reversed =
+      if Array.exists(fun event->check();Petri.enabled event marking)events then false else
+      let length=List.fold_left(fun n (_,count)->Z.add n count)Z.zero reversed in
+      if Z.gt length max_firings then false else begin
+        let transition=Property.transition_lookup net in
+        let firings,markings=List.fold_left(fun (path,markings) (id,count)->
+          let event=transition id in
+          let rec fire n path markings =
+            if n=0 then path,markings else begin
+              check();
+              fire (n-1) (id::path) (Petri.fire event (List.hd markings)::markings)
+            end in
+          fire (Z.to_int count) path markings
+        )([], [initial])(List.rev reversed) in
+        if List.hd markings<>marking then Status.fail Internal_error "deadlock replay marking mismatch";
+        witness:=Some(List.rev firings,List.rev markings);
+        true
+      end in
+    Explicit.schedule_firings ~on_stop ~check ~deadline:(min deadline (Unix.gettimeofday()+.0.5))
+      net initial counts ~observe:(fun _ _->false);
+    !witness in
+  let rec search retries blocked =
+    if retries=0 || Unix.gettimeofday()>=deadline || limit=0 then None else
+    match query ~max_firings ~blocked ~deadline () with
+    | State_equation.Candidate counts->
+      (match replay counts with Some _ as witness->witness
+       | None->search (retries-1) (counts::blocked))
+    | State_equation.Excluded | State_equation.Unknown->None in
+  let finish witness =
+    report (if Option.is_some witness then "witness" else "inconclusive") ["candidates",`Int !replays];
+    None,witness in
+  report "checking" [];
+  match query ~deadline:(min deadline (Unix.gettimeofday()+.8.)) () with
+  | State_equation.Excluded->report "excluded" [];Some State_equation_unsatisfiable,None
+  | State_equation.Candidate counts->
+    finish(match replay counts with Some _ as witness->witness | None->search 3 [counts])
+  | State_equation.Unknown->finish(search 3 [])
+
 let to_json net proof =
   let integer n = `String (Z.to_string n) in
   let optional_number = function None -> `Null | Some n -> integer n in
   let place i = `String net.Petri.places.(i).id in
   let details = match proof with
+    | Invariant_unsatisfiable -> ["method",`String "invariant_guard_constraints"]
+    | State_equation_unsatisfiable -> ["method",`String "deadlock_state_equation"]
     | Always_enabled transition -> ["always_enabled", `String transition]
     | Invariant_cover {constant; terms; bounds; lower; upper} ->
       ["invariant", `Assoc [

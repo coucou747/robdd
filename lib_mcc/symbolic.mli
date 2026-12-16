@@ -1,5 +1,11 @@
 module V : Robdds.Intf.IndexedVariable with type t = int
 
+module Deferred : sig
+  type 'a t
+  val force : 'a t -> 'a
+  val is_val : 'a t -> bool
+end
+
 type legacy_layout
 type marking_constraint =
   | At_most of Z.t * (int * Z.t) list
@@ -31,7 +37,10 @@ val prepare_legacy :
     the configuration enables several workers. *)
 val prepare :
   ?check:(unit -> unit) -> ?progress:(string -> unit) ->
+  ?prefer_local_guards:bool ->
   ?floor_bounds:Z.t array -> ?certified_bounds:(string * Z.t) list ->
+  ?marking_certificates:bool ->
+  ?comparison_supports:(Reduction.t -> (int list * int) list) ->
   Petri.t -> Config.t -> plan
 
 module Make (B : Robdds.Intf.S with type var = int) : sig
@@ -66,7 +75,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
 
   val event_id : event -> string
   val event_update : event -> local_update
-  val event_relation : event -> B.t Lazy.t
+  val event_relation : event -> B.t Deferred.t
   val event_guard : event -> B.t
   val event_overflow : event -> B.t
   val event_write_set : event -> int list
@@ -90,7 +99,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val vars : model -> int list
   val initial : model -> B.t
   val events : model -> event array
-  val global : model -> B.t Lazy.t
+  val global : model -> B.t Deferred.t
 
   val with_fresh_metrics : model -> model
   val images : model -> int
@@ -109,7 +118,8 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val compile_prepared :
     ?check:(unit -> unit) -> ?progress:(string -> unit) ->
     ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
-    ?constraints:marking_constraint list -> ?defer_event_relations:bool ->
+    ?constraints:marking_constraint list -> ?probe_and:(B.t -> B.t -> B.t option) ->
+    ?automatic:bool -> ?defer_event_relations:bool ->
     backend:Config.backend -> plan -> Petri.t -> Config.t -> model
 
   val compile :
@@ -135,10 +145,13 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val all : B.t list -> B.t
   val any : B.t list -> B.t
   val domain : model -> B.t
+  val token_sum_domain :
+    check:(unit -> unit) -> conjoin:(B.t -> B.t -> B.t) -> model -> Z.t -> B.t option
   val token_bits : model -> int -> B.t array
   val token_bits_cached : model -> int -> bool
   val token_value : model -> int -> Z.t -> B.t
   val constant_bits : int -> Z.t -> B.t array
+  val compare_unsigned : check:(unit -> unit) -> B.t array -> B.t array -> B.t
   val bits_le : B.t array -> Z.t -> B.t
   val add_bits : int -> B.t array -> B.t array -> B.t -> B.t array
   val multiply_bits : int -> B.t array -> Z.t -> B.t array
@@ -149,8 +162,15 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val pre_simple : B.t -> simple_update -> B.t
   val image : ?guarded:bool -> model -> event -> B.t -> B.t
   val preimage : ?source:B.t -> model -> event -> B.t -> B.t
-  val post : ?profile:bfs_profile -> ?group_guards:B.t Lazy.t array -> ?check:(unit -> unit) -> model -> B.t -> B.t
-  val pre : ?source:B.t -> model -> B.t -> B.t
+  val post : ?profile:bfs_profile -> ?group_guards:B.t Deferred.t array -> ?check:(unit -> unit) -> model -> B.t -> B.t
+  type preimage_progress
+  val preimage_retained_roots : preimage_progress -> int
+  val start_preimage : ?source:B.t -> ?events:event array ->
+    ?and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->
+    model -> B.t -> preimage_progress
+  val resume_preimage : check:(unit -> unit) -> preimage_progress -> B.t
+  val pre : ?source:B.t -> ?and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->
+    ?check:(unit -> unit) -> model -> B.t -> B.t
   val deadlocks : ?check:(unit -> unit) -> model -> B.t -> B.t
   val decode : model -> (int -> bool) -> Z.t array
   val marking : model -> Z.t array -> B.t

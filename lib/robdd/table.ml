@@ -124,6 +124,13 @@ module Make (Var : Intf.IndexedVariable) = struct
 
   let runtime=ref None
   let last_budget=ref None
+  let operation_check=ref ignore
+
+  let with_operation_check ~check run =
+    let previous= !operation_check in
+    Fun.protect ~finally:(fun()->operation_check:=previous)(fun()->
+      operation_check:=check;
+      run ())
 
   let check_budget budget operation =
     budget.check ();
@@ -160,6 +167,7 @@ module Make (Var : Intf.IndexedVariable) = struct
     operation.countdown<-operation.countdown-1;
     if operation.countdown=0 then begin
       operation.countdown<-1024;
+      !operation_check ();
       match !runtime with
       | None -> ()
       | Some budget -> check_budget budget (Some operation)
@@ -197,6 +205,7 @@ module Make (Var : Intf.IndexedVariable) = struct
         decr remaining;
         if !remaining=0 then begin
           remaining:=1024;
+          !operation_check ();
           check_budget budget None
         end
 

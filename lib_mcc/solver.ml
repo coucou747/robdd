@@ -402,9 +402,7 @@ let rec write_request_formula ch formula =
  | Property.EU(before,reach)->until "exists-path" before reach
  | Property.AU(before,reach)->until "all-paths" before reach
 
-let with_request_properties properties run =
- let path=Filename.temp_file "mcc-request-properties" ".xml" in
- Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+let write_request_properties path properties =
    let ch=open_out path in
    Fun.protect ~finally:(fun()->close_out ch)(fun()->
      output_string ch "<property-set>";
@@ -412,8 +410,332 @@ let with_request_properties properties run =
        xml_element ch "property" (fun()->
          xml_value ch "id" property.id;
          xml_element ch "formula" (fun()->write_request_formula ch property.formula)))properties;
-     output_string ch "</property-set>");
+     output_string ch "</property-set>")
+
+let with_request_properties properties run =
+ let path=Filename.temp_file "mcc-request-properties" ".xml" in
+ Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+   write_request_properties path properties;
    run path)
+
+let ltl_worker_status ~id ~generation result =
+ let open Yojson.Safe.Util in
+ let message=match member "message" result with `String message->message | _->"invalid isolated LTL result" in
+ match member "status" result with
+ | `String "SOLVED" when member "generation" result=`Int generation && member "id" result=`String id->
+   let solved=member "result" result in
+   (match member "verdicts" solved with
+    | `Assoc [key,`Bool answer] when key=id->
+      let trace=if answer then `Null else
+        match member "ltl" solved with
+        | `Assoc _ as ltl->
+          (match member "counterexamples" ltl with `Assoc traces->
+            List.assoc_opt id traces |> Option.value ~default:`Null | _->`Null)
+        | _->`Null in
+      Result.Ok(answer,trace)
+    | _->Result.Error(Ltl_isolation.Error message))
+ | `String "TIMEOUT"->Result.Error Ltl_isolation.Time
+ | `String "OUT_OF_MEMORY"->Result.Error Ltl_isolation.Memory
+ | `String "UNSUPPORTED" when member "variable_limit" result=`Bool true->
+   Result.Error(Ltl_isolation.Variable_limit message)
+ | `String "UNSUPPORTED"->Result.Error(Ltl_isolation.Unsupported message)
+ | _->Result.Error(Ltl_isolation.Error message)
+
+let run_temporal_worker ~executable ~check ~until ~memory ~directory
+    ~id ~generation ~invariants ~bounds ~config net properties =
+ let file name=Filename.concat directory name in
+ let model=file "model.pnml" and job=file "job.json" in
+ write_component_pnml model net;
+ let invariants=List.mapi(fun i formula->Property.{id="invariant-"^string_of_int i;formula})invariants in
+ let bounds=List.map(fun (id,n)->id,`String(Z.to_string n))bounds in
+ let queries=file "query.xml" and predicates=file "invariants.xml" in
+ write_request_properties queries properties;
+ write_request_properties predicates invariants;
+ let config={config with Config.timeout=max 0.001 (until-.Unix.gettimeofday());
+   memory=string_of_int(memory/10*7);focus_property=None} in
+ Yojson.Safe.to_file job (`Assoc["id",`String id;"generation",`Int generation;
+   "model",`String model;"properties",`String queries;"invariants",`String predicates;
+   "bounds",`Assoc bounds;"config",Config.to_json config]);
+ Ltl_isolation.supervise ~check ~deadline:until ~memory ~directory
+   [executable;"--ltl-worker";job]
+
+let isolated_ltl ~executable ~check ~start ~progress ~guard_seeds
+    ?(certified_predicates=[]) ?(certified_bounds=[]) ?variable_fallback ?(ctl_plan=[])
+    (config:Config.t) (net:Petri.t) input initial_answers =
+ let ctl=List.mem config.exam ["CTLCardinality";"CTLFireability"] in
+ let logic=if ctl then "ctl" else "ltl" in
+ let facts=Reachability_feedback.create net in
+ List.iter(fun predicate->Reachability_feedback.forbid facts (Property.Neg predicate))certified_predicates;
+ let place=Property.place_lookup net in
+ List.iter(fun (id,cap)->
+   try ignore(place id);
+     Reachability_feedback.forbid facts (Property.Le(Property.Constant(Z.succ cap),Property.Tokens[id]))
+   with Error(Invalid_input,_)->())certified_bounds;
+ let known=Hashtbl.create 8 and answers=Hashtbl.create (List.length input) in
+ let original=Hashtbl.create (List.length input) in
+ List.iter(fun (p:Property.t)->Hashtbl.add original p.id p)input;
+ let generation=ref 0 in
+ let record id answer =
+   let p=Hashtbl.find original id in
+   if not(Hashtbl.mem answers id) then begin
+     Hashtbl.add answers id answer;
+     Progress.verdict(id,`Bool answer);
+     let remember condition =
+       if Hashtbl.mem known condition then false else begin
+         Hashtbl.add known condition ();incr generation;true
+       end in
+     if ctl then begin
+       match Early_proofs.target p.formula with
+       | Some(goal,witness_answer,false) when answer<>witness_answer->
+         if remember (Property.Neg goal) then Reachability_feedback.forbid facts goal
+       | _->()
+     end else Reachability_feedback.learn_ltl facts p.formula answer ~remember
+   end in
+ List.iter(fun (id,value)->match value with `Bool answer->record id answer | _->assert false)initial_answers;
+ let pending ()=List.filter_map(fun (p:Property.t)->
+   if Hashtbl.mem answers p.id then None else Some p.id)input in
+ let static_formulas=Hashtbl.create 16 in
+ if config.reduction="structural" && pending ()<>[] then begin
+   let exception Expired in
+   let deadline=Unix.gettimeofday()+.min 5. (max 0. (start+.config.timeout-.Unix.gettimeofday())*.0.02) in
+   let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Expired in
+   (try
+      let reduction=Reduction.analyze ~check:check_probe ~guard_seeds net config in
+      let simplify=Property.simplify_reachable ~ctl ~certify_monotone:true ~check:check_probe net reduction in
+      let dead=ref 0 in
+      Array.iteri(fun i (event:Petri.transition)->
+        check_probe();
+        if (Reduction.disabled_transitions reduction).(i) then begin
+          incr dead;
+          Reachability_feedback.forbid facts (Property.Fireable[event.id])
+        end)net.transitions;
+      Array.iteri(fun i value->
+        check_probe();
+        Option.iter(fun tokens->
+          let id=net.places.(i).id in
+          let place=Property.Tokens[id] in
+          Reachability_feedback.forbid facts (Property.Le(Property.Constant(Z.succ tokens),place));
+          if Z.sign tokens>0 then
+            Reachability_feedback.forbid facts (Property.Le(place,Property.Constant(Z.pred tokens))))value
+      )(Reduction.constants reduction);
+      List.iter(fun id->
+        let p=Hashtbl.find original id in
+        let formula=simplify p.formula in
+        if formula<>p.formula then Hashtbl.add static_formulas id formula)(pending ());
+      Progress.write (logic^"-structural-facts.json") (`Assoc[
+        "rewritten_formulas",`Int(Hashtbl.length static_formulas);
+        "disabled_transitions",`Int !dead;
+        "positive_marking_sums",`Int(List.length (Reduction.marking_sums reduction))])
+    with Expired->())
+ end;
+ let reduced=ref net and rewritten=Hashtbl.create 16 and rewrite_fact=ref Fun.id in
+ let prepared=ref (-1) in
+ let rec refresh () =
+   if !prepared<> !generation then begin
+     check();prepared:= !generation;
+     let model,rewrite=match Reachability_feedback.reduce ~check facts with
+       | None->net,Property.simplify_ctl ~check Fun.id
+       | Some(model,rewrite,_)->model,rewrite in
+     reduced:=model;rewrite_fact:=rewrite;
+     List.iter(fun id->
+       let p=Hashtbl.find original id in
+       let source=Option.value ~default:p.formula (Hashtbl.find_opt static_formulas id) in
+       let formula=rewrite (Reachability_feedback.simplify facts source) in
+       match formula with
+       | Property.True->record id true
+       | Property.False->record id false
+       | formula->Hashtbl.replace rewritten id {p with formula})(pending ());
+     refresh ()
+   end in
+ let started=Unix.gettimeofday() in
+ let filename=if ctl then "ctl-isolated-profile.json" else "ltl-profile.json" in
+ let profile=Progress.create ~filename ~started:start () in
+ let history=ref [] in
+ let save current =
+   history:=current::List.take (min 127 (List.length !history)) !history;
+   profile ~details:["current",current;"attempts",`List(List.rev !history)]
+     "properties" (Some(logic^"_isolated_schedule")) in
+ let memory=Config.memory_bytes config.memory in
+ let fallback_attempted=ref false in
+ let quotients=ref None in
+ let ctl_quotient version property =
+   if not ctl || config.exam<>"CTLFireability" then None else
+   let plans=match !quotients with
+     | Some (key,plans) when key=version->plans
+     | _->
+       let exception Expired in
+       let deadline=Unix.gettimeofday()+.min 3. (config.timeout*.0.02) in
+       let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Expired in
+       let queries=List.map(Hashtbl.find rewritten)(pending ()) in
+       let groups=try Population.ctl_plan ~check:check_probe !reduced queries with Expired->[] in
+       let plans=Hashtbl.create (List.length queries) in
+       List.iter(fun (q,mapped)->List.iter(fun (p:Property.t)->
+         Hashtbl.add plans p.id (q,p))mapped)groups;
+       quotients:=Some(version,plans);
+       plans in
+   Hashtbl.find_opt plans property.Property.id in
+ let reuse_trace trace =
+   let open Yojson.Safe.Util in
+   if not ctl && trace<>`Null then begin
+     let until=Unix.gettimeofday()+.0.5 in
+     let check_replay ()=check();if Unix.gettimeofday()>=until then raise Early_proofs.Budget in
+     try
+       let loop=member "loop_start" trace |> to_int in
+       let firings=member "steps" trace |> to_list |> List.map(fun step->
+         match member "transition" step with
+         | `Null->None | name->Some(to_string name)) in
+       Option.iter(fun markings->
+         List.iter(fun id->
+           if not(Early_proofs.ltl_holds ~check:check_replay net markings loop (Hashtbl.find original id).formula)
+           then record id false)(pending ()))
+         (Early_proofs.replay_ltl_cycle ~check:check_replay net ~loop firings)
+     with Early_proofs.Budget | Type_error _->()
+   end in
+ let attempt ~round ~generation:version ~until id =
+   let started=Unix.gettimeofday() in
+   let property=Hashtbl.find rewritten id in
+   let quotient=ctl_quotient version property in
+   let quotient_details=match quotient with
+     | None->[]
+     | Some (q,_)->["quotient",`Assoc[
+       "source_places",`Int(Array.length (!reduced).places);
+       "source_transitions",`Int(Array.length (!reduced).transitions);
+       "places",`Int(Array.length q.Population.net.places);
+       "transitions",`Int(Array.length q.net.transitions)]] in
+   let common=["id",`String id;"round",`Int round;"generation",`Int version;
+     "budget_seconds",`Float(until-.started)] @ quotient_details in
+   progress ~details:common "properties" (Some(logic^"_isolated "^id));
+   save(`Assoc(("event",`String "start")::common));
+   let outcome,worker=Ltl_isolation.with_directory(fun directory->
+     let file name=Filename.concat directory name in
+     let selected,task=match quotient with
+       | None-> !reduced,property
+       | Some(q,mapped)->q.Population.net,mapped in
+     let invariants=Reachability_feedback.invariants facts !rewrite_fact in
+     let bounds=Reachability_feedback.certified_bounds facts
+       |> List.filter(fun (id,_)->Array.exists(fun (p:Petri.place)->p.id=id)(!reduced).places) in
+     let invariants,bounds=match quotient with
+       | None->invariants,bounds
+       | Some(q,_)->
+         Population.map_predicates ~check q invariants,
+         Population.map_bounds ~check q bounds in
+     let response=match run_temporal_worker ~executable ~check ~until ~memory ~directory
+       ~id ~generation:version ~invariants ~bounds ~config selected [task] with
+       | Result.Error failure->Result.Error failure
+       | Result.Ok status->
+         (try
+            let result=Yojson.Safe.from_file (file "stdout") in
+            (match status,ltl_worker_status ~id ~generation:version result with
+             | Unix.WEXITED 0,(Result.Ok _ as answer)->answer
+             | _,Result.Error failure->Result.Error failure
+             | _->Result.Error(Ltl_isolation.Error "isolated solver exited after emitting a verdict"))
+          with Sys_error _ | Yojson.Json_error _ | Yojson.Safe.Util.Type_error _->
+            Result.Error(Ltl_isolation.Error "isolated LTL worker produced no valid result")) in
+     let order=try
+       let open Yojson.Safe.Util in
+       match Yojson.Safe.from_file(file "auto-strategy-history.json") with
+       | `List (entry::_)->member "variable_order" (member "layout" (member "encoding_analysis" entry))
+       | _->`Null
+     with Sys_error _ | Yojson.Json_error _ | Yojson.Safe.Util.Type_error _->`Null in
+     let artifact name =
+       try Yojson.Safe.from_file(file name)
+       with Sys_error _ | Yojson.Json_error _->`Null in
+     let certificates=[
+       "certified_domain",artifact "certified-domain.json";
+       "certified_domain_application",artifact "certified-domain-application.json"] in
+     let worker=try
+       let state=Yojson.Safe.from_file(file "ltl-profile.json") in
+       let open Yojson.Safe.Util in
+       `Assoc(["current",member "current" state;"preparation",member "preparation" state;"variable_order",order] @ certificates)
+     with Sys_error _ | Yojson.Json_error _->
+       (try
+          let state=Yojson.Safe.from_file(file "progress.json") in
+          let open Yojson.Safe.Util in
+          `Assoc(["phase",member "phase" state;"step",member "step" state;
+            "variables",member "variables" state;"variable_order",order] @ certificates)
+        with Sys_error _ | Yojson.Json_error _->`Assoc certificates) in
+     response,worker) in
+   let status,reason=match outcome with
+     | Result.Ok _->"solved",[]
+     | Result.Error Ltl_isolation.Time->"time",[]
+     | Result.Error Ltl_isolation.Memory->"memory",[]
+     | Result.Error(Ltl_isolation.Variable_limit message)->"variable_limit",["message",`String message]
+     | Result.Error(Ltl_isolation.Unsupported message)->"unsupported",["message",`String message]
+     | Result.Error(Ltl_isolation.Error message)->"error",["message",`String message] in
+   Option.iter(fun (answer,trace)->record id answer;reuse_trace trace;refresh())(Result.to_option outcome);
+   save(`Assoc(["event",`String status;"seconds",`Float(Unix.gettimeofday()-.started);
+     "worker",worker] @ reason @ common));
+   (match outcome,quotient,variable_fallback with
+    | Result.Error(Ltl_isolation.Variable_limit message),None,Some fallback when not !fallback_attempted->
+      fallback_attempted:=true;
+      let ids=pending () and rejected=Error(Variable_limit,message) in
+      progress ~details:["id",`String id;"message",`String message] "prepare" (Some "isolated_variable_limit_fallback");
+      (try
+         let open Yojson.Safe.Util in
+         let result=fallback (Some ids) rejected in
+         List.iter(fun (id,value)->
+           if List.mem id ids then record id (to_bool value))(member "verdicts" result |>to_assoc);
+         refresh ()
+       with Error((Variable_limit | Unsupported),_) | Adaptive_error((Variable_limit | Unsupported),_,_)->())
+    | _->());
+   match outcome with Result.Ok _->None | Result.Error failure->Some failure in
+ refresh();
+ let now=Unix.gettimeofday() in
+ let quotient_deadline=now+.min 180. (max 0. (start+.config.timeout-.now)*.0.2) in
+ let groups=List.length ctl_plan in
+ List.iteri(fun i ((quotient:Population.t),queries)->
+   check();
+   let queries=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))queries in
+   let now=Unix.gettimeofday() in
+   if queries<>[] && now<quotient_deadline then begin
+     let until=now+.(quotient_deadline-.now)/.float_of_int(groups-i) in
+     let ids=List.map(fun (p:Property.t)->p.id)queries in
+     let details=["ids",`List(List.map(fun id->`String id)ids);
+       "places",`Int(Array.length quotient.net.places);
+       "transitions",`Int(Array.length quotient.net.transitions)] in
+     progress ~details "properties" (Some "ctl_population_quotient");
+     save(`Assoc(("event",`String "quotient_start")::details));
+     let invariants=Population.map_predicates ~check quotient certified_predicates in
+     let bounds=Population.map_bounds ~check quotient certified_bounds in
+     let completed=Ltl_isolation.with_directory(fun directory->
+       ignore(run_temporal_worker ~executable ~check ~until ~memory ~directory
+         ~id:"ctl-quotient" ~generation:!generation ~invariants ~bounds ~config quotient.net queries);
+       let open Yojson.Safe.Util in
+       try Yojson.Safe.from_file(Filename.concat directory "partial-result.json")
+           |> member "result" |> member "verdicts" |> to_assoc
+       with Sys_error _ | Yojson.Json_error _ | Type_error _->[]) in
+     List.iter(function id,`Bool answer when List.mem id ids->record id answer | _->())completed;
+     save(`Assoc(["event",`String "quotient_finished";"verdicts",`Assoc completed]@details));
+     refresh ()
+   end)ctl_plan;
+ Option.iter(fun id->
+   if not(Hashtbl.mem original id) then fail Invalid_input ("unknown focus property "^id);
+   if List.mem id (pending ()) then
+     let now=Unix.gettimeofday() in
+     let until=min (start+.config.timeout) (now+.600.) in
+     ignore(attempt ~round:0 ~generation:!generation ~until id))config.focus_property;
+ let missed=Ltl_isolation.schedule ~check ~deadline:(start+.config.timeout)
+   ~generation:(fun()-> !generation) ~pending ~attempt in
+ if missed<>[] then begin
+   match List.find_map(function _,Ltl_isolation.Error msg->Some msg | _->None)missed with
+   | Some msg->fail Internal_error msg
+   | None->
+     if List.exists(fun (_,reason)->reason=Ltl_isolation.Time)missed then
+       fail Timeout ("isolated "^logic^" property time budget exhausted")
+     else if List.exists(fun (_,reason)->reason=Ltl_isolation.Memory)missed then
+       fail Out_of_memory ("isolated "^logic^" property memory budget exhausted")
+     else
+       match List.find_map(function id,Ltl_isolation.Variable_limit msg->Some(id,msg) | _->None)missed with
+       | Some(id,msg)->fail Variable_limit (id^": "^msg)
+       | None->
+         let id,message=List.find_map(function id,Ltl_isolation.Unsupported msg->Some(id,msg) | _->None)missed
+           |>Option.get in
+         fail Unsupported (id^": "^message)
+ end;
+ `Assoc["implementation",`String ("isolated_"^logic);
+   "states",`Null;"deadlocks",`Null;"variables",`Null;"nodes",`Null;"reachability_complete",`Bool false;
+   "verdicts",`Assoc(List.map(fun (p:Property.t)->p.id,`Bool(Hashtbl.find answers p.id))input);
+   "timings",`Assoc["properties",`Float(Unix.gettimeofday()-.started)]]
 
 let component_predicate (product:Problem_graph.decomposition) =
  match product.disabled_transitions with
@@ -488,6 +810,29 @@ let solve_independent_reachability ~start ~check ~run_component ~marking_only (c
  let open Yojson.Safe.Util in
  let input=Property.load properties in
  let rewrite=component_predicate product in
+ let additive =
+   let deadline=Unix.gettimeofday()+.min 12. (config.timeout*.0.04) in
+   let names=lazy(
+     let names=Hashtbl.create 32 in
+     Array.iter(fun (c:Problem_graph.component)->
+       Array.iteri(fun i (p:Petri.place)->Hashtbl.add names p.id c.original_places.(i))c.net.places)
+       product.children;
+     names) in
+   let summarize ~check i terms =
+     let c=product.children.(i) in
+     let local=Hashtbl.create (Array.length c.original_places) in
+     Array.iteri(fun i p->Hashtbl.add local p i)c.original_places;
+     let terms=Array.map(List.map(fun (p,w)->Hashtbl.find local p,w))terms in
+     Additive_reachability.tuples ~check ~terms ~tokens:Array.get ~initial:(Petri.initial c.net)
+       ~successors:(fun marking emit->
+         Array.iter(fun tr->check();if Petri.enabled tr marking then emit(Petri.fire tr marking))c.net.transitions) in
+   fun property->
+     if not config.auto_strat || Unix.gettimeofday()>=deadline then None else
+     Option.bind (Property.cardinality_witness property.Property.formula)(fun (target,answer)->
+       Additive_reachability.decide ~check ~deadline
+         ~place:(Hashtbl.find (Lazy.force names))
+         ~owner:(Array.get product.certificate.place_component) ~summarize target
+       |> Option.map(fun reachable->Local_constant(if reachable then answer else not answer))) in
  let leaf component exists target =
    let formula=if exists then Property.EF target else Property.AG target in
    Local_leaf {component;formula;answer=None} in
@@ -524,6 +869,7 @@ let solve_independent_reachability ~start ~check ~run_component ~marking_only (c
      | Property.EF target->factor true (rewrite target)
      | Property.AG target->factor false (rewrite target)
      | _->None in
+   let plan=match plan with Some _->plan | None->additive property in
    Option.map(fun plan->property.id,plan)plan)input in
  let component_count=Array.length product.children in
  let assigned=Array.make component_count [] in
@@ -633,11 +979,50 @@ let solve_independent_reachability ~start ~check ~run_component ~marking_only (c
  if verdicts=[] then None else
  Some {input;remaining;verdicts;component_count;profiles=List.rev !profiles}
 
+let prepare_checked_colored_ctl ~check ~report path properties (config:Config.t) =
+ if not config.auto_strat || config.exam<>"CTLFireability" ||
+    not(Colored_solve.eligible config) then None else
+ match paired_colored_model path,properties with
+ | Some colored,Some properties->
+   let certificate=match Colored_slots.compile ~check colored with
+     | Some plan when Z.gt (Colored_slots.dense_slots plan) Config.symbolic_variable_limit->
+       report "checking" [];
+       let net=Pnml.parse path in
+       (match Colored_slots.verify_unfolding ~check plan net with
+        | Error message->report "rejected" ["message",`String message];None
+        | Ok unfolding->
+          let formulas=Property.load properties in
+          match Colored_solve.unfolded_ctl_queries ~check plan unfolding formulas with
+          | None->report "unsupported_observations" [];None
+          | Some queries->
+            let whole,named=List.partition(fun (_,labels)->labels=[])queries in
+            let name (p:Property.t)=`String p.id in
+            report "certified" [
+              "places",`Int(Array.length net.places);
+              "transitions",`Int(Array.length net.transitions);
+              "template_queries",`List(List.map(fun (p,_)->name p)whole);
+              "binding_queries",`List(List.map(fun (p,_)->name p)named)];
+            Some(plan,queries))
+     | _->None in
+   certificate
+ | _->None
+
 let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path config =
  Config.validate config;
  let started=Unix.gettimeofday() in
  let check()=if Unix.gettimeofday()-.started>config.Config.timeout then fail Timeout "strategy inspection timeout" in
  let auto={config with auto_strat=true} in
+ let verification=ref [] in
+ let paired=if bound_history<>[] then None else
+   prepare_checked_colored_ctl ~check ~report:(fun status details->
+     verification:=("status",`String status)::details;
+     Progress.write "paired-colored-ctl-certificate.json" (`Assoc !verification))
+     path properties auto in
+ match paired with
+ | Some(plan,_)->`Assoc["status",`String "PREPARED";
+     "auto_strategy_history",`List[Colored_solve.choice ~witnesses:false auto plan];
+     "proof",Colored_solve.certificate plan;"verified_unfolding",`Assoc !verification]
+ | None->
  let look_for_initial=bound_history=[] && initial_onesafe_eligible auto in
  let inspect_initial witness =
    check();
@@ -689,6 +1074,7 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
  val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
+ val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
 end
 let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
  let i64 n=`Intlit(Int64.to_string n) in
@@ -738,7 +1124,10 @@ let initial_reachability_witnesses ~check ~timeout ~on_result net witness formul
  with Probe_finished->()
 
 let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
-    ?variable_fallback ?net_override ?(start=Unix.gettimeofday()) path config =
+    ?variable_fallback ?net_override ?(seed_predicates=[]) ?(seed_bounds=[])
+    ?(allow_deadlock_prefix=true)
+    ?(start=Unix.gettimeofday()) ?(ltl_worker=false)
+    ?ltl_executable ?(ltl_invariants=[]) ?(ltl_bounds=[]) path config =
  Config.validate config;
  let progress=Progress.create ~started:start () in
  progress "parse" parse_step;
@@ -747,6 +1136,43 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  check();
  let parsed=Unix.gettimeofday() in
  let early_enabled=config.auto_strat && config.bounds="certified" && not config.diagnostics in
+ let deadlock_prefix=
+   if early_enabled && allow_deadlock_prefix && generic_formula=None &&
+      config.exam="ReachabilityDeadlock" && config.reduction="structural"
+   then Deadlock_proof.forced_prefix ~check net else None in
+ match deadlock_prefix with
+ | Some prefix->
+   let strings ids=`List(List.map(fun id->`String id)ids) in
+   let trace ids =
+     let transition=Property.transition_lookup net in
+     let markings=List.fold_left(fun previous id->
+       check();Petri.fire (transition id) (List.hd previous)::previous)[Petri.initial net]ids in
+     if Array.exists(fun event->check();Petri.enabled event (List.hd markings))net.transitions then
+       fail Internal_error "forced-prefix trace does not end at a deadlock";
+     deadlock_trace ids (List.rev markings) in
+   (match prefix with
+    | Deadlock_proof.Terminal_prefix ids->
+      let proof=`Assoc["kind",`String "forced_deadlock_prefix";"prefix",strings ids] in
+      deadlock_result ~implementation:"forced_deadlock_prefix" ~details:[] proof (trace ids) true
+    | Deadlock_proof.Repeating_prefix(ids,entry)->
+      let proof=`Assoc["kind",`String "forced_cycle";"prefix",strings ids;"loop",`Int entry] in
+      deadlock_result ~implementation:"forced_deadlock_prefix" ~details:[] proof `Null false
+    | Deadlock_proof.Prefix_suffix(ids,suffix)->
+      let details=["prefix",strings ids;
+        "removed_places",`Int(Array.length net.places-Array.length suffix.places);
+        "removed_transitions",`Int(Array.length net.transitions-Array.length suffix.transitions)] in
+      Progress.write "forced-deadlock-prefix.json" (`Assoc details);
+      progress ~details "prepare" (Some "forced_deadlock_prefix");
+      let result=run_pt_with_fallback ~start ~allow_deadlock_prefix:false
+        ~net_override:suffix ?variable_fallback ?ltl_executable path config in
+      let open Yojson.Safe.Util in
+      let fields=to_assoc result in
+      let fields=if member "deadlock" (member "verdicts" result)=`Bool true then
+        let suffix_ids=member "trace" result |> member "transitions" |> to_list |> List.map to_string in
+        ("trace",trace (ids@suffix_ids))::List.remove_assoc "trace" fields
+        else fields in
+      `Assoc(("forced_deadlock_prefix",`Assoc details)::fields))
+ | None->
  let early_ltl=ref [] in
  let solve ?sum_cap ?(certified_predicates=[]) solved_net certified_bounds properties prefiltered_ids =
  let paired_model=if solved_net==net && net_override=None then paired_colored_model path else None in
@@ -776,15 +1202,23 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      && Option.is_none always_enabled then begin
    progress "properties" (Some "structural_deadlock_proofs");
    let answer=ref None in
-   Early_proofs.within ~check ~start config (fun check _->
+   Early_proofs.within ~check ~start config (fun check deadline->
      answer:=match Deadlock_proof.drain_tokens ~check net with
        | Some(firings,markings)->
          let kind="single_input_deadlock_witness" in
          Some(deadlock_result ~implementation:kind ~details:[]
            (`Assoc["kind",`String kind]) (deadlock_trace firings markings) true)
        | None->
-         Option.map(fun proof->deadlock_result ~implementation:"unit_invariant_propagation"
-           ~details:[] proof `Null false)(Deadlock_proof.unit_invariant_cover ~check net));
+         let now=Unix.gettimeofday() in
+         let until=now+.(deadline-.now)*.0.5 in
+         let check_local ()=check();if Unix.gettimeofday()>=until then raise Early_proofs.Budget in
+         let proof=try Deadlock_proof.unit_invariant_cover ~check:check_local net with Early_proofs.Budget->None in
+         (match proof with
+          | Some proof->Some(deadlock_result ~implementation:"unit_invariant_propagation" ~details:[] proof `Null false)
+          | None->Option.map(fun (firings,markings)->
+            let kind="directed_deadlock_witness" in
+            deadlock_result ~implementation:kind ~details:[] (`Assoc["kind",`String kind])
+              (deadlock_trace firings markings) true)(Early_proofs.directed_deadlock ~check net)));
    !answer
  end else None in
  match always_enabled,early_deadlock with
@@ -806,17 +1240,25 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let proof=ref None in
      Early_proofs.within ~check ~start config (fun check _->
        proof:=Stable_marking.prove ~check net);
-     Option.map(fun (proof:Stable_marking.proof)->
+     (match !proof with
+     | Some (proof:Stable_marking.proof)->Some (
        local,false,`Assoc["kind",`String local;
          "startup",`List(List.map(fun id->`String id)proof.startup);
          "active_groups",`Int proof.groups;"pairs_explored",`Int proof.pairs;
          "triples_explored",`Int proof.triples;"local_markings_visited",`Int proof.visited;
-         "changed_places",`Int(Array.length net.places)])!proof
+         "changed_places",`Int(Array.length net.places)])
+     | None->
+       let evidence=ref None in
+       Early_proofs.within ~check ~start config (fun check _->evidence:=Early_proofs.stable_changes ~check net);
+       Option.map(fun witnesses->
+         let kind="stable_marking_firing_witnesses" in
+         kind,false,`Assoc["kind",`String kind;"witnesses",`List witnesses])!evidence)
    | None->None
  end else None in
  let grid_group=if config.auto_strat && config.bounds="certified" && not config.diagnostics
     && generic_formula=None && Array.length net.places>=256
-    && config.exam="ReachabilityDeadlock" then begin
+    && (config.exam="ReachabilityDeadlock" ||
+        (config.exam="StateSpace" && config.strategy<>"explicit" && config.multispace<>"force")) then begin
    progress "prepare" (Some "coordinate_symmetry");
    let exception Detection_budget in
    let deadline=Unix.gettimeofday()+.12. in
@@ -841,20 +1283,25 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let grid_answer=match grid_result with
    | Grid_symmetry.Incomplete->None
    | Grid_symmetry.Deadlock(path,markings)->
-     Some(["deadlock",`Bool true],`Null,`Null,deadlock_trace path markings,false)
-   | Grid_symmetry.Complete(states,deadlocks)->
-     let verdicts=if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool(Z.sign deadlocks>0)] else [] in
-     Some(verdicts,`String(Z.to_string states),`String(Z.to_string deadlocks),`Null,true) in
+     Some(["deadlock",`Bool true],["states",`Null;"deadlocks",`Null],deadlock_trace path markings,false)
+   | Grid_symmetry.Complete counts->
+     let text value=`String(Z.to_string value) in
+     let metrics=["states",text counts.markings;"deadlocks",text counts.deadlocks] in
+     if config.exam="ReachabilityDeadlock" then
+       Some(["deadlock",`Bool(Z.sign counts.deadlocks>0)],metrics,`Null,true)
+     else
+       Some([],metrics @ ["transitions",text counts.firings;
+         "max_token_per_marking",text counts.maximum_sum;
+         "max_token_in_place",text counts.maximum_place],`Null,true) in
  match stable_marking_proof,grid_answer with
  | Some witness,_->
    stable_marking_proof_result ~start ~parsed ~progress witness
- | None,Some(verdicts,states,deadlocks,trace,complete)->
+ | None,Some(verdicts,metrics,trace,complete)->
    List.iter Progress.verdict verdicts;
-   if config.exam="StateSpace" then begin
-     Progress.exact_metric "states" states;Progress.exact_metric "deadlocks" deadlocks
-   end;
-   `Assoc(grid_details @ [
-     "implementation",`String "coordinate_orbits";"states",states;"deadlocks",deadlocks;
+   if config.exam="StateSpace" then
+     List.iter(fun (key,value)->Progress.exact_metric key value)metrics;
+   `Assoc(grid_details @ metrics @ [
+     "implementation",`String "coordinate_orbits";
      "variables",`Null;"nodes",`Null;
      "verdicts",`Assoc verdicts;"trace",trace;"reachability_complete",`Bool complete;
      "timings",`Assoc["parse",`Float(parsed-.start);
@@ -1004,6 +1451,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let bound_history=ref [] in
  let strategy_history=ref [] in
  let coverability_result=ref None in
+ let growing_cycle_certified=ref false in
+ let coverability_verdicts=Hashtbl.create 16 in
  let multispace_report=ref None in
  let verified_fireability=Hashtbl.create 16 in
  let history_json ()=`List(List.rev !bound_history) in
@@ -1118,12 +1567,15 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->None in
    Option.iter(fun path->
      Property.load path |> List.iter(fun (property:Property.t)->
-       match property.formula with
-       | Property.EF target when List.for_all(fun marking->Option.is_some(predicate marking target))result.Coverability.markings ->
+       match Early_proofs.target property.formula with
+       | Some(target,answer,false)
+         when List.for_all(fun marking->Option.is_some(predicate marking target))result.Coverability.markings ->
          let value=List.exists(fun marking->predicate marking target=Some true)result.markings in
-         supported:=(property.id,`Bool value)::!supported
+         supported:=(property.id,`Bool (if value then answer else not answer))::!supported
        | _->unresolved:=property.id::!unresolved))properties;
-   List.iter Progress.verdict !supported;
+   List.iter(fun (id,value)->
+     Hashtbl.replace coverability_verdicts id value;
+     Progress.verdict(id,value)) !supported;
    if !unresolved=[] && !supported<>[] then begin
      let started=Unix.gettimeofday() in
      Some(with_history(`Assoc["implementation",`String "coverability_tree";"states",`Null;
@@ -1258,6 +1710,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            "proved_queries",`Int proved]]
            "properties" (Some "upper_bound_witnesses") in
        let witnesses=Explicit.upper_bound_witnesses ~workers:config.workers ~timeout ~check ~on_result:publish_bound
+         ~state_equation:early_enabled
          ~on_certified:(fun bounds->certified:=bounds;report 0)
          ~on_excluded:exclude_threshold net reduction queries in
        report (List.length witnesses);
@@ -1265,22 +1718,34 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->[] in
    if config.exam="StableMarking" && not config.diagnostics && config.bounds="certified" then
      progress "properties" (Some "stable_marking_witnesses");
-   let deadlock_proof=match plan with
+   let deadlock_proof,equation_witness=match plan with
      | Symbolic.Reduced(reduction,_,_) when config.exam="ReachabilityDeadlock"
           && Option.is_none population && not config.diagnostics && config.bounds="certified" ->
        progress "properties" (Some "certified_deadlock_cover");
-       Deadlock_proof.prove ~check net reduction
-     | _ -> None in
-   let concrete_deadlock=if config.exam="ReachabilityDeadlock" && backend=Config.Table
+       (match Deadlock_proof.prove ~check net reduction with
+        | None when early_enabled->
+          (match Deadlock_proof.prove_with_constraints ~check ~timeout:2. net reduction with
+           | Some proof->Some proof,None
+           | None when generic_formula=None->
+             let now=Unix.gettimeofday() in
+             let deadline=now+.min 30. (max 0. (start+.config.timeout-.now)*.0.05) in
+             progress "properties" (Some "deadlock_state_equation");
+             Deadlock_proof.search_state_equation ~check ~deadline net reduction
+           | None->None,None)
+        | answer->answer,None)
+     | _ -> None,None in
+   let concrete_deadlock=match equation_witness with
+   | Some _ as witness->witness
+   | None when config.exam="ReachabilityDeadlock" && backend=Config.Table
         && Option.is_none deadlock_proof && Option.is_none population && Option.is_none generic_formula
-        && not config.diagnostics && config.bounds="certified" then begin
+        && not config.diagnostics && config.bounds="certified" ->
      progress "properties" (Some "concrete_deadlock_probe");
      let exception Probe_budget in
      let deadline=Unix.gettimeofday()+.5. in
      let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_budget in
-     try Explicit.find_deadlock ~workers:config.workers ~check:check_probe ~samples:1024 ~steps:192 net
-     with Probe_budget->None
-   end else None in
+     (try Explicit.find_deadlock ~workers:config.workers ~check:check_probe ~samples:1024 ~steps:192 net
+     with Probe_budget->None)
+   | None->None in
    let direct_safety=match plan with
      | Symbolic.Reduced(reduction,_,_) when List.mem config.exam ["OneSafe";"QuasiLiveness"]
          && generic_formula=None && Option.is_none population && not config.diagnostics
@@ -1308,7 +1773,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      with_history (`Assoc(selection @ [
        "implementation",`String "explicit_witness";"states",`Null;"deadlocks",`Null;"nodes",`Null;
        "verdicts",`Assoc["deadlock",`Bool true];"reachability_complete",`Bool false;
-       "proof",`Assoc["kind",`String "concrete_deadlock_witness"];
+       "proof",`Assoc["kind",`String (if Option.is_some equation_witness
+         then "state_equation_deadlock_witness" else "concrete_deadlock_witness")];
        "trace",deadlock_trace transitions markings;
        "variables",`Int(Z.to_int(Symbolic.required_variables plan));
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(proof_start-.parsed);
@@ -1391,7 +1857,10 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
       | None->Config.memory_bytes config.memory / 4 * 3 in
      Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int budget);
      let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
-     (module Native : Bdd),check,(fun run -> run ()),(fun () -> [])
+     (module struct
+       include Native
+       let with_operation_check ~check run=check();run ()
+     end : Bdd),check,(fun run -> run ()),(fun () -> [])
    end else begin
      let module Table=Robdds.Table.Make(Symbolic.V) in
      let table_details ()=Progress.table_statistics (Table.statistics ()) (Table.memory_statistics ()) in
@@ -1440,16 +1909,30 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
    let module Temporal=Ltl.Make(B) in
-   let constraints=match population with
-     | Some _->[]
-     | None->List.filter_map (Property.marking_constraint ~check net) certified_predicates in
+   let predicates=match population with
+     | Some quotient->Population.map_predicates ~check quotient certified_predicates
+     | None->certified_predicates in
+   let compile_constraint=Property.marking_constraint ~check net in
+   let constraints=List.filter_map compile_constraint predicates in
+   let probe_and a b =
+     if native then B.and_exists_bounded ~work:32_768 B.VarsSet.empty a b
+     else
+       let exception Work_limit in
+       let ticks=ref 32 in
+       let check_work ()=check();decr ticks;if !ticks=0 then raise Work_limit in
+       try Some(B.with_operation_check ~check:check_work (fun()->B.(&&&) a b))
+       with Work_limit->None in
    let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events
-     ~constraints
+     ~automatic:early_enabled ~constraints ~probe_and
      ~defer_event_relations:(early_enabled && List.mem config.exam
        ["CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability";
         "ReachabilityCardinality";"ReachabilityFireability";"UpperBounds"])
      ~backend plan net config in
    let domain_details=S.constraint_diagnostics model in
+   let domain_details=if certified_predicates=[] then domain_details else
+     domain_details @ ["learned_predicates",`Int(List.length certified_predicates);
+       "not_preserved_by_quotient",`Int(List.length certified_predicates-List.length predicates);
+       "not_translated",`Int(List.length predicates-List.length constraints)] in
    if domain_details<>[] then begin
      Progress.write "certified-domain.json" (`Assoc domain_details);
      progress ~details:domain_details "prepare" (Some "certified_marking_constraints")
@@ -1473,7 +1956,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            | None->fail Internal_error "population quotient does not preserve fireability properties") in
        let validate=Property.validator net in
        List.iter(fun (p:Property.t)->validate p.formula)formulas;
-       formulas) in
+       List.map(fun (p:Property.t)->match Hashtbl.find_opt coverability_verdicts p.id with
+         | Some (`Bool answer)->{p with formula=if answer then Property.True else Property.False}
+         | _->p)formulas) in
    let fireability_queries=lazy(
      let formulas=Lazy.force reachability_properties in
      let queries=List.filter_map(fun (p:Property.t)->
@@ -1589,7 +2074,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let relation=if config.relation="global" then begin
          checkpoint "solve" (Some "build_global_relation");
          let started=Unix.gettimeofday() in
-         let relation=Lazy.force (S.global model) in
+         let relation=Symbolic.Deferred.force (S.global model) in
          let built=Unix.gettimeofday() in
          let details=["global_build_seconds",`Float(built-.started)] in
          checkpoint ~details "solve" (Some "count_global_nodes");
@@ -1722,7 +2207,32 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            sample reached)
        | _->profile_frontier in
    let and_exists_bounded=if native then Some B.and_exists_bounded else None in
-   let backward_verdicts=match config.exam,S.reduction model with
+   let exact_transfer_domain=
+     if not early_enabled || config.exam<>"ReachabilityCardinality" then None else
+     Option.bind (Petri.connected_unit_transfers ~check net) (fun total->
+       if not(Array.for_all(fun bound->Z.geq bound total)(S.bounds model)) then None else
+       let exception Domain_budget in
+       let deadline=Unix.gettimeofday()+.min 5. (config.timeout*.0.05) in
+       let check_domain ()=check();if Unix.gettimeofday()>=deadline then raise Domain_budget in
+       let conjoin a b =
+         check_domain();
+         match probe_and a b with
+         | Some joined->joined
+         | None->raise Domain_budget in
+       (* Every distribution of the conserved tokens can be reached by
+          moving each token along a path in the strongly connected graph. *)
+       try
+         progress "solve" (Some "exact_unit_transfer_domain");
+         let domain=B.with_operation_check ~check:check_domain (fun()->
+           S.token_sum_domain ~check:check_domain ~conjoin model total) in
+         check_domain();
+         Option.map(fun domain->domain,total)domain
+       with
+       | Domain_budget->None
+       | Out_of_memory | Error(Out_of_memory,_)->
+         Gc.full_major();if native then Robdds.C68MT.collect();None) in
+   let backward_verdicts=if Option.is_some exact_transfer_domain then None else
+     match config.exam,S.reduction model with
      | ("ReachabilityCardinality"|"ReachabilityFireability"|"CTLCardinality"|"CTLFireability"),Some reduction
        when not config.diagnostics &&
          Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction) ->
@@ -1731,7 +2241,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          | Some total,None->[Array.init (Array.length net.places) Fun.id,total]
          | _->[] in
        let simplify=if config.bounds="certified" then
-         Property.simplify_reachable ~ctl:true ~additional_sums ~check net reduction
+         Property.simplify_reachable ~ctl:true ~certify_monotone:early_enabled ~additional_sums ~check net reduction
          else Fun.id in
        let bounded_forward_witness ~check target =
          let exception Probe_budget in
@@ -1800,12 +2310,18 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          try
            check_probe();
            let formula=simplify property.formula in
-           let answer=P.holds_initial_from_domain ~cache:domain_cache ~check:check_probe
-             ~on_fixedpoint:(report_fixedpoint property.id) model formula in
+           let answer=B.with_operation_check ~check:check_probe (fun()->
+             P.holds_initial_from_domain ~cache:domain_cache ?and_exists_bounded ~check:check_probe
+               ~on_fixedpoint:(report_fixedpoint property.id) model formula) in
            strategies:=`Assoc["property",`String property.id;
              "strategy",`String "bounded-demand-directed-fixedpoint"]::!strategies;
            Some(Property_result.publish (property.id,`Bool answer))
-         with Probe_expired->None in
+         with Probe_expired | Property_schedule.Slice (Property_schedule.Time | Work)->None
+            | Out_of_memory | Error(Out_of_memory,_)->
+              P.clear_domain_cache domain_cache;
+              Gc.full_major();
+              if native then Robdds.C68MT.collect();
+              None in
        let solve_property ~check (property:Property.t)=
          let formula=simplify property.formula in
          progress ~details:["simplified",`Bool(formula<>property.formula)]
@@ -1834,23 +2350,84 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
               | None->strategies:=`Assoc["property",`String property.id;
                   "strategy",`String "demand-directed-ctl-fixedpoint"]::!strategies;
                 Property_result.publish (property.id,`Bool(P.holds_initial_from_domain ~cache:domain_cache
-                  ~check
+                  ?and_exists_bounded ~check
                   ~on_fixedpoint:(report_fixedpoint property.id) model formula))) in
        let probes=List.map(fun property->property,probe property)formulas in
        let reclaim ()=Gc.full_major();if native then Robdds.C68MT.collect() in
        let defer (p:Property.t) round why =
          let reason=match why with Property_schedule.Time->"time"
+           | Work->"work"
            | Memory->P.clear_domain_cache domain_cache;"memory" in
          progress ~details:["pass",`Int round;"reason",`String reason]
            "properties" (Some ("deferred "^p.id)) in
-       let verdicts=Property_schedule.solve ~check ~deadline:(start+.config.timeout)
-         ~memory:(Config.memory_bytes config.memory) ~reclaim ~defer probes solve_property in
+       let verdicts=Property_schedule.solve ~retry_work:early_enabled ~wide_slices:true
+         ~check ~deadline:(start+.config.timeout)
+         ~memory:(Config.memory_bytes config.memory) ~reclaim ~defer probes (fun ~check property->
+           B.with_operation_check ~check (fun()->solve_property ~check property)) in
        Some (verdicts,`List(List.rev !strategies),P.domain_cache_hits domain_cache)
      | _->None in
-   let reached,early=if ltl_on_the_fly then begin
+   let preparation=ref [] in
+   let ltl_profile=if List.mem config.exam ["LTLCardinality";"LTLFireability"] &&
+       (Sys.getenv_opt "MCC_PROFILE_LTL"=Some "1" ||
+        (early_enabled && Option.is_some(Progress.destination "ltl-profile.json"))) then
+     let checkpoint=Progress.create ~filename:"ltl-profile.json" ~started:start () in
+     Some(fun details->checkpoint ~details:(("preparation",`List(List.rev !preparation))::details) "properties" (Some "ltl"))
+     else None in
+   let native_status=ref [] and next_sample=ref 0. and next_collection=ref 0. in
+   let forced_collections=ref 0 in
+   let memory_status ()=
+     let heap=Int64.mul (Int64.of_int (Gc.quick_stat()).heap_words)
+       (Int64.of_int(Sys.word_size/8)) in
+     ["rss_bytes",`Int(Property_schedule.resident_bytes ());
+      "ocaml_heap_bytes",`Intlit(Int64.to_string heap)] @
+     (if native then !native_status else table_details ()) in
+   let sample_memory ?(force=false) ()=
+     let now=Unix.gettimeofday() in
+     if native && (force || now>= !next_sample) then begin
+       next_sample:=now+.2.;
+       let before=Robdds.C68MT.stats() in
+       let heap_bytes=Int64.mul (Int64.of_int (Gc.quick_stat()).heap_words)
+         (Int64.of_int(Sys.word_size/8)) in
+       let collect=not force && now>= !next_collection &&
+         (before.memory_bytes>=Int64.div before.memory_limit 2L ||
+          heap_bytes>=Int64.of_int(Config.memory_bytes config.memory / 8)) in
+       let after=if collect then begin
+         next_collection:=now+.30.;
+         Gc.full_major();
+         Robdds.C68MT.collect();
+         incr forced_collections;
+         Robdds.C68MT.stats()
+       end else before in
+       let i64 n=`Intlit(Int64.to_string n) in
+       native_status:=["native_memory",`Assoc[
+         "bytes",i64 after.memory_bytes;"limit",i64 after.memory_limit;
+         "live_nodes",i64 after.live_nodes;"collections",i64 after.collections;
+         "forced_collections",`Int !forced_collections;
+         "ocaml_heap_bytes",i64 heap_bytes]]
+     end in
+   let check_ltl ()=check();sample_memory() in
+   let reclaim ()=Gc.full_major();if native then Robdds.C68MT.collect();sample_memory ~force:true () in
+   let snapshot_domain phase =
+     Option.iter(fun emit->
+       try
+         sample_memory ~force:true ();
+         let sample=`Assoc(("phase",`String phase)::memory_status ()) in
+         preparation:=sample::!preparation;
+         emit ["current",sample;"completed",`List []]
+       with Out_of_memory | Sys_error _ | Unix.Unix_error _->())ltl_profile in
+   let reached,early=match exact_transfer_domain with
+   | Some(domain,_)->Some domain,None
+   | None when ltl_on_the_fly->
      progress "solve" (Some "ltl_product_on_the_fly");
-     Some(S.domain model),None
-   end else match backward_verdicts with
+     snapshot_domain "before_domain";
+     let domain=match S.domain model with
+       | value->snapshot_domain "after_domain";value
+       | exception exn->
+         let backtrace=Printexc.get_raw_backtrace () in
+         snapshot_domain "domain_interrupted";
+         Printexc.raise_with_backtrace exn backtrace in
+     Some domain,None
+   | None->match backward_verdicts with
    | Some (verdicts,strategies,cache_hits)->None,Some (`Verdicts(verdicts,Some(`Assoc[
        "kind",`String "property-directed-backward-fixpoints";
        "properties",`Int(List.length verdicts);"strategies",strategies;
@@ -1932,41 +2509,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
      let ltl_progress step=progress "properties" (Some step) in
-     let profile=if Sys.getenv_opt "MCC_PROFILE_LTL"=Some "1" then
-       let checkpoint=Progress.create ~filename:"ltl-profile.json" ~started:start () in
-       Some(fun details->checkpoint ~details "properties" (Some "ltl"))
-       else None in
-     let memory_status=ref [] and next_sample=ref 0. and next_collection=ref 0. in
-     let forced_collections=ref 0 in
-     let sample_memory ()=
-       let now=Unix.gettimeofday() in
-       if native && now>= !next_sample then begin
-         next_sample:=now+.2.;
-         let before=Robdds.C68MT.stats() in
-         let heap_bytes=Int64.mul (Int64.of_int (Gc.quick_stat()).heap_words)
-           (Int64.of_int(Sys.word_size/8)) in
-         let collect=now>= !next_collection &&
-           (before.memory_bytes>=Int64.div before.memory_limit 2L ||
-            heap_bytes>=Int64.of_int(Config.memory_bytes config.memory / 8)) in
-         let after=if collect then begin
-           next_collection:=now+.30.;
-           Gc.full_major();
-           Robdds.C68MT.collect();
-           incr forced_collections;
-           Robdds.C68MT.stats()
-         end else before in
-         let i64 n=`Intlit(Int64.to_string n) in
-         memory_status:=["native_memory",`Assoc[
-           "bytes",i64 after.memory_bytes;"limit",i64 after.memory_limit;
-           "live_nodes",i64 after.live_nodes;"collections",i64 after.collections;
-           "forced_collections",`Int !forced_collections;
-           "ocaml_heap_bytes",i64 heap_bytes]]
-       end in
-     let check_ltl ()=check();sample_memory() in
-     let reclaim ()=Gc.full_major();if native then Robdds.C68MT.collect() in
-     let verdicts,diagnostics=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile ?population
-       ~deadline:(start+.config.timeout) ~reclaim
-       ~memory_status:(fun ()-> !memory_status)
+     let verdicts,diagnostics=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile:ltl_profile ?population
+       ~automatic:early_enabled
+       ~deadline:(start+.config.timeout) ~reclaim ~with_operation_check:B.with_operation_check
+       ?and_exists_bounded
+       ~memory_status:(fun ()->sample_memory ~force:true ();memory_status ())
        ~on_the_fly:ltl_on_the_fly ~skip:(List.map fst !early_ltl) model reached path in
      ltl_diagnostics:=diagnostics;List.rev_append !early_ltl verdicts
    | "UpperBounds" ->
@@ -1980,7 +2527,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      |> List.map(fun (id,bound)->id,`String(Z.to_string bound))
    | "CTLCardinality" | "CTLFireability" | "ReachabilityCardinality" | "ReachabilityFireability" ->
      List.map(fun (p:Property.t)->
-       Property_result.publish (p.id,`Bool(P.holds_initial ~check model reached p.formula))) (Lazy.force reachability_properties)
+       let answer=match exact_transfer_domain,Property.cardinality_witness p.formula with
+         | Some _,Some(target,when_reachable)->
+           if B.equals B.f (P.evaluate ~check model reached target) then not when_reachable
+           else when_reachable
+         | _->P.holds_initial ~check model reached p.formula in
+       Property_result.publish (p.id,`Bool answer)) (Lazy.force reachability_properties)
      | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
    let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
    List.iter Progress.verdict verdicts;
@@ -2061,7 +2613,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          "cpu_id",`Int w.cpu_id;"cpu_ns",i64 w.cpu_ns;"executed_tasks",i64 w.executed_tasks])stats.worker_stats))],
      i64 stats.peak_bytes in
    check();let finished=Unix.gettimeofday() in
-   let proof=match early with Some (`Verdicts(_,Some proof))->["proof",proof] | _->[] in
+   let proof=match early,exact_transfer_domain with
+     | Some (`Verdicts(_,Some proof)),_->["proof",proof]
+     | _,Some(_,total)->["proof",`Assoc["kind",`String "exact_unit_transfer_domain";
+         "conserved_tokens",`String(Z.to_string total);"places",`Int(Array.length net.places)]]
+     | _->[] in
    let state_space_fields=match space_metrics with
      | None->[]
      | Some(transitions,max_per_marking,max_in_place)->[
@@ -2094,6 +2650,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
        ~certified_bounds
        ?pending_properties:(Option.map List.length prefiltered_ids)
+       ?pending_ids:prefiltered_ids
        ?properties ?generic_formula ?colored_model_path:paired_model
        ~allow_population net config in
      let selected_variables=match selected with
@@ -2227,7 +2784,31 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          attempt ~allow_population:false floors
        | Bound.Overflow witness->
          let floors=Option.value ~default:(initial_floors net config) floors in
-         (match coverability_action floors with
+         let pumping=if early_enabled && not !growing_cycle_certified &&
+           List.mem config.exam ["CTLCardinality";"CTLFireability"] then
+           let places=List.filter_map(fun (v:Bound.violation)->
+             if v.certified then None else Some v.place)witness.violations in
+           if places=[] then None else
+           Explicit.growing_cycle ~check ~deadline:(Unix.gettimeofday()+.min 2. (config.timeout*.0.02))
+             net ~event:witness.transition ~places
+         else None in
+         let coverage=match pumping with
+          | Some(prefix,cycle)->
+            growing_cycle_certified:=true;
+            let events ids=`List(List.map(fun id->`String id)ids) in
+            let proof=`Assoc["kind",`String "verified_growing_cycle";
+              "prefix",events prefix;"cycle",events cycle] in
+            bound_history:=proof::!bound_history;persist_history();
+            report ~details:["proof",proof] "properties" (Some "unbounded_ctl_coverability");
+            let exception Coverability_budget in
+            let until=Unix.gettimeofday()+.min 12. (config.timeout*.0.05) in
+            let check_cover ()=check();if Unix.gettimeofday()>=until then raise Coverability_budget in
+            (try answer_coverable_reachability (Coverability.analyze ~check:check_cover net)
+             with Coverability_budget->None)
+          | None->None in
+         (match coverage with
+          | Some result->result
+          | None->match coverability_action floors with
           | Some(`Result result)->result
           | Some(`Retry next)->
             Gc.full_major();Gc.full_major();
@@ -2277,7 +2858,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      Some(fun f->Option.map(fun (goal,answer,_)->goal,answer)(Early_proofs.target f))
    | _->None in
  match properties,witness with
- | Some input_path,Some witness when generic_formula=None && config.bounds="certified"
+ | Some input_path,Some witness when not ltl_worker && generic_formula=None && config.bounds="certified"
      && not config.diagnostics && (config.auto_strat || config.strategy<>"explicit")->
    let input=Property.load input_path in
    let validate=Property.validator net in
@@ -2290,7 +2871,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let is_ctl=List.mem config.exam ["CTLCardinality";"CTLFireability"] in
    if is_ctl then begin
      progress "properties" (Some "ctl_logic");
-     let simplify=Property.simplify_ctl ~check Fun.id in
+     let simplify=Property.simplify_ctl ~canonical_fireability:early_enabled ~check Fun.id in
      List.iter(fun (p:Property.t)->match simplify p.formula with
        | Property.True->publish p.id true `Ctl_logic
        | Property.False->publish p.id false `Ctl_logic
@@ -2301,6 +2882,9 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        ~on_result:(fun id answer firing->publish id answer (`Firing firing)) net witness input;
    let pending ()=List.filter(fun (p:Property.t)->not(Hashtbl.mem answers p.id))input in
    let facts=Reachability_feedback.create net in
+   List.iter(fun predicate->Reachability_feedback.forbid facts (Property.Neg predicate))seed_predicates;
+   List.iter(fun (id,bound)->Reachability_feedback.forbid facts
+     (Property.Le(Property.Constant(Z.succ bound),Property.Tokens[id])))seed_bounds;
    let exclude_by_state_equation ~check ~deadline model requests =
      let encode=Property.state_equation_goals ~check model in
      let goals=List.filter_map(fun ((p:Property.t),formula)->
@@ -2333,8 +2917,22 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        try
          let reduction=Reduction.analyze ~check:check_probe
            ~certified_bounds:(Reachability_feedback.certified_bounds facts) net config in
-         let simplify=Property.simplify_reachable ~ctl:is_ctl ~check:check_probe
+         let simplify=Property.simplify_reachable ~ctl:is_ctl ~certify_monotone:early_enabled ~check:check_probe
            ~additional_sums:(Reachability_feedback.sum_bounds facts) net reduction in
+         if early_enabled then begin
+           let encode=Property.state_equation_goals ~check:check_probe net in
+           let goals=List.filter_map(fun (p:Property.t)->
+             Option.bind (witness p.formula)(fun (target,answer)->
+               Option.bind (Ltl_structure.affected_places ~check:check_probe net [target])(fun support->
+                 if List.length support>256 then None else
+                 Option.map(fun smt->(p.id,target,not answer),support,smt)(encode target))))(pending ()) in
+           State_equation.exclude_with_invariants ~check:check_probe
+             ~timeout:(min 3. (max 0. ((deadline-.Unix.gettimeofday())*.0.20)))
+             ~bounds:(Reduction.bounds reduction) ~certified:(Reduction.certified reduction)
+             ~sums:(Reachability_feedback.sum_bounds facts @ Reduction.reachable_sums reduction) goals
+           |> List.iter(fun (id,target,answer)->
+             Reachability_feedback.forbid facts target;publish id answer `Certified_bounds)
+         end;
          let transition=Property.transition_lookup net in
          let proved (p:Property.t) target witness_answer answer ~absent =
            if answer<>witness_answer && absent then Reachability_feedback.forbid facts target;
@@ -2433,9 +3031,13 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let requests (_,rewrite,_) =
      List.map(fun (p:Property.t)->
        {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})(pending ()) in
-   let symmetry ((net,_,_) as problem) =
+   let symmetry ((net,rewrite,_) as problem) =
      let queries=requests problem in
-     let baseline=net,queries in
+     let predicates=Reachability_feedback.invariants facts rewrite in
+     let source_places=Property.place_lookup net in
+     let bounds=Reachability_feedback.certified_bounds facts
+       |>List.filter(fun (id,_)->try ignore(source_places id);true with Error(Invalid_input,_)->false) in
+     let baseline=net,queries,predicates,bounds in
      if not early_enabled || net_override<>None ||
         not(List.mem config.exam ["ReachabilityFireability";"CTLFireability"]) then baseline
      else
@@ -2446,13 +3048,15 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          with_request_properties queries (fun properties->
            match Auto_strategy.select ~check:check_local ~properties net config with
            | Auto_strategy.Symmetric_plan(_,_,_,_,_,Some quotient)->
-             (match Population.map_properties quotient queries with
-              | Some mapped->quotient.net,mapped
+             (match Population.map_properties ~check:check_local quotient queries with
+              | Some mapped->quotient.net,mapped,
+                Population.map_predicates ~check:check_local quotient predicates,
+                Population.map_bounds ~check:check_local quotient bounds
               | None->baseline)
            | _->baseline)
        with Limit | Error((Unsupported | Variable_limit),_)->baseline
           | Out_of_memory->Gc.full_major();baseline in
-   let split _ (net,queries) =
+   let split _ (net,queries,predicates,bounds) =
    if early_enabled && net_override=None && pending ()<>[] then begin
      Early_proofs.within ~check ~start config (fun check deadline->
        let analysis=Property_cone.create ~check net in
@@ -2481,6 +3085,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          let timeout=min 5. (max 0. (deadline-.Unix.gettimeofday())/.float_of_int (List.length work-index)) in
          if timeout>0.05 then begin
            let scope=Property_cone.project analysis key in
+           let validate=Property.validator scope and place=Property.place_lookup scope in
+           let seed_predicates=List.filter(fun predicate->
+             check();try validate predicate;true with Error(Invalid_input,_)->false)predicates in
+           let seed_bounds=List.filter(fun (id,_)->
+             check();try ignore(place id);true with Error(Invalid_input,_)->false)bounds in
            let requests=List.rev(Hashtbl.find scopes key) in
            let child={config with timeout;requests_ast=false} in
            progress ~details:["places",`Int(List.length places);"transitions",`Int(List.length events)]
@@ -2494,7 +3103,8 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            let result=try
              with_request_properties (List.map(fun (p,_,_)->p)requests)(fun properties->
                Progress.with_verdict_observer remember (fun()->
-                 Some(run_pt_with_fallback ~properties ~net_override:scope path child)))
+                 Some(run_pt_with_fallback ~properties ~net_override:scope
+                   ~seed_predicates ~seed_bounds path child)))
            with Error((Timeout|Unsupported|Out_of_memory|Variable_limit|Bound_exceeded),_)
               | Adaptive_error((Timeout|Unsupported|Out_of_memory|Variable_limit|Bound_exceeded),_,_)->None
               | Out_of_memory->Gc.full_major();None in
@@ -2525,8 +3135,46 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      end in
    let prove ~pass (model,rewrite,_) =
      if pass=1 then begin
+       if early_enabled && is_ctl && pending ()<>[] then begin
+         let now=Unix.gettimeofday() in
+         let deadline=now+.min 8. (max 0. (start+.config.timeout-.now)*.0.04) in
+         let evidence=ref [] in
+         progress "properties" (Some "concrete_ctl_lassos");
+         Early_proofs.ctl_lassos ~check ~deadline net (pending ()) (fun id answer proofs->
+           if not(Hashtbl.mem answers id) then begin
+             let lassos=List.map(fun (firings,loop)->`Assoc["loop",`Int loop;
+               "firings",`List(List.map(fun id->`String id)firings)])proofs in
+             evidence:=`Assoc["id",`String id;"verdict",`Bool answer;"lassos",`List lassos]::!evidence;
+             Progress.write "ctl-lassos.json" (`List(List.rev !evidence));
+             publish id answer `Certified_bounds
+           end);
+         if pending ()<>[] then
+           let until=Unix.gettimeofday()+.min 6. (max 0. (start+.config.timeout-.Unix.gettimeofday())*.0.04) in
+           (try Pt_observation_symmetry.prove_ctl ~check ~deadline:until net (pending ()) (fun id answer states->
+             progress ~details:["orbits",`Int states] "properties" (Some "pt_ctl_symmetry");
+             Option.iter (fun (p:Property.t)->match Early_proofs.target p.formula with
+               | Some(goal,target_answer,false) when answer<>target_answer->Reachability_feedback.forbid facts goal
+               | _->())(List.find_opt(fun (p:Property.t)->p.id=id)input);
+             publish id answer `Certified_bounds)
+            with Early_proofs.Budget->())
+       end;
        Early_proofs.within ~check ~start config (fun check deadline->probe ~check ~deadline);
-       focused ()
+       focused ();
+       if early_enabled && is_ctl && pending ()<>[] then begin
+         let now=Unix.gettimeofday() in
+         let remaining=max 0. (start+.config.timeout-.now) in
+         let deadline=now+.min 5. (remaining*.0.04) in
+         let check_prefix ()=check();if Unix.gettimeofday()>=deadline then raise Early_proofs.Budget in
+         try
+           progress "properties" (Some "concrete_ctl_prefix");
+           let decide=Early_proofs.ctl_prefix ~check:check_prefix ~deadline:(now+.(deadline-.now)*.0.4) net in
+           List.iter(fun (p:Property.t)->Option.iter(fun answer->
+             (match Early_proofs.target p.formula with
+              | Some(goal,target_answer,false) when answer<>target_answer->Reachability_feedback.forbid facts goal
+              | _->());
+             publish p.id answer `Certified_bounds)(decide p.formula))(pending ())
+         with Early_proofs.Budget->()
+       end
      end else begin
        let simplify (p:Property.t)=rewrite (Reachability_feedback.simplify facts p.formula) in
        List.iter(fun (p:Property.t)->
@@ -2544,12 +3192,23 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      ~check ~available:(fun()->Unix.gettimeofday()<deadline) ~pending ~prove ~reduce
      ~symmetry ~split (net,Fun.id,[]) in
    let sum_cap=Reachability_feedback.total_bound facts in
-   if Hashtbl.length answers=0 && reduced_net==net then
-     solve ?sum_cap net (Reachability_feedback.certified_bounds facts) properties None else
-   let remaining=pending () in
    let certified_predicates=Reachability_feedback.invariants facts rewrite in
    let remaining=List.map(fun (p:Property.t)->
-     {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})remaining in
+     {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})(pending ()) in
+   let ctl_plan=match ltl_executable with
+     | Some _ when early_enabled && config.exam="CTLFireability" && remaining<>[]->
+       let exception Limit in
+       let until=Unix.gettimeofday()+.min 3. (config.timeout*.0.02) in
+       let check_local ()=check();if Unix.gettimeofday()>=until then raise Limit in
+       (try Population.ctl_plan ~check:check_local reduced_net remaining with Limit->[])
+     | _->[] in
+   let isolated=
+     if ctl_plan<>[] || (is_ctl && early_enabled && List.length remaining>1 &&
+        Option.is_none(Petri.connected_unit_transfers ~check reduced_net) &&
+        not(Property_cone.share_context ~check reduced_net remaining))
+     then ltl_executable else None in
+   if Option.is_none isolated && Hashtbl.length answers=0 && reduced_net==net then
+     solve ?sum_cap ~certified_predicates net (Reachability_feedback.certified_bounds facts) properties None else
    let witnesses=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
      | Some(answer,`Firing firing)->
@@ -2581,7 +3240,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->
        let ids=List.map(fun (p:Property.t)->p.id)remaining in
        let bounds=Reachability_feedback.certified_bounds facts in
-       let result=with_request_properties remaining(fun path->solve ?sum_cap ~certified_predicates reduced_net bounds (Some path) (Some ids)) in
+       let result=match isolated with
+         | Some executable->
+           isolated_ltl ~executable ~check ~start ~guard_seeds:[]
+             ~progress:(fun ~details phase step->progress ~details phase step)
+             ~certified_predicates ~certified_bounds:bounds ?variable_fallback ~ctl_plan config reduced_net remaining []
+         | None->
+           with_request_properties remaining(fun path->
+             solve ?sum_cap ~certified_predicates reduced_net bounds (Some path) (Some ids)) in
        let open Yojson.Safe.Util in
        List.remove_assoc "verdicts" (to_assoc result), member "verdicts" result |> to_assoc in
    let verdicts=List.filter_map(fun (p:Property.t)->
@@ -2611,9 +3277,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let logic_details=if ctl_logic=[] then [] else ["ctl_logic_verdicts",`Assoc ctl_logic] in
    `Assoc(["verdicts",`Assoc verdicts;"initial_witnesses",`List witnesses]
      @ certified @ coverability @ equation_details @ logic_details @ reduction_details @ fields)
- | _ when early_enabled && List.mem config.exam ["LTLCardinality";"LTLFireability"] ->
+ | _ when early_enabled && not ltl_worker && List.mem config.exam ["LTLCardinality";"LTLFireability"] ->
    let path=match properties with Some path->path | None->fail Invalid_input "--properties is required" in
-   let expected=ref None and evidence=ref [] in
+   let input=Property.load_ltl path in
+   let expected=List.length input and evidence=ref [] in
+   let witness_events=Hashtbl.create 16 in
+   let remember path=List.iter(fun id->Hashtbl.replace witness_events id ())path in
    let publish id answer details =
      let verdict=id,`Bool answer in
      Progress.verdict verdict;
@@ -2626,32 +3295,49 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let witness_deadline=now+.(deadline-.now)*.0.8 in
      let check_witness ()=check();if Unix.gettimeofday()>=witness_deadline then raise Early_proofs.Budget in
      (try Early_proofs.ltl ~check:check_witness ~deadline:witness_deadline ~structure net config path
-        ~on_input:(fun count->expected:=Some count)
+        ~on_input:ignore
+        ~publish_prefix:(fun id path->remember path;publish id false ["kind",`String "concrete_prefix";
+          "transitions",`List(List.map(fun id->`String id)path)])
+        ~publish_absorbing:(fun id path->remember path;publish id false ["kind",`String "absorbing_observations";
+          "transitions",`List(List.map(fun id->`String id)path)])
         (fun id answer witness->
           let details=match witness with
             | None->["kind",`String "certified_ltl_predicate"]
-            | Some(path,loop)->["kind",`String "concrete_lasso";
+            | Some(path,loop)->remember path;["kind",`String "concrete_lasso";
                 "transitions",`List(List.map(fun id->`String id)path);"loop",`Int loop] in
           publish id answer details)
       with Early_proofs.Budget | Early_proofs.Finished | Planner_budget.Exhausted->());
-     if !expected<>Some(List.length !early_ltl) then
+     if expected<>List.length !early_ltl then
        Ltl.prove_projections ~check ~deadline ~structure ~progress:(fun phase step->progress phase step)
          ~skip:(List.map fst !early_ltl) net config path
          (fun id states->publish id true ["kind",`String "ltl_projection";"states",`Int states]))
     with Error(Unsupported,_)->());
+   if expected<>List.length !early_ltl then
+     Early_proofs.within ~check ~start config (fun check deadline->
+       try Ltl.prove_symmetry ~check ~deadline ~progress:(fun phase step->progress phase step)
+         ~skip:(List.map fst !early_ltl) net config path
+         (fun id answer states->publish id answer ["kind",`String "ltl_symmetry_quotient";"states",`Int states])
+       with Error(Unsupported,_)->());
    if !evidence<>[] then Progress.write "early-ltl-witnesses.json" (`List(List.rev !evidence));
-   if !expected=Some(List.length !early_ltl) then
+   if expected=List.length !early_ltl then
      `Assoc["implementation",`String "early_ltl_proofs";
        "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;"variables",`Int 0;
        "reachability_complete",`Bool false;"verdicts",`Assoc(List.rev !early_ltl)]
-   else
-     let certified_predicates=
-       if not(List.exists(fun (_,v)->v=`Bool true)!early_ltl) then [] else
-       List.filter_map(fun (p:Property.t)->
+   else (match ltl_executable with
+     | Some executable->
+       let guard_seeds=Array.fold_left(fun acc (tr:Petri.transition)->
+         if Hashtbl.mem witness_events tr.id then
+           List.fold_left(fun acc (p,_)->p::acc)acc tr.delta else acc)[] net.transitions
+         |>List.sort_uniq Int.compare in
+       isolated_ltl ~executable ~check ~start ~guard_seeds
+         ~progress:(fun ~details phase step->progress ~details phase step) config net input !early_ltl
+     | None->
+       let certified_predicates=List.filter_map(fun (p:Property.t)->
          match p.formula,List.assoc_opt p.id !early_ltl with
-         | Property.AG condition,Some(`Bool true)->Some condition
-         | _->None)(Property.load_ltl path) in
-     solve ~certified_predicates net [] properties None
+         | Property.AG condition,Some(`Bool true) when Property.marking_predicate condition->Some condition
+         | _->None)input in
+       solve ~certified_predicates net [] properties None)
+ | _ when ltl_worker->solve ~certified_predicates:ltl_invariants net ltl_bounds properties None
  | _ when early_enabled && List.mem config.exam ["Liveness";"QuasiLiveness"] ->
    let result=ref None in
    progress "properties" (Some "concrete_liveness_witnesses");
@@ -2716,6 +3402,28 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
         | Some _->fail Internal_error ("conflicting exact measures for "^key))metrics fields)
     | result->result)
  | _->solve net [] properties None
+
+let run_ltl_job job =
+ let open Yojson.Safe.Util in
+ let job=Yojson.Safe.from_file job in
+ let id=member "id" job |> to_string and generation=member "generation" job |> to_int in
+ let option_value = function
+   | `String v->v | `Int v->string_of_int v | `Bool v->string_of_bool v
+   | `Float v->Printf.sprintf "%.17g" v
+   | _->fail Invalid_input "invalid isolated LTL option" in
+ let config=List.fold_left(fun config (key,value)->Config.apply config key (option_value value))
+   Config.defaults (member "config" job |> to_assoc) in
+ if not(List.mem config.exam ["LTLCardinality";"LTLFireability";"CTLCardinality";"CTLFireability"]) then
+   fail Invalid_input "isolated worker requires a temporal examination";
+ let model=member "model" job |> to_string and properties=member "properties" job |> to_string in
+ let ltl_invariants=Property.load_ltl (member "invariants" job |> to_string)
+   |> List.map(fun (p:Property.t)->p.formula) in
+ let ltl_bounds=member "bounds" job |> to_assoc
+   |> List.map(fun (id,n)->id,Z.of_string(to_string n)) in
+ Progress.start_answers [];
+ let result=run_pt_with_fallback ~ltl_worker:true ~ltl_invariants ~ltl_bounds ~properties model config in
+ Progress.complete_answers result;
+ `Assoc["id",`String id;"generation",`Int generation;"status",`String "SOLVED";"result",result]
 
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =
  run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config
@@ -2807,6 +3515,26 @@ let colored_upper_bounds ?native_unfolder ~start ~check ~properties path (config
    match Colored_input.upper_bounds ~on_answer:record ~start ~check ~properties path config with
    | Some result->result
    | None->
+     let orbit_bounds =
+       try
+         let model=Colored_input.load ~check path in
+         let queries=Property.bounds properties in
+         let open_queries=List.filter(fun (id,_)->not(List.mem_assoc id !known))queries in
+         if open_queries=[] then None else
+         let now=Unix.gettimeofday() in
+         let deadline=now+.min 40. (max 0. (start+.config.timeout-.now)*.0.08) in
+         let report ~details step=
+           Progress.write "colored-orbits.json" (`Assoc(("step",`String step)::details));
+           progress ~details "properties" (Some("colored_orbits_"^step)) in
+         Option.map(fun maxima->
+           List.iter(fun (id,value)->record id value)maxima;
+           let verdicts=List.map(fun (id,_)->id,`String(Z.to_string(List.assoc id !known)))queries in
+           Colored_input.property_result ~start "colored_permutation_quotient" verdicts)
+           (Colored_orbits.upper_bounds ~check ~deadline ~progress:report model open_queries)
+       with Colored_pnml.Model.Unsupported _ | Error(Unsupported,_)->None in
+     match orbit_bounds with
+     | Some result->result
+     | None->
      try parametric () with
      | (Colored_parametric_symbolic.Unsupported _ | Colored_pnml.Model.Unsupported _
         | Colored_parametric_symbolic.Budget | Out_of_memory) as failure ->
@@ -2889,7 +3617,17 @@ let run ?native_unfolder ?properties path config =
          with Colored_parametric_symbolic.Budget->None
            | Out_of_memory->Gc.full_major();None in
        (match quotient with Some _ as result->result
-        | None->colored_symbolic_liveness ~start ~parsed ~check ~progress config model)
+        | None->
+          match colored_symbolic_liveness ~start ~parsed ~check ~progress config model with
+          | Some _ as result->result
+          | None->
+            let exact=Colored_optimization.exact_graph ~check ~count:false
+              ~deadline:(Unix.gettimeofday()+.min 12. (config.timeout*.0.05)) model in
+            Option.map(fun answer->
+              let verdict="Liveness",`Bool answer in
+              Progress.verdict verdict;
+              Colored_input.property_result ~start "colored_closed_liveness_graph" [verdict])
+              (Option.bind exact (fun graph->graph.Colored_optimization.liveness)))
      | Some proof->
        let verdict="Liveness",`Bool true in
        Progress.verdict verdict;
@@ -2906,8 +3644,29 @@ let run ?native_unfolder ?properties path config =
  match colored_liveness with
  | Some result->result
  | None->
+ let checked_colored_ctl=
+   let exception Expired in
+   let deadline=Unix.gettimeofday()+.min 180. (config.Config.timeout*.0.1) in
+   let check ()=
+     let now=Unix.gettimeofday() in
+     if now>=start+.config.timeout then fail Timeout "solver wall time exceeded";
+     if now>=deadline then raise Expired in
+   let progress=Progress.create ~started:start () in
+   let report status fields=
+     let fields=("status",`String status)::fields in
+     Progress.write "paired-colored-ctl-certificate.json" (`Assoc fields);
+     progress ~details:fields "prepare" (Some "verify_paired_colored_unfolding") in
+   try prepare_checked_colored_ctl ~check ~report path properties config
+   with Expired->report "budget" [];None in
+ match checked_colored_ctl with
+ | Some(plan,queries)->
+   Gc.full_major();
+   let check ()=if Unix.gettimeofday()>=start+.config.timeout then fail Timeout "solver wall time exceeded" in
+   Colored_solve.run_unfolded_ctl ~start ~check config plan queries
+ | None->
  let paired_colored =
-   if config.Config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then
+   if config.Config.auto_strat && not(List.mem config.exam ["StateSpace";"CTLFireability"])
+      && Colored_solve.eligible config then
      match paired_colored_model path,properties with
      | Some model,Some properties->
        Option.bind (replace_pt_variant properties) (fun colored_properties->
@@ -2943,9 +3702,9 @@ let run ?native_unfolder ?properties path config =
      match equivalence,result with
      | Some proof,`Assoc fields->`Assoc(("conversion",proof)::fields)
      | _->result in
-   run_pt_with_fallback ?properties ~start ~variable_fallback:colored_fallback path config
+   run_pt_with_fallback ?properties ~start ?ltl_executable:native_unfolder ~variable_fallback:colored_fallback path config
  | None->
- try run_pt ?properties ~start path config with
+ try run_pt_with_fallback ?properties ~start ?ltl_executable:native_unfolder path config with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
    let parsed=Unix.gettimeofday() in
    let check ()=if Unix.gettimeofday()-.start>config.Config.timeout then fail Timeout "solver wall time exceeded" in
@@ -2986,6 +3745,13 @@ let run ?native_unfolder ?properties path config =
              | "ReachabilityFireability"->
                progress "properties" (Some "colored_fireability_witnesses");
                ignore(Colored_input.fireability ~on_answer ~on_witness ~start ~check ~queries model config)
+             | "CTLCardinality" | "CTLFireability"->
+               let now=Unix.gettimeofday() in
+               let until=min deadline (now+.min 18. (max 0. (start+.config.timeout-.now)*.0.06)) in
+               progress "properties" (Some "colored_ctl_quotient");
+               Colored_ctl_symmetry.prove ~check ~deadline:until model queries (fun id answer states->
+                 progress ~details:["orbits",`Int states;"verdict",`Bool answer] "properties" (Some id);
+                 on_answer id (`Bool answer))
              | _->() in
            let result=Colored_optimization.run ~check
              ~available:(fun()->Unix.gettimeofday()<deadline) ~deadline
@@ -2993,6 +3759,28 @@ let run ?native_unfolder ?properties path config =
            queries,result)model)
      else None in
    let solve ?(dead_events=[]) ?(empty_places=[]) properties =
+     let dead_events=
+       if optimized=None && config.auto_strat && config.reduction="structural"
+          && List.mem config.exam ["StateSpace";"ReachabilityDeadlock";"StableMarking";"LTLCardinality";"OneSafe"] then
+         let additional=try
+           let model=Colored_input.load ~check path in
+           Colored_optimization.aggregate_dead_events ~check
+             ~deadline:(Unix.gettimeofday()+.min 2. (config.timeout*.0.02)) model
+         with Colored_pnml.Model.Unsupported _ | Status.Error(Unsupported,_)->[] in
+         if additional<>[] then progress ~details:["disabled_transitions",`Int(List.length additional)]
+           "prepare" (Some "colored_aggregate_guards");
+         List.sort_uniq String.compare (dead_events@additional)
+       else dead_events in
+     if config.auto_strat && config.exam="StateSpace" && config.bounds="certified" && not config.diagnostics then begin
+       progress "properties" (Some "colored_state_space_maxima");
+       (try
+          let model=Colored_input.load ~check path in
+          let now=Unix.gettimeofday() in
+          Colored_input.state_space_maxima ~check
+            ~deadline:(now+.min 8. (max 0. (start+.config.timeout-.now)*.0.04))
+            ~publish:(fun key value->Progress.exact_metric key (`String(Z.to_string value))) config model
+        with Colored_pnml.Model.Unsupported _ | Status.Error(Unsupported,_)->())
+     end;
      let slots=if config.auto_strat && config.exam<>"StateSpace" && Colored_solve.eligible config then begin
        progress "prepare" (Some "colored_slot_projection");
        Colored_slots.compile ~check path
@@ -3005,9 +3793,28 @@ let run ?native_unfolder ?properties path config =
        match Colored_input.direct ~check path config with
        | Some plan->Colored_input.run_direct ~start ~check config plan
        | None->
-         Import.with_pt ?native_unfolder ~dead_events ~empty_places path properties config
+         let exact=if config.auto_strat && config.exam="StateSpace" && config.bounds="certified"
+           && not config.diagnostics && config.strategy<>"explicit" && config.multispace<>"force" then
+           try
+             let model=Colored_input.load ~check path in
+             Colored_optimization.exact_graph ~check ~count:true
+               ~deadline:(Unix.gettimeofday()+.min 12. (config.timeout*.0.05)) model
+           with Colored_pnml.Model.Unsupported _ | Status.Error(Unsupported,_)->None
+           else None in
+         match exact with
+         | Some graph->
+           let text value=`String(Z.to_string value) in
+           let metrics=["states",text graph.states;"transitions",text graph.transitions;"deadlocks",text graph.deadlocks;
+             "max_token_in_place",text graph.maximum;"max_token_per_marking",text graph.maximum_sum] in
+           List.iter(fun (key,value)->Progress.exact_metric key value)metrics;
+           `Assoc(["implementation",`String "colored_weighted_orbit_graph";
+             "reachability_complete",`Bool true;"verdicts",`Assoc[];
+             "proof",`Assoc["kind",`String "complete_weighted_graph";"orbits",`Int graph.orbits]]
+             @ metrics)
+         | None->Import.with_pt ?native_unfolder ~dead_events ~empty_places path properties config
            (fun path properties generic_formula->
-             run_pt ?properties ?generic_formula ~parse_step:"converted_pnml" ~start path config) in
+             run_pt_with_fallback ?properties ?generic_formula ?ltl_executable:native_unfolder
+               ~parse_step:"converted_pnml" ~start path config) in
    match optimized with
    | None->solve properties
    | Some(queries,(preparation:Colored_optimization.result))->

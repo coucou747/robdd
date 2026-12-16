@@ -206,6 +206,56 @@ let linear ~check lookup left right =
    Some(!offset,Hashtbl.to_seq terms |> List.of_seq |> List.sort compare)
  with Nonlinear->None
 
+let counter_pair (offset,terms) =
+ if not(Z.equal offset Z.zero) then None else
+ match terms with
+ | [a,x;b,y] when Z.equal x Z.one && Z.equal y Z.minus_one->Some(a,b)
+ | [a,x;b,y] when Z.equal x Z.minus_one && Z.equal y Z.one->Some(b,a)
+ | _->None
+
+let ordering_comparisons ~check net roots reduction =
+ let place=place_lookup net in
+ let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
+ let constants=Reduction.constants reduction and laws=Reduction.marking_sums reduction in
+ let comparisons=Hashtbl.create 32 in
+ let record a b =
+   if Hashtbl.length comparisons<64 then begin
+     match linear ~check place a b with
+     | None->()
+     | Some(offset,terms)->
+       let offset,terms=List.fold_left(fun (offset,terms) (i,w)->
+         match constants.(i) with
+         | Some n->Z.add offset (Z.mul n w),terms
+         | None->offset,(i,w)::terms)(offset,[])terms in
+       let expression=offset,List.rev terms in
+       let direct=Option.is_some(counter_pair expression) in
+       let offset,terms=if direct then expression else Marking_facts.rewrite_linear ~bounds laws expression in
+       let places=List.map fst terms in
+       if List.length places>=2 && List.length places<=64 then begin
+         let fixed=List.for_all(fun i->certified.(i))places &&
+           let low,high=List.fold_left(fun (low,high) (i,w)->
+             let extent=Z.mul w bounds.(i) in
+             if Z.sign w<0 then Z.add low extent,high else low,Z.add high extent
+           )(offset,offset)terms in
+           Z.sign high<=0 || Z.sign low>0 in
+         if not fixed then begin
+           let weight=if direct then 4 else 1 in
+           let previous=Option.value ~default:0 (Hashtbl.find_opt comparisons places) in
+           Hashtbl.replace comparisons places (min 8 (previous+weight))
+         end
+       end
+   end in
+ let rec visit formula =
+   check();
+   match formula with
+   | Le(a,b)->record a b
+   | Neg x | AX x | EX x | AF x | EF x | AG x | EG x->visit x
+   | And xs | Or xs->List.iter visit xs
+   | AU(a,b) | EU(a,b)->visit a;visit b
+   | True | False | Deadlock | Fireable _->() in
+ List.iter visit roots;
+ Hashtbl.to_seq comparisons |>List.of_seq |>List.sort compare
+
 (* Translate integral marking predicates into the real relaxation of the
    state equation. Negate complete atoms only; unsupported goals are skipped. *)
 let state_equation_goals ~check net =
@@ -245,7 +295,7 @@ let state_equation_goals ~check net =
    entire constraint, including when it sits below a negation. *)
 let marking_constraint ~check net formula =
  let place=place_lookup net and transition=transition_lookup net in
- let nodes=ref 48 in
+ let nodes=ref 4096 in
  let exception Unsupported_constraint in
  let rec compile = function
    | _ when !nodes<=0->raise Unsupported_constraint
@@ -284,11 +334,15 @@ let contradictory_conjunction ~check formulas =
      match formula with
      | False->true
      | And xs->List.exists conflict xs
+     | Neg(Or xs)->List.exists(fun x->conflict(Neg x))xs
+     | Neg(Neg x)->conflict x
      | AG x | EG x->conflict x
      | _->false in
  List.exists conflict formulas
 
-let simplify_ctl ?(impossible_ag=fun _->false) ?(known=fun _->None) ~check atom =
+let simplify_ctl ?(impossible_ag=fun _->false) ?(known=fun _->None)
+    ?(eventually_everywhere=fun _->false)
+    ?(canonical_fireability=false) ~check atom =
  let rec simplify formula =
    match known formula with
    | Some true->True
@@ -301,12 +355,14 @@ let simplify_ctl ?(impossible_ag=fun _->false) ?(known=fun _->None) ~check atom 
    | Or xs->combine False True (fun xs->Or xs) xs
    | EX x->(match simplify x with False->False | x->EX x)
    | AX x->(match simplify x with True->True | x->AX x)
-   | EF x->unary (fun x->EF x) x
+   | EF x->unary (fun x->if eventually_everywhere x then True else EF x) x
    | AF x->unary (fun x->AF x) x
    | EG x->unary (fun x->EG x) x
    | AG x->unary (fun x->if impossible_ag x then False else AG x) x
-   | EU(a,b)->until (fun a b->EU(a,b)) (fun b->EF b) a b
+   | EU(a,b)->until (fun a b->EU(a,b))
+       (fun b->if eventually_everywhere b then True else EF b) a b
    | AU(a,b)->until (fun a b->AU(a,b)) (fun b->AF b) a b
+   | Fireable ids when canonical_fireability->check();atom(Fireable(List.sort_uniq String.compare ids))
    | x->check();atom x
  and combine neutral absorbing make xs =
    let rec collect acc = function
@@ -322,13 +378,202 @@ let simplify_ctl ?(impossible_ag=fun _->false) ?(known=fun _->None) ~check atom 
    | b->match simplify a with False->b | True->finally b | a->make a b in
  simplify
 
+(* Prove an existential path from every reachable marking by checking a
+   superset of its projections. A retained firing reads its entire guard
+   inside the projection, so each local path lifts from any matching marking. *)
+let projected_eventuality ~check (net:Petri.t) ~limits ~(laws:Marking_facts.sum list) target =
+  let place=place_lookup net and transition=transition_lookup net in
+  let rec integer acc = function
+    | Constant _->acc
+    | Tokens ids->List.fold_left(fun xs id->place id::xs)acc ids
+    | Sum xs | Product xs->List.fold_left integer acc xs
+    | Difference(a,b)->integer (integer acc a) b in
+  let rec support acc = function
+    | True | False->acc
+    | Le(a,b)->integer (integer acc a) b
+    | Fireable ids->List.fold_left(fun acc id->
+      List.fold_left(fun acc (p,_)->p::acc)acc (transition id).Petri.pre)acc ids
+    | Neg f->support acc f
+    | And fs | Or fs->List.fold_left support acc fs
+    | _->invalid_arg "expected a marking predicate" in
+  let unique=List.sort_uniq Int.compare in
+  let base=unique(support [] target) in
+  let events=net.transitions in
+  let active=Hashtbl.create 32 and pending=Queue.create () in
+  let add scope =
+    let scope=unique scope in
+    if Hashtbl.length active<32 && List.length scope<=8 && not(Hashtbl.mem active scope) then begin
+      let size=List.fold_left(fun size p->
+        match limits p with
+        | Some n when Z.sign n>=0 && Z.lt n (Z.of_int 512)->
+          min 513 (size*(1+Z.to_int n))
+        | _->513)1 scope in
+      if size<=512 then begin
+        Hashtbl.add active scope ();Queue.add scope pending
+      end
+    end in
+  add base;
+  let partners=List.fold_left(fun out (sum:Marking_facts.sum)->
+    if sum.exact && List.length sum.terms<=4 &&
+       List.exists(fun (p,_)->List.mem p base)sum.terms
+    then List.rev_append (List.map fst sum.terms)out else out)base laws in
+  add partners;
+  let try_scope scope =
+    let places=Array.of_list scope in
+    let index=Hashtbl.create (Array.length places) in
+    Array.iteri(fun i p->Hashtbl.add index p i)places;
+    let project arcs=List.filter_map(fun (p,w)->Option.map(fun i->i,w)(Hashtbl.find_opt index p))arcs in
+    let relevant=Array.to_list events |>List.filter(fun (tr:Petri.transition)->
+      check();List.exists(fun (p,_)->Hashtbl.mem index p)tr.delta) in
+    let retained=List.filter_map(fun (tr:Petri.transition)->
+      let pre=project tr.pre in
+      if List.length pre=List.length tr.pre then Some(pre,project tr.delta)
+      else (add(List.fold_left(fun acc (p,_)->p::acc)scope tr.pre);None))relevant in
+    if retained=[] then false else
+    let constraints=List.filter_map(fun (sum:Marking_facts.sum)->
+      check();
+      match project sum.terms with
+      | []->None
+      | terms->Some(terms,sum.limit,sum.exact && List.length terms=List.length sum.terms))laws in
+    let count=Array.length places in
+    let marking=Array.make count Z.zero and markings=Dynarray.create () in
+    let lookup=Hashtbl.create 64 in
+    let rec enumerate i =
+      check();
+      if i=count then begin
+        let admissible=List.for_all(fun (terms,limit,exact)->
+          let n=List.fold_left(fun n (p,w)->Z.add n (Z.mul marking.(p) w))Z.zero terms in
+          if exact then Z.equal n limit else Z.leq n limit)constraints in
+        if admissible then begin
+          let copy=Array.copy marking in
+          Hashtbl.add lookup copy (Dynarray.length markings);Dynarray.add_last markings copy
+        end
+      end else
+        for n=0 to Z.to_int(Option.get(limits places.(i))) do
+          marking.(i)<-Z.of_int n;enumerate(i+1)
+        done in
+    enumerate 0;
+    let markings=Dynarray.to_array markings in
+    let predecessor=Array.make (Array.length markings) [] in
+    let tokens m=List.fold_left(fun value id->Z.add value m.(Hashtbl.find index (place id)))Z.zero in
+    let enabled m pre=List.for_all(fun (p,w)->Z.geq m.(p) w)pre in
+    let fireable ids=
+      let guards=List.map(fun id->project(transition id).Petri.pre)ids in
+      fun m->List.exists(enabled m)guards in
+    let holds=concrete_predicate_with ~tokens ~fireable target in
+    let covered=Array.make (Array.length markings) false and ready=Queue.create () in
+    let mark i=if not covered.(i) then begin covered.(i)<-true;Queue.add i ready end in
+    Array.iteri(fun i m->
+      check();
+      if holds m then mark i else
+      List.iter(fun (pre,delta)->
+        if enabled m pre then begin
+          let next=Array.copy m in
+          List.iter(fun (p,d)->next.(p)<-Z.add next.(p) d)delta;
+          match Hashtbl.find_opt lookup next with
+          | Some j when i<>j->predecessor.(j)<-i::predecessor.(j)
+          | _->()
+        end)retained)markings;
+    while not(Queue.is_empty ready) do
+      check();List.iter mark predecessor.(Queue.take ready)
+    done;
+    Array.length covered>0 && Array.for_all Fun.id covered in
+  let rec search () =
+    not(Queue.is_empty pending) && (try_scope(Queue.take pending) || search ()) in
+  search ()
+
 (* These inequalities hold at every marking reachable from the original
    initial marking. They need not hold on the entire BDD encoding domain. *)
-let simplify_reachable ?(ctl=false) ?(additional_sums=[]) ~check net reduction =
+let simplify_reachable ?(ctl=false) ?(certify_monotone=false) ?(additional_sums=[]) ~check net reduction =
  let lookup=place_lookup net in
- let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
+ let bounds=Reduction.bounds reduction in
+ let certified=Array.map2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction) in
  let sums=additional_sums @ Reduction.reachable_sums reduction in
  let transition=transition_lookup net in
+ let laws=Reduction.marking_sums reduction in
+ let limits=Array.mapi(fun p bound->if certified.(p) then Some bound else None)bounds in
+ let unit_sums=Hashtbl.create 32 in
+ let until=lazy(Unix.gettimeofday()+.1.) in
+ let exception Structural_budget in
+ let check_structural ()=check();if Unix.gettimeofday()>=Lazy.force until then raise Structural_budget in
+ let place_limit p =
+   if not(ctl && certify_monotone) || limits.(p)=Some Z.zero then limits.(p) else
+   let law=match Hashtbl.find_opt unit_sums p with
+     | Some law->law
+     | None->
+       let law=try Marking_facts.nonincreasing_unit_sum ~check:check_structural net p
+         with Structural_budget->None in
+       Hashtbl.add unit_sums p law;law in
+   match law,limits.(p) with
+   | Some law,Some upper->Some(Z.min law.limit upper)
+   | Some law,None->Some law.limit
+   | None,upper->upper in
+ let eventualities=Hashtbl.create 16 in
+ let eventually_everywhere formula =
+   if not(ctl && certify_monotone) || not(marking_predicate formula) then false else
+   match Hashtbl.find_opt eventualities formula with
+   | Some value->value
+   | None->
+     let answer=try
+       check_structural();
+       projected_eventuality ~check:check_structural net ~limits:place_limit ~laws formula
+     with Structural_budget->false in
+     Hashtbl.add eventualities formula answer;answer in
+ let impossible=lazy(Marking_facts.guard_checker ~check ~limits laws) in
+ let dead=Hashtbl.create 32 in
+ Array.iteri(fun i (tr:Petri.transition)->
+   if (Reduction.disabled_transitions reduction).(i) then Hashtbl.replace dead tr.id ())net.Petri.transitions;
+ let incompatible=Hashtbl.create 32 in
+ let deadline=Unix.gettimeofday()+.5. in
+ let compared=Hashtbl.create 32 in
+ let monotone offset terms =
+   let key=offset,terms in
+   match Hashtbl.find_opt compared key with
+   | Some answer->answer
+   | None when not certify_monotone || Hashtbl.length compared>=32
+            || Unix.gettimeofday()>=deadline->None
+   | None->
+     let weights=Hashtbl.create (List.length terms) in
+     let initial=List.fold_left(fun n (p,w)->
+       Hashtbl.add weights p w;Z.add n (Z.mul net.Petri.places.(p).initial w))offset terms in
+     let truth=Z.sign initial<=0 in
+     let preserved=Array.for_all(fun (tr:Petri.transition)->
+       check();
+       Unix.gettimeofday()<deadline &&
+       let change=List.fold_left(fun n (p,d)->
+         match Hashtbl.find_opt weights p with
+         | None->n
+         | Some w->Z.add n (Z.mul w d))Z.zero tr.delta in
+       if truth then Z.sign change<=0 else Z.sign change>=0)net.transitions in
+     let answer=if preserved then Some truth else None in
+     Hashtbl.add compared key answer;
+     answer in
+ let exclusive left right =
+   let key=if compare left right<=0 then left,right else right,left in
+   match Hashtbl.find_opt incompatible key with
+   | Some answer->answer
+   | None->
+     if laws=[] || List.length left>32/max 1 (List.length right)
+        || Unix.gettimeofday()>=deadline then false
+     else begin
+       let answer=List.for_all(fun a->List.for_all(fun b->
+         let merged=Marking_facts.merge_guards (transition a).pre (transition b).pre in
+         (Lazy.force impossible)merged)right)left in
+       if Hashtbl.length incompatible<256 then Hashtbl.add incompatible key answer;
+       answer
+     end in
+ let known = function
+   | And terms when laws<>[]->
+     let rec current acc = function
+       | Fireable ids->ids::acc
+       | AG f | EG f->current acc f
+       | And fs->List.fold_left current acc fs
+       | _->acc in
+     let rec conflict = function
+       | []->false
+       | a::rest->List.exists(exclusive a)rest || conflict rest in
+     if conflict (List.fold_left current [] terms |> List.take 8) then Some false else None
+   | _->None in
  let impossible_ag = function
    | Fireable [id] when ctl->
      let tr=transition id in
@@ -336,32 +581,42 @@ let simplify_reachable ?(ctl=false) ?(additional_sums=[]) ~check net reduction =
        certified.(place) && Z.lt (Z.add bounds.(place) (Petri.delta tr place)) need)tr.Petri.pre
    | _->false in
  let upper terms =
+   let bound p=Option.value ~default:bounds.(p)(place_limit p) in
    let weights=Hashtbl.create (List.length terms) in
    let total=List.fold_left(fun total (i,weight)->
      if Z.sign weight<=0 then total else begin
        Hashtbl.add weights i weight;
-       Z.add total (Z.mul weight bounds.(i))
+       Z.add total (Z.mul weight (bound i))
      end)Z.zero terms in
    List.fold_left(fun best (places,capacity)->
      check();
      let independent,largest=Array.fold_left(fun (independent,largest) place->
        match Hashtbl.find_opt weights place with
        | None->independent,largest
-       | Some weight->Z.add independent (Z.mul weight bounds.(place)),Z.max largest weight)
+       | Some weight->Z.add independent (Z.mul weight (bound place)),Z.max largest weight)
        (Z.zero,Z.zero) places in
      Z.min best (Z.add (Z.sub total independent) (Z.mul capacity largest)))total sums in
- simplify_ctl ~check ~impossible_ag (function
+ simplify_ctl ~check ~impossible_ag ~known ~eventually_everywhere (function
    | Le(a,b) as formula->
      (match linear ~check lookup a b with
-      | Some(offset,terms) when List.for_all(fun (place,_)->certified.(place))terms->
-        if Z.sign (Z.add offset (upper terms))<=0 then True
-        else if Z.gt offset (upper (List.map(fun (place,w)->place,Z.neg w)terms)) then False
-        else formula
+     | Some expression->
+       let offset,terms=Marking_facts.rewrite_linear ~bounds laws expression in
+       let proves (offset,terms) =
+         if List.for_all(fun (p,w)->Z.sign w<=0 || Option.is_some(place_limit p))terms &&
+            Z.sign(Z.add offset (upper terms))<=0 then Some true
+         else if List.for_all(fun (p,w)->Z.sign w>=0 || Option.is_some(place_limit p))terms &&
+                 Z.gt offset (upper (List.map(fun (p,w)->p,Z.neg w)terms)) then Some false
+         else None in
+       let proof=match proves expression with Some _ as answer->answer | None->proves(offset,terms) in
+       if proof=Some true then True
+       else if proof=Some false then False
+       else (match monotone offset terms with Some true->True | Some false->False | None->formula)
       | _->formula)
-   | Fireable ids as formula->
-     if List.for_all(fun id->List.exists(fun (place,need)->
-       certified.(place) && Z.gt need bounds.(place))(transition id).Petri.pre)ids
-     then False else formula
+   | Fireable ids->
+     let remaining=List.filter(fun id->
+       not(Hashtbl.mem dead id || List.exists(fun (place,need)->
+         certified.(place) && Z.gt need bounds.(place))(transition id).Petri.pre))ids in
+     if remaining=[] then False else Fireable remaining
    | formula->formula)
 
 (* Under the solver's CTL semantics, next is existentially false and
@@ -416,6 +671,10 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   minimum,{maximum;bits}
 
  let compile_linear model exclusive reduction (offset,terms) =
+  let offset,terms=match reduction with
+    | Some reduction->Marking_facts.rewrite_linear ~bounds:(S.bounds model)
+        (Reduction.marking_sums reduction) (offset,terms)
+    | None->offset,terms in
   let total=ref offset and summands=ref [] in
   let push (minimum,term) =
     total:=Z.add !total minimum;
@@ -503,7 +762,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   (* EX has no successor at a deadlock; AX is vacuously true.
      Strong eventuality/until still require progress before their target. *)
   let pre_with selected states=(match selected with
-    | None->S.pre model states
+    | None->S.pre ~check model states
     | Some events->S.any(Array.to_list(Array.map(fun event->S.preimage model event states)events))) &&& reached in
   let pre states=pre_with events states in
   let neg states=reached &&& not' states in
@@ -559,11 +818,15 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    | Le(left,right)->begin
      match linear ~check lookup left right with
      | Some expression->
-       let offset,sum=compile expression in
-       let limit=Z.neg offset in
-       if Z.sign limit<0 then f
-       else if Z.geq limit sum.maximum then reached
-       else reached &&& S.bits_le (Lazy.force sum.bits) limit
+       (match counter_pair expression with
+        | Some(left,right)->
+          reached &&& S.compare_unsigned ~check (S.token_bits model left) (S.token_bits model right)
+        | None->
+          let offset,sum=compile expression in
+          let limit=Z.neg offset in
+          if Z.sign limit<0 then f
+          else if Z.geq limit sum.maximum then reached
+          else reached &&& S.bits_le (Lazy.force sum.bits) limit)
      | None->
        let nodes=ref [] in
        iter(fun bindings->check();let marking=S.decode model (fun v->List.assoc v bindings) in
@@ -600,12 +863,17 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     Evaluating CTL over the complete valid domain therefore gives the same
     truth value at the initial states, while allowing backward fixed points
     to avoid constructing the forward reachability closure. *)
- type domain_cache = { model : S.model; sets : (formula,B.t) Hashtbl.t; mutable hits : int }
- let create_domain_cache model = {model;sets=Hashtbl.create 32;hits=0}
- let clear_domain_cache cache = Hashtbl.clear cache.sets
+ type domain_cache = {
+   model : S.model;
+   sets : (formula,B.t) Hashtbl.t;
+   preimages : (formula, B.t option * B.t * S.preimage_progress) Hashtbl.t;
+   mutable hits : int;
+ }
+ let create_domain_cache model = {model;sets=Hashtbl.create 32;preimages=Hashtbl.create 4;hits=0}
+ let clear_domain_cache cache = Hashtbl.clear cache.sets;Hashtbl.clear cache.preimages
  let domain_cache_hits cache = cache.hits
 
- let holds_initial_from_domain ?cache ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
+ let holds_initial_from_domain ?cache ?and_exists_bounded ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
    let universe=S.domain model in
    let deadlocks=lazy(S.deadlocks ~check model universe) in
    let decided demand states = equals f (demand &&& not' states) in
@@ -614,10 +882,24 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | None->create_domain_cache model
      | Some cache when cache.model==model->cache
      | Some _->invalid_arg "CTL cache belongs to another symbolic model" in
+   let pre ?source states =
+     let cursor,saved=match Hashtbl.find_opt cache.preimages formula with
+       | Some(guard,key,cursor) when Option.equal equals guard source && equals key states->cursor,true
+       | previous->
+         let cursor=S.start_preimage ?source ?and_exists_bounded model states in
+         let saved=Option.is_none previous in
+         if saved then begin
+           if Hashtbl.length cache.preimages>=4 then Hashtbl.clear cache.preimages;
+           Hashtbl.replace cache.preimages formula (source,states,cursor)
+         end;
+         cursor,saved in
+     let result=S.resume_preimage ~check cursor in
+     if saved then Hashtbl.remove cache.preimages formula;
+     result in
    let remember formula states =
      (* A root for a restricted demand is only reusable after convergence.
         Computing with the whole domain is also sufficient. *)
-     if Hashtbl.length cache.sets>=64 then clear_domain_cache cache;
+     if Hashtbl.length cache.sets>=64 then Hashtbl.clear cache.sets;
      Hashtbl.replace cache.sets formula states in
    let existential_fixpoint operator demand initial step complete =
      let rec loop iteration states =
@@ -665,15 +947,15 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | And parts->List.fold_left satisfying demand parts
      | Or parts->List.fold_left(fun found sub->
          found ||| satisfying (demand &&& not' found) sub)f parts
-     | EX sub->demand &&& S.pre ~source:demand model (satisfying (S.post model demand) sub)
+     | EX sub->demand &&& pre ~source:demand (satisfying (S.post ~check model demand) sub)
      | AX False->S.deadlocks ~check model demand
      | AX sub->
-       let successors=S.post model demand in
+       let successors=S.post ~check model demand in
        let failures=successors &&& not'(satisfying successors sub) in
-       demand &&& not'(S.pre ~source:demand model failures)
+       demand &&& not'(pre ~source:demand failures)
      | EF sub ->
        let target=satisfying universe sub in
-       existential_fixpoint "EF" demand target (fun states->target ||| S.pre model states)
+       existential_fixpoint "EF" demand target (fun states->target ||| pre states)
          (remember formula)
      | AF sub ->
        let target=satisfying universe sub in
@@ -682,22 +964,22 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | EG sub ->
        let allowed=satisfying universe sub in
        universal_fixpoint "EG" demand universe (fun states->
-         allowed &&& (S.pre model states ||| Lazy.force deadlocks)) (remember formula)
+         allowed &&& (pre states ||| Lazy.force deadlocks)) (remember formula)
      | AG sub when state_predicate sub ->
        let violation=satisfying universe (Neg sub) in
        let refuted=existential_fixpoint "AG" demand violation (fun states->
-         violation ||| S.pre model states)
+         violation ||| pre states)
          (fun states->remember formula (universe &&& not' states)) in
        demand &&& not' refuted
      | AG sub ->
        let allowed=satisfying universe sub in
        universal_fixpoint "AG" demand universe (fun states->
          let failures=universe &&& not' states in
-         let ax=universe &&& not'(S.pre ~source:universe model failures) in
+         let ax=universe &&& not'(pre ~source:universe failures) in
          allowed &&& (ax ||| Lazy.force deadlocks)) (remember formula)
      | EU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
-       existential_fixpoint "EU" demand target (fun states->target ||| (allowed &&& S.pre model states))
+       existential_fixpoint "EU" demand target (fun states->target ||| (allowed &&& pre states))
          (remember formula)
      | AU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
@@ -706,7 +988,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    and demand_strong_ax source states =
      let failures=universe &&& not' states in
      let dead=if equals source universe then Lazy.force deadlocks else S.deadlocks ~check model source in
-     source &&& not' dead &&& not'(S.pre ~source model failures) in
+     source &&& not' dead &&& not'(pre ~source failures) in
    not(equals f (satisfying (S.initial model) formula))
 
  (* CEGAR over an under-approximation made only of concrete transitions.

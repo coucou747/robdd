@@ -1,22 +1,72 @@
 type cycle = { events : int list; support : int list }
 
+let balanced ~check ~accept ~seed ~allowed ~required (net:Petri.t) =
+  let same a b=a.Petri.pre=b.Petri.pre && a.Petri.post=b.Petri.post in
+  let indices=Array.to_list(Array.mapi(fun i tr->i,tr)net.transitions)
+    |>List.filter(fun (i,_)->allowed i)
+    |>List.sort_uniq(fun (_,a) (_,b)->
+      if same a b then 0 else compare (a.Petri.pre,a.Petri.post)(b.Petri.pre,b.Petri.post))
+    |>Array.of_list in
+  let places=Array.mapi(fun i (p:Petri.place)->{p with initial=seed.(i)})net.places in
+  let cycle_net={net with places;transitions=Array.map snd indices} in
+  let reduced=Petri.reduction_net cycle_net in
+  let groups=List.map(fun guard->
+    Array.to_list(Array.mapi(fun i (_,tr)->
+      if guard tr then Some i else None)indices) |>List.filter_map Fun.id)required in
+  let order counts =
+    let candidates=List.mapi(fun i n->i,n)counts |>List.filter(fun (_,n)->n>0) in
+    let steps=Array.of_list(List.map(fun (i,_)->fst indices.(i))candidates) in
+    let counts=Array.of_list(List.map snd candidates) in
+    let explored=Hashtbl.create 32 and work=ref 0 in
+    let rec search marking left =
+      check();
+      if left=0 then Some [] else if !work>=8192 then None else
+      let key=Array.to_list counts in
+      if Hashtbl.mem explored key then None else begin
+        incr work;Hashtbl.add explored key ();
+        let rec choose i=
+          if i=Array.length steps then None else
+          let event=steps.(i) in
+          let tr=net.transitions.(event) in
+          if counts.(i)=0 || not(Petri.enabled tr marking) then choose(i+1) else begin
+            counts.(i)<-counts.(i)-1;
+            let suffix=search (Petri.fire tr marking)(left-1) in
+            counts.(i)<-counts.(i)+1;
+            match suffix with Some path->Some(event::path) | None->choose(i+1)
+          end in
+        choose 0
+      end in
+    search seed (Array.fold_left (+) 0 counts) in
+  let rec search blocked limits =
+    match limits with
+    | []->()
+    | limit::rest->
+      check();
+      match State_equation.balanced_firings ~check ~limit ~groups ~blocked reduced with
+      | None->search blocked rest
+      | Some counts->
+        if not(Option.fold ~none:false ~some:accept (order counts)) then
+          search (counts::blocked) rest in
+  search [] [10;12;12;14;16;18;22;22;24;26;30;32]
+
 let update net marking sign event =
   List.iter(fun (p,d)->marking.(p)<-(if sign then Z.add else Z.sub)marking.(p) d)
     net.Petri.transitions.(event).delta
 
-let discover ~check (net:Petri.t) (structure:Ltl_structure.t) =
-  let initial=Petri.initial net in
+let discover ~check ?marking ?(depth_limit=4) ?(allow=fun _->true)
+    (net:Petri.t) (structure:Ltl_structure.t) =
+  let initial=match marking with Some marking->marking | None->Petri.initial net in
   let events=net.transitions in
   let effects=Hashtbl.create 128 in
   Array.iteri(fun i (tr:Petri.transition)->
     check();
-    if tr.delta<>[] then
+    if allow i && tr.delta<>[] then
       let peers=Option.value ~default:[] (Hashtbl.find_opt effects tr.delta) in
       if List.length peers<8 then Hashtbl.replace effects tr.delta (i::peers))events;
   let inverses=ref [] in
   Array.iteri(fun i (tr:Petri.transition)->
     check();
-    if List.length !inverses<32 && Petri.enabled tr initial then begin
+    if allow i && List.length !inverses<32 && Petri.enabled tr initial then begin
       if tr.delta=[] then inverses:=[i]::!inverses
       else
         let inverse=List.map(fun (p,d)->p,Z.neg d)tr.delta in
@@ -27,7 +77,9 @@ let discover ~check (net:Petri.t) (structure:Ltl_structure.t) =
     end)events;
   (* Two firings can cancel a control exchange and transfer a resource
      between local reservoirs. Look for circuits of these transfers. *)
-  let moves=Array.map(fun (tr:Petri.transition)->
+  let moves=Array.mapi(fun i (tr:Petri.transition)->
+    check();
+    if not(allow i) then None else
     let flags,resource=List.partition(fun (p,_)->structure.paired.(p))tr.delta in
     match flags,resource with
     | [_;_],[a,da;b,db] when Z.equal da (Z.neg db) && Z.sign da<>0 ->
@@ -43,7 +95,7 @@ let discover ~check (net:Petri.t) (structure:Ltl_structure.t) =
       ((dst,steps)::Option.value ~default:[] (Hashtbl.find_opt outgoing src)) in
   Array.iteri(fun i (ev:Petri.transition)->
     check();
-    match ev.delta with
+    if allow i then match ev.delta with
     | [a,da;b,db] when Z.equal da (Z.neg db)->
       let src,dst=if Z.sign da<0 then a,b else b,a in
       let weight=Z.abs da in
@@ -82,7 +134,7 @@ let discover ~check (net:Petri.t) (structure:Ltl_structure.t) =
       while not(Queue.is_empty pending) && Hashtbl.length seen<512 do
         check();
         let loc,path,depth=Queue.take pending in
-        if depth<4 then
+        if depth<depth_limit then
           List.iter(fun (target,steps)->
             let rec executable value = function
               | []->true

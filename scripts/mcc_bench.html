@@ -124,7 +124,9 @@
       <h1>mcc-bench</h1>
       <p>Model Checking Contest 2026</p>
       <button id="restart" type="button">Relancer le service</button>
+      <button id="archive-restart" type="button">Archive data &amp; restart</button>
       <button id="clear-restart" class="danger" type="button">Clear data &amp; restart</button>
+      <a href="/api/v1/archives">Archives (API)</a>
       <p id="restart-status" role="status" aria-live="polite"></p>
     </header>
     <section aria-labelledby="coverage">
@@ -208,6 +210,9 @@
     let activeOutcome = null;
     let caseOffset = 0;
     let caseTotal = 0;
+    let listedCases = [];
+    let listVersion = 0;
+    let loadingCases = false;
     let showingRecentTests = true;
     const restart = document.querySelector('#restart');
     restart.addEventListener('click', async () => {
@@ -223,12 +228,44 @@
       }
     });
     const clearRestart = document.querySelector('#clear-restart');
+    const archiveRestart = document.querySelector('#archive-restart');
+    archiveRestart.addEventListener('click', async () => {
+      if (!window.confirm(
+        'Archiver les résultats, la file et les journaux de la campagne actuelle, puis repartir de zéro ? Les essais en cours seront interrompus.'
+      )) return;
+      archiveRestart.disabled = clearRestart.disabled = restart.disabled = true;
+      const status = document.querySelector('#restart-status');
+      status.textContent = 'Archivage demandé…';
+      try {
+        const response = await fetch('/api/v1/service/archive-and-restart', {method: 'POST'});
+        if (!response.ok) throw new Error(response.status);
+        const {url} = await response.json();
+        const deadline = Date.now() + 90000;
+        while (Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          try {
+            const archive = await fetch(url, {signal: AbortSignal.timeout(3000)});
+            if (archive.ok) {
+              location.reload();
+              return;
+            }
+          } catch {
+            // The service can be briefly unavailable during the switch.
+          }
+        }
+        status.textContent = 'La nouvelle campagne n’a pas pu être confirmée. Consultez les archives.';
+      } catch {
+        status.textContent = 'Impossible de demander l’archivage et le redémarrage.';
+      }
+      archiveRestart.disabled = clearRestart.disabled = restart.disabled = false;
+    });
     clearRestart.addEventListener('click', async () => {
       const confirmed = window.confirm(
-        'Effacer tout l’historique des essais, la file d’attente et les artefacts du bench, puis redémarrer le service ? Cette action est irréversible.'
+        'Effacer l’historique, la file d’attente et les artefacts de la campagne actuelle, puis redémarrer le service ? Cette action est irréversible.'
       );
       if (!confirmed) return;
       clearRestart.disabled = true;
+      archiveRestart.disabled = true;
       restart.disabled = true;
       const status = document.querySelector('#restart-status');
       status.textContent = 'Effacement des données et redémarrage…';
@@ -240,6 +277,7 @@
       } catch {
         status.textContent = 'Impossible de lancer l’effacement et le redémarrage.';
         clearRestart.disabled = false;
+        archiveRestart.disabled = false;
         restart.disabled = false;
       }
     });
@@ -256,15 +294,19 @@
     document.querySelector('#back-to-list').addEventListener('click', () => {
       browser.hidden = false;
       viewer.hidden = true;
+      if (!showingRecentTests && activeOutcome) void loadCases(true);
     });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') closePanel(); });
 
     async function openCases(outcome) {
+      listVersion += 1;
+      loadingCases = false;
       showingRecentTests = false;
       caseList.classList.remove('recent-tests');
       activeOutcome = outcome;
       caseOffset = 0;
       caseTotal = 0;
+      listedCases = [];
       caseList.replaceChildren();
       document.querySelector('#case-list-title').textContent = outcome ? outcomeLabels[outcome] : 'Tous les problèmes';
       document.querySelector('#case-list-status').textContent = 'Chargement…';
@@ -273,36 +315,59 @@
       await loadCases();
     }
 
-    async function loadCases() {
-      const params = new URLSearchParams({limit: '100', offset: String(caseOffset)});
-      if (activeOutcome) params.set('outcome', activeOutcome);
+    async function loadCases(reload = false) {
+      if (loadingCases) return;
+      loadingCases = true;
+      const version = listVersion;
+      const outcome = activeOutcome;
+      const entries = reload ? [] : [...listedCases];
+      const requested = reload ? Math.max(100, caseOffset) : caseOffset + 100;
+      let total;
       try {
-        const response = await fetch(`/api/v1/cases?${params}`, {signal: AbortSignal.timeout(10000)});
-        if (!response.ok) throw new Error(response.status);
-        const page = await response.json();
-        caseTotal = page.total;
-        for (const entry of page.cases) {
-          const item = document.createElement('li');
-          const button = document.createElement('button');
-          button.className = 'case-button';
-          const name = document.createElement('strong');
-          name.textContent = entry.instance;
-          const exam = document.createElement('span');
-          exam.textContent = `${entry.exam} · ${outcomeLabels[entry.outcome] || entry.outcome}${entry.latest_job_state ? ` · essai ${entry.latest_job_state}` : ''}`;
-          button.append(name, exam);
-          button.addEventListener('click', () => openCase(entry));
-          item.append(button);
-          caseList.append(item);
+        do {
+          const params = new URLSearchParams({
+            limit: String(Math.min(100, requested - entries.length)),
+            offset: String(entries.length)
+          });
+          if (outcome) params.set('outcome', outcome);
+          const response = await fetch(`/api/v1/cases?${params}`, {signal: AbortSignal.timeout(10000)});
+          if (!response.ok) throw new Error(response.status);
+          const page = await response.json();
+          if (version !== listVersion) return;
+          total = page.total;
+          entries.push(...page.cases);
+          if (!page.cases.length) break;
+        } while (entries.length < requested && entries.length < total);
+        caseTotal = total;
+        if (JSON.stringify(entries) !== JSON.stringify(listedCases)) {
+          caseList.replaceChildren(...entries.map(entry => {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.className = 'case-button';
+            const name = document.createElement('strong');
+            name.textContent = entry.instance;
+            const exam = document.createElement('span');
+            exam.textContent = `${entry.exam} · ${outcomeLabels[entry.outcome] || entry.outcome}${entry.latest_job_state ? ` · essai ${entry.latest_job_state}` : ''}`;
+            button.append(name, exam);
+            button.addEventListener('click', () => openCase(entry));
+            item.append(button);
+            return item;
+          }));
+          listedCases = entries;
         }
-        caseOffset += page.cases.length;
+        caseOffset = entries.length;
         const status = document.querySelector('#case-list-status');
         status.textContent = caseTotal ? `${format.format(caseOffset)} sur ${format.format(caseTotal)} problèmes` : 'Aucun problème dans cette catégorie.';
         document.querySelector('#load-more').hidden = caseOffset >= caseTotal;
       } catch {
-        document.querySelector('#case-list-status').textContent = 'Impossible de charger la liste. Réessayez en cliquant sur le chiffre.';
+        if (version === listVersion) {
+          document.querySelector('#case-list-status').textContent = 'Impossible de charger la liste. Réessayez en cliquant sur le chiffre.';
+        }
+      } finally {
+        if (version === listVersion) loadingCases = false;
       }
     }
-    document.querySelector('#load-more').addEventListener('click', loadCases);
+    document.querySelector('#load-more').addEventListener('click', () => loadCases());
 
     const jobStatus = job => {
       if (job.state === 'running') return {key: 'not-tested', label: 'En cours'};
@@ -312,6 +377,8 @@
     };
 
     async function loadRecentTests(open = false) {
+      if (open) listVersion += 1;
+      const version = listVersion;
       showingRecentTests = true;
       activeOutcome = null;
       caseList.classList.add('recent-tests');
@@ -325,6 +392,7 @@
         const response = await fetch('/api/v1/tests?limit=20&offset=0', {signal: AbortSignal.timeout(10000)});
         if (!response.ok) throw new Error(response.status);
         const page = await response.json();
+        if (version !== listVersion) return;
         caseList.replaceChildren();
         for (const job of page.jobs) {
           const item = document.createElement('li');
@@ -345,7 +413,9 @@
         }
         document.querySelector('#case-list-status').textContent = page.total ? `Affichage des ${format.format(page.jobs.length)} essais les plus récents` : 'Aucun essai lancé.';
       } catch {
-        document.querySelector('#case-list-status').textContent = 'Impossible de charger les essais récents.';
+        if (version === listVersion) {
+          document.querySelector('#case-list-status').textContent = 'Impossible de charger les essais récents.';
+        }
       }
     }
 
@@ -862,7 +932,10 @@
         }
         await renderJobs('running', running);
         await renderJobs('queued', queued);
-        if (showingRecentTests && !panel.hidden && viewer.hidden) await loadRecentTests();
+        if (!panel.hidden && viewer.hidden) {
+          if (showingRecentTests) await loadRecentTests();
+          else if (activeOutcome) await loadCases(true);
+        }
         error.hidden = true;
       } catch {
         error.hidden = false;

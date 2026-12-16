@@ -6,6 +6,8 @@ type t = {
   countable : bool;
   population_places : bool array;
   original : Petri.t;
+  place_image : int array;
+  fiber_sizes : int array;
   original_events : (string, Petri.transition list) Hashtbl.t;
 }
 
@@ -91,33 +93,61 @@ let build ~check ?transition_labels (net:Petri.t) (families:Symmetry.family list
     end
   )net.transitions) |> List.filter_map Fun.id |> Array.of_list in
   (* Metadata such as NUPN describes the original places. *)
-  Some {net={places;transitions;metadata=[]};groups;countable;population_places;original=net;original_events}
+  let place_image=Array.map (Array.get index) representative in
+  let fiber_sizes=Array.make (Array.length places) 0 in
+  Array.iter(fun p->fiber_sizes.(p)<-fiber_sizes.(p)+1)place_image;
+  Some {net={places;transitions;metadata=[]};groups;countable;population_places;
+        original=net;place_image;fiber_sizes;original_events}
 
 (* A population quotient preserves CTL when each fireability atom denotes a
    union of complete transition orbits. Then every quotient transition has
    an original witness at every marking in its orbit, and the quotient is a
    bisimulation for all propositions used by the formula. *)
-let map_properties quotient input_properties =
-  let members=Hashtbl.create (Array.length quotient.original.transitions) in
-  Array.iter(fun (tr:Petri.transition)->Hashtbl.replace members tr.id ())quotient.original.transitions;
+let formula_mapper ~check quotient =
+  let members=lazy(let table=Hashtbl.create (Array.length quotient.original.transitions) in
+    Array.iter(fun (tr:Petri.transition)->check();Hashtbl.replace table tr.id ())quotient.original.transitions;
+    table) in
   let map_fireable ids =
     let selected=Hashtbl.create (List.length ids) in
-    List.iter(fun id->Hashtbl.replace selected id ())ids;
-    if not(Hashtbl.fold(fun id _ valid->valid && Hashtbl.mem members id)selected true)
+    List.iter(fun id->check();Hashtbl.replace selected id ())ids;
+    if not(Hashtbl.fold(fun id _ valid->valid && Hashtbl.mem (Lazy.force members) id)selected true)
     then None else
     let mapped=ref [] and closed=ref true in
     Hashtbl.iter(fun quotient_id originals->
+      check();
       let count=List.fold_left(fun n (tr:Petri.transition)->
         if Hashtbl.mem selected tr.id then n+1 else n)0 originals in
       if count<>0 && count<>List.length originals then closed:=false
       else if count<>0 then mapped:=quotient_id::!mapped
     )quotient.original_events;
     if !closed then Some(List.sort_uniq String.compare !mapped) else None in
+  let original_place=Property.place_lookup quotient.original in
+  let map_comparison left right =
+    Option.bind (Property.linear ~check original_place left right) (fun (constant,terms)->
+      let coefficients=Hashtbl.create 8 in
+      let exception Distinguishes_members in
+      try
+        List.iter(fun (source,weight)->
+          let target=quotient.place_image.(source) in
+          match Hashtbl.find_opt coefficients target with
+          | None->Hashtbl.add coefficients target (weight,1)
+          | Some(previous,n) when Z.equal previous weight->
+            Hashtbl.replace coefficients target (weight,n+1)
+          | Some _->raise Distinguishes_members)terms;
+        let positive,negative=Hashtbl.fold(fun p (weight,n) (positive,negative)->
+          if n<>quotient.fiber_sizes.(p) then raise Distinguishes_members;
+          let id=quotient.net.places.(p).id in
+          let tokens=List.init (Z.to_int(Z.abs weight)) (fun _->id) in
+          if Z.sign weight>0 then tokens@positive,negative
+          else positive,tokens@negative)coefficients ([],[]) in
+        Some(Property.Le(Property.Sum [Property.Constant constant;Property.Tokens positive],
+                         Property.Tokens negative))
+      with Distinguishes_members->None) in
   let rec formula = function
     | Property.True->Some Property.True | Property.False->Some Property.False
     | Property.Deadlock->Some Property.Deadlock
     | Property.Fireable ids->Option.map(fun ids->Property.Fireable ids)(map_fireable ids)
-    | Property.Le _->None
+    | Property.Le(a,b)->map_comparison a b
     | Property.Neg f->Option.map(fun f->Property.Neg f)(formula f)
     | Property.And fs->formulas (fun fs->Property.And fs) fs
     | Property.Or fs->formulas (fun fs->Property.Or fs) fs
@@ -136,12 +166,51 @@ let map_properties quotient input_properties =
     loop [] fs
   and biformula constructor a b =
     Option.bind (formula a) (fun a->Option.map(fun b->constructor(a,b))(formula b)) in
+  formula
+
+let map_properties ?(check=ignore) quotient input_properties =
+  let formula=formula_mapper ~check quotient in
   let rec map_list acc = function
     | []->Some(List.rev acc)
     | (property:Property.t)::rest->
       Option.bind(formula property.formula)(fun formula->
           map_list ({property with formula}::acc) rest) in
   map_list [] input_properties
+
+let map_bounds ~check quotient bounds =
+  if bounds=[] then [] else
+  let place=Property.place_lookup quotient.original in
+  let totals=Array.make (Array.length quotient.net.places) (Z.zero,0) in
+  List.iter(fun (id,bound)->
+    check();
+    let p=quotient.place_image.(place id) in
+    let total,n=totals.(p) in
+    totals.(p)<-Z.add total bound,n+1)bounds;
+  Array.to_list(Array.mapi(fun p (total,n)->
+    if n=quotient.fiber_sizes.(p) then Some(quotient.net.places.(p).id,total)
+    else None)totals) |> List.filter_map Fun.id
+
+let map_predicates ~check quotient predicates =
+  List.filter_map (formula_mapper ~check quotient) predicates
+
+(* A family of local one-token moves gives an exact P/T quotient. Verify
+   the swappable blocks on the original incidence and reject any transition
+   that synchronizes two members or moves a token between members. *)
+let ctl_quotients ~check ?transition_labels (net:Petri.t) =
+  let observed=Array.make (Array.length net.places) false in
+  let candidates=Symmetry.detect_all_coupled ~check ?transition_labels ~observed net
+    |>Symmetry.verify_population_families ~check net in
+  List.filter_map(fun (family:Symmetry.family)->
+    let owner=Array.make (Array.length net.places) (-1) in
+    Array.iteri(fun i->Array.iter(fun p->owner.(p)<-i))family.members;
+    let local=Array.for_all(fun (tr:Petri.transition)->
+      check();
+      match List.filter(fun p->owner.(p)>=0)(Petri.Arcs.touched tr) with
+      | []->true
+      | p::rest->List.for_all(fun q->owner.(p)=owner.(q))rest)net.transitions in
+    if local then build ~check net [{family with local=true}] else None)candidates
+  |>List.sort(fun a b->
+    Int.compare (Array.length a.net.transitions) (Array.length b.net.transitions))
 
 (* Map LTL fireability labels through a population quotient. A transition atom
    is observable only when it denotes a union of complete quotient orbits. *)
@@ -223,8 +292,69 @@ let compose first second =
     let originals=List.concat_map(fun (tr:Petri.transition)->
       match Hashtbl.find_opt first.original_events tr.id with Some ts->ts | None->[tr])intermediates in
     Hashtbl.replace original_events final_id originals)second.original_events;
+  let place_image=Array.map (Array.get second.place_image) first.place_image in
+  let fiber_sizes=Array.make (Array.length second.net.places) 0 in
+  Array.iter(fun p->fiber_sizes.(p)<-fiber_sizes.(p)+1)place_image;
   Some {net=second.net;groups;countable=first.countable && second.countable;
-    population_places;original=first.original;original_events}
+    population_places;original=first.original;place_image;fiber_sizes;original_events}
+
+let ctl_plan ~check (net:Petri.t) properties =
+  let rec fireability sets = function
+    | Property.Fireable ids->List.sort_uniq String.compare ids::sets
+    | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->fireability sets f
+    | And fs | Or fs->List.fold_left fireability sets fs
+    | EU(a,b) | AU(a,b)->fireability (fireability sets a) b
+    | True | False | Deadlock | Le _->sets in
+  let observations (p:Property.t) = fireability [] p.formula |> List.sort_uniq compare in
+  let labels net observations =
+    let masks=Hashtbl.create 32 in
+    List.iteri(fun i ids->List.iter(fun id->
+      let previous=Option.value ~default:[] (Hashtbl.find_opt masks id) in
+      Hashtbl.replace masks id (i::previous))ids)observations;
+    let classes=Hashtbl.create 16 in
+    Array.map(fun (tr:Petri.transition)->
+      check();
+      let mask=Option.value ~default:[] (Hashtbl.find_opt masks tr.id) in
+      match Hashtbl.find_opt classes mask with
+      | Some label->label
+      | None->let label=string_of_int(Hashtbl.length classes) in Hashtbl.add classes mask label;label
+    )net.Petri.transitions in
+  let rec best remaining source property previous =
+    if remaining=0 then previous else
+    let transition_labels=labels source (observations property) in
+    let candidates=ctl_quotients ~check ~transition_labels source
+      |> List.filter_map(fun q->match map_properties ~check q [property] with
+        | Some [mapped]->Some(q,mapped)
+        | _->None) |> List.take 3 in
+    let size q=Array.length q.net.transitions,Array.length q.net.places in
+    List.fold_left(fun selected (q,mapped)->
+      let combined=match previous with None->Some q | Some(first,_)->compose first q in
+      let candidate=best (remaining-1) q.net mapped (Option.map(fun combined->combined,mapped)combined) in
+      match selected,candidate with
+      | None,Some _->candidate
+      | Some (a,_),Some (b,_) when size b<size a->candidate
+      | _->selected)previous candidates in
+  let cache=Hashtbl.create 16 in
+  let groups=Hashtbl.create 16 and order=ref [] in
+  List.iter(fun (p:Property.t)->
+    check();
+    let key=observations p in
+    let candidate=match Hashtbl.find_opt cache key with
+      | Some candidate->candidate
+      | None->
+        let candidate=best 3 net p None |> Option.map fst in
+        Hashtbl.add cache key candidate;candidate in
+    Option.iter(fun q->match map_properties ~check q [p] with
+      | Some [mapped]->
+        let key=q.place_image in
+        (match Hashtbl.find_opt groups key with
+         | Some (shared,ps)->
+           (match map_properties ~check shared [p] with
+            | Some [mapped]->Hashtbl.replace groups key (shared,mapped::ps)
+            | _->())
+         | None->order:=key::!order;Hashtbl.add groups key (q,[mapped]))
+      | _->())candidate)properties;
+  List.rev_map(fun key->let q,ps=Hashtbl.find groups key in q,List.rev ps)!order
 
 let lift ~check quotient transitions =
   let initial=Petri.initial quotient.original in

@@ -1,5 +1,25 @@
 open Lib_mcc
 
+let () =
+  let attempts=ref 0 and reasons=ref [] in
+  let result=Property_schedule.solve ~retry_work:true ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.5.) ~memory:max_int ~reclaim:ignore
+    ~defer:(fun _ _ reason->reasons:=reason::!reasons) ["published",Some true;"work",None]
+    (fun ~check _->
+      check();incr attempts;
+      if !attempts<3 then raise(Property_schedule.Slice Property_schedule.Work);
+      false) in
+  assert(result=[true;false] && !reasons=[Property_schedule.Work;Property_schedule.Work])
+
+let () =
+  let recovered=ref false in
+  let result=Property_schedule.solve ~retry_work:true ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.5.) ~memory:max_int ~reclaim:ignore
+    ~defer:(fun _ _ _->()) ["work",None]
+    ~work_fallback:(fun ~check _->check();recovered:=true;true)
+    (fun ~check _->check();raise(Property_schedule.Slice Property_schedule.Work)) in
+  assert(result=[true] && !recovered)
+
 module B=Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V)
 module S=Symbolic.Make(B)
 module P=Property.Make(B)
@@ -27,6 +47,23 @@ let () =
   Array.iter(fun marking->
     let target=S.marking fused marking in
     assert(B.equals (S.pre fused target) (S.pre plain (S.marking plain marking)));
+    let cursor=S.start_preimage ~and_exists_bounded:B.and_exists_bounded fused target in
+    let checks=ref 0 in
+    let exception Slice in
+    (try ignore(S.resume_preimage ~check:(fun()->incr checks;if !checks=3 then raise Slice)cursor);
+         assert false
+     with Slice->());
+    assert(B.equals (S.pre fused target) (S.resume_preimage ~check:ignore cursor));
+    let bounded ~work vars left right =
+      if work=100_000 then None else B.and_exists_bounded ~work vars left right in
+    assert(B.equals (S.pre fused target) (S.pre ~and_exists_bounded:bounded fused target));
+    let bounded ~work vars left right =
+      if work<4_000_000 then None else B.and_exists_bounded ~work vars left right in
+    let cursor=S.start_preimage ~and_exists_bounded:bounded fused target in
+    let rec finish budget =
+      try S.resume_preimage ~check:ignore cursor with Property_schedule.Slice Property_schedule.Work->
+        assert(budget>0);finish(budget-1) in
+    assert(B.equals (S.pre fused target) (finish 12));
     Array.iter(fun (tr:Petri.transition)->
       let expected=Array.to_list(Array.mapi(fun i state->
         if Petri.enabled tr state then S.marking fused graph.states.(i) else B.f)graph.states)

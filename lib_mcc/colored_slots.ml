@@ -8,10 +8,14 @@ type place = { id:string; sorts:int array; strides:int array; size:int; initial:
 type arc = { place:int; pattern:operand array; weight:int }
 type guard = { equal:bool; left:operand; right:operand }
 type event = { id:string; inputs:arc list; outputs:arc list; guard:guard option; variables:int list }
+type ground_binding = { template:int; code:int }
+type binding_observation = (int * int * Z.t) list
 type plan = {
   places:place array; events:event array; sizes:int array; variable_sorts:int array;
+  color_names:string array array;
   anchor:int; coordinates:int array; projection_states:int; dense_slots:Z.t; payload_slots:Z.t;
   fixed_colors:Int_set.t array;
+  observations:(string, binding_observation) Hashtbl.t;
 }
 
 let place_id (place : place) = place.id
@@ -33,6 +37,7 @@ let anchor_size plan = plan.sizes.(plan.anchor)
 let projection_states plan = plan.projection_states
 let dense_slots plan = plan.dense_slots
 let payload_slots plan = plan.payload_slots
+let observation_ids plan=Hashtbl.to_seq_keys plan.observations |>List.of_seq
 
 exception Unsupported_shape
 let require condition = if not condition then raise Unsupported_shape
@@ -130,6 +135,12 @@ let compile ~check path =
             require(not(Hashtbl.mem constants name));
             Hashtbl.add constants name (sort,value))values;
         List.length values)atomic) in
+    let color_names=Array.of_list(List.map(fun node->
+      List.hd(Xml.elements node) |>Xml.elements |>List.map(fun node->
+        match node with
+        | Xml.E(_,_,attrs,_)->Option.value ~default:(id node) (List.assoc_opt ("","name") attrs)
+        | _->raise Unsupported_shape)
+      |>Array.of_list)atomic) in
     let components=Hashtbl.create (List.length sorts) in
     Hashtbl.iter(fun name i->Hashtbl.add components name [|i|])sort_ids;
     List.iter(fun sort->
@@ -229,7 +240,8 @@ let compile ~check path =
           let gain=Z.sub dense_slots payload_slots in
           let worthwhile=Z.sign gain>0 &&
             Option.fold ~none:true ~some:(fun p->Z.gt gain (Z.sub p.dense_slots p.payload_slots))best in
-          if worthwhile then Some {places;events;sizes;variable_sorts;anchor;coordinates;projection_states;dense_slots;payload_slots;fixed_colors}
+          if worthwhile then Some {places;events;sizes;variable_sorts;color_names;anchor;coordinates;projection_states;
+            dense_slots;payload_slots;fixed_colors;observations=Hashtbl.create 0}
           else best
         with Unsupported_shape->best)None(Array.mapi(fun i n->i,n)sizes)
   with Unsupported_shape | Status.Error((Status.Invalid_input | Status.Unsupported),_)->None
@@ -301,6 +313,131 @@ let get plan m place key =
   if plan.coordinates.(place)>=0 then
     if Int_map.find_opt (coordinate plan place key) data=Some(key+1) then 1 else 0
   else Option.value ~default:plan.places.(place).initial (Int_map.find_opt key data)
+
+let observation_enabled plan marking id =
+  Option.map(List.for_all(fun (p,rank,need)->Z.geq (Z.of_int(get plan marking p rank)) need))
+    (Hashtbl.find_opt plan.observations id)
+
+let grounded_rank plan env arc =
+  Array.fold_left(fun (i,rank) operand->
+    let value=match operand with Constant n->n | Variable v->env.(v) in
+    i+1,rank+value*plan.places.(arc.place).strides.(i)
+  )(0,0)arc.pattern |>snd
+
+type unfolding = { bindings:(string, ground_binding) Hashtbl.t; cardinalities:int array }
+
+module Incidence = Hashtbl.Make(struct
+  type t = Petri.Arcs.arcs * Petri.Arcs.arcs
+  let equal = (=)
+  let hash (pre,post) =
+    let mix h (place,weight) = ((h * 65599 + place) * 65599) lxor Z.hash weight in
+    List.fold_left mix (List.fold_left mix 0 pre * 65599 + 1) post
+end)
+
+(* The spelling of places only proposes a mapping. Unmapped colors must stay
+   empty, and all ground firings on the remaining places must match exactly. *)
+let verify_unfolding ~check plan (net:Petri.t) =
+  let exception Different of string in
+  let mismatch message=raise(Different message) in
+  try
+    let pt=Hashtbl.create (Array.length net.places) in
+    Array.iteri(fun i (p:Petri.place)->check();Hashtbl.add pt p.id (i,p.initial))net.places;
+    let seen=Array.make (Array.length net.places) false in
+    let mapped=Array.map(fun (place:place)->
+      Array.init place.size (fun rank->
+        check();
+        let suffix=Array.to_list(Array.mapi(fun field sort->
+          plan.color_names.(sort).(rank / place.strides.(field) mod plan.sizes.(sort)))place.sorts) in
+        let name=place.id^"_"^String.concat "_" suffix in
+        match Hashtbl.find_opt pt name with
+        | Some(i,n) when not seen.(i) && Z.equal n (Z.of_int place.initial)->seen.(i)<-true;i
+        | None when place.initial=0-> -1
+        | _->mismatch ("unmatched unfolded place "^name))
+    )plan.places in
+    if not(Array.for_all Fun.id seen) then mismatch "extra places in the unfolded model";
+    let arcs=Incidence.create (Array.length net.transitions) in
+    Array.iter(fun (event:Petri.transition)->
+      check();
+      let pair=event.pre,event.post in
+      let peers=Option.value ~default:[] (Incidence.find_opt arcs pair) in
+      Incidence.replace arcs pair (event.id::peers))net.transitions;
+    let env=Array.make (Array.length plan.variable_sorts) (-1) in
+    let value=function Constant n->n | Variable v->env.(v) in
+    let grounded arcs=List.map(fun arc->
+      mapped.(arc.place).(grounded_rank plan env arc),Z.of_int arc.weight)arcs |>Petri.Arcs.normalize in
+    let bindings=Hashtbl.create (Array.length net.transitions) in
+    let cardinalities=Array.make (Array.length plan.events) 0 in
+    Array.iteri(fun template event->
+      let guard ()=match event.guard with
+        | None->true
+        | Some g->let a=value g.left and b=value g.right in a<0 || b<0 || (a=b)=g.equal in
+      let rec enumerate code = function
+        | []->
+          if guard () then begin
+            let pre=grounded event.inputs in
+            let unmapped=function (p,_) when p<0->true | _->false in
+            (* Every omitted place starts empty. A transition that can supply
+               the first token there would have no omitted place in its pre. *)
+            if not(List.exists unmapped pre) then begin
+              let post=grounded event.outputs in
+              if List.exists unmapped post then mismatch ("binding produces into an omitted place: "^event.id);
+              let pair=pre,post in
+              match Incidence.find_opt arcs pair with
+              | Some(id::rest)->
+                if rest=[] then Incidence.remove arcs pair else Incidence.replace arcs pair rest;
+                cardinalities.(template)<-cardinalities.(template)+1;
+                Hashtbl.add bindings id {template;code}
+              | _->mismatch ("unmatched binding of "^event.id)
+            end
+          end
+        | v::rest->
+          let size=plan.sizes.(plan.variable_sorts.(v)) in
+          if code>max_int/size-1 then mismatch "binding identifier exceeds integer capacity";
+          for n=0 to size-1 do
+            check();env.(v)<-n;
+            if guard () then enumerate (code*size+n) rest
+          done;
+          env.(v)<- -1 in
+      enumerate 0 event.variables)plan.events;
+    if Incidence.length arcs<>0 then mismatch "extra transitions in the unfolded model";
+    Ok {bindings;cardinalities}
+  with Different message->Error message
+
+let lookup_binding unfolding id=Hashtbl.find_opt unfolding.bindings id
+let binding_template b=b.template
+let binding_count unfolding template=unfolding.cardinalities.(template)
+
+let binding_values plan binding =
+  let event=plan.events.(binding.template) in
+  let _,values=List.fold_left(fun (code,values) v->
+    let size=plan.sizes.(plan.variable_sorts.(v)) in
+    code/size,(v,code mod size)::values)(binding.code,[]) (List.rev event.variables) in
+  values
+
+let binding_colors plan binding =
+  List.filter_map(fun (v,value)->
+    let sort=plan.variable_sorts.(v) in
+    if Int_set.mem value plan.fixed_colors.(sort) then None else Some(sort,value)
+  )(binding_values plan binding)
+
+let with_binding_observations plan observations =
+  let fixed_colors=Array.copy plan.fixed_colors in
+  let predicates=Hashtbl.create (List.length observations) in
+  List.iter(fun (name,binding)->
+    let event=plan.events.(binding.template) in
+    let env=Array.make (Array.length plan.variable_sorts) (-1) in
+    List.iter(fun (v,n)->
+      let sort=plan.variable_sorts.(v) in
+      env.(v)<-n;
+      fixed_colors.(sort)<-Int_set.add n fixed_colors.(sort)
+    )(binding_values plan binding);
+    let arcs=List.map(fun arc->(arc.place,grounded_rank plan env arc),Z.of_int arc.weight)event.inputs in
+    let merged=List.fold_left(fun map (key,w)->
+      let n=Option.value ~default:Z.zero (List.assoc_opt key map) in
+      (key,Z.add n w)::List.remove_assoc key map)[]arcs in
+    let obs=List.map(fun ((p,rank),weight)->p,rank,weight)merged in
+    Hashtbl.add predicates name obs)observations;
+  {plan with fixed_colors;observations=predicates}
 
 let update plan m place key delta =
   let data=cell m place in
@@ -567,7 +704,8 @@ let each_marking_successor ~check ?symmetry plan marking emit =
             | Some s->Symmetry.normalize ~check plan s next in
           emit event next))plan.events
 
-let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ?(on_checkpoint=(fun _ _->false)) ~on_marking ~on_round plan =
+let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->())
+    ?on_expansion ?(on_checkpoint=(fun _ _->false)) ~on_marking ~on_round plan =
   let visited=States.create 128 and queue=Queue.create() in
   let exception Finished in
   let live_word_limit=memory / (Sys.word_size/8) / 4 * 3 in
@@ -593,15 +731,19 @@ let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ?(on_ch
         for _=1 to Queue.length queue do
           check();
           let id,current=Queue.pop queue in
-          let row=Option.map(fun _->Hashtbl.create 12)on_edges in
+          let row=if Option.is_some on_edges || Option.is_some on_expansion
+            then Some(Hashtbl.create 12) else None in
           let enabled=ref false in
           each_marking_successor ~check ?symmetry plan current (fun event next->
               enabled:=true;
               let target=push next in
               Option.iter(fun row->Hashtbl.replace row (event,target) ())row);
           if not !enabled then incr deadlocks;
-          Option.iter(fun record->
-              record id (Hashtbl.to_seq_keys (Option.get row) |> List.of_seq))on_edges
+          Option.iter(fun row->
+            let edges=Hashtbl.to_seq_keys row |> List.of_seq in
+            Option.iter(fun record->record id edges)on_edges;
+            if Option.fold ~none:false ~some:(fun observe->observe id current edges)on_expansion
+            then raise Finished)row
         done;
         if on_checkpoint !rounds (States.length visited) then raise Finished
       done;
@@ -609,7 +751,8 @@ let traverse ~check ~memory ?symmetry ?on_edges ?(on_discover=fun _->()) ?(on_ch
     with Finished->false in
   {stored=States.length visited;deadlocks= !deadlocks;rounds= !rounds;complete}
 
-let explore ~check ~memory ?symmetry ?on_discover ?(on_checkpoint=(fun _->false)) ~on_round plan =
+let explore ~check ~memory ?symmetry ?on_discover ?on_expansion
+    ?checkpoint_limit ?on_checkpoint ~on_round plan =
   let markings=Dynarray.create() and edge_offsets=Dynarray.create()
   and edge_events=Dynarray.create() and edge_targets=Dynarray.create() in
   (* Discovery and expansion assign consecutive IDs in queue order. *)
@@ -619,22 +762,32 @@ let explore ~check ~memory ?symmetry ?on_discover ?(on_checkpoint=(fun _->false)
     List.iter(fun(event,target)->Dynarray.add_last edge_events event;
       Dynarray.add_last edge_targets target)row;
     Dynarray.add_last edge_offsets (Dynarray.length edge_targets) in
-  let checkpoint round _stored =
-    if round mod 8<>0 || _stored>250_000 then false else
-    let markings_snapshot=Dynarray.to_array markings in
-    let offsets_snapshot=Dynarray.to_array edge_offsets in
-    let expanded_count=Array.length offsets_snapshot-1 in
-    let targets_snapshot=Dynarray.to_array edge_targets in
-    let offsets_snapshot=if Array.length offsets_snapshot=Array.length markings_snapshot+1 then offsets_snapshot else
-        Array.init (Array.length markings_snapshot+1) (fun i->if i<Array.length offsets_snapshot then offsets_snapshot.(i) else Array.length targets_snapshot) in
-    on_checkpoint {markings=markings_snapshot;edge_offsets=offsets_snapshot;
-                   edge_events=Dynarray.to_array edge_events;edge_targets=targets_snapshot;rounds=round;
-                   complete=false;expanded_count} in
-  let traversal=traverse ~check ~memory ?symmetry ?on_discover ~on_marking ~on_edges ~on_round
+  let snapshot count rounds complete =
+    let expanded_count=min count (Dynarray.length edge_offsets-1) in
+    let last=Dynarray.get edge_offsets expanded_count in
+    {markings=Array.init count (Dynarray.get markings);
+     edge_offsets=Array.init (count+1) (fun i->Dynarray.get edge_offsets (min i expanded_count));
+     edge_events=Array.init last (Dynarray.get edge_events);
+     edge_targets=Array.init last (Dynarray.get edge_targets);rounds;complete;expanded_count} in
+  let last_expanded=ref (-1) in
+  let checkpoint round stored =
+    match on_checkpoint with
+    | None->false
+    | Some callback->
+      let count=Option.fold ~none:stored ~some:(min stored)checkpoint_limit in
+      let expanded=min count (Dynarray.length edge_offsets-1) in
+      if round mod 8<>0 || (checkpoint_limit=None && stored>250_000) || expanded= !last_expanded then false
+      else begin
+        last_expanded:=expanded;
+        callback(snapshot count round false)
+      end in
+  let traversal=traverse ~check ~memory ?symmetry ?on_discover ?on_expansion ~on_marking ~on_edges ~on_round
       ~on_checkpoint:checkpoint plan in
-  {markings=Dynarray.to_array markings;edge_offsets=Dynarray.to_array edge_offsets;
-   edge_events=Dynarray.to_array edge_events;edge_targets=Dynarray.to_array edge_targets;
-   rounds=traversal.rounds;complete=traversal.complete;expanded_count=Array.length(Dynarray.to_array edge_offsets)-1}
+  if traversal.complete then
+    {markings=Dynarray.to_array markings;edge_offsets=Dynarray.to_array edge_offsets;
+     edge_events=Dynarray.to_array edge_events;edge_targets=Dynarray.to_array edge_targets;
+     rounds=traversal.rounds;complete=true;expanded_count=traversal.stored}
+  else snapshot traversal.stored traversal.rounds false
 
 let iter_edges graph state f =
   for edge=graph.edge_offsets.(state) to graph.edge_offsets.(state+1)-1 do

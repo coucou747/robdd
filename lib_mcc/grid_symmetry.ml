@@ -24,7 +24,10 @@ let detect ~check ~prefer_axes (net:Petri.t) =
   let initial=Petri.initial net in
   let edges=Hashtbl.create (Array.length net.transitions) and labels=Hashtbl.create (Array.length names) in
   Array.iteri(fun i name->Hashtbl.add labels name i)names;
-  Array.iter(fun (tr:Petri.transition)->Hashtbl.replace edges (tr.pre,tr.post) ())net.transitions;
+  let multiplicity incidence=Option.value ~default:0 (Hashtbl.find_opt edges incidence) in
+  Array.iter(fun (tr:Petri.transition)->
+    let incidence=tr.pre,tr.post in
+    Hashtbl.replace edges incidence (multiplicity incidence+1))net.transitions;
   let propose transform =
     let permutation=Array.mapi(fun place (prefix,_)->
       check();
@@ -38,7 +41,8 @@ let detect ~check ~prefer_axes (net:Petri.t) =
     if bijective && permutation<>Array.init (Array.length names) Fun.id &&
        Array.for_all(fun (tr:Petri.transition)->
          check();
-         Hashtbl.mem edges (rename permutation tr.pre,rename permutation tr.post))net.transitions
+         multiplicity (rename permutation tr.pre,rename permutation tr.post)
+         =multiplicity (tr.pre,tr.post))net.transitions
     then Some permutation else None in
   let translations=Array.to_list(Array.mapi(fun axis domain->
     let successor=Hashtbl.create (List.length domain) in
@@ -82,8 +86,16 @@ let detect ~check ~prefer_axes (net:Petri.t) =
     extend accepted permutations generator)([],[identity])candidates in
   if generators=[] then None else Some {generators=List.rev generators;permutations}
 
+type counts = {
+  markings : Z.t;
+  deadlocks : Z.t;
+  firings : Z.t;
+  maximum_sum : Z.t;
+  maximum_place : Z.t;
+}
+
 type result =
-  | Complete of Z.t * Z.t
+  | Complete of counts
   | Deadlock of string list * Z.t array list
   | Incomplete
 
@@ -111,6 +123,7 @@ let explore ~check ~deadline ~limit ~stop_at_deadlock metrics group (net:Petri.t
     List.fold_left(fun best p->let other=rename p arcs in if compare other best<0 then other else best)
       arcs maps in
   let visited=Hashtbl.create 256 and queue=Queue.create () and count=ref Z.zero and deadlocks=ref Z.zero in
+  let firings=ref Z.zero and maximum_sum=ref Z.zero and maximum_place=ref Z.zero in
   let group_size=List.length group.permutations in
   let weight stabilizer=Z.of_int(group_size/List.length stabilizer) in
   let insert marking path =
@@ -147,13 +160,19 @@ let explore ~check ~deadline ~limit ~stop_at_deadlock metrics group (net:Petri.t
         if stop_at_deadlock then raise(Witness(List.rev path));
         deadlocks:=Z.add !deadlocks multiplicity
       end;
+      if not stop_at_deadlock then begin
+        firings:=Z.add !firings (Z.mul multiplicity (Z.of_int !enabled));
+        maximum_sum:=Z.max !maximum_sum (Array.fold_left Z.add Z.zero values);
+        maximum_place:=Array.fold_left Z.max !maximum_place values
+      end;
       Hashtbl.iter(fun _ (tr:Petri.transition)->
         check_budget();
         insert (add changed tr.delta) (if stop_at_deadlock then tr::path else []))distinct;
       count:=Z.add !count multiplicity;
       metrics.examined<-metrics.examined+1
     done;
-    Complete(!count,!deadlocks)
+    Complete {markings= !count;deadlocks= !deadlocks;firings= !firings;
+      maximum_sum= !maximum_sum;maximum_place= !maximum_place}
   with
   | Budget->Incomplete
   | Witness path->

@@ -6,6 +6,7 @@ module Make (Var : Intf.IndexedVariable) : sig
       collection raises [Out_of_memory]. *)
   val with_budget : ?on_sample:(unit -> unit) -> memory:int -> check:(unit -> unit) -> (unit -> 'a) -> 'a
   val checkpoint : unit -> unit
+  val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
 
   (** Cache counters are cumulative over the lifetime of the manager. *)
   val statistics : unit -> (string * (string * int) list) list

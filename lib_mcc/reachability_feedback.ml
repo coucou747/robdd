@@ -42,7 +42,7 @@ let forbid facts target =
     require_bound n facts.net.places.(p).initial;
     facts.lower.(p)<-Z.max n facts.lower.(p) in
   let remember target=
-    if List.length facts.forbidden<32 && not(List.mem target facts.forbidden) then
+    if not(List.mem target facts.forbidden) then
       facts.forbidden<-target::facts.forbidden in
   let learn = function
     | Le(Constant n,Tokens [id])->upper id (Z.pred n)
@@ -50,10 +50,10 @@ let forbid facts target =
       when List.length ids=Array.length facts.upper
         && List.length (List.sort_uniq String.compare ids)=List.length ids->
       cap_total facts (Z.pred n);
-      if List.length ids<=8 then remember target
+      remember target
     | Neg(Le(Tokens [id],Constant n))->upper id n
-    | Le(Tokens [id],Constant n)->lower id (Z.succ n)
-    | Neg(Le(Constant n,Tokens [id]))->lower id n
+    | Le(Tokens [id],Constant n) as target->lower id (Z.succ n);remember target
+    | Neg(Le(Constant n,Tokens [id])) as target->lower id n;remember target
     | Fireable ids->List.iter(fun id->Hashtbl.replace facts.dead id ())ids
     | (True|False)->()
     | target->remember target in
@@ -61,6 +61,14 @@ let forbid facts target =
 
 let invariants facts rewrite =
   List.rev_map(fun target->rewrite (Neg target))facts.forbidden
+
+let learn_ltl ~remember facts formula answer =
+  let rec learn = function
+    | AG condition when marking_predicate condition->
+      if remember condition then forbid facts (Neg condition)
+    | And formulas->List.iter learn formulas
+    | _->() in
+  if answer then learn formula
 
 let simplify facts formula =
   let rec rewrite f =
@@ -148,8 +156,40 @@ let certified_bounds facts =
   |> List.filter_map Fun.id
 
 let reduce ~check facts =
-  if Hashtbl.length facts.dead=0 && not(Array.exists Option.is_some facts.upper) then None else
+  if Hashtbl.length facts.dead=0 && facts.forbidden=[] &&
+     Option.is_none facts.total && not(Array.exists Option.is_some facts.upper) then None else
   let net=facts.net in
+  let guard_deadline=Unix.gettimeofday()+.0.25 in
+  let exception Guard_budget in
+  let check_guard ()=check();if Unix.gettimeofday()>=guard_deadline then raise Guard_budget in
+  let translate=Property.marking_constraint ~check:check_guard net in
+  let predicates=List.filter_map(fun predicate->
+    if Unix.gettimeofday()>=guard_deadline then None
+    else try translate predicate with Guard_budget->None)(invariants facts Fun.id) in
+  (* To discard a transition, falsify a reachable invariant on every marking
+     satisfying its precondition. Independent token intervals overapproximate
+     those markings, so an undecidable comparison keeps the transition. *)
+  let contradictory_guard pre =
+    let lower p=match List.assoc_opt p pre with
+      | None->facts.lower.(p) | Some n->Z.max n facts.lower.(p) in
+    let upper p=match facts.upper.(p),facts.total with
+      | Some a,Some b->Some(Z.min a b)
+      | Some n,None | None,Some n->Some n | None,None->None in
+    let rec decide positive = function
+      | Symbolic.All fs->
+        if positive then List.for_all (decide true)fs else List.exists (decide false)fs
+      | Symbolic.Any fs->
+        if positive then List.exists (decide true)fs else List.for_all (decide false)fs
+      | Symbolic.Not f->decide (not positive) f
+      | Symbolic.At_most(cap,terms)->
+        let endpoint=List.fold_left(fun endpoint (p,w)->
+          check_guard();
+          let count=if (Z.sign w<0)=positive then Some(lower p) else upper p in
+          Option.bind endpoint(fun sum->Option.map(fun n->Z.add sum (Z.mul n w))count)
+        )(Some Z.zero)terms in
+        Option.fold ~none:false ~some:(fun n->(Z.leq n cap)=positive)endpoint in
+    if predicates=[] || Unix.gettimeofday()>=guard_deadline then false else
+    try List.exists (decide false)predicates with Guard_budget->false in
   let renumber=Array.make (Array.length net.places) (-1) in
   let constants=Hashtbl.create 16 and kept=ref 0 in
   let places=Array.to_list(Array.mapi(fun p (place:Petri.place)->
@@ -169,6 +209,9 @@ let reduce ~check facts =
     check();
     if Hashtbl.mem facts.dead tr.id ||
        List.exists(fun (p,n)->Option.fold ~none:false ~some:(fun cap->Z.gt n cap)facts.upper.(p))tr.pre ||
+       Option.fold ~none:false ~some:(fun cap->
+         Z.gt (List.fold_left(fun sum (_,n)->Z.add sum n)Z.zero tr.pre)cap)facts.total ||
+       contradictory_guard tr.pre ||
        List.exists(fun (p,_)->renumber.(p)<0)tr.delta
     then begin
       Hashtbl.replace facts.dead tr.id ();

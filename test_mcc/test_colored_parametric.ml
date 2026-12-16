@@ -1,6 +1,31 @@
 open Colored_pnml
 open Model
 open Lib_mcc
+
+let () =
+  let open Colored_pnml.Model in
+  let sort name size={name;size;domain=Enumeration true} in
+  let jobs=sort "jobs" 2 and workers=sort "workers" 3 in
+  let pair={name="pair";size=6;domain=Product[|jobs;workers|]} in
+  let expression={sort=pair;value=Tuple[|
+    {sort=jobs;value=Variable 0};{sort=workers;value=Variable 1}|]} in
+  let arc place={place;inscription=Number(Z.one,expression)} in
+  let full=List.init 6 (fun i->i,Z.one) |> List.to_seq |> Int_map.of_seq in
+  let model={
+    places=[|{id="source";sort=pair;initial=full};
+      {id="destination";sort=pair;initial=Int_map.empty};
+      {id="anchor";sort=workers;initial=Int_map.singleton 0 Z.one}|];
+    events=[|{id="move";inputs=[arc 0];outputs=[arc 1];guard=True;variables=[0;1]}|];
+    variables=[|jobs;workers|]} in
+  let check=ignore in
+  let swaps=Colored_orbits.detect ~check model in
+  assert(List.map(fun swap->swap.Colored_orbits.sort)swaps=["jobs";"workers"]);
+  let discarded=ref 0 in
+  let result=Colored_orbits.upper_bounds ~check ~deadline:(Unix.gettimeofday()+.5.)
+    ~progress:(fun ~details _->match List.assoc "discarded_bindings" details with
+      | `Int n->discarded:=n | _->assert false)
+    model ["max",["destination"]] in
+  assert(result=Some["max",Z.of_int 6] && !discarded>0)
 module R = Colored_parametric_symbolic
 module B = R.B
 

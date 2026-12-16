@@ -152,7 +152,7 @@ let projection ~check ~bounds ?(sums=[]) ?(size=4096) net atoms =
  project_labels ~check net graph atoms,graph.edges,Array.length graph.markings
 
 
-let projection_accepts ~check labels edges automaton =
+let projection_accepts ?(size=32768) ~check labels edges automaton =
  let open Yojson.Safe.Util in
  let rec label = function
    | `List[`String "constant";`Bool b]->fun _->b
@@ -169,7 +169,6 @@ let projection_accepts ~check labels edges automaton =
    to_list targets |> List.map(function
      | `List[guard;`Int target]->label guard,target
      | _->fail Internal_error "invalid projected LTL edge")) |> Array.of_list in
- let size=32768 in
  let successors=Array.make size [] and predecessors=Array.make size [] in
  let accepting_product=Array.make size false in
  let seen=Hashtbl.create 512 and pending=Queue.create() in
@@ -189,7 +188,7 @@ let projection_accepts ~check labels edges automaton =
      if test labels.(s) then List.fold_left(fun acc t->check();push t r::acc)next edges.(s)
      else next)[] aut.(q) |> List.sort_uniq Int.compare in
    edge_count:= !edge_count+List.length targets;
-   if !edge_count>262144 then raise Early_proofs.Budget;
+   if !edge_count>size*8 then raise Early_proofs.Budget;
    successors.(i)<-targets;
    List.iter(fun j->predecessors.(j)<-i::predecessors.(j))targets
  done;
@@ -224,6 +223,43 @@ let projection_accepts ~check labels edges automaton =
      end)!order;
    false
  with Accepting->true
+
+let prove_symmetry ~check ~deadline ~progress ~skip (net:Petri.t) config properties publish =
+ let open Yojson.Safe.Util in
+ let check ()=check();if Unix.gettimeofday()>=deadline then raise Early_proofs.Budget in
+ if Array.length net.places<=512 && Array.length net.transitions<=1024 then begin
+   let generators=Pt_observation_symmetry.detect ~check net in
+   if generators<>[] then begin
+     let cached=ref None in
+     let limit=max 1024 (min 32_768 (Config.memory_bytes config.Config.memory/65_536)) in
+     ignore(compile_each ~timed:true ~skip ~workers:1 ~check ~before_read:ignore properties (fun _ automaton->
+       let id=member "id" automaton |> to_string in
+       let atoms=member "atoms" automaton |> to_list |> List.map atom in
+       let preserved=Pt_observation_symmetry.preserving ~check net atoms generators in
+       if preserved<>[] then begin
+         let now=Unix.gettimeofday() in
+         let until=min deadline (now+.18.) in
+         let check_local ()=check();if Unix.gettimeofday()>=until then raise Early_proofs.Budget in
+         try
+           progress "properties" (Some("ltl_symmetry "^id));
+           let markings,edges=match !cached with
+             | Some(group,Some graph) when group=preserved->graph
+             | Some(group,None) when group=preserved->raise Early_proofs.Budget
+             | _->
+               cached:=Some(preserved,None);
+               let markings,edges=Pt_observation_symmetry.graph ~check:check_local ~limit net preserved in
+               let edges=Array.mapi(fun i targets->if targets=[] then [i] else targets)edges in
+               cached:=Some(preserved,Some(markings,edges));
+               markings,edges in
+           let concrete=Property.concrete_predicate ~check:check_local net in
+           let predicates=List.map concrete atoms |> Array.of_list in
+           let labels=Array.map(fun m->check_local();Array.map(fun holds->holds m)predicates)markings in
+           let answer=not(projection_accepts ~size:(limit*4) ~check:check_local labels edges automaton) in
+           publish id answer (Array.length markings)
+         with Early_proofs.Budget->()
+       end))
+   end
+ end
 
 let prove_projections ~check ~deadline ~progress ~skip ~structure net config properties publish =
  let open Yojson.Safe.Util in
@@ -264,11 +300,18 @@ let prove_projections ~check ~deadline ~progress ~skip ~structure net config pro
        let rec verify remaining places =
          let current=graph ~check places in
          let labels=project_labels ~check net current atoms in
-         if not(projection_accepts ~check labels current.edges automaton) then
-           publish id (Array.length current.markings)
+         if not(projection_accepts ~check labels current.edges automaton) then begin
+           publish id (Array.length current.markings);true
+         end
          else if remaining>0 then
-           Option.iter (verify(remaining-1)) (Property_cone.refine ~check ~bounds (Lazy.force dependencies) places) in
-       Option.iter (verify 2) (Ltl_structure.affected_places ~check net atoms)
+           Option.fold ~none:false ~some:(verify(remaining-1))
+             (Property_cone.refine ~check ~bounds (Lazy.force dependencies) places)
+         else false in
+       Option.iter(fun places->
+         if not(verify 2 places) then
+           match Property_cone.support ~check (Lazy.force dependencies) (Property.And atoms) with
+           | Some(closed,_) when List.length closed<=24 && closed<>places->ignore(verify 0 closed)
+           | _->())(Ltl_structure.affected_places ~check net atoms)
      with Early_proofs.Budget->()))
 
 (* Find a nonnegative integer ranking, with a bounded search. Every firing
@@ -322,7 +365,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    loop initial
 
  let solve ~check ~progress ~deadline ~reclaim ?profile ?population ?(memory_status=fun ()->[])
-     ?(on_the_fly=false) ?(skip=[]) model reached properties =
+     ?(with_operation_check=fun ~check run->check();run ())
+     ?and_exists_bounded
+     ?(automatic=false) ?(on_the_fly=false) ?(skip=[]) model reached properties =
   let open Yojson.Safe.Util in
   let guarded_pre=
    if (S.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
@@ -343,12 +388,6 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      set in
   let restrict source set=match source with None->set | Some guard->guard &&& set in
   let event_subset_ref=ref None in
-  let event_pre ?source target=match !event_subset_ref with
-   | None->S.pre ?source model target
-   | Some events->S.any(Array.to_list(Array.map(fun (event:S.event)->S.preimage ?source model event target)events)) in
-  let petri_pre ?source target =
-   if equals target f || (not on_the_fly && equals target reached) then restrict source target else
-   reached &&& (event_pre ?source target ||| restrict source (target &&& Lazy.force deadlocks)) in
   let empty product=Array.for_all (equals f) product in
   let intersects point set=not(equals f (point &&& set)) in
   let step_json q firing target =
@@ -362,24 +401,42 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
 
   let completed=ref [] in
   let checkpoints=Hashtbl.create 4 and recent=ref [] and resumes=ref 0 in
+  let preimage_checkpoints=Hashtbl.create 4 in
+  let layer_roots layer=Array.length layer.seen+Array.length layer.frontier in
+  let checkpoint_roots = function
+    | Winning(region,layers)->Array.length region+Option.fold ~none:0 ~some:layer_roots layers
+    | Terminal_approach(region,layers)->Array.length region+layer_roots layers
+    | Accepting_sink layers->layer_roots layers in
+  let memory_fields () =
+    ["atom_cache_roots",`Int(Hashtbl.length atom_cache);
+     "checkpoint_roots",`Int(Hashtbl.fold(fun _ checkpoint n->n+checkpoint_roots checkpoint)checkpoints 0);
+     "preimage_retained_roots",`Int(Hashtbl.fold(fun _ (source,_,cursor) n->
+       n+1+Bool.to_int(Option.is_some source)+S.preimage_retained_roots cursor)preimage_checkpoints 0);
+     "preimage_checkpoints",`Int(Hashtbl.length preimage_checkpoints)] @ memory_status() in
+  let recovery=ref [] and active_attempt=ref None in
   let forget id =
    Hashtbl.remove checkpoints id;
+   Hashtbl.remove preimage_checkpoints id;
    recent:=List.filter ((<>) id) !recent in
   let clear_checkpoints () =
    Hashtbl.clear atom_cache;
    Hashtbl.clear checkpoints;
+   Hashtbl.clear preimage_checkpoints;
    recent:=[] in
   let save id checkpoint =
    (match !recent with
     | first::_ when first=id->()
     | _->
-      forget id;
+      recent:=List.filter ((<>) id) !recent;
       recent:=id::!recent;
-      List.iteri(fun i key->if i>=4 then Hashtbl.remove checkpoints key)!recent;
+      List.iteri(fun i key->if i>=4 then begin
+        Hashtbl.remove checkpoints key;
+        Hashtbl.remove preimage_checkpoints key
+      end)!recent;
       recent:=List.filteri(fun i _->i<4)!recent);
    Hashtbl.replace checkpoints id checkpoint in
   let verify ?event_ids ?(concrete_only=false) ?(publish=true) ?(check_run=check)
-      ?(resumable=false) query =
+      ?(resumable=false) ?(bounded=true) query =
    let exception Trace_budget in
    let id=member "id" query |> to_string in
    let checkpoint=if resumable then Hashtbl.find_opt checkpoints id else None in
@@ -390,6 +447,22 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | Some(Accepting_sink _)->`String "accepting_sink" in
    if Option.is_some checkpoint then incr resumes;
    let save checkpoint=if resumable then save id checkpoint in
+   let petri_pre ?source target =
+     if equals target f || (not on_the_fly && equals target reached) then restrict source target
+     else
+       let events= !event_subset_ref in
+       let may_resume=resumable && Option.is_none events in
+       let and_exists_bounded=if resumable && bounded then and_exists_bounded else None in
+       let cursor,saved=match Hashtbl.find_opt preimage_checkpoints id with
+         | Some(guard,key,cursor) when may_resume && Option.equal equals guard source && equals key target->cursor,true
+         | previous->let cursor=S.start_preimage ?source ?events ?and_exists_bounded model target in
+           let saved=may_resume && Option.is_none previous in
+           if saved then Hashtbl.replace preimage_checkpoints id (source,target,cursor);
+           cursor,saved in
+       let predecessors=with_operation_check ~check:check_run (fun()->
+         S.resume_preimage ~check:check_run cursor) in
+       if saved then Hashtbl.remove preimage_checkpoints id;
+       reached &&& (predecessors ||| restrict source (target &&& Lazy.force deadlocks)) in
    progress ((if concrete_only then "ltl_witness_probe "
      else if Option.is_some checkpoint then "ltl_resumed " else "ltl_product ")^id);
    let started=Unix.gettimeofday() and next_sample=ref 0. in
@@ -406,24 +479,28 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      |> Array.of_list)event_ids in
    event_subset_ref:=event_subset;
    let method_used=ref(if Option.is_some event_subset then "por_ample_witness" else "buchi_fixpoint") in
+   let product_slots=List.length(member "edges" query |> to_list) in
    let stats now =
     let counters=List.map(fun m->m.name,`Assoc["calls",`Int m.calls;"seconds",`Float m.seconds])
       [atoms_cost;labels_cost;pre_cost;post_cost;witness_cost] in
     ["id",`String id;"seconds",`Float(now-.started);"method",`String !method_used;
      "resumed_from",checkpoint_stage;
      "forward_rounds",`Int !forward_rounds;"backward_rounds",`Int !backward_rounds;
-     "fixpoint_iterations",`Int !fixpoints] @ counters @ memory_status() in
+     "fixpoint_iterations",`Int !fixpoints;
+     "product_state_slots",`Int product_slots] @ counters @ memory_fields() in
    let sample now operation =
     Option.iter(fun emit->
       next_sample:=now+.3.;
       emit ["current",`Assoc(("active_operation",`String operation)::stats now);
-            "completed",`List(List.rev !completed)])profile in
+            "completed",`List(List.rev !completed);"recovery",`List !recovery])profile in
+   active_attempt:=Some id;
+   sample started "formula_start";
    let measure counter f =
     match profile with
     | None->f()
     | Some _->
       let before=Unix.gettimeofday() in
-      if before>= !next_sample then sample before counter.name;
+      if counter.calls=0 || before>= !next_sample then sample before counter.name;
       Fun.protect ~finally:(fun()->
         counter.calls<-counter.calls+1;
         counter.seconds<-counter.seconds+.Unix.gettimeofday()-.before) f in
@@ -728,7 +805,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    if final then Option.iter(fun emit->
      completed:=`Assoc(["verdict",verdict;"trace_available",`Bool(Option.is_some witness)]@
        stats (Unix.gettimeofday()))::!completed;
-     emit ["current",`Null;"completed",`List(List.rev !completed)])profile;
+     emit ["current",`Null;"completed",`List(List.rev !completed);"recovery",`List !recovery])profile;
    id,verdict,witness in
 
   let por_attempts=ref 0 and por_witnesses=ref [] in
@@ -800,7 +877,18 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      let result=probe(query_seeds query) in
      Option.iter(fun (id,_,_)->por_witnesses:=id::!por_witnesses)result;
      result in
-  let probes=ref [] in
+  let queries=ref [] in
+  let reclaim_with_profile () =
+    let emit phase =
+      Option.iter(fun emit->
+        let entry=`Assoc(["id",(match !active_attempt with None->`Null | Some id->`String id);
+          "phase",`String phase] @ memory_fields()) in
+        recovery:=entry::List.take (min 63 (List.length !recovery)) !recovery;
+        emit ["current",entry;"completed",`List(List.rev !completed);"recovery",`List !recovery])profile in
+    emit "before_reclaim";
+    clear_checkpoints ();
+    reclaim ();
+    emit "after_reclaim" in
   let workers=max 1 ((S.config model).Config.workers-1) in
   let converter=compile_each ~skip ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
     let query=match population with
@@ -809,26 +897,29 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         match Population.map_ltl_automata quotient (`Assoc["automata",`List[query]]) with
         | Some mapped->List.hd (member "automata" mapped |> to_list)
         | None->fail Invalid_input "population quotient does not preserve LTL labels" in
-    let proof=if on_the_fly then probe_query query else None in
-    let proof=match proof with
-      | Some ((id,verdict,_) as result)->Progress.verdict(id,verdict);Some result
-      | None->
-        let deadline=Unix.gettimeofday()+.0.5 in
-        let check_run ()=check();if Unix.gettimeofday()>=deadline then raise Por_budget in
-        (try Some(verify ~check_run ~resumable:true query)
-         with Por_budget->None
-           | Out_of_memory->clear_checkpoints ();reclaim ();None) in
-    probes:=(index,query,proof)::!probes) in
-  let queries=List.sort (fun (a,_,_) (b,_,_)->Int.compare a b) !probes
-    |> List.map(fun (_,query,result)->query,result) in
+    queries:=(index,query)::!queries) in
+  let queries=List.sort (fun (a,_) (b,_)->Int.compare a b) !queries
+    |> List.map(fun (_,query)->query,None) in
   let defer query _ why =
     let reason=match why with
       | Property_schedule.Time->"time"
-      | Memory->clear_checkpoints ();"memory" in
+      | Work->"work"
+      | Memory->"memory" in
     progress ("ltl_deferred "^ (member "id" query |> to_string)^" "^reason) in
-  let results=Property_schedule.solve ~check ~deadline
-    ~memory:(Config.memory_bytes (S.config model).memory) ~reclaim ~defer queries
-    (fun ~check query->verify ~check_run:check ~resumable:true query) in
+  let results=Property_schedule.solve ~retry_work:automatic ~check ~deadline
+    ~memory:(Config.memory_bytes (S.config model).memory) ~reclaim:reclaim_with_profile ~defer queries
+    ?work_fallback:(if automatic && Option.is_some and_exists_bounded then
+      Some(fun ~check query->
+        let id=member "id" query |> to_string in
+        Hashtbl.remove preimage_checkpoints id;
+        progress ("ltl_native_preimage_fallback "^id);
+        verify ~check_run:check ~resumable:true ~bounded:false query)
+      else None)
+    (fun ~check query->
+      check();
+      match if on_the_fly && not automatic then probe_query query else None with
+      | Some ((id,verdict,_) as result)->Progress.verdict(id,verdict);result
+      | None->verify ~check_run:check ~resumable:true query) in
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;

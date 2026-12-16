@@ -1,6 +1,154 @@
 open Lib_mcc
 
 let () =
+  let net=Petri.{
+    places=[|{id="start";initial=Z.one};{id="choice";initial=Z.zero};
+             {id="unused";initial=Z.zero};{id="stranded";initial=Z.zero};
+             {id="end";initial=Z.zero}|];
+    transitions=[|Arcs.transition "enter" [0,Z.one] [1,Z.one];
+                  Arcs.transition "stay" [1,Z.one] [1,Z.one];
+                  Arcs.transition "finish" [1,Z.one] [4,Z.one];
+                  Arcs.transition "blocked" [0,Z.one;2,Z.one] [3,Z.one]|];
+    metadata=[]} in
+  let check=ignore in
+  (match Deadlock_proof.forced_prefix ~check net with
+   | Some(Deadlock_proof.Prefix_suffix(["enter"],suffix))->
+     assert(Array.map(fun (p:Petri.place)->p.id)suffix.places=[|"choice";"end"|]);
+     assert(Array.map(fun (tr:Petri.transition)->tr.id)suffix.transitions=[|"stay";"finish"|]);
+     assert(Petri.initial suffix=[|Z.one;Z.zero|])
+   | _->assert false);
+  let only events={net with transitions=Array.map(Array.get net.transitions)events} in
+  assert(Deadlock_proof.forced_prefix ~check (only [|0;1|])=
+    Some(Deadlock_proof.Repeating_prefix(["enter";"stay"],1)));
+  assert(Deadlock_proof.forced_prefix ~check (only [|0;2|])=
+    Some(Deadlock_proof.Terminal_prefix["enter";"finish"]))
+
+let () =
+  let open Property in
+  let net=Petri.{
+    places=[|{id="waiting";initial=Z.one};{id="sending";initial=Z.zero};
+             {id="guard";initial=Z.zero}|];
+    transitions=[|Arcs.transition "prepare" [0,Z.one] [1,Z.one]|];
+    metadata=[]} in
+  let bounds p=Some(if p=2 then Z.zero else Z.one) in
+  let laws=[Marking_facts.{terms=[0,Z.one;1,Z.one];limit=Z.one;exact=true}] in
+  let target=Le(Constant Z.one,Tokens["sending"]) in
+  let prove net=Property.projected_eventuality ~check:ignore net ~limits:bounds ~laws target in
+  assert(prove net);
+  let guarded={net with transitions=[|Petri.Arcs.transition "prepare"
+    [0,Z.one;2,Z.one] [1,Z.one;2,Z.one]|]} in
+  assert(not(prove guarded));
+  let simplify=Property.simplify_ctl ~check:ignore ~eventually_everywhere:(fun f->f=target)Fun.id in
+  assert(simplify (Neg(EU(EF target,target)))=False)
+
+let () =
+  let check=ignore in
+  if State_equation.run ~check "(check-sat)"=["sat"] then begin
+    let net return = Petri.{
+      places=[|{id="start";initial=Z.one};{id="middle";initial=Z.zero};
+               {id="end";initial=Z.zero}|];
+      transitions=[|Arcs.transition "advance" [0,Z.one] [1,Z.one];
+                    Arcs.transition "finish" [1,Z.one] [return,Z.one]|];
+      metadata=[]} in
+    let search net =
+      let config={Config.defaults with auto_strat=true;exam="ReachabilityDeadlock"} in
+      let reduction=Reduction.analyze ~check ~marking_certificates:true net config in
+      Deadlock_proof.search_state_equation ~check ~deadline:(Unix.gettimeofday()+.5.) net reduction in
+    assert(search (net 0)=(Some Deadlock_proof.State_equation_unsatisfiable,None));
+    match search (net 2) with
+    | None,Some(["advance";"finish"],[_;_;last])->assert(last=[|Z.zero;Z.zero;Z.one|])
+    | _->assert false
+  end
+
+let () =
+  let total=Z.of_int 2 in
+  let net=Petri.{
+    places=[|{id="a";initial=total};{id="b";initial=Z.zero};{id="c";initial=Z.zero}|];
+    transitions=[|Arcs.transition "ab" [0,Z.one] [1,Z.one];
+                  Arcs.transition "bc" [1,Z.one] [2,Z.one];
+                  Arcs.transition "ca" [2,Z.one] [0,Z.one]|];
+    metadata=[]} in
+  assert(Petri.connected_unit_transfers ~check:ignore net=Some total);
+  let one_way={net with transitions=Array.sub net.transitions 0 2} in
+  assert(Petri.connected_unit_transfers ~check:ignore one_way=None);
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let base={Config.defaults with exam="ReachabilityCardinality";workers=1} in
+  List.iter(fun config->
+    let plan=Symbolic.prepare ~marking_certificates:true net config in
+    let model=S.compile_prepared ~backend:Config.Table plan net config in
+    let domain=Option.get(S.token_sum_domain ~check:ignore ~conjoin:B.(&&&) model total) in
+    assert(B.equals domain (S.explore model));
+    assert(B.count_exact(S.vars model)domain="6")
+  )[base;{base with reduction="none";bounds="uniform";bound=total}]
+
+let () =
+  let open Property in
+  let net=Petri.{
+    places=[|{id="fuel";initial=Z.of_int 2};{id="clock";initial=Z.one}|];
+    transitions=[|Arcs.transition "consume" [0,Z.one] [];
+      Arcs.transition "tick" [1,Z.one] [1,Z.one]|];metadata=[]} in
+  let fuel_empty=Le(Tokens["fuel"],Constant Z.zero) in
+  let never_stays_empty=AG(AF(Neg fuel_empty)) in
+  let initial=Petri.initial net in
+  let once=Petri.fire net.transitions.(0) initial in
+  let twice=Petri.fire net.transitions.(0) once in
+  let holds=Early_proofs.absorbing_ltl ~check:ignore net in
+  assert(holds [|initial;once|] never_stays_empty=None);
+  assert(holds [|initial;once;twice|] never_stays_empty=Some false);
+  assert(holds [|initial;once;twice|] (AX(AX fuel_empty))=Some true)
+
+let () =
+  let open Property in
+  let places=Array.init 4(fun i->
+    ({Petri.id=(if i mod 2=0 then "idle_" else "busy_")^string_of_int(i/2+1);
+      initial=(if i mod 2=0 then Z.one else Z.zero)}:Petri.place)) in
+  let events=Array.init 4(fun i->Petri.Arcs.transition ("move_"^string_of_int i)
+    [i,Z.one] [(i lxor 1),Z.one]) in
+  let net=Petri.{places;transitions=events;metadata=[]} in
+  let quotient=List.hd(Population.ctl_quotients ~check:ignore net) in
+  assert(Array.length quotient.net.places=2 && Array.length quotient.net.transitions=2);
+  let source={id="any_idle";formula=EF(Fireable["move_0";"move_2"])} in
+  let mapped=Option.get (Population.map_properties quotient [source]) |>List.hd in
+  assert(Population.map_properties quotient [{source with formula=Fireable["move_0"]}]=None);
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let module P=Property.Make(B) in
+  let config={Config.defaults with bounds="uniform";bound=Z.of_int 2} in
+  let answer net formula=P.holds_initial_from_domain ~check:ignore (S.compile net config) formula in
+  assert(answer net source.formula && answer quotient.net mapped.formula)
+
+let () =
+  let net=Petri.{places=[|{id="resource";initial=Z.zero}|];transitions=[||];metadata=[]} in
+  let facts=Reachability_feedback.create net in
+  let generation=ref 0 and open_ids=ref ["00";"04"] and attempts=ref [] in
+  let is_empty=Property.Le(Tokens["resource"],Constant Z.zero) in
+  let learn formula answer =
+    Reachability_feedback.learn_ltl facts formula answer ~remember:(fun _->incr generation;true) in
+  learn (Property.EF is_empty) true;
+  assert(!generation=0 && Reachability_feedback.reduce ~check:ignore facts=None);
+  let publish id=open_ids:=List.filter ((<>)id) !open_ids in
+  let missed=Ltl_isolation.schedule ~check:ignore ~deadline:(Unix.gettimeofday()+.5.)
+    ~generation:(fun()-> !generation) ~pending:(fun()-> !open_ids)
+    ~attempt:(fun ~round ~generation:version ~until:_ id->
+      attempts:=(round,id,version)::!attempts;
+      match round,id with
+      | 1,"00"->
+        Ltl_isolation.with_directory(fun directory->
+          match Ltl_isolation.supervise ~check:ignore ~deadline:(Unix.gettimeofday()+.0.1)
+            ~memory:(16*1024*1024*1024) ~directory
+            ["/bin/sh";"-c";"while :; do :; done"] with
+          | Error Ltl_isolation.Time->Some Ltl_isolation.Time
+          | _->assert false)
+      | 1,"04"->learn (Property.AG is_empty) true;publish id;None
+      | 2,"00"->
+        let reduced,rewrite,_=Option.get(Reachability_feedback.reduce ~check:ignore facts) in
+        assert(Array.length reduced.places=0 && rewrite is_empty=Property.True);
+        publish id;None
+      | _->assert false) in
+  assert(missed=[] && List.rev !attempts=[1,"00",0;1,"04",0;2,"00",1])
+
+let () =
   let open Petri in
   let places=Array.mapi(fun i id->{id;initial=(if i<3 then Z.one else Z.zero)})
     [|"active_a";"active_b";"resource";"queued_a";"queued_b";"busy_a";"busy_b"|] in
@@ -30,6 +178,136 @@ let () =
   let later=And[Neg firing;EF firing] in
   assert(simplify later=later);
   assert(simplify (AX False)=AX False)
+
+let () =
+  let open Property in
+  let simplify=simplify_ctl ~canonical_fireability:true ~check:ignore Fun.id in
+  let a=EG(Fireable["a";"b"]) and b=EG(Fireable["b";"a";"b"]) in
+  assert(simplify(EF(And[Neg(Or[a;Deadlock]);AG b]))=False);
+  let prefix complete=Explicit_ctl.make_prefix ~check:ignore
+    ~successors:[|[1];[]|] ~complete:[|true;complete|]
+    ~atom:(fun i _->Some(i=1)) in
+  let atom=Fireable["x"] in
+  assert(prefix false (EF atom)=Some true);
+  assert(prefix false (AX(AG atom))=None);
+  assert(prefix true (AX(AG atom))=Some true);
+  assert(prefix true (AX(AF False))=Some false)
+
+let () =
+  let net=Petri.{
+    places=[|{id="c0";initial=Z.one};{id="c1";initial=Z.zero};
+      {id="c2";initial=Z.zero};{id="queue";initial=Z.zero}|];
+    transitions=[|Arcs.transition "enter" [0,Z.one] [1,Z.one];
+      Arcs.transition "prepare" [1,Z.one] [2,Z.one];
+      Arcs.transition "send" [2,Z.one] [0,Z.one;3,Z.one]|];metadata=[]} in
+  assert(Explicit.growing_cycle ~check:ignore ~deadline:(Unix.gettimeofday()+.1.)
+    net ~event:"send" ~places:[3]=Some([],["enter";"prepare";"send"]))
+
+let () =
+  let open Property in
+  let net=Petri.{
+    places=[|{id="start";initial=Z.one};{id="loop";initial=Z.zero};
+      {id="forbidden";initial=Z.zero}|];
+    transitions=[|Arcs.transition "enter" [0,Z.one] [1,Z.one];
+      Arcs.transition "stay" [1,Z.one] [1,Z.one];
+      Arcs.transition "stop" [0,Z.one] [2,Z.one]|];metadata=[]} in
+  let eg=EG(Le(Tokens["forbidden"],Constant Z.zero)) in
+  let queries=[{id="cycle";formula=eg};{id="or";formula=Or[False;eg]};
+    {id="other-markings";formula=AX eg}] in
+  let found=Hashtbl.create 4 in
+  Early_proofs.ctl_lassos ~check:ignore ~deadline:(Unix.gettimeofday()+.1.) net queries
+    (fun id answer witness->Hashtbl.replace found id (answer,witness));
+  assert(Hashtbl.find found "cycle"=(true,[["enter";"stay"],1]));
+  assert(Hashtbl.mem found "or" && not(Hashtbl.mem found "other-markings"))
+
+let () =
+  let net=Petri.{
+    places=[|{id="start_1";initial=Z.one};{id="start_2";initial=Z.one};
+      {id="end_1";initial=Z.zero};{id="end_2";initial=Z.zero}|];
+    transitions=[|Arcs.transition "step_1" [0,Z.one] [2,Z.one];
+      Arcs.transition "step_2" [1,Z.one] [3,Z.one]|];metadata=[]} in
+  let generators=Pt_observation_symmetry.detect ~check:ignore net in
+  assert(List.length generators=1);
+  assert(Pt_observation_symmetry.preserving ~check:ignore net [Property.Fireable["step_1"]] generators=[]);
+  let generator=Pt_observation_symmetry.preserving ~check:ignore net [Property.Fireable["step_1";"step_2"]] generators in
+  let markings,edges=Pt_observation_symmetry.graph ~check:ignore ~limit:8 net generator in
+  assert(Array.length markings=3 && edges=[|[1];[2];[]|]);
+  let non_sym={net with transitions=[|net.transitions.(0)|]} in
+  assert(Pt_observation_symmetry.detect ~check:ignore non_sym=[])
+
+let () =
+  let net=Petri.{
+    places=[|{id="p0";initial=Z.one};{id="p1";initial=Z.zero};{id="p2";initial=Z.zero};
+      {id="budget";initial=Z.one};{id="resource";initial=Z.zero}|];
+    transitions=[|Arcs.transition "advance" [0,Z.one] [1,Z.one];
+      Arcs.transition "collect" [1,Z.one;3,Z.one] [1,Z.one;4,Z.one];
+      Arcs.transition "finish" [1,Z.one] [2,Z.one];
+      Arcs.transition "exit" [2,Z.one] []|];metadata=[]} in
+  let config={Config.defaults with auto_strat=true;exam="LTLCardinality";workers=1} in
+  let reduction=Reduction.analyze net config in
+  let phase=Option.get(Phase_domain.detect ~check:ignore net reduction) in
+  let group=(Reduction.groups reduction).(phase.group) in
+  let slot=Option.get(Array.find_index ((=)0)group.places) in
+  assert(List.mem 4 phase.zeros.(slot+1));
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let profile={config with auto_strat=false} in
+  let plan=Symbolic.prepare net profile in
+  let model=S.compile_prepared ~backend:Config.Table ~automatic:true plan net profile in
+  assert(List.mem_assoc "ltl_domain" (S.constraint_diagnostics model));
+  let manual=S.compile_prepared ~backend:Config.Table plan net profile in
+  assert(not(List.mem_assoc "ltl_domain" (S.constraint_diagnostics manual)));
+  let graph=Explicit.explore ~bound:Z.one net in
+  Array.iter(fun marking->
+    assert(not(B.equals B.f (S.marking model marking))))graph.states
+
+let () =
+  let net=Petri.{
+    places=[|{id="start";initial=Z.one};{id="left";initial=Z.zero};{id="right";initial=Z.zero}|];
+    transitions=[|Arcs.transition "split" [0,Z.one] [1,Z.one;2,Z.one]|];metadata=[]} in
+  let probe per_place threshold=State_equation.threshold_marking ~per_place ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.2.) (Petri.reduction_net net) [0;1;2] (Z.of_int threshold) in
+  assert(probe true 2=State_equation.Excluded);
+  assert(probe false 3=State_equation.Excluded);
+  assert(probe false 2=State_equation.Candidate [|Z.one|])
+
+let () =
+  let open Colored_pnml.Model in
+  let sort={name="color";size=2;domain=Enumeration true} in
+  let initial=Int_map.(empty |> add 0 Z.one |> add 1 Z.one) in
+  let arc place={place;inscription=Number(Z.one,{sort;value=Variable 0})} in
+  let event id from into={id;inputs=[arc from];outputs=[arc into];guard=True;variables=[0]} in
+  let move=event "move" 0 1 and back=event "back" 1 0 in
+  let model={places=[|{id="source";sort;initial};{id="target";sort;initial=Int_map.empty}|];
+    events=[|move|];variables=[|sort|]} in
+  let graph count model=Option.get(Colored_optimization.exact_graph ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.1.) ~count model) in
+  let result=graph true model in
+  assert(result.orbits=3 && Z.equal result.states (Z.of_int 4));
+  assert(Z.equal result.transitions (Z.of_int 4) && Z.equal result.maximum_sum (Z.of_int 2));
+  assert(Z.equal result.deadlocks Z.one);
+  let answers=Hashtbl.create 4 in
+  let queries=Property.[{id="next";formula=AX(Fireable["move"])};
+    {id="until";formula=AU(Fireable["move"],Deadlock)};
+    {id="deadlock";formula=EG(Fireable["move"])}] in
+  Colored_ctl_symmetry.prove ~check:ignore ~deadline:(Unix.gettimeofday()+.1.)
+    model queries (fun id value orbits->assert(orbits=3);Hashtbl.add answers id value);
+  let concrete=Explicit_ctl.make_csr ~check:ignore [|0;2;3;4;4|] [|1;2;3;3|]
+    ~atom:(fun i _->i<>3) in
+  List.iter(fun (p:Property.t)->assert(Hashtbl.find answers p.id=(concrete p.formula).(0)))queries;
+  let constant={sort;value=Constant 0} in
+  let asymmetric={model with events=[|{move with inputs=[{place=0;inscription=Number(Z.one,constant)}]}|]} in
+  assert(not(Colored_ctl_symmetry.certify_swap ~check:ignore asymmetric sort 0 1));
+  let maxima=Hashtbl.create 2 in
+  Colored_input.state_space_maxima ~check:ignore ~deadline:(Unix.gettimeofday()+.3.)
+    ~publish:(Hashtbl.replace maxima) Config.defaults model;
+  assert(Hashtbl.find maxima "max_token_per_marking"=result.maximum_sum);
+  assert((graph false model).liveness=Some false);
+  let cycle={model with events=[|move;back|]} in
+  assert((graph false cycle).liveness=Some true);
+  let places=Array.copy cycle.places in
+  places.(0)<-{places.(0) with initial=Int_map.singleton 0 Z.one};
+  assert((graph false {cycle with places}).liveness=Some false)
 
 let () =
   let open Property in
@@ -377,6 +655,105 @@ let () =
 let () =
   let open Property in
   let check=ignore in
+  let ring_size=7 in
+  let ring=List.init ring_size (fun i->"move"^string_of_int i) in
+  let net ~setup ~fuel =
+    let place i=
+      let tokens=match i with
+        | 0->if setup then 1 else 0
+        | 1->if setup then 0 else 1
+        | 2->fuel
+        | 4->1
+        | _->0 in
+      ({Petri.id=string_of_int i;initial=Z.of_int tokens}:Petri.place) in
+    let arcs=List.map(fun (p,n)->p,Z.of_int n) in
+    let event id pre post=Petri.Arcs.transition id (arcs pre) (arcs post) in
+    let moves=List.mapi(fun i id->
+      event id [3,2;4+i,1] [3,2;4+((i+1) mod ring_size),1])ring in
+    Petri.{places=Array.init (4+ring_size) place;
+      transitions=Array.of_list
+        (event "enable" [0,1] [1,1] :: event "produce" [1,1;2,1] [1,1;3,1] :: moves);
+      metadata=[]} in
+  let high=Le(Constant(Z.of_int 2),Tokens["3"]) in
+  let pending=[
+    {id="never_high";formula=AG(Neg high)};
+    {id="until";formula=Neg(AU(Neg high,And[high;AX high]))};
+    {id="first_step";formula=AX(Neg high)}] in
+  let search net =
+    let structure=Ltl_structure.analyze ~check net in
+    let simplify=Ltl_structure.simplify_atoms ~check net structure in
+    let verdicts=ref [] in
+    Early_proofs.targeted_ltl_witnesses ~check ~simplify net structure pending
+      (fun ~check path markings loop->
+        List.iter(fun (property:Property.t)->
+          if not(Early_proofs.ltl_holds ~check net markings loop property.formula) then
+            verdicts:=(property.id,path,loop)::!verdicts)pending);
+    !verdicts in
+  List.iter(fun setup->
+    let model=net ~setup ~fuel:2 in
+    let prefix=(if setup then ["enable"] else [])@["produce";"produce"] in
+    let path=prefix@ring and loop=List.length prefix in
+    assert(search model=[("until",path,loop);("never_high",path,loop)]);
+    let replay model path=Early_proofs.replay_ltl_cycle ~check model ~loop (List.map Option.some path) in
+    assert(Option.is_some(replay model path));
+    assert(replay model (List.take (List.length path-1) path)=None);
+    let blocked=net ~setup ~fuel:1 in
+    assert(replay blocked path=None);
+    assert(search blocked=[])) [false;true]
+
+let () =
+  let open Property in
+  let check=ignore in
+  let place id count=({Petri.id;initial=Z.of_int count}:Petri.place) in
+  let arcs=List.map(fun (p,n)->p,Z.of_int n) in
+  let event id pre post=Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let net=Petri.{
+    places=[|place "left" 1;place "right" 0;place "frozen" 0|];
+    transitions=[|
+      event "move" [0,1] [1,1];
+      event "return" [1,1] [0,1];
+      event "needs_both" [0,1;1,1] [0,1;1,1;2,1];
+      event "cascade" [2,1] [];
+      event "wait" [] [];
+      event "guarded_wait" [0,1] [0,1]
+    |];metadata=[]} in
+  let config={Config.defaults with auto_strat=true;bounds="certified"} in
+  let profile,plan,_=Auto_strategy.prepare ~check net {config with exam="CTLFireability"} in
+  assert(not profile.auto_strat);
+  let reduction=match plan with Symbolic.Reduced(reduction,_,_)->reduction | _->assert false in
+  assert(Reduction.marking_sums reduction<>[]);
+  if Reduction.disabled_transitions reduction<>[|false;false;true;true;false;false|] then
+    failwith (Yojson.Safe.to_string (Reduction.to_json net reduction));
+  assert((Reduction.constants reduction).(2)=Some Z.zero);
+  assert((Reduction.transition_representative reduction).(5)=4);
+  let simplify=Property.simplify_reachable ~ctl:true ~check net reduction in
+  assert(simplify (And[Fireable["move"];Fireable["return"]])=False);
+  assert(simplify (Fireable["needs_both";"return"])=Fireable["return"]);
+  let guards=Property.concrete_predicate net (Fireable["guarded_wait"]) in
+  assert(guards [|Z.one;Z.zero;Z.zero|] && not(guards [|Z.zero;Z.one;Z.zero|]));
+  let net=Petri.{
+    places=[|place "capacity" 100;place "resource" 0;place "phase" 1|];
+    transitions=[|event "compute" [0,1;2,1] [1,1;2,1]|];metadata=[]} in
+  let comparison=Le(Tokens["phase"],Tokens["capacity"]) in
+  let formula=And[AF comparison;AG comparison] in
+  let structure=Ltl_structure.analyze ~check net in
+  let simplify=Ltl_structure.simplify_atoms ~check net structure in
+  let replies=ref [] in
+  let on_prefix path trace=
+    let concrete=Property.concrete_predicate net in
+    if Early_proofs.ltl_prefix ~simplify ~concrete formula trace=Some false then
+      replies:=path::!replies in
+  Early_proofs.targeted_ltl_witnesses ~check ~simplify ~on_prefix net structure
+    [{id="safety";formula}](fun ~check:_ _ _ _->());
+  assert(!replies=[List.init 100 (fun _->"compute")]);
+  let law=Marking_facts.{terms=[0,Z.one;1,Z.of_int 2];limit=Z.of_int 100;exact=true} in
+  let expression=Z.of_int (-100),law.terms in
+  assert(Marking_facts.rewrite_linear ~bounds:[|Z.of_int 100;Z.of_int 50|] [law] expression
+    =(Z.zero,[]))
+
+let () =
+  let open Property in
+  let check=ignore in
   let place id count=({Petri.id;initial=Z.of_int count}:Petri.place) in
   let event id pre post=
     let arcs=List.map(fun p->p,Z.one) in
@@ -411,9 +788,31 @@ let () =
   let module S=Symbolic.Make(B) in
   let model=S.compile_prepared ~backend:Config.Table ~defer_event_relations:true plan net config in
   let event=(S.events model).(0) in
-  assert(not(Lazy.is_val(S.event_relation event)));
+  assert(not(Symbolic.Deferred.is_val(S.event_relation event)));
   assert(B.equals B.f (S.image model event B.f));
   assert(B.equals B.f (S.preimage model event B.f));
-  assert(not(Lazy.is_val(S.event_relation event)));
+  assert(not(Symbolic.Deferred.is_val(S.event_relation event)));
   assert(not(B.equals B.f (S.image model event (S.initial model))));
-  assert(Lazy.is_val(S.event_relation event))
+  assert(Symbolic.Deferred.is_val(S.event_relation event))
+
+let () =
+  let exception Probe_expired in
+  let interrupted=ref false in
+  let module Table=Robdds.Table.Make(Symbolic.V) in
+  let module B=struct
+    include Table
+    let conj terms=if !interrupted then raise Probe_expired else Table.conj terms
+  end in
+  let module S=Symbolic.Make(B) in
+  let net=Petri.{
+    places=[|{id="p";initial=Z.of_int 3}|];
+    transitions=[|Arcs.transition "consume" [0,Z.one] []|];metadata=[]} in
+  let config={Config.defaults with workers=1} in
+  let plan=Symbolic.prepare net config in
+  let model=S.compile_prepared ~backend:Config.Table plan net config in
+  interrupted:=true;
+  (match S.domain model with
+   | _->assert false
+   | exception Probe_expired->());
+  interrupted:=false;
+  assert(not(B.equals B.f (B.(&&&) (S.initial model) (S.domain model))))

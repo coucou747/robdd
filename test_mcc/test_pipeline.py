@@ -607,7 +607,7 @@ State: 1
    model.write_text(blocked)
    result=json.loads(subprocess.check_output(args))['result']
    self.assertEqual(result['verdicts'],{'deadlock':True})
-   self.assertNotIn('proof',result)
+   self.assertEqual(result['proof']['kind'],'directed_deadlock_witness')
    self.assertFalse(result['reachability_complete'])
    self.assertIsNone(result['states'])
    self.assertIsNone(result.get('deadlocks'))

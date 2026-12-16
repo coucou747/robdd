@@ -47,7 +47,8 @@ let () =
   let stats=Grid_symmetry.metrics () in
   let explore stop_at_deadlock metrics=Grid_symmetry.explore ~check ~deadline:infinity
     ~limit:32 ~stop_at_deadlock metrics group model in
-  assert(explore false stats=Grid_symmetry.Complete(z 16,Z.one));
+  assert(explore false stats=Grid_symmetry.Complete
+    {markings=z 16;deadlocks=Z.one;firings=z 32;maximum_sum=z 4;maximum_place=Z.one});
   assert(stats.initial_enabled=4 && stats.initial_orbits=1 && stats.states<16);
   match explore true (Grid_symmetry.metrics ()) with
   | Grid_symmetry.Deadlock(path,markings)->assert(List.length path=4 && List.length markings=5)

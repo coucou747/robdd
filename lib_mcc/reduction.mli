@@ -24,6 +24,8 @@ val counters : t -> counter array
 val certified : t -> bool array
 val invariant_bounds : t -> bool array
 val reachable_sums : t -> (int array * Z.t) list
+val marking_sums : t -> Marking_facts.sum list
+val retained_guards : t -> int list
 val initial_floor : t -> bool array
 val repeated_firing_floor : t -> bool array
 val transition_representative : t -> int array
@@ -43,7 +45,8 @@ val one_safe : t -> bool
     be called from more than one domain. *)
 val analyze :
   ?check:(unit -> unit) -> ?floor_bounds:Z.t array ->
-  ?certified_bounds:(string * Z.t) list -> Petri.t -> Config.t -> t
+  ?certified_bounds:(string * Z.t) list -> ?guard_seeds:int list ->
+  ?marking_certificates:bool -> Petri.t -> Config.t -> t
 
 (** Verified bounds from nonincreasing place sums seeded at the specified
     place indices. The deadline bounds the search for additional proofs.
@@ -54,10 +57,14 @@ val targeted_place_bounds :
 
 val guard_thresholds : Petri.t -> t -> Z.t list array
 val guard_work_limit : int
+val dense_domain_equation : Petri_reduction.Equations.affine -> bool
 
 val guard_estimator :
   check:(unit -> unit) -> thresholds:Z.t list array -> Petri.t -> Config.t ->
   t -> int -> Petri_reduction.Equations.affine -> int * int
+
+val retain_guard_places :
+  check:(unit -> unit) -> accept:(critical:bool -> t -> bool) -> Petri.t -> Config.t -> t -> t
 
 val optimize_guards :
   check:(unit -> unit) -> accept:(t -> bool) -> thresholds:Z.t list array ->
