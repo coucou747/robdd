@@ -157,7 +157,7 @@ let ctl_lassos ~check ~deadline (net:Petri.t) (properties:Property.t list) publi
       List.iter(fun (p:Property.t)->Option.iter(fun (answer,proofs)->publish p.id answer proofs)
         (evaluate p.formula))properties)proof)targets
 
-let stable_changes ~check (net:Petri.t) =
+let stable_changes ~check ~deadline (net:Petri.t) config =
   let lookup=Property.transition_lookup net in
   let changed=Array.make (Array.length net.places) false in
   let remaining=ref (Array.length changed) and evidence=ref [] in
@@ -176,8 +176,35 @@ let stable_changes ~check (net:Petri.t) =
           "firings",`List(List.rev_map(fun id->`String id)path)]::!evidence;
       if !remaining=0 then raise Proved in
   if !remaining=0 then Some [] else
-  try walks ~check ~samples:256 ~prefer net ~observe ~deadlock:ignore ~lasso:(fun _ _ _->());None
+  try
+    let now=Unix.gettimeofday() in
+    let sampling=now+.(deadline-.now)*.0.6 in
+    let check_sample ()=check();if Unix.gettimeofday()>=sampling then raise Budget in
+    (try walks ~check:check_sample ~samples:256 ~prefer net ~observe ~deadlock:ignore ~lasso:(fun _ _ _->())
+     with Budget->());
+    if !remaining<=32 then begin
+      let reduction=Reduction.analyze ~check net config in
+      let disabled=Reduction.disabled_transitions reduction and initial=Petri.initial net in
+      let now=Unix.gettimeofday() in
+      let budget=Planner_budget.{started=now;seconds=max 0. (deadline-.now)} in
+      let cover=Explicit.create_coverability_search ~check ~budget net ~disabled ~initial
+        ~certified:(Reduction.certified reduction) ~bounds:(Reduction.bounds reduction)
+        (Reduction.reachable_sums reduction) ~cache_terms:4096 in
+      let writers=Array.to_list(Array.mapi(fun i event->i,event)net.transitions)
+        |> List.filter(fun (i,event)->not disabled.(i) && prefer event initial) in
+      List.take 128 writers |> List.iter(fun (_,event)->
+        check();
+        if prefer event initial then
+          match cover ~deadline:(min deadline (Unix.gettimeofday()+.0.15)) event.pre with
+          | Explicit.Covered path->
+            let marking=Explicit.replay_coverability ~check net initial event.pre path in
+            let trace=event.id::List.rev_map(fun i->net.transitions.(i).id)path in
+            observe (List.length trace) (Petri.fire event marking) trace
+          | Explicit.Uncoverable | Explicit.Incomplete->())
+    end;
+    None
   with Proved->Some(List.rev !evidence)
+     | Planner_budget.Exhausted->None
 
 let directed_deadlock ~check (net:Petri.t) =
   let readers=Array.make (Array.length net.places) [] in
@@ -966,6 +993,58 @@ let guarded_ltl_circuits ~check ~deadline (net:Petri.t) structure pending on_las
     end
   end
 
+(* A counterexample to GF p has a reachable cycle entirely outside p.
+   Prefer increasing the violated comparison until that region is reached,
+   then sample firings that stay in it and try comparison-preserving circuits. *)
+let ltl_recurrence_witnesses ~check ~deadline (net:Petri.t) structure pending on_lasso =
+  let place=Property.place_lookup net in
+  let targets=List.filter_map(fun (p:Property.t)->
+    match p.formula with
+    | AG(AF(Le(a,b))) | AG(Neg(AG(Neg(Le(a,b)))))->
+      Property.linear ~check place a b
+    | _->None)pending |> List.sort_uniq compare in
+  let events=net.transitions in
+  let length=List.length targets in
+  List.iteri(fun i (offset,terms)->
+    let now=Unix.gettimeofday() in
+    let until=now+.max 0. (deadline-.now)/.float_of_int(length-i) in
+    let check_local ()=check();if Unix.gettimeofday()>=until then raise Budget in
+    let coefficients=Array.make (Array.length net.places) Z.zero in
+    List.iter(fun (p,w)->coefficients.(p)<-w)terms;
+    let value marking=List.fold_left(fun n (p,w)->Z.add n (Z.mul w marking.(p)))offset terms in
+    let delta_of (event:Petri.transition)=
+      List.fold_left(fun n (p,d)->Z.add n (Z.mul coefficients.(p) d))Z.zero event.delta in
+    let prefer event marking=
+      let n=value marking and delta=delta_of event in
+      if Z.sign n>0 then Z.sign(Z.add n delta)>0 else Z.sign delta>0 in
+    let exception Found in
+    let accept path loop =
+      match replay_ltl_cycle ~check:check_local net ~loop path with
+      | Some markings when
+          let rec violates j=j=Array.length markings || (Z.sign(value markings.(j))>0 && violates(j+1)) in
+          violates loop->
+        on_lasso ~check:check_local (List.filter_map Fun.id path) markings loop;
+        raise Found
+      | _->() in
+    let tried=Hashtbl.create 32 in
+    let observe depth marking path =
+      if Z.sign(value marking)>0 && Hashtbl.length tried<32 && not(Hashtbl.mem tried marking) then begin
+        Hashtbl.add tried marking ();
+        let neutral i=Z.equal (delta_of events.(i)) Z.zero in
+        let cycles=Ltl_circuits.discover ~check:check_local ~marking ~depth_limit:12 ~allow:neutral net structure in
+        List.iter(fun (cycle:Ltl_circuits.cycle)->
+          let prefix=List.rev_map Option.some path in
+          let suffix=List.map(fun i->Some events.(i).id)cycle.events in
+          accept (prefix@suffix) depth)cycles
+      end in
+    try
+      walks ~check:check_local ~samples:64 ~lasso_depth:256 ~prefer net ~observe ~deadlock:ignore
+        ~lasso:(fun path markings loop->
+          let firings=List.rev_map Option.some path in
+          let firings=if List.length firings=Array.length markings then firings else firings@[None] in
+          accept firings loop)
+    with Found | Budget->())targets
+
 let ltl ~check ~deadline ?structure ?publish_prefix ?publish_absorbing
     (net:Petri.t) config properties ~on_input publish =
   let input=Property.load_ltl properties in
@@ -1003,6 +1082,9 @@ let ltl ~check ~deadline ?structure ?publish_prefix ?publish_absorbing
         publish_quick p.id false (Some(path,loop))
     )!pending;
     if !pending=[] then raise Finished in
+  let now=Unix.gettimeofday() in
+  ltl_recurrence_witnesses ~check ~deadline:(now+.min 5. (max 0. (deadline-.now)*.0.2))
+    net structure !pending on_lasso;
   let now=Unix.gettimeofday() in
   guarded_ltl_circuits ~check ~deadline:(now+.min 14. ((deadline-.now)*.0.55))
     net structure !pending on_lasso;

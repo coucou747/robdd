@@ -85,10 +85,18 @@ let prove ~check ~timeout (plan:Colored_slots.plan) queries =
     let query_ms=max 1 (min 200 (int_of_float(budget *. 500.))) in
     try
       let input=script ~check:proof_check ~query_ms plan queries in
-      match run ~check:proof_check input with
+      let proved=match run ~check:proof_check input with
       | "sat"::answers when List.length answers=List.length queries &&
           List.for_all(fun answer->List.mem answer ["sat";"unsat";"unknown"])answers->
         List.combine queries answers |> List.filter_map(fun ((id,_,answer),result)->
             if result="unsat" then Some(id,not answer) else None)
-      | _->[]
+      | _->[] in
+      let remaining=List.filter(fun (id,_,_)->not(List.mem_assoc id proved))queries in
+      let remaining_seconds=max 0. (deadline-.Unix.gettimeofday()) in
+      if remaining=[] || remaining_seconds<=0. then proved else
+      let net=aggregate plan in
+      let places=Colored_slots.index (Array.to_list(Array.map Colored_slots.place_id (Colored_slots.places plan))) in
+      let goals=List.map(fun (id,goal,answer)->
+        (id,not answer),predicate ~check (Hashtbl.find places) true goal)remaining in
+      proved @ excluded ~sparse:true ~check ~timeout:remaining_seconds net goals
     with Proof_budget | Unix.Unix_error _ | Sys_error _ -> []

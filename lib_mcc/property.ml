@@ -867,10 +867,13 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    model : S.model;
    sets : (formula,B.t) Hashtbl.t;
    preimages : (formula, B.t option * B.t * S.preimage_progress) Hashtbl.t;
+   fixedpoints : (formula, int * B.t) Hashtbl.t;
    mutable hits : int;
  }
- let create_domain_cache model = {model;sets=Hashtbl.create 32;preimages=Hashtbl.create 4;hits=0}
- let clear_domain_cache cache = Hashtbl.clear cache.sets;Hashtbl.clear cache.preimages
+ let create_domain_cache model = {model;sets=Hashtbl.create 32;preimages=Hashtbl.create 4;
+   fixedpoints=Hashtbl.create 16;hits=0}
+ let clear_domain_cache cache =
+   Hashtbl.clear cache.sets;Hashtbl.clear cache.preimages;Hashtbl.clear cache.fixedpoints
  let domain_cache_hits cache = cache.hits
 
  let holds_initial_from_domain ?cache ?and_exists_bounded ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
@@ -882,51 +885,52 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | None->create_domain_cache model
      | Some cache when cache.model==model->cache
      | Some _->invalid_arg "CTL cache belongs to another symbolic model" in
-   let pre ?source states =
-     let cursor,saved=match Hashtbl.find_opt cache.preimages formula with
+   let pre key ?source states =
+     let cursor,saved=match Hashtbl.find_opt cache.preimages key with
        | Some(guard,key,cursor) when Option.equal equals guard source && equals key states->cursor,true
        | previous->
          let cursor=S.start_preimage ?source ?and_exists_bounded model states in
          let saved=Option.is_none previous in
          if saved then begin
            if Hashtbl.length cache.preimages>=4 then Hashtbl.clear cache.preimages;
-           Hashtbl.replace cache.preimages formula (source,states,cursor)
+           Hashtbl.replace cache.preimages key (source,states,cursor)
          end;
          cursor,saved in
      let result=S.resume_preimage ~check cursor in
-     if saved then Hashtbl.remove cache.preimages formula;
+     if saved then Hashtbl.remove cache.preimages key;
      result in
    let remember formula states =
      (* A root for a restricted demand is only reusable after convergence.
         Computing with the whole domain is also sufficient. *)
      if Hashtbl.length cache.sets>=64 then Hashtbl.clear cache.sets;
      Hashtbl.replace cache.sets formula states in
-   let existential_fixpoint operator demand initial step complete =
+   (* The iterates depend on the subformula and model, while demand only
+      controls early termination. Retain the last full iteration on a slice. *)
+   let fixedpoint key operator demand ~growing initial step complete =
+     let iteration,states=match Hashtbl.find_opt cache.fixedpoints key with
+       | None->0,initial
+       | Some (iteration,states)->
+         on_fixedpoint operator iteration "resumed";iteration,states in
+     let finish iteration resolution result =
+       Hashtbl.remove cache.fixedpoints key;
+       on_fixedpoint operator iteration resolution;
+       result in
      let rec loop iteration states =
        check();
-       if decided demand states then (on_fixedpoint operator iteration "demand_satisfied";demand)
+       if growing && decided demand states then finish iteration "demand_satisfied" demand
+       else if not growing && refuted demand states then finish iteration "demand_refuted" f
        else begin
+         if Hashtbl.length cache.fixedpoints<16 || Hashtbl.mem cache.fixedpoints key then
+           Hashtbl.replace cache.fixedpoints key (iteration,states);
          if iteration mod 16=0 then on_fixedpoint operator iteration "running";
          let next=step states in
          if equals states next then begin
-           on_fixedpoint operator iteration "stable";complete states;demand &&& states
+           complete states;
+           finish iteration "stable" (demand &&& states)
          end
          else loop (iteration+1) next
        end
-     in loop 0 initial in
-   let universal_fixpoint operator demand initial step complete =
-     let rec loop iteration states =
-       check();
-       if refuted demand states then (on_fixedpoint operator iteration "demand_refuted";f)
-       else begin
-         if iteration mod 16=0 then on_fixedpoint operator iteration "running";
-         let next=step states in
-         if equals states next then begin
-           on_fixedpoint operator iteration "stable";complete states;demand &&& states
-         end
-         else loop (iteration+1) next
-       end
-     in loop 0 initial in
+     in loop iteration states in
    let rec satisfying demand formula =
      check();
      if equals demand f then f else
@@ -947,48 +951,50 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | And parts->List.fold_left satisfying demand parts
      | Or parts->List.fold_left(fun found sub->
          found ||| satisfying (demand &&& not' found) sub)f parts
-     | EX sub->demand &&& pre ~source:demand (satisfying (S.post ~check model demand) sub)
+     | EX sub->demand &&& pre formula ~source:demand (satisfying (S.post ~check model demand) sub)
      | AX False->S.deadlocks ~check model demand
      | AX sub->
        let successors=S.post ~check model demand in
        let failures=successors &&& not'(satisfying successors sub) in
-       demand &&& not'(pre ~source:demand failures)
+       demand &&& not'(pre formula ~source:demand failures)
      | EF sub ->
        let target=satisfying universe sub in
-       existential_fixpoint "EF" demand target (fun states->target ||| pre states)
+       fixedpoint formula "EF" demand ~growing:true target (fun states->target ||| pre formula states)
          (remember formula)
      | AF sub ->
        let target=satisfying universe sub in
-       existential_fixpoint "AF" demand target (fun states->target ||| (demand_strong_ax universe states))
+       fixedpoint formula "AF" demand ~growing:true target
+         (fun states->target ||| demand_strong_ax formula universe states)
          (remember formula)
      | EG sub ->
        let allowed=satisfying universe sub in
-       universal_fixpoint "EG" demand universe (fun states->
-         allowed &&& (pre states ||| Lazy.force deadlocks)) (remember formula)
+       fixedpoint formula "EG" demand ~growing:false universe (fun states->
+         allowed &&& (pre formula states ||| Lazy.force deadlocks)) (remember formula)
      | AG sub when state_predicate sub ->
        let violation=satisfying universe (Neg sub) in
-       let refuted=existential_fixpoint "AG" demand violation (fun states->
-         violation ||| pre states)
+       let refuted=fixedpoint formula "AG" demand ~growing:true violation (fun states->
+         violation ||| pre formula states)
          (fun states->remember formula (universe &&& not' states)) in
        demand &&& not' refuted
      | AG sub ->
        let allowed=satisfying universe sub in
-       universal_fixpoint "AG" demand universe (fun states->
+       fixedpoint formula "AG" demand ~growing:false universe (fun states->
          let failures=universe &&& not' states in
-         let ax=universe &&& not'(pre ~source:universe failures) in
+         let ax=universe &&& not'(pre formula ~source:universe failures) in
          allowed &&& (ax ||| Lazy.force deadlocks)) (remember formula)
      | EU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
-       existential_fixpoint "EU" demand target (fun states->target ||| (allowed &&& pre states))
+       fixedpoint formula "EU" demand ~growing:true target (fun states->target ||| (allowed &&& pre formula states))
          (remember formula)
      | AU(left,right) ->
        let allowed=satisfying universe left and target=satisfying universe right in
-       existential_fixpoint "AU" demand target (fun states->target ||| (allowed &&& demand_strong_ax universe states))
+       fixedpoint formula "AU" demand ~growing:true target
+         (fun states->target ||| (allowed &&& demand_strong_ax formula universe states))
          (remember formula)
-   and demand_strong_ax source states =
+   and demand_strong_ax formula source states =
      let failures=universe &&& not' states in
      let dead=if equals source universe then Lazy.force deadlocks else S.deadlocks ~check model source in
-     source &&& not' dead &&& not'(pre ~source failures) in
+     source &&& not' dead &&& not'(pre formula ~source failures) in
    not(equals f (satisfying (S.initial model) formula))
 
  (* CEGAR over an under-approximation made only of concrete transitions.

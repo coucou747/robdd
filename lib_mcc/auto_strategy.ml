@@ -95,10 +95,8 @@ let keep_exclusive_codes_together ~check net reduction (layout:Layout.t) =
       then Some gi else None)equation.terms
      |> List.sort_uniq Int.compare |> List.length)>=4
   )(Reduction.equations reduction) in
-  if wide_guard && layout.compact && Config.fits Config.C68mt layout.required then
-    let positions=Array.to_list(Array.mapi(fun group width->
-      List.init (Z.to_int width)(fun bit->group,bit))layout.widths) |> List.concat in
-    Some {layout with positions=Some positions}
+  if wide_guard && layout.compact && Z.leq layout.required Config.symbolic_variable_limit then
+    Some {layout with positions=Some(Layout.contiguous_positions layout)}
   else None
 
 (* Profiles with measured results, before testing any symmetry-guided order. *)
@@ -111,14 +109,19 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
   let factor_transition_relations =
     config.Config.exam="ReachabilityFireability" && Array.length net.Petri.transitions>100
     && not few_pending in
+  let state_strategy=config.exam="StateSpace" &&
+    List.mem config.strategy ["block-closure";"block-delta";"hierarchical-closure"] in
+  let state_order=config.exam="StateSpace" && config.order<>Config.defaults.order in
+  let same_write=config.exam="StateSpace" && Config.compact_same_write config in
   let binary={config with Config.auto_strat=false; seed_repeated_bounds=Some false;
-    encoding="binary"; order="transition-interleaved";
-    relation=(if factor_transition_relations then "partitioned" else "local");
+    encoding="binary"; order=(if state_order then config.order else "transition-interleaved");
+    relation=(if same_write then config.relation else if factor_transition_relations then "partitioned" else "local");
     representation="auto"; reduction="structural";
-    strategy="bfs-frontier";
+    strategy=(if state_strategy then config.strategy else "bfs-frontier");
     temporaries=(if factor_transition_relations then "auto" else "shared")} in
   let nupn=
-    if config.exam<>"StateSpace" || Option.is_some floor_bounds || not(Z.equal config.bound Z.one)
+    if config.exam<>"StateSpace" || state_order || state_strategy || same_write ||
+       Option.is_some floor_bounds || not(Z.equal config.bound Z.one)
     then None
     else
       let profile={binary with encoding="nupn"; order="transition-interleaved"; relation="groups-fixed-mask";
@@ -138,7 +141,7 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
   | Some choice->choice
   | None->
     let adaptive=Option.is_some floor_bounds in
-    let binary=if adaptive then {binary with strategy="chaining";temporaries="auto"} else binary in
+    let binary=if adaptive && not state_strategy then {binary with strategy="chaining";temporaries="auto"} else binary in
     let probe=config.bounds="certified" && config.seed_repeated_bounds<>Some false in
     let binary={binary with seed_repeated_bounds=Some probe} in
     let plan=Symbolic.prepare ~check ?progress ~prefer_local_guards:true
@@ -200,13 +203,14 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
     let support_bands=if factor_transition_relations then None else match plan with
       | Symbolic.Legacy _->None
       | Symbolic.Reduced(reduction,layout,_)->support_band_block_size ~check net profile reduction layout in
-    match ((if factor_transition_relations then None else block_size),support_bands) with
+    if state_strategy then {profile with event_groups=config.event_groups},plan,"configured_state_space_strategy"
+    else match ((if factor_transition_relations then None else block_size),support_bands) with
     | None,None->profile,plan,reason
     | Some group,_->
       {profile with strategy="block-closure";event_groups="component";group},
       plan,"independent_components"
     | None,Some bands->
-      {profile with strategy="block-closure";event_groups="support"},
+      {profile with strategy=(if same_write then "block-closure" else "block-delta");event_groups="support"},
       plan,Printf.sprintf "support_locality_%d_bands" bands
 
 let describe ?(details=[]) profile plan reason =
@@ -505,6 +509,8 @@ let symmetry_plan ~check ?progress ?floor_bounds ?(certified_bounds=[]) ?propert
       match detection_failure with
       | Some order_reason->plan,{report with order_reason}
       | None when families=[]->plan,report
+      | None when config.exam="StateSpace" && config.order<>Config.defaults.order->
+        plan,{report with order_reason="configured_state_space_order"}
       | None when Z.gt before (Z.of_int 512) || Array.length net.Petri.transitions>1024 ->
         plan,{report with order_reason="probe_size_limit"}
       | None->match Symmetry_order.candidate net profile plan families with

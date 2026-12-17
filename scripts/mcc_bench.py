@@ -47,7 +47,7 @@ DIAGNOSTICS = (
 )
 ENUM_OPTIONS = {
     'colored-engine': 'auto unfold factored-unfold parametric',
-    'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure hierarchical-closure explicit',
+    'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure block-delta hierarchical-closure explicit',
     'encoding': 'binary one-hot nupn',
     'order': 'transition-interleaved interaction nupn leaf-6 hybrid force bit-interleaved',
     'comparison-order': 'auto baseline candidate',

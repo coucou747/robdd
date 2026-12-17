@@ -71,6 +71,17 @@ let equations ~check ~logic ~sort ~timeout_ms (net:Petri_reduction.Net.t) =
 (* The counts of actual firings satisfy the relaxed state equation. An
    unsatisfiable goal is therefore unreachable in the original network. *)
 let excluded ?(sparse=false) ~check ~timeout (net:Petri_reduction.Net.t) goals =
+  (* The state equation sees effects only. A single column stands for the
+     sum of the firing counts of all transitions with that effect. *)
+  let net=if sparse && Array.length net.transitions>24_000 then begin
+    let seen=Hashtbl.create 1024 in
+    let transitions=Array.to_list net.transitions |> List.filter(fun tr->
+      check();
+      let delta=tr.Petri_reduction.Net.delta in
+      if delta=[] || Hashtbl.mem seen delta then false
+      else (Hashtbl.add seen delta ();true)) |> Array.of_list in
+    {net with transitions}
+  end else net in
   let places=Array.length net.places and events=Array.length net.transitions in
   let exceeds_budget =
     if sparse then
@@ -262,7 +273,7 @@ let maximize_marking ?(per_place=false) ~check ~deadline (net:Petri_reduction.Ne
     | _->None
   with Probe_expired | Not_found | Invalid_argument _ | Unix.Unix_error _ | Sys_error _ -> None
 
-let exclude_with_invariants ~check ~timeout ~bounds ~certified ~sums goals =
+let exclude_with_invariants ~check ~timeout ~bounds ~certified ~sums ?(weighted_sums=[]) goals =
   if goals=[] || timeout<=0. then [] else
   let deadline=Unix.gettimeofday()+.timeout in
   let check ()=check();if Unix.gettimeofday()>=deadline then raise Probe_expired in
@@ -290,6 +301,17 @@ let exclude_with_invariants ~check ~timeout ~bounds ~certified ~sums goals =
         match terms with
         | _::_::_->assert_(application "<=" [application "+" terms;number cap])
         | _->())sums;
+      List.iter(fun (terms,cap,exact)->
+        check();
+        let visible=List.filter(fun (p,_)->Hashtbl.mem selected p)terms in
+        let weighted=List.map(fun (p,w)->application "*" [number w;place_name p])visible in
+        match weighted with
+        | []->()
+        | _->
+          let sum=match weighted with [term]->term | _->application "+" weighted in
+          let operator=if exact && List.length visible=List.length terms then "=" else "<=" in
+          assert_(application operator [sum;number cap])
+      )weighted_sums;
       assert_ goal;
       line "(check-sat)";
       if run ~check (Buffer.contents b)=["unsat"] then excluded:=key::!excluded)goals;

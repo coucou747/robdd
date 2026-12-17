@@ -323,7 +323,7 @@ type graph_summary = {
   orbits:int;
 }
 
-let exact_graph ~check ~deadline ~count (model:Model.t) =
+let exact_graph ~check ~deadline ~count ?seed (model:Model.t) =
   let exception Exhausted in
   let exception Deadlock in
   let check ()=check();if Unix.gettimeofday()>=deadline then raise Exhausted in
@@ -340,7 +340,7 @@ let exact_graph ~check ~deadline ~count (model:Model.t) =
     let enabled=Array.init (Array.length plans) (fun _->Hashtbl.create 8) in
     let states=ref Z.zero and transitions=ref Z.zero and maximum=ref Z.zero
     and maximum_sum=ref Z.zero and deadlocks=ref Z.zero and edges=ref 0 in
-    let initial=Simulation.initial model in
+    let initial=Option.value ~default:(Simulation.initial model)seed in
     let binding event env=List.map (Array.get env) model.events.(event).variables in
     let binding_count=ref 0 in
     if not count then begin
@@ -425,3 +425,42 @@ let exact_graph ~check ~deadline ~count (model:Model.t) =
   | Deadlock->Some {states=Z.zero;transitions=Z.zero;deadlocks=Z.zero;maximum=Z.zero;maximum_sum=Z.zero;
       liveness=Some false;orbits=0}
   | Exhausted | Model.Unsupported _->None
+
+(* A non-live binding in the exact closure of a reachable marking also
+   refutes liveness from the original initial marking. Keep the concrete
+   prefix so the seed of the certificate can be reconstructed. *)
+let liveness_region ~check ~deadline (model:Model.t) =
+  let exception Exhausted in
+  let check_region ()=check();if Unix.gettimeofday()>=deadline then raise Exhausted in
+  let random=Random.State.make [|32749|] in
+  try
+    let plans=Simulation.prepare ~check:check_region model in
+    let count=Array.length plans in
+    let rec sample marking prefix depth =
+      check_region ();
+      if count=0 || depth>32 then None else
+      let exhausted=depth=3 || depth=8 || depth=16 || depth=32 in
+      let certificate=if not exhausted then None else
+        let until=min deadline (Unix.gettimeofday()+.0.6) in
+        match exact_graph ~check ~deadline:until ~count:false ~seed:marking model with
+        | Some graph when graph.liveness=Some false->
+          Some(`Assoc["kind",`String "reachable_closed_liveness_region";
+            "prefix",`List(List.rev prefix);"explored_markings",`Int graph.orbits])
+        | _->None in
+      match certificate with
+      | Some _->certificate
+      | None->
+        let offset=Random.State.int random count in
+        let rec next i =
+          if i=count then None else
+          let j=(i+offset) mod count in
+          match Simulation.first_firing ~check:check_region model plans.(j) marking with
+          | None->next(i+1)
+          | Some(env,marking)->
+            let event=model.events.(j) in
+            let step=`Assoc["transition",`String event.id;
+              "binding",`List(List.map(fun v->`Int env.(v))event.variables)] in
+            sample marking (step::prefix) (depth+1) in
+        next 0 in
+    sample (Simulation.initial model) [] 0
+  with Exhausted | Model.Unsupported _->None

@@ -137,7 +137,7 @@ let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?(prefer_local_guards=f
       let remaining=ref(Array.to_list groups) and ordered=ref [] in
       while !remaining<>[] do
         check();let seed=List.hd !remaining in remaining:=List.tl !remaining;
-        let factor=if config.representation="auto" && config.relation="local" then 1 else 2 in
+        let factor=if config.representation="auto" && Config.local_relation config then 1 else 2 in
         let block=ref[seed] and used=ref(factor*group_width seed) and searching=ref true in
         while !searching do
           let candidates=List.filter(fun g-> !used+factor*group_width g<=6) !remaining in
@@ -205,16 +205,21 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let field_pairs field=pair_bits field.current field.next
   type loop_shortcut={transitions:string list;max_repetitions:int;variables:int}
   type metrics={mutable images:int;mutable preimages:int;mutable rounds:int;mutable queue_peak:int;mutable merges:int;mutable peak_nodes:int;mutable node_seconds:float;
-                mutable overflow_predicates:int;mutable skipped_images:int;
+                mutable overflow_predicates:int;mutable overflow_static_pruned:int;mutable skipped_images:int;
                 mutable factored_families:int;mutable factored_transitions:int;mutable factored_factors:int;
                 mutable planning_seconds:float;mutable planning_budget_seconds:float;mutable planning_budget_exhausted:bool;
+                mutable same_write_unions:int;mutable same_write_merged:int;
                 mutable transform_certificates:Transform_contract.t list;
                 mutable loop_shortcuts:loop_shortcut list;mutable shortcut_images:int}
   let metrics ()={images=0;preimages=0;rounds=0;queue_peak=0;merges=0;peak_nodes=0;node_seconds=0.;
-                  overflow_predicates=0;skipped_images=0;factored_families=0;factored_transitions=0;factored_factors=0;
+                  overflow_predicates=0;overflow_static_pruned=0;skipped_images=0;factored_families=0;factored_transitions=0;factored_factors=0;
                   planning_seconds=0.;planning_budget_seconds=0.;planning_budget_exhausted=false;transform_certificates=[];
+                  same_write_unions=0;same_write_merged=0;
                   loop_shortcuts=[];shortcut_images=0}
-  type event={update:local_update;assignment_key:(int * Layout.assignment) list option;read_support:int list;write_set:int list;relation:B.t Deferred.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
+  type assignment_key =
+    | Fixed of (int * Layout.assignment) list
+    | Fixed_and_moving of (int * Layout.assignment) list * (int * Z.t) list
+  type event={update:local_update;assignment_key:assignment_key option;same_write_union:bool;read_support:int list;write_set:int list;relation:B.t Deferred.t; guard:B.t; overflow:B.t; affected:int list; level:int; id:string}
   type relation_partition={movement:transfer;factors:(B.t Deferred.t * VarsSet.t) array;written:VarsSet.t;relation:B.t Deferred.t;schedule:Symbolic_plan.schedule;expression:Symbolic_plan.relation;state_plan:Symbolic_plan.states;cache_key:string}
   type effect_fusion_stats={before:int;after:int;families:int;fused_transitions:int}
   type model={constraint_diagnostics:(string * Yojson.Safe.t) list;preparation_timings:(string * float) list;event_groups:event array array;filter_frontier:bool;relation_partitions:relation_partition list option;explore_events:event array;image_events:event array;preimage_events:event array;effect_fusion_stats:effect_fusion_stats;metrics:metrics;required_variables:int;net:Petri.t;config:Config.t;fields:field array;place_support:int list array;dependency:Dependency.t option;tokens:B.t array Deferred.t array option;reduction:Reduction.t option;bounds:Z.t array;certified:bool array;vars:int list;domain:B.t Deferred.t;initial:B.t;events:event array;global:B.t Deferred.t}
@@ -258,6 +263,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let merges model = model.metrics.merges
   let node_seconds model = model.metrics.node_seconds
   let overflow_predicates model = model.metrics.overflow_predicates
+  let overflow_static_pruned model = model.metrics.overflow_static_pruned
   let skipped_images model = model.metrics.skipped_images
   let loop_shortcuts model = model.metrics.loop_shortcuts
   let shortcut_images model = model.metrics.shortcut_images
@@ -382,7 +388,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         updates:=le fields.(group.(0)).next (Z.of_int(Array.length group))::!updates)changed_groups;
       let update=Local_relation(paired_transfer(List.concat_map(fun i->field_pairs fields.(i)) !affected)) in
       let relation=guard &&& not' overflow &&& all !updates in
-      {update;assignment_key=None;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=Deferred.of_value relation;affected= !affected;level= !level}
+      {update;assignment_key=None;same_write_union=false;read_support=[];write_set=[];id=tr.id;guard;overflow;relation=Deferred.of_value relation;affected= !affected;level= !level}
     ) net.transitions in
     let full_relation (e:event)=Deferred.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var (Array.to_list fld.current) (Array.to_list fld.next)))fields)) in
@@ -563,6 +569,23 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let bounds=Reduction.bounds reduction in
     let counters=Reduction.counters reduction in
     let invariant_bounds=Reduction.invariant_bounds reduction in
+    let overflow_certificates=Hashtbl.create 128 in
+    let removed_overflow_terms=ref 0 in
+    let impossible_overflow=
+      let sums=Reduction.marking_sums reduction in
+      if not automatic || sums=[] then fun _ _ _->false else
+      let limits=Array.mapi(fun p known->if known then Some bounds.(p) else None)invariant_bounds in
+      let impossible=Marking_facts.guard_checker ~check ~limits sums in
+      fun guard place limit->
+        let demand=Marking_facts.merge_guards guard [place,Z.max Z.zero (Z.succ limit)] in
+        let excluded=match Hashtbl.find_opt overflow_certificates demand with
+          | Some excluded->excluded
+          | None->
+            let excluded=impossible demand in
+            Hashtbl.add overflow_certificates demand excluded;
+            excluded in
+        if excluded then incr removed_overflow_terms;
+        excluded in
     let disabled_transitions=Reduction.disabled_transitions reduction in
     let representatives=Reduction.transition_representative reduction in
     if automatic then
@@ -615,6 +638,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       | None->None in
     let stable=Layout.frame ?interleaved layout ~changed:[] in
     let n=Array.length net.places in
+    let group_of_place=Layout.groups_by_place n groups in
     let fields=Array.make n {current=[||];next=[||];slot=None} in
     let now=Array.make n (Deferred.of_value [||]) and stored=Array.make n [||]
     and domains=ref [] and code_domains=ref [] in
@@ -641,7 +665,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         else bits_le bits.(0) bound in
     Array.iteri(fun i constant->Option.iter(fun v->
       now.(i)<-defer(fun ()->constant_bits(max 1(Z.numbits v))v))constant)(Reduction.constants reduction);
-    let local=config.relation="local" in
+    let local=Config.local_relation config in
     Array.iteri(fun gi g->
       check();
       let current=stable.source.(gi) in
@@ -726,6 +750,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           result in
       le,numeric,denominator in
     let reconstructed=Array.make n None in
+    let implied_bounds=Reduction.implied_bounds reduction in
     let token_support=Array.map(fun field->Array.to_list field.current)fields in
     List.iter(fun(i,equation)->
       check();
@@ -908,11 +933,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         | Some src->List.exists(fun (place,_)->List.mem place p.zeros.(src))tr.pre)phase in
       if empty_pre then incr phase_disabled;
       if disabled_transitions.(ti) || empty_pre then
-        {update=Local_relation(paired_transfer []);assignment_key=None;read_support=[];write_set=[];relation=Deferred.of_value f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
+        {update=Local_relation(paired_transfer []);assignment_key=None;same_write_union=false;read_support=[];write_set=[];relation=Deferred.of_value f;guard=f;overflow=f;affected=[];level=0;id=tr.id}
       else begin
       let predicates=time_event "guard_predicates" (fun()->
         List.map(fun (i,pre)->not'(place_le i (Z.pred pre)))tr.pre) in
-      let read_support=List.concat_map(fun i->token_support.(i))(Petri.Arcs.touched tr) |> unique in
+      let read_support=List.concat_map(fun i->
+        if Option.is_some reconstructed.(i) && (invariant_bounds.(i) || implied_bounds.(i)) &&
+           Z.sign(Petri.pre tr i)=0 then []
+        else token_support.(i))(Petri.Arcs.touched tr) |> unique in
       let guard=time_event "guard_conjunction" (fun()->
         let guard=all predicates in
         if !guard_budget=0 || admitted=[] || equals guard f then guard else
@@ -947,8 +975,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let relational=if layout.compact then Layout.relational_groups assignments else changed in
       let affected=List.concat_map(fun gi->Array.to_list groups.(gi).places)changed in
       let overflow=time_event "overflow" (fun()->guard &&& any(List.filter_map(fun (i,delta)->
-        if Z.sign delta>0 && not invariant_bounds.(i) then Some(not'(place_le i (Z.sub bounds.(i)delta)))
-        else None)tr.delta)) in
+        if Z.sign delta<=0 || invariant_bounds.(i) || implied_bounds.(i) then None else
+        let limit=Z.sub bounds.(i)delta in
+        if impossible_overflow tr.pre i limit then None
+        else Some(not'(place_le i limit)))tr.delta)) in
       let update,assignment_key,write_set,relation=time_event "update_relation" (fun()->
         let key=List.filter_map(fun (gi,assignment)->Option.map(fun value->gi,value)assignment)assignments in
         let assigned_values ()=
@@ -959,7 +989,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           List.concat_map(fun (vars,_)->Array.to_list vars)bindings |> unique,all(List.map snd bindings) in
         if layout.compact && relational=[] then begin
           let write_set,assigned=assigned_values() in
-          Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},Some key,write_set,Deferred.of_value f
+          Simple{condition=guard &&& not' overflow;overwritten=write_set;assigned},
+          Some(Fixed key),write_set,Deferred.of_value f
         end else begin
           let frame=if layout.shared_temporaries then Layout.frame ?interleaved layout ~changed:relational else stable in
           let pairs=List.concat_map(fun gi->pair_bits frame.source.(gi) frame.target.(gi))relational in
@@ -991,19 +1022,26 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             let relation=all constraints in
             if local then relation else guard &&& not' overflow &&& relation) in
           if not defer_relations && representatives.(ti)=ti then ignore(Deferred.force relation);
-          let update=match key with
-            | []->Local_relation movement
+          let update,assignment_key=match key with
+            | []->Local_relation movement,None
             | _->
               let overwritten,assigned=assigned_values() in
               let project_source=List.fold_left(fun mask v->
                   VarsSet.add (Option.value ~default:v (VarsMap.find_opt v movement.enter_source)) mask)
                   movement.source overwritten in
-              Mixed{movement;project_source;project_target=VarsSet.from_list overwritten;fixed_values=assigned} in
-          update,None,write_set,relation
+              (* The deferred local relation depends only on the moving
+                 fields and their effects. The fixed fields need not have
+                 the same old codes to share the same assignment. *)
+              let assignment_key=if not local then None else
+                let deltas=List.filter(fun (p,_)->List.mem group_of_place.(p) relational)tr.delta in
+                Some(Fixed_and_moving(key,deltas)) in
+              Mixed{movement;project_source;project_target=VarsSet.from_list overwritten;fixed_values=assigned},
+              assignment_key in
+          update,assignment_key,write_set,relation
         end) in
       let level=List.fold_left max 0 write_set in
       Option.iter(fun _->incr completed_events;event_sample "event_complete" [];active_event:=None)profile_events;
-      {update;assignment_key;read_support;write_set;id=tr.id;guard;overflow;affected;level;relation}
+      {update;assignment_key;same_write_union=false;read_support;write_set;id=tr.id;guard;overflow;affected;level;relation}
       end
     )net.transitions in
     mark "events";
@@ -1011,6 +1049,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
     let place_support=Array.map(List.sort_uniq Int.compare)token_support in
     let constraint_diagnostics=
+      (if Hashtbl.length overflow_certificates=0 then [] else [
+        "overflow_guard_signatures",`Int(Hashtbl.length overflow_certificates);
+        "certified_overflow_terms_removed",`Int !removed_overflow_terms]) @
       (if relaxed_domain then ["ltl_domain",`String "reachable_state_overapproximation";
         "control_phases",`Int(Option.fold ~none:0 ~some:(fun p->Array.length p.Phase_domain.zeros)phase);
         "phase_disabled_transitions",`Int !phase_disabled] else []) @
@@ -1072,7 +1113,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let condition=source &&& update.condition in
       if equals condition f then f else
       condition &&& quantify (VarsSet.from_list update.overwritten) states update.assigned
-    | Some source,Local_relation movement when model.config.relation="local"->
+    | Some source,Local_relation movement when Config.local_relation model.config->
       let guard=source &&& event.guard &&& not' event.overflow in
       if equals guard f then f else
       let target=remap movement.enter_target states in
@@ -1129,7 +1170,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     fused,{before=Array.length events;after=Array.length fused;families= !families;fused_transitions= !transitions}
   type bfs_timing={name:string;mutable calls:int;mutable seconds:float}
   type bfs_profile={and_exists:bfs_timing;unions:bfs_timing;overflow_checks:bfs_timing;
-                    local_images:bfs_timing;global_images:bfs_timing;
+                    local_images:bfs_timing;global_images:bfs_timing;same_write_images:bfs_timing;
                     rename:bfs_timing;domain_filter:bfs_timing;frontier_filter:bfs_timing;
                     guards:bfs_timing;frontier_probe:bfs_timing;
                     started:float;mutable next_sample:float;sample:(string * Yojson.Safe.t) list -> unit}
@@ -1138,6 +1179,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let started=Unix.gettimeofday() in
     {and_exists=counter "and_exists";unions=counter "unions";overflow_checks=counter "overflow";
      local_images=counter "local_images";global_images=counter "global_images";
+     same_write_images=counter "same_write_images";
      rename=counter "rename";domain_filter=counter "domain_filter";frontier_filter=counter "frontier_filter";
      guards=counter "guards";frontier_probe=counter "frontier_probe";
      started;next_sample=started;sample}
@@ -1150,7 +1192,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     profile.sample (("profiled_seconds",`Float(now-.profile.started))::("active_operation",active)::
       List.map json [profile.and_exists;profile.unions;profile.overflow_checks;
                      profile.rename;profile.domain_filter;profile.frontier_filter;
-                     profile.local_images;profile.global_images;profile.guards;profile.frontier_probe])
+                     profile.local_images;profile.global_images;profile.same_write_images;
+                     profile.guards;profile.frontier_probe])
   let measure_bfs profile select f =
     match profile with None->f ()
     | Some profile->
@@ -1323,7 +1366,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let finish predecessors=
       let predecessors=universe &&& predecessors in
       match source with
-      | Some guard when model.config.relation<>"local"->guard &&& predecessors
+      | Some guard when not(Config.local_relation model.config)->guard &&& predecessors
       | _->predecessors in
     {groups;partial=f;finish}
 
@@ -1390,16 +1433,64 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                 ((i,event)::Option.value ~default:[] (Hashtbl.find_opt readers variable)))
             event.read_support)model.explore_events;
     let seen=Array.make (Array.length model.explore_events) 0 and stamp=ref 0 in
+    let plans=Hashtbl.create 32 in
+    let prepare event =
+      incr stamp;
+      let candidates=List.concat_map(fun variable->
+        List.filter_map(fun (i,reader)->
+          if seen.(i)= !stamp then None else begin
+            seen.(i)<- !stamp;Some reader
+          end)(Option.value ~default:[] (Hashtbl.find_opt readers variable)))event.write_set in
+      let small bdd=count_nodes bdd<=256 in
+      let classify=match event.update with
+        | Simple update when small update.condition && small update.assigned->
+          let written=VarsSet.from_list update.overwritten in
+          fun reader->
+            check();
+            if not(small reader.overflow) then Some(reader,reader.overflow)
+            else begin
+              (* The assignment fixes the overwritten bits. On a successor,
+                 the residual predicate is equivalent to the original one.
+                 Its preimage must also be able to hold on a safe source. *)
+              let residual=and_exists written update.assigned reader.overflow in
+              if equals residual f ||
+                 equals f (update.condition &&& residual &&& not' reader.overflow)
+              then begin
+                model.metrics.overflow_static_pruned<-model.metrics.overflow_static_pruned+1;
+                None
+              end else Some(reader,residual)
+            end
+        | _->fun reader->Some(reader,reader.overflow) in
+      let candidates=List.filter_map classify candidates in
+      (* Reuse small unions of residual guards. Only a positive result needs
+         the original transition predicate to recover an overflow witness. *)
+      let rec batch acc predicate members count = function
+        | []->List.rev(if members=[] then acc else (predicate,members)::acc)
+        | (reader,guard)::rest ->
+          check();
+          if members=[] then batch acc guard [reader] 1 rest
+          else if count>=8 || not(small predicate && small guard) then
+            batch ((predicate,members)::acc) guard [reader] 1 rest
+          else
+            let joined=predicate ||| guard in
+            if small joined then batch acc joined (reader::members) (count+1) rest
+            else batch ((predicate,members)::acc) guard [reader] 1 rest in
+      batch [] f [] 0 candidates in
     fun event successor->
       if not(equals f successor) then begin
-        incr stamp;
-        List.iter(fun variable->
-            List.iter(fun (i,reader)->
-                if seen.(i)<> !stamp then begin
-                  seen.(i)<- !stamp;
-                  check();
-                  check_event_overflow ?on_bound_exceeded model successor reader
-                end)(Option.value ~default:[] (Hashtbl.find_opt readers variable)))event.write_set
+        let plan=match Hashtbl.find_opt plans event.id with
+          | Some plan->plan
+          | None->let plan=prepare event in Hashtbl.add plans event.id plan;plan in
+        List.iter(fun (predicate,readers)->
+          check();
+          match readers with
+          | [reader] when equals predicate reader.overflow->
+            check_event_overflow ?on_bound_exceeded model successor reader
+          | _->
+            model.metrics.overflow_predicates<-model.metrics.overflow_predicates+1;
+            let bad=successor &&& predicate in
+            if not(equals f bad) then
+              List.iter(check_event_overflow ?on_bound_exceeded model bad)readers)plan
       end
   let chunks size events =
     let rec loop offset acc=if offset>=Array.length events then Array.of_list(List.rev acc) else
@@ -1732,8 +1823,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       )(if within_components && event.write_set=[] then None else event.assignment_key)
     )events;
     Array.to_list (Array.mapi(fun index event->
-      match event.assignment_key,event.update with
-      | Some key,Simple update when not within_components || event.write_set<>[]->
+      match event.assignment_key with
+      | Some key when not within_components || event.write_set<>[]->
         let first,peers=Hashtbl.find buckets key in
         if index<>first then None else begin
           match peers with
@@ -1742,15 +1833,80 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             check();
             let condition=List.rev_map(fun peer->match peer.update with
               | Simple assignment->assignment.condition
-              | Local_relation _ | Mixed _->assert false)peers |> any in
+              | Mixed _->peer.guard &&& not' peer.overflow
+              | Local_relation _->assert false)peers |> any in
             let read_support=List.concat_map(fun peer->peer.read_support)peers |> List.sort_uniq Int.compare in
             let level=List.fold_left(fun level peer->max level peer.level)event.level peers in
-            Some{event with update=Simple{update with condition};guard=condition;overflow=f;read_support;level}
+            let update=match event.update with
+              | Simple update->Simple{update with condition}
+              | Mixed _ as update->update
+              | Local_relation _->assert false in
+            Some{event with update;guard=condition;overflow=f;read_support;level}
         end
       | _->Some event
     )events) |> List.filter_map Fun.id |> Array.of_list
 
-  let configure_events ?(check=(fun()->())) model =
+  (* For different fixed outputs with one write mask, preserve the
+     guard-to-output association and eliminate the old bits once. The shared
+     scratch bits never occur in reached sets or in the original events. *)
+  let union_same_write ~check ~first_scratch ~width events =
+    let first=Hashtbl.create 32 and groups=Hashtbl.create 32 in
+    let unions=ref 0 in
+    Array.iteri(fun i event->
+      check();
+      match event.update with
+      | Simple update when update.overwritten<>[] && List.length update.overwritten<=width->
+        let written=update.overwritten in
+        if not(Hashtbl.mem first written) then Hashtbl.add first written i;
+        let previous=Option.value ~default:[](Hashtbl.find_opt groups written) in
+        Hashtbl.replace groups written (event::previous)
+      | _->())events;
+    let union written peers =
+      if Array.length peers=1 then peers.(0) else begin
+        incr unions;
+        let representative=peers.(0) in
+        let written_bits=VarsSet.from_list written in
+        let source_map=ref [] and target_map=ref [] and pairs=ref [] in
+        let offset=ref 0 in
+        for v=0 to first_scratch-1 do
+          let source=v+ !offset in
+          let target=if VarsSet.mem v written_bits then begin
+            incr offset;
+            pairs:=(source,source+1)::!pairs;
+            source+1
+          end else source in
+          if source<>v then source_map:=(v,source)::!source_map;
+          if target<>v then target_map:=(v,target)::!target_map
+        done;
+        (* Table renaming preserves the order of the surviving variables.
+           Place each temporary beside its old bit in this local frame. *)
+        let movement=transfer ~source_map:!source_map ~target_map:!target_map !pairs in
+        let relation=defer(fun()->any(Array.to_list(Array.map(fun event->
+          check();
+          match event.update with
+          | Simple update->
+            remap movement.enter_source update.condition &&& remap movement.enter_target update.assigned
+          | Mixed _ | Local_relation _->assert false)peers))) in
+        let read_support=Array.to_list peers |> List.concat_map(fun e->e.read_support)
+          |> List.sort_uniq Int.compare in
+        let level=Array.fold_left(fun n e->max n e.level)representative.level peers in
+        {representative with update=Local_relation movement;assignment_key=None;same_write_union=true;
+          guard=t;overflow=f;relation;read_support;level}
+      end in
+    let events=Array.to_list(Array.mapi(fun i event->
+      match event.update with
+      | Simple update->
+        let written=update.overwritten in
+        (match Hashtbl.find_opt first written with
+         | None->[event]
+         | Some index when index=i->
+           let peers=Hashtbl.find groups written |> List.rev |> Array.of_list in
+           chunks 32 peers |> Array.map(union written) |> Array.to_list
+         | Some _->[])
+      | Mixed _ | Local_relation _->[event])events) |> List.concat |> Array.of_list in
+    events,!unions
+
+  let configure_events ?(check=(fun()->())) ~union_width model =
     let unique=List.sort_uniq Int.compare in
     let events=Array.mapi(fun ti e->
       if e.read_support<>[] || e.write_set<>[] then e else begin
@@ -1775,10 +1931,15 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let i=Hashtbl.find index e.id in
           (Reduction.transition_representative reduction).(i)=i && not (Reduction.disabled_transitions reduction).(i))) in
     let within_components=model.config.event_groups="component" in
-    let image_events=fuse_assignments ~check ~within_components explore_events in
-    let preimage_events,effect_fusion_stats=if model.config.effect_fusion && model.config.relation="local" then
-      fuse_preimage_effects ~check model.net image_events
-    else image_events,{before=Array.length image_events;after=Array.length image_events;families=0;fused_transitions=0} in
+    let assignments=fuse_assignments ~check ~within_components explore_events in
+    let preimage_events,effect_fusion_stats=if model.config.effect_fusion && Config.local_relation model.config then
+      fuse_preimage_effects ~check model.net assignments
+    else assignments,{before=Array.length assignments;after=Array.length assignments;families=0;fused_transitions=0} in
+    let image_events,unions=if union_width=0 then assignments,0 else
+      union_same_write ~check ~first_scratch:(model.required_variables-union_width)
+        ~width:union_width assignments in
+    model.metrics.same_write_unions<-unions;
+    model.metrics.same_write_merged<-Array.length assignments-Array.length image_events;
     let event_groups=if model.config.event_groups="size" then chunks model.config.group image_events
       else if model.config.event_groups="overlap" then
         overlap_groups ~check ~variables:model.required_variables ~limit:model.config.group image_events
@@ -1803,7 +1964,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let dependency=Dependency.make ~net:model.net ~place_support:model.place_support
       ~place_variables:(Array.map(fun field->Array.to_list field.current)model.fields) () in
     let planning_model={model with dependency=Some dependency;events} in
-    let relation_partitions=if Config.groups_relation model.config || model.config.relation="partitioned" then
+    let relation_partitions=if (Config.groups_relation model.config && not(Config.compact_same_write model.config))
+      || model.config.relation="partitioned" then
       Some(build_relation_partitions ~check planning_model explore_events) else None in
     {model with events;explore_events;image_events;preimage_events;effect_fusion_stats;event_groups;relation_partitions;dependency=Some dependency}
   let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?(constraints=[]) ?(probe_and=fun a b->Some(a &&& b))
@@ -1813,12 +1975,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       | Legacy layout->layout.legacy_required
       | Reduced(_,layout,_)->layout.required in
     Config.check_symbolic_variables planned_variables;
-    let filter_frontier=config.Config.strategy="bfs-frontier" && config.relation="local"
+    let filter_frontier=config.Config.strategy="bfs-frontier" && Config.local_relation config
         && (config.exam="ReachabilityDeadlock" ||
             (backend=Config.Table && config.exam="StateSpace" && Array.length net.Petri.transitions>=128) ||
             Petri.is_unit_marked_graph ~check net) in
     let defer_relations=config.relation="partitioned" ||
-      ((filter_frontier || (defer_event_relations && config.relation="local"))
+      ((filter_frontier || (defer_event_relations && Config.local_relation config))
        && Option.is_none profile_events) in
     let model=match plan with
       | Legacy layout->compile_legacy ~backend layout net config
@@ -1829,7 +1991,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           reduction layout timings net config in
     progress "grouping";
     let start=Unix.gettimeofday() in
-    let configured=configure_events ~check model in
+    let union_width=match plan with Legacy _->0 | Reduced(_,layout,_)->layout.union_width in
+    let configured=configure_events ~check ~union_width model in
     {configured with filter_frontier;
       preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
   let compile ?check ?(progress=(fun _->())) ?profile_events ?floor_bounds net config =
@@ -1846,6 +2009,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         "states",Symbolic_plan.states_to_json plan.state_plan;
         "schedule",Symbolic_plan.support_stats plan.schedule factors])plans)model.relation_partitions in
     `Assoc["events_before",`Int before;"events_after",`Int after;"merged_events",`Int(before-after);
+      "same_write_unions",`Int model.metrics.same_write_unions;
+      "same_write_merged_events",`Int model.metrics.same_write_merged;
       "relation_partitions",`Int partitions;"factored_families",`Int model.metrics.factored_families;
       "factored_transitions",`Int model.metrics.factored_transitions;"factored_factors",`Int model.metrics.factored_factors;
       "planning_seconds",`Float model.metrics.planning_seconds;
@@ -1925,7 +2090,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                     else [source,x]) slots in
                 (* Guards and overflow use the stable source frame. *)
                 let update=rename_variables (VarsMap.from_list pairs) (Deferred.force event.relation) in
-                if model.config.relation<>"local" then Some update else
+                if not(Config.local_relation model.config) then Some update else
                 let guard=rename_variables old_to_first event.guard in
                 let no_overflow=rename_variables old_to_first (not' event.overflow) in
                 Option.bind (limited VarsSet.empty guard no_overflow)
@@ -1973,6 +2138,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     `Assoc["symbolic_images",`Int m.images;"symbolic_skipped_images",`Int m.skipped_images;
       "symbolic_preimages",`Int m.preimages;"rounds",`Int m.rounds;
       "overflow_predicates",`Int m.overflow_predicates;
+      "overflow_static_pruned",`Int m.overflow_static_pruned;
       "pending_peak_batches",`Int m.queue_peak;"batch_merges",`Int m.merges;
       "intermediate_peak_decision_nodes",(if model.config.diagnostics then `Int m.peak_nodes else `Null);
       "intermediate_node_seconds",`Float m.node_seconds;
@@ -2010,13 +2176,56 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       visit states in
     let round ()=model.metrics.rounds<-model.metrics.rounds+1;on_round model.metrics.rounds in
     let apply event states=
-      let result=measure_bfs profile (fun p->p.local_images) (fun()->image model event states) in
+      let result=measure_bfs profile (fun p->p.local_images) (fun()->
+        if event.same_write_union then measure_bfs profile (fun p->p.same_write_images)
+          (fun()->image model event states)
+        else image model event states) in
       observe model result;result in
     let close_group states events =
       let rec loop old=round();tick old;
         let next=old ||| grouped model.config.group (fun e->apply e old)(Array.to_list events) in
         if equals old next then old else loop next in loop states in
     match model.config.strategy with
+    | "block-delta" ->
+      let reached=ref model.initial in
+      (* Each watermark is a reached set already closed under that block. *)
+      let closed=Array.make (Array.length model.event_groups) f in
+      let filter states known=measure_bfs profile (fun p->p.frontier_filter)
+        (fun()->states &&& not' known) in
+      let local=Config.local_relation model.config && Option.is_some model.reduction in
+      let check_successor=if local then
+        overflow_after_image ~check ?on_bound_exceeded:overflow_report model
+        else fun _ _->() in
+      let check_states states=measure_overflow(fun()->
+        check_overflow ~check ?on_bound_exceeded:overflow_report model states) in
+      check_states model.initial;
+      let close index events =
+        check();
+        let rec advance delta =
+          if not(equals delta f) then begin
+            round();
+            if not local || not !incremental_overflow then check_states delta;
+            visit !reached;
+            let old= !reached in
+            let fresh=grouped model.config.group (fun event->
+              check();
+              let successor=filter (apply event delta) old in
+              if local && !incremental_overflow then
+                measure_overflow(fun()->check_successor event successor);
+              successor)(Array.to_list events) in
+            reached:=measure_bfs profile (fun p->p.unions) (fun()->old ||| fresh);
+            advance fresh
+          end in
+        if not(equals !reached closed.(index)) then begin
+          advance (filter !reached closed.(index));
+          closed.(index)<- !reached
+        end in
+      let rec sweep () =
+        let old= !reached in
+        Array.iteri close model.event_groups;
+        if equals old !reached then old else sweep () in
+      visit model.initial;
+      sweep ()
     | "hierarchical-closure"->
       let levels=Array.to_list model.image_events |> List.map(fun e->e.level) |> List.sort_uniq Int.compare |> Array.of_list in
       let buckets=Array.map(fun level->Array.to_list model.image_events |> List.filter(fun e->e.level=level))levels in
@@ -2026,7 +2235,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let next=lower ||| grouped model.config.group(fun e->apply e lower)buckets.(k) in
         if equals lower next then lower else close k next in
       close(Array.length levels-1)model.initial
-    | "block-closure" when model.config.relation="local" && Option.is_some model.reduction->
+    | "block-closure" when Config.local_relation model.config && Option.is_some model.reduction->
       (* Every source has already passed the overflow check. An image only
          needs to retest predicates reading its writes, on newly seen states. *)
       let check_successor=overflow_after_image ~check ?on_bound_exceeded:overflow_report model in
@@ -2052,7 +2261,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let rec loop old=round();tick old;
         let next=Array.fold_left close_group old model.event_groups in
         if equals old next then old else loop next in loop model.initial
-    | "chaining" when model.config.relation="local"->
+    | "chaining" when Config.local_relation model.config->
       (* Every state in reached has been checked. An image can only change a
          predicate that reads a bit written by its event. *)
       let incremental=ref true in

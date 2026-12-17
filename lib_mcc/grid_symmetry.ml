@@ -2,6 +2,23 @@
    against the initial marking and the complete weighted incidence. *)
 type group = { generators : int array list; permutations : int array list }
 
+(* A cyclic subgroup of a certified family also preserves synchronizing
+   arcs. Its explicit orbit and stabilizer fit without enumerating S_n. *)
+let coupled_population ~check (net:Petri.t) =
+  let observed=Array.make (Array.length net.places) false in
+  let candidates=Symmetry.detect_coupled_cycles ~check ~observed net in
+  match List.find_opt(fun (size,_)->size>=3 && size<=120)candidates with
+  | None->None
+  | Some(size,generator)->
+    let identity=Array.init (Array.length net.places) Fun.id in
+    let rec powers current count seen =
+      check();
+      let next=Array.map (Array.get generator) current in
+      if next=identity then Some(List.rev (current::seen))
+      else if count=size then None
+      else powers next (count+1) (current::seen) in
+    Option.map(fun permutations->{generators=[generator];permutations})(powers identity 1 [])
+
 let rename permutation arcs =
   List.map (fun (place,weight)->permutation.(place),weight) arcs |> List.sort compare
 

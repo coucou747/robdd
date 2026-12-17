@@ -23,6 +23,10 @@ val bounds : t -> Z.t array
 val counters : t -> counter array
 val certified : t -> bool array
 val invariant_bounds : t -> bool array
+
+(** Bounds implied by stored fields in the current layout. *)
+val implied_bounds : t -> bool array
+
 val reachable_sums : t -> (int array * Z.t) list
 val marking_sums : t -> Marking_facts.sum list
 val retained_guards : t -> int list

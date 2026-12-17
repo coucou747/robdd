@@ -96,14 +96,21 @@ let focus ~check ~deadline ~memory ?symmetry ~observe ~on_target targets plan =
       let score=Colored_witness.scores ~check:check_score plan in
       List.filter_map(fun (name,goal,is_open)->
           let score=score goal in
+          let threshold=match goal with
+            | Property.Le(Property.Constant _,Property.Tokens [_])
+            | Property.Neg(Property.Le(Property.Tokens [_],Property.Constant _))->true
+            | _->false in
           match score Colored_slots.initial with
-          | Some(lower,_) as initial when Z.gt lower Z.one->Some(initial,name,score,is_open)
+          | Some(lower,_) as initial when threshold || Z.gt lower Z.one->
+            Some(threshold,initial,name,score,is_open)
           | _->None)targets
-      |> List.stable_sort(fun (a,_,_,_) (b,_,_,_)->Colored_witness.compare_score b a)
+      |> List.stable_sort(fun (threshold_a,a,_,_,_) (threshold_b,b,_,_,_)->
+        if threshold_a=threshold_b then Colored_witness.compare_score b a
+        else Bool.compare threshold_b threshold_a)
     with Budget->[] in
   let rec visit remaining stored = function
     | []->stored
-    | (_,name,score,is_open)::tail->
+    | (_,_,name,score,is_open)::tail->
       let now=Unix.gettimeofday() in
       if now>=deadline then stored
       else if not(is_open()) then visit (remaining-1) stored tail

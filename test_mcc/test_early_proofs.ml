@@ -816,3 +816,113 @@ let () =
    | exception Probe_expired->());
   interrupted:=false;
   assert(not(B.equals B.f (B.(&&&) (S.initial model) (S.domain model))))
+
+let () =
+  let open Property in
+  let check=ignore in
+  let places=Array.mapi(fun i id->Petri.{id;initial=if i=0 then Z.one else Z.zero})
+    [|"start";"violated";"ready";"waiting"|] in
+  let event id pre post=
+    let arcs=List.map(fun p->p,Z.one) in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let net=Petri.{places;transitions=[|
+    event "breach" [0] [1;2];
+    event "cycle_a" [2] [3];event "cycle_b" [3] [2]
+  |];metadata=[]} in
+  let formula=AG(AF(Le(Tokens["violated"],Constant Z.zero))) in
+  let structure=Ltl_structure.analyze ~check net in
+  let witness=ref None in
+  Early_proofs.ltl_recurrence_witnesses ~check ~deadline:(Unix.gettimeofday()+.1.)
+    net structure [{id="recurrence";formula}] (fun ~check path markings loop->
+      assert(not(Early_proofs.ltl_holds ~check net markings loop formula));
+      witness:=Some(path,loop));
+  let path,loop=Option.get !witness in
+  assert(loop=1 && List.hd path="breach");
+  assert(Option.is_some(Early_proofs.replay_ltl_cycle ~check net ~loop (List.map Option.some path)))
+
+let () =
+  let open Property in
+  let places=Array.mapi(fun i id->Petri.{id;initial=if i<3 then Z.one else Z.zero})
+    [|"a";"b";"c";"done_a";"done_b";"done_c"|] in
+  let transitions=Array.init 3 (fun i->
+    Petri.Arcs.transition ("complete"^string_of_int i) [i,Z.one] [i+3,Z.one]) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let all=EF(Le(Constant Z.one,Tokens["done_a";"done_b";"done_c"])) in
+  let distinction=EF(Le(Tokens["done_a";"done_b"],Tokens["done_c"])) in
+  match Population.ctl_plan ~check:ignore ~cardinality:true net
+    [{id="all";formula=all};{id="split";formula=distinction}] with
+  | [(whole,[_]);(partial,[_])]->
+    assert(Array.length whole.net.transitions=1);
+    assert(Array.length partial.net.transitions=2);
+    assert(Population.map_properties ~check:ignore whole [{id="split";formula=distinction}]=None)
+  | _->failwith "CTL cardinality quotient must retain distinct coefficients"
+
+let () =
+  let count=4 in
+  let places=Array.init (2*count) (fun i->
+    let id=Printf.sprintf "Node%d%s" (i mod count) (if i<count then "Ready" else "Done") in
+    Petri.{id;initial=if i<count then Z.one else Z.zero}) in
+  let mutex=Array.length places in
+  let mailbox i j=mutex+1+i*count+j in
+  let mailboxes=Array.init (count*count) (fun k->
+    Petri.{id=Printf.sprintf "Node%dMail%d" (k/count) (k mod count);initial=Z.zero}) in
+  let places=Array.concat [places;[|Petri.{id="mutex";initial=Z.one}|];mailboxes] in
+  let transitions=List.init (count*count) Fun.id |> List.concat_map(fun k->
+    let i=k/count and j=k mod count in
+    if i=j then [] else [
+      Petri.Arcs.transition (Printf.sprintf "join_%d_%d" i j)
+        [i,Z.one;j,Z.one;mutex,Z.one] [i+count,Z.one;j,Z.one;mailbox i j,Z.one];
+      Petri.Arcs.transition (Printf.sprintf "receive_%d_%d" i j)
+        [mailbox i j,Z.one] [mutex,Z.one];
+    ]) |> Array.of_list in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let group=Option.get(Grid_symmetry.coupled_population ~check:ignore net) in
+  assert(List.length group.permutations=count);
+  let generator=List.hd group.generators in
+  for i=0 to count-1 do
+    for j=0 to count-1 do
+      assert(generator.(mailbox i j)=mailbox generator.(i) generator.(j))
+    done
+  done;
+  let explicit=Explicit.explore ~bound:Z.one net in
+  let edges=Array.fold_left(fun n outgoing->n+List.length outgoing)0 explicit.edges in
+  match Grid_symmetry.explore ~check:ignore ~deadline:(Unix.gettimeofday()+.1.) ~limit:64
+    ~stop_at_deadlock:false (Grid_symmetry.metrics ()) group net with
+  | Grid_symmetry.Complete summary->
+    assert(Z.equal summary.markings (Z.of_int(Array.length explicit.states)));
+    assert(Z.equal summary.firings (Z.of_int edges))
+  | _->failwith "the cyclic quotient must preserve counts for synchronized processes"
+
+let () =
+  let names=[|"idle";"waiting";"done";"request";"sent_a";"sent_b";
+    "answer_a";"answer_b";"reply";"late";"spare"|] in
+  let places=Array.mapi(fun i id->
+    Petri.{id;initial=if i=0 || i=10 then Z.one else Z.zero})names in
+  let event id pre post=
+    let arcs=List.map(fun p->p,Z.one) in
+    Petri.Arcs.transition id (arcs pre) (arcs post) in
+  let transitions=[|
+    event "start" [0] [1;3];
+    event "send_a" [3] [4]; event "send_b" [3] [5];
+    event "prepare_a" [4] [6]; event "prepare_b" [5] [7];
+    event "finish_a" [6] [8]; event "finish_b" [7] [8];
+    event "complete" [1;8] [2];
+    event "create_late" [2;10] [2;9]; event "deliver_late" [9] [8];
+  |] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config=Config.{defaults with auto_strat=true;workers=1;exam="StateSpace"} in
+  let reduction=Reduction.analyze net config in
+  let packed reduction=Array.exists(fun (g:Reduction.group)->
+    g.kind=Reduction.Exclusive && g.places=[|3;4;5;6;7|] && not g.exact)(Reduction.groups reduction) in
+  assert(packed reduction);
+  let unsafe=event "duplicate" [3;10] [3;4] in
+  let unsafe_net={net with transitions=Array.append transitions [|unsafe|]} in
+  assert(not(packed (Reduction.analyze unsafe_net config)));
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let m=S.compile net config in
+  let reached=S.explore m in
+  let graph=Explicit.explore ~bound:Z.one net in
+  assert(Z.equal (Z.of_string(B.count_exact (S.vars m) reached))
+    (Z.of_int(Array.length graph.states)));
+  Array.iter(fun marking->assert(not(B.equals B.f B.(reached &&& S.marking m marking))))graph.states

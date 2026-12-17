@@ -5,6 +5,7 @@ type frame = { source:int array array; target:int array array }
 type t = { state:Z.t; temporary:Z.t; required:Z.t;
            assignments:(int * assignment option) list array; widths:Z.t array;
            affected:int list array; compact:bool; copied:bool array; shared_temporaries:bool;
+           union_width:int;
            positions:(int * int) list option;
            ordering:Transition_order.report option }
 let group_width config (reduction:Reduction.t) g =
@@ -39,7 +40,7 @@ let relational_groups assignments =
 
 let make ?(check=(fun()->())) net config reduction =
  let groups=Reduction.groups reduction in
- let compact=config.Config.representation="auto" && config.relation="local" in
+ let compact=config.Config.representation="auto" && Config.local_relation config in
  let group_of_place=groups_by_place (Array.length net.Petri.places) groups in
  let size=Array.length net.transitions in
  let workers=if size>=4096 then config.workers else 1 in
@@ -73,14 +74,32 @@ let make ?(check=(fun()->())) net config reduction =
    if compact && shared_fits && (config.temporaries="shared" || not(Config.fits Config.C68mt (Z.add state dedicated))) then
      Z.lt !shared dedicated,!shared
    else false,dedicated in
+ let union_width=
+   if not(Config.compact_same_write config) then 0 else
+   let previous=Hashtbl.create 32 in
+   Array.fold_left(fun width row->
+     if row=[] || relational_groups row<>[] then width else
+     let fields=List.map fst row in
+     let bits=List.fold_left(fun n g->Z.add n widths_z.(g))Z.zero fields in
+     if Z.gt bits (Z.of_int 16) then width else
+     match Hashtbl.find_opt previous fields with
+     | None->Hashtbl.add previous fields row;width
+     | Some other->if other=row then width else max width (Z.to_int bits))0 assignments in
+ let temporary=Z.add temporary (Z.of_int union_width) in
  let required=Z.add state temporary in
- {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries;positions=None;ordering=None}
+ {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries;
+  union_width;positions=None;ordering=None}
 
 (* List fields by increasing bit significance. The ROBDD visits the
    resulting variable indices in reverse, so high bits are tested first. *)
 let bit_order plan =
  let widths=Array.map Z.to_int plan.widths in
  Transition_order.bit_interleave widths (Array.init (Array.length widths) Fun.id)
+
+let contiguous_positions plan =
+ Array.to_list(Array.mapi(fun group width->
+   List.init (Z.to_int width)(fun bit->group,bit))plan.widths)
+ |> List.concat
 
 (* Shared frames preserve the chosen state order and insert a scratch
    bit next to each touched state bit. *)
@@ -137,4 +156,6 @@ let to_json plan =`Assoc(["state_variables",`String(Z.to_string plan.state);
  "temporary_variables",`String(Z.to_string plan.temporary);
  "required_variables",`String(Z.to_string plan.required);"compact",`Bool plan.compact;
  "shared_temporaries",`Bool plan.shared_temporaries] @
+ (match plan.positions with None->[] | Some positions->
+   ["contiguous_group_codes",`Bool(positions=contiguous_positions plan)]) @
  (match plan.ordering with None->[] | Some report->["variable_order",Transition_order.report_json report]))

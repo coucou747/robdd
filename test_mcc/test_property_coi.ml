@@ -92,6 +92,31 @@ let () =
   print_endline "Demand-directed CTL preserves full-evaluator verdicts, including deadlocks"
 
 let () =
+  let length=21 in
+  let places=Array.init length (fun i->
+    Petri.{id="p"^string_of_int i;initial=if i=0 then Z.one else Z.zero}) in
+  let transitions=Array.init (length-1) (fun i->
+    Petri.Arcs.transition ("step"^string_of_int i) [i,Z.one] [i+1,Z.one]) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config={Config.defaults with workers=1;relation="local";bounds="uniform";bound=Z.one} in
+  let model=S.compile net config in
+  let target=Property.Le(Property.Constant Z.one,Property.Tokens[places.(length-1).id]) in
+  let query=Property.Neg(Property.EF target) in
+  let cache=P.create_domain_cache model in
+  let exception Suspended in
+  (match P.holds_initial_from_domain ~check ~cache model query
+      ~on_fixedpoint:(fun _ iteration resolution->
+        if iteration=16 && resolution="running" then raise Suspended) with
+   | _->assert false
+   | exception Suspended->());
+  let resumed=ref None in
+  let answer=P.holds_initial_from_domain ~check ~cache model query
+    ~on_fixedpoint:(fun _ iteration resolution->
+      if resolution="resumed" then resumed:=Some iteration) in
+  assert(!resumed=Some 16);
+  assert(not answer && answer=P.holds_initial_from_domain ~check model query)
+
+let () =
   let module L=Ltl.Make(B) in
   let region=[|B.t;B.t;B.t|] and seed=[|B.f;B.f;B.t|] in
   let initial=L.{seen=seed;frontier=seed} in

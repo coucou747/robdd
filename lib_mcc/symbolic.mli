@@ -108,6 +108,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val merges : model -> int
   val node_seconds : model -> float
   val overflow_predicates : model -> int
+  val overflow_static_pruned : model -> int
   val skipped_images : model -> int
   val loop_shortcuts : model -> loop_shortcut list
   val shortcut_images : model -> int

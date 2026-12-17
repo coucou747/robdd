@@ -57,6 +57,76 @@ let place_effects net =
    List.iter(fun (i,d)->effects.(i)<-(t,d)::effects.(i))tr.delta)net.transitions;
  effects
 
+let unit_sum_cap bounds (equation:Petri_reduction.Equations.affine) =
+ if Q.sign equation.constant=0 && equation.terms<>[] &&
+    List.for_all(fun (_,weight)->Q.equal weight Q.one)equation.terms then
+   Some(List.fold_left(fun total (p,_)->Z.add total bounds.(p))Z.zero equation.terms)
+ else None
+
+let implied_bounds reduction =
+ let implied=Array.make (Array.length reduction.bounds) false in
+ List.iter(fun (place,equation)->
+   implied.(place)<-Option.fold ~none:false ~some:(fun cap->Z.leq cap reduction.bounds.(place))
+     (unit_sum_cap reduction.bounds equation))reduction.equations;
+ implied
+
+(* A monotone unit counter can be the sum of several bounded places with
+   disjoint increment events. Index by event so unrelated places are skipped. *)
+let monotone_counter_sums ~check net ~effects ~initial ~stored ~pivot ~bounded =
+ let needs_value=Array.make (Array.length initial) false in
+ let increments=Array.make (Array.length net.Petri.transitions) [] in
+ let unit_increments changes=List.for_all(fun (_,delta)->Z.equal delta Z.one)changes in
+ Array.iter(fun (tr:Petri.transition)->
+   check();
+   List.iter(fun (p,need)->if not(Z.equal need Z.one) then needs_value.(p)<-true)tr.pre
+ )net.transitions;
+ Array.iteri(fun p changes->
+   check();
+   if Z.equal initial.(p) Z.zero && stored.(p) && bounded.(p) && unit_increments changes then
+     List.iter(fun (t,_)->increments.(t)<-p::increments.(t))changes)effects;
+ let work=ref 200_000 in
+ let exception Budget in
+ let spend ()=decr work;if !work<0 then raise Budget in
+ let inputs=Array.make (Array.length initial) false and sums=ref [] in
+ let covered=Array.make (Array.length increments) false in
+ let module E=Petri_reduction.Equations in
+ (try Array.iteri(fun p changes->
+   check();
+   if pivot p && stored.(p) && not inputs.(p) && not needs_value.(p)
+      && Z.equal initial.(p) Z.zero && List.length changes>=2 && unit_increments changes then begin
+     let remaining=Hashtbl.create (List.length changes) in
+     List.iter(fun (t,_)->spend();Hashtbl.add remaining t ())changes;
+     let fits q=q<>p && stored.(q) &&
+       List.for_all(fun (t,_)->spend();not covered.(t) && Hashtbl.mem remaining t)effects.(q) in
+     let rec cover terms = function
+       | [] -> Some terms
+       | (t,_)::rest when covered.(t) -> cover terms rest
+       | (t,_)::rest ->
+         check();
+         let best=List.fold_left(fun best q->
+           spend();
+           if fits q then
+             let key=List.length effects.(q),q in
+             match best with None->Some key | Some current->Some(max key current)
+           else best)None increments.(t) in
+         Option.bind best (fun (_,q)->
+           List.iter(fun (event,_)->covered.(event)<-true)effects.(q);
+           cover (q::terms) rest) in
+     let result=cover [] changes in
+     List.iter(fun (t,_)->covered.(t)<-false)changes;
+     match result with
+     | Some (_::_::_ as parts) ->
+       let terms=List.sort Int.compare parts |> List.map(fun q->q,Q.one) in
+       let equation=E.{constant=Q.zero;terms} in
+       if not(E.verify ~initial ~effects (Some p) equation) then
+         Status.fail Internal_error "invalid monotone counter reconstruction";
+       List.iter(fun q->inputs.(q)<-true)parts;
+       stored.(p)<-false;
+       sums:=(p,equation)::!sums
+     | _->()
+   end)effects with Budget->());
+ List.rev !sums
+
 module Transitions = Set.Make(Int)
 
 let nonincreasing_unit_group ~spend ~eligible ~initial ~effects
@@ -129,6 +199,117 @@ let negative_effects ~check net =
  Array.map(fun (tr:Petri.transition)->
    check();List.filter_map(fun (place,delta)->if Z.sign delta<0 then Some place else None)tr.delta
  ) net.Petri.transitions
+
+(* Find a lifecycle whose outstanding work is bounded by a control token.
+   One control place is persistent. Activity after entering that phase may
+   produce orphan replies, so keep the payload separate from completion places. *)
+let guarded_exclusive_groups ~check (net:Petri.t) ~effects ~negative ~initial controls =
+ let controls=List.filter(fun (members,total,_)->
+   Z.equal total Z.one && Array.length members<=32)controls in
+ if controls=[] then [] else
+ let places=Array.length net.places in
+ let budget=ref 2_000_000 in
+ let exception Limit in
+ let spend ()=
+   if !budget=0 then raise Limit;
+   decr budget;
+   if !budget land 1023=0 then check() in
+ let result=ref [] in
+ (try
+ let persistent=Array.map(List.for_all(fun (_,delta)->Z.sign delta>0))effects in
+ let pre=Array.map(fun (t:Petri.transition)->
+   List.filter_map(fun (p,w)->if Z.sign w>0 then Some p else None)t.pre)net.transitions in
+ let positive=Array.map(List.filter_map(fun (t,d)->if Z.sign d>0 then Some t else None))effects in
+ (* An initially empty place can require a persistent guard on every
+    producer. Once produced, that guard stays true while the token exists. *)
+ let prerequisites=Array.mapi(fun p producers->
+   spend();
+   match producers with
+   | first::rest when Z.equal initial.(p) Z.zero->
+     List.filter(fun guard->persistent.(guard) && List.for_all(fun t->
+       spend();List.mem guard pre.(t))rest)pre.(first)
+   | _->[])positive in
+ let explore control phase terminal exits =
+   let needs_terminal t=List.exists(fun p->p=terminal || List.mem terminal prerequisites.(p))pre.(t) in
+   let lifetime=Hashtbl.create 32 and finish=Hashtbl.create (List.length exits) in
+   let pending=Queue.create () in
+   let insert p=
+     if not(Hashtbl.mem lifetime p) then begin
+       Hashtbl.add lifetime p ();Queue.add p pending
+     end in
+   List.iter(fun p->Hashtbl.replace finish p ();insert p)exits;
+   let exception Rejected in
+   try
+     while not(Queue.is_empty pending) do
+       spend();
+       if Hashtbl.length lifetime>256 then raise Rejected;
+       let p=Queue.take pending in
+       List.iter(fun t->
+         spend();
+         if not(needs_terminal t) && Z.sign(Petri.delta net.transitions.(t) phase)<=0 then begin
+           let payers=List.filter(fun q->not control.(q))negative.(t) in
+           if not(List.exists(Hashtbl.mem lifetime)payers) then
+             match payers with
+             | [payer]->insert payer
+             | _->
+               (* An initially marked resource can be consumed alongside the
+                  empty message slot. Prefer the latter as a lifetime place. *)
+               (match List.filter(fun q->Z.equal initial.(q) Z.zero)payers with
+                | [payer]->insert payer
+                | _->raise Rejected)
+         end)positive.(p)
+     done;
+     let payload=Hashtbl.to_seq_keys lifetime |> Seq.filter(fun p->not(Hashtbl.mem finish p))
+       |> List.of_seq |> List.sort Int.compare |> Array.of_list in
+     if Array.length payload>=4 then begin
+       let present=not(Z.equal initial.(terminal) Z.zero) in
+       let total=Hashtbl.fold(fun p () n->Z.add n initial.(p))lifetime Z.zero in
+       if (if present then not(Z.equal (sum payload (Array.get initial)) Z.zero)
+           else Z.gt total initial.(phase)) then raise Rejected;
+       let changes=Hashtbl.create 64 in
+       let add_changes p payload=
+         List.iter(fun (t,d)->
+           spend();
+           let life,work=Option.value ~default:(Z.zero,Z.zero)(Hashtbl.find_opt changes t) in
+           Hashtbl.replace changes t (Z.add life d,if payload then Z.add work d else work)
+         )effects.(p) in
+       Hashtbl.iter(fun p ()->add_changes p (not(Hashtbl.mem finish p)))lifetime;
+       List.iter(fun (t,_)->if not(Hashtbl.mem changes t) then Hashtbl.add changes t (Z.zero,Z.zero))
+         (effects.(phase)@effects.(terminal));
+       Hashtbl.iter(fun t (life,work)->
+         spend();
+         let tr=net.transitions.(t) in
+         (* A positive guard on any other control place rules out the
+            persistent phase, because the whole control group has capacity 1. *)
+         let outside=List.exists(fun p->p<>terminal && control.(p))pre.(t) in
+         if not outside && Z.sign work>0 then raise Rejected;
+         if not(needs_terminal t) then begin
+           if Z.sign(Petri.delta tr terminal)>0 then begin
+             (* Entering the persistent phase requires either an empty
+                waiting phase or a completion token consuming its capacity. *)
+             let no_payload=List.exists(fun p->
+               (control.(p) && p<>phase && p<>terminal) || Hashtbl.mem finish p)pre.(t) in
+             if not no_payload || Z.sign work>0 then raise Rejected
+           end else if Z.gt life (Petri.delta tr phase) then raise Rejected
+         end)changes;
+       result:=payload::!result
+     end
+   with Rejected->() in
+ List.iter(fun (members,_,_)->
+   let control=Array.make places false in
+   Array.iter(fun p->control.(p)<-true)members;
+   Array.iter(fun terminal->
+     if persistent.(terminal) && positive.(terminal)<>[] then
+       Array.iter(fun phase->
+         spend();
+         if phase<>terminal && positive.(phase)<>[] then begin
+           let exits=List.concat_map(fun (t,d)->
+             if Z.sign d<0 then List.filter(fun p->not control.(p))negative.(t) else [])effects.(phase)
+             |> List.sort_uniq Int.compare in
+           if exits<>[] then explore control phase terminal exits
+         end)members)members)controls
+  with Limit->());
+ List.rev !result
 
 let targeted_place_bounds ?(workers=1) ?(on_group=(fun _ _->())) ~check ~deadline net targets =
  if targets=[] || Unix.gettimeofday()>=deadline then [] else
@@ -289,6 +470,15 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
   with Status.Error(Status.Unsupported,_)->());
  let searched,search_truncated=discover_exclusive ~check ~add ~covered ~initial
    ~eligible:(fun i->constants.(i)=None) ~effects negative in
+ if marking_certificates && config.bounds="certified" then
+   guarded_exclusive_groups ~check net ~effects ~negative ~initial !candidates
+   |> List.sort_uniq compare
+   |> List.iter(fun ids->
+     if not(List.exists(fun (existing,_,_)->existing=ids)!candidates) then begin
+       incr certificates;
+       Array.iter(fun i->certify_bound ~invariant:true i Z.one)ids;
+       candidates:=(ids,Z.one,false)::!candidates
+     end);
  let truncated=ref search_truncated in
  (* Equal place rows preserve equal markings. If their common sum never
     increases, the initial value is a certified individual upper bound. *)
@@ -457,6 +647,31 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
    List.filter(fun (place,(equation:E.affine))->
      consumption.(place)=0 || List.length equation.terms<=64)equations
    else equations in
+ let equations=if config.bounds="certified" && marking_certificates then begin
+   let stored=Array.map Option.is_none constants in
+   List.iter(fun (place,_)->stored.(place)<-false)equations;
+   let referenced=Array.make n false in
+   let mark_inputs (equation:E.affine)=
+     List.iter(fun (p,_)->referenced.(p)<-true)equation.terms in
+   List.iter(fun (_,equation)->mark_inputs equation)equations;
+   List.iter mark_inputs residual;
+   let bounded=Array.mapi(fun i bound->known.(i) || Z.leq bound Z.one)bounds in
+   let sums=monotone_counter_sums ~check net ~effects ~initial ~stored
+     ~pivot:(fun i->not used.(i) && not known.(i) && not referenced.(i)) ~bounded in
+   let equations=equations@sums in
+   (* The sparse search and the invariant basis can find the same sum.
+      Certify its bound in either case so it cannot trigger a restart. *)
+   List.iter(fun (place,(equation:E.affine))->
+     Option.iter(fun cap->
+       if List.for_all(fun (p,_)->known.(p))equation.terms then
+         certify_bound ~invariant:true place cap
+       else if not known.(place) then
+         (* A successor above this bound must also leave at least one of the
+            stored fields' bounds. Only the latter needs an overflow guard. *)
+         bounds.(place)<-Z.max bounds.(place) cap
+     )(unit_sum_cap bounds equation))equations;
+   equations
+ end else equations in
  if limited then truncated:=true;
  List.iter(fun (i,eq)->
    if not(verify (Some i) eq) then Status.fail Internal_error "invalid place reconstruction";
@@ -514,11 +729,12 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
    removed because the compiler shares each comparison for a given place. *)
 let guard_thresholds net reduction =
  let thresholds=Array.make(Array.length net.Petri.places)[] in
+ let implied=implied_bounds reduction in
  Array.iteri(fun ti (tr:Petri.transition)->if not reduction.disabled_transitions.(ti) then
    let add i limit=if Z.sign limit>=0 && Z.lt limit reduction.bounds.(i) then
      thresholds.(i)<-limit::thresholds.(i) in
    List.iter(fun (i,pre)->add i (Z.pred pre))tr.pre;
-   List.iter(fun (i,delta)->if Z.sign delta>0 && not reduction.invariant_bounds.(i) then
+   List.iter(fun (i,delta)->if Z.sign delta>0 && not(reduction.invariant_bounds.(i) || implied.(i)) then
      add i (Z.sub reduction.bounds.(i)delta))tr.delta)net.transitions;
  Array.map (List.sort_uniq Z.compare) thresholds
 
@@ -603,6 +819,7 @@ let dense_domain_equation (equation:Petri_reduction.Equations.affine) =
 
 let retain_guard_places ~check ~accept net config reduction =
  let thresholds=guard_thresholds net reduction in
+ let implied=implied_bounds reduction in
  let estimate=guard_estimator ~check ~thresholds net config reduction in
  let uses=Array.make (Array.length net.Petri.places) 0 in
  Array.iteri(fun i (event:Petri.transition)->
@@ -616,7 +833,10 @@ let retain_guard_places ~check ~accept net config reduction =
    let terms=List.length equation.terms in
    let domain=List.mem config.Config.exam ["LTLCardinality";"LTLFireability"] && dense_domain_equation equation in
    let work,_=if terms<8 then 0,0 else estimate place equation in
-   if domain || (uses.(place)>0 && terms>=48) || work>=guard_work_limit then
+   let zero_test=(reduction.invariant_bounds.(place) || implied.(place)) &&
+     thresholds.(place)=[Z.zero] && Q.sign equation.constant=0 &&
+     List.for_all(fun (_,weight)->Q.sign weight>0)equation.terms in
+   if domain || not zero_test && ((uses.(place)>0 && terms>=48) || work>=guard_work_limit) then
      let benefit=Int64.mul (Int64.of_int(max work terms)) (Int64.of_int(max 1 uses.(place))) in
      let cost=Z.to_int (Z.min (Z.of_int 256) (Z.max Z.one (bits place))) in
      Some(terms>=64 && uses.(place)>=64,Int64.div benefit (Int64.of_int cost),work,terms,place)

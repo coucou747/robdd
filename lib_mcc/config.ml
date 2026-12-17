@@ -16,6 +16,8 @@ let check_symbolic_variables variables =
       (Z.to_string variables) (Z.to_string symbolic_variable_limit))
 let greedy_groups c=List.mem c.relation ["groups";"groups-fixed-mask"]
 let groups_relation c=c.relation="groups-same-write" || greedy_groups c
+let compact_same_write c=c.relation="groups-same-write" && c.encoding="binary"
+let local_relation c=c.relation="local" || compact_same_write c
 let apply c k v =
   try match k with
   | "auto-strat"->{c with auto_strat=bool_of_string v}
@@ -87,13 +89,17 @@ let validate c =
   if c.workers<1 || c.workers>256 || c.group<1 || c.timeout<=0. || not(Float.is_finite c.timeout) || Z.sign c.bound<0 then Status.fail Invalid_input "invalid solver limits";
   if c.relation_group_divisor<1 then Status.fail Invalid_input "relation-group-divisor must be positive";
   if not(List.mem c.relation ["local";"partitioned";"global"] || groups_relation c) || c.relation="global" && not(List.mem c.strategy ["bfs-frontier";"bfs-reached";"explicit"]) then Status.fail Unsupported "incompatible relation strategy";
-  if groups_relation c && (c.encoding<>"nupn" || not(List.mem c.strategy ["bfs-frontier";"bfs-reached"])) then
+  if compact_same_write c &&
+     (c.exam<>"StateSpace" || c.reduction<>"structural" || c.representation<>"auto" || c.strategy="explicit") then
+    Status.fail Unsupported "compact same-write relations require a structurally reduced symbolic StateSpace examination";
+  if groups_relation c && not(compact_same_write c) &&
+     (c.encoding<>"nupn" || not(List.mem c.strategy ["bfs-frontier";"bfs-reached"])) then
     Status.fail Unsupported "grouped transition relations require NUPN encoding and BFS";
-  if not(List.mem c.strategy ["explicit";"bfs-reached";"bfs-frontier";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) then Status.fail Unsupported ("strategy "^c.strategy);
+  if not(List.mem c.strategy ["explicit";"bfs-reached";"bfs-frontier";"chaining";"delta-worklist";"block-closure";"block-delta";"hierarchical-closure"]) then Status.fail Unsupported ("strategy "^c.strategy);
   if not(List.mem c.encoding ["binary";"one-hot";"nupn"]) then Status.fail Unsupported ("encoding "^c.encoding);
   if not(List.mem c.temporaries ["auto";"shared"]) then Status.fail Invalid_input "unknown temporary variable mode";
   if c.temporaries="shared" &&
-     (c.relation<>"local" || c.representation<>"auto" || c.reduction<>"structural" ||
+     (not(local_relation c) || c.representation<>"auto" || c.reduction<>"structural" ||
       c.encoding="nupn" || c.strategy="explicit") then
     Status.fail Unsupported "shared temporaries require a structurally reduced local symbolic layout with transition-repr auto";
   if not(List.mem c.order ["transition-interleaved";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);

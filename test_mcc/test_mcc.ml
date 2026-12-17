@@ -1,4 +1,11 @@
 open Lib_mcc
+
+(* Direct unit tests initialize the native manager before the MCC solver
+   can configure its memory budget. Keep an explicit override available. *)
+let () =
+  if Sys.getenv_opt "ROBDD_C68MT_MEMORY_LIMIT"=None then
+    Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" "2GiB"
+
 module B=Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V)
 module S=Symbolic.Make(B)
 module P=Property.Make(B)
@@ -48,7 +55,7 @@ let compare ?(encodings=["binary";"one-hot"]) ?(order="transition-interleaved")
       List.iter(fun source->
         assert(B.equals (S.pre ~source model state) (B.(&&&) source pred)))
         [(S.initial model);B.(&&&) reached (B.not' (S.initial model));state]) graph.states
- end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) relations) encodings) ["auto";"relation"]
+ end) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"block-delta";"hierarchical-closure"]) relations) encodings) ["auto";"relation"]
 let test_loop_shortcuts padding =
   let reservoir=32768 in
   let base=[|"a",1;"b",0;"exit",0;"fuel",32;"used",0;"gate",1|] in
@@ -112,7 +119,7 @@ let test_loop_shortcuts padding =
         Printf.printf "Shared loop frames (%s, %s): %d state bits, %d composition variables\n"
           relation order state_bits shortcut.variables
       end)
-    ["local","auto","transition-interleaved";"local","shared","bit-interleaved";"global","auto","pnml"]
+    ["local","auto","transition-interleaved";"local","shared","bit-interleaved";"global","auto","transition-interleaved"]
 
 let () =
  test_loop_shortcuts 0;
@@ -399,7 +406,7 @@ let () =
    assert((S.queue_peak model)<=1);
    if strategy="delta-worklist" then assert((S.merges model)>0)
  ) ["size";"support";"component";"overlap"]) ["pnml";"reverse";"top";"support"])
- ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"block-delta";"hierarchical-closure"];
  let interleaved={small with Petri.transitions=
    Array.map(fun i->small.transitions.(i))[|0;2;4;1;3;5|]} in
  let filtered=S.compile interleaved
@@ -442,7 +449,7 @@ let () =
  let unbounded={Petri.places=[|place 0 0|];transitions=[|Petri.transition_of_arrays "grow" pre post|];metadata=[]} in
  List.iter(fun strategy->let model=S.compile unbounded {Config.defaults with strategy;workers=1} in
    expect_status Bound_exceeded(fun()->S.explore model))
- ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"block-delta";"hierarchical-closure"];
  print_endline "Direct updates, cases, event orders/groups, bounded delta queue and 200 state variables passed"
 
 let () =
@@ -469,7 +476,7 @@ let () =
    assert(B.equals after_drop_p (P.evaluate ~check:ignore model after_drop_p (Property.Fireable["via-q"])));
    let original=S.any(Array.to_list(Array.map(fun e->S.image model e after_drop_p)(S.events model))) in
    assert(B.equals original (S.post model after_drop_p))
- )["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"];
+ )["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"block-delta";"hierarchical-closure"];
  print_endline "Fused assignments preserve original fireability and exact forward images"
 
 let () =
@@ -607,7 +614,7 @@ let () =
    (match S.witness model ~reached ~target:(S.deadlocks model reached) with
     | Some(steps,markings)->assert(steps=["drain";"drain";"drain"]);assert(List.hd markings=Petri.initial net)
     | None->assert false)
- ) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"hierarchical-closure"]) ["auto";"relation"]) ["binary";"one-hot"];
+ ) ["bfs-frontier";"bfs-reached";"chaining";"delta-worklist";"block-closure";"block-delta";"hierarchical-closure"]) ["auto";"relation"]) ["binary";"one-hot"];
  expect_status Bound_exceeded(fun()->S.compile net {Config.defaults with bounds="uniform";bound=Z.one});
  let explicit_limit=Reduction.analyze net {Config.defaults with bounds="uniform";bound=Z.one} in
  assert((Reduction.bounds explicit_limit)=[|Z.one;Z.zero|]);assert((Reduction.initial_floor explicit_limit)=[|false;false|]);

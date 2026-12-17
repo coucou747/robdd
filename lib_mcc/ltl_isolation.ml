@@ -16,7 +16,7 @@ let with_directory run =
       Unix.sleepf 0.02;cleanup (retries-1) in
   Fun.protect ~finally:(fun()->cleanup 3)(fun()->run directory)
 
-let supervise ~check ~deadline ~memory ~directory command =
+let supervise ~check ~deadline ~memory ~directory ?(on_progress=ignore) command =
   let env=Unix.environment () |> Array.to_list
     |> List.filter(fun binding->not(String.starts_with ~prefix:"MCC_RUN_DIR=" binding))
     |> fun bindings->Array.of_list(("MCC_RUN_DIR="^directory)::bindings) in
@@ -35,15 +35,21 @@ let supervise ~check ~deadline ~memory ~directory command =
   let kill target =
     try Unix.kill target Sys.sigkill with Unix.Unix_error(Unix.ESRCH,_,_)->() in
   let used=Property_schedule.memory_reader () in
+  let next_progress=ref 0. in
   Fun.protect ~finally:(fun()->
     kill (-pid);
     if not !reaped then begin kill pid;ignore(wait []) end)(fun()->
     let rec poll () =
       match wait [Unix.WNOHANG] with
       | 0,_->
-        if Unix.gettimeofday()>=deadline then Result.Error Time
+        let now=Unix.gettimeofday() in
+        if now>=deadline then Result.Error Time
         else begin
           check();
+          if now>= !next_progress then begin
+            next_progress:=now+.0.25;
+            on_progress ()
+          end;
           if used ()>=memory/10*9 then Result.Error Memory
           else (Unix.sleepf 0.02;poll())
         end

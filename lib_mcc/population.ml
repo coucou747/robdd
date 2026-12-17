@@ -298,7 +298,7 @@ let compose first second =
   Some {net=second.net;groups;countable=first.countable && second.countable;
     population_places;original=first.original;place_image;fiber_sizes;original_events}
 
-let ctl_plan ~check (net:Petri.t) properties =
+let ctl_plan ~check ?(cardinality=false) (net:Petri.t) properties =
   let rec fireability sets = function
     | Property.Fireable ids->List.sort_uniq String.compare ids::sets
     | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->fireability sets f
@@ -306,6 +306,38 @@ let ctl_plan ~check (net:Petri.t) properties =
     | EU(a,b) | AU(a,b)->fireability (fireability sets a) b
     | True | False | Deadlock | Le _->sets in
   let observations (p:Property.t) = fireability [] p.formula |> List.sort_uniq compare in
+  let rec comparisons sets = function
+    | Property.Le(a,b)->(a,b)::sets
+    | Neg f | EX f | AX f | EF f | AF f | EG f | AG f->comparisons sets f
+    | And fs | Or fs->List.fold_left comparisons sets fs
+    | EU(a,b) | AU(a,b)->comparisons (comparisons sets a) b
+    | True | False | Deadlock | Fireable _->sets in
+  let local=lazy(Symmetry.detect_local ~check net |> Symmetry.verify_population_families ~check net) in
+  let cardinality_quotient atoms =
+    let place=Property.place_lookup net in
+    let weights=Array.make (Array.length net.places) [] in
+    List.iter(fun (a,b)->
+      match Property.linear ~check place a b with
+      | None->()
+      | Some(_,terms)->
+        let coefficients=Hashtbl.create (List.length terms) in
+        List.iter(fun (p,w)->Hashtbl.add coefficients p w)terms;
+        Array.iteri(fun p old->
+          check();
+          weights.(p)<-Option.value ~default:Z.zero (Hashtbl.find_opt coefficients p)::old)weights
+    )atoms;
+    let families=List.concat_map(fun (family:Symmetry.family)->
+      let parts=Hashtbl.create (Array.length family.members) in
+      Array.iter(fun member->
+        check();
+        let key=Array.to_list(Array.map (Array.get weights)member) in
+        let previous=Option.value ~default:[] (Hashtbl.find_opt parts key) in
+        Hashtbl.replace parts key (member::previous))family.members;
+      Hashtbl.to_seq_values parts |> Seq.filter_map(function
+        | _::_::_ as members->Some {family with members=Array.of_list(List.rev members)}
+        | _->None) |> List.of_seq
+    )(Lazy.force local) in
+    build ~check net families in
   let labels net observations =
     let masks=Hashtbl.create 32 in
     List.iteri(fun i ids->List.iter(fun id->
@@ -338,11 +370,14 @@ let ctl_plan ~check (net:Petri.t) properties =
   let groups=Hashtbl.create 16 and order=ref [] in
   List.iter(fun (p:Property.t)->
     check();
-    let key=observations p in
+    let atoms=comparisons [] p.formula |> List.sort_uniq compare in
+    let fireability=observations p in
+    let key=fireability,atoms in
     let candidate=match Hashtbl.find_opt cache key with
       | Some candidate->candidate
       | None->
-        let candidate=best 3 net p None |> Option.map fst in
+        let candidate=if cardinality && fireability=[] then cardinality_quotient atoms
+          else best 3 net p None |> Option.map fst in
         Hashtbl.add cache key candidate;candidate in
     Option.iter(fun q->match map_properties ~check q [p] with
       | Some [mapped]->

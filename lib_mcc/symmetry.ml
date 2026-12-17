@@ -170,7 +170,7 @@ let identifier_parts id =
         (String.sub id i (!j-i)::numbers) in
   scan 0 0 [] []
 
-let coupled_families ~check ?(all_axes=false) g =
+let coupled_candidates ~check ?(all_axes=false) ?(with_cycles=false) g =
   let net=g.net in
   let templates=Hashtbl.create 16 and place_ids=Hashtbl.create (Array.length net.places) in
   let parts=Array.mapi(fun p (place:Petri.place)->
@@ -196,18 +196,19 @@ let coupled_families ~check ?(all_axes=false) g =
   let proposal labels =
     let roles=Array.map(fun (literals,_)->Array.map ((=) labels)(Hashtbl.find templates literals))parts in
     let attempts=ref (2*List.length labels+16) in
-    let swap a b =
-      decr attempts;
+    let permutation rename =
       let permute p (literals,values) =
         let renamed=Array.mapi(fun i value->
-          if not roles.(p).(i) then value
-          else if value=a then b else if value=b then a else value)values in
+          if roles.(p).(i) then rename value else value)values in
         if renamed=values then p else
         let id=String.concat "" (List.concat_map (fun (literal,value)->[literal;value])
           (List.mapi(fun i literal->literal,if i<Array.length renamed then renamed.(i) else "")literals)) in
         Option.value ~default:(-1)(Hashtbl.find_opt place_ids id) in
-      let permutation=Array.mapi permute parts in
-      verifies ~check g (Lazy.force counts) permutation in
+      Array.mapi permute parts in
+    let validated map=verifies ~check g (Lazy.force counts) map in
+    let swap a b =
+      decr attempts;
+      validated (permutation (fun value->if value=a then b else if value=b then a else value)) in
     let by_label=Hashtbl.create (List.length labels) in
     Array.iteri(fun p (_,values)->
       let indices=Array.to_list(Array.mapi(fun i value->if roles.(p).(i) then Some value else None)values)
@@ -229,14 +230,27 @@ let coupled_families ~check ?(all_axes=false) g =
           check();!attempts>0 && swap first label)rest in
         if copies<>[] then begin
           (* All star transpositions generate the full symmetric group. *)
-          let family={members=Array.of_list(List.map members (first::copies));local=false} in
-          family::partition others
+          let labels=first::copies in
+          let family={members=Array.of_list(List.map members labels);local=false} in
+          let cycle=if not with_cycles then None else begin
+            let successor=Hashtbl.create (List.length labels) in
+            List.iter2 (Hashtbl.add successor) labels (copies@[first]);
+            (* Every occurrence of a member coordinate is renamed, including
+               places that involve more than one member of the family. *)
+            let map=permutation (fun value->
+              Option.value ~default:value (Hashtbl.find_opt successor value)) in
+            if validated map then Some map else None
+          end in
+          (family,cycle)::partition others
         end else partition others in
     partition (List.filter(Hashtbl.mem by_label)labels) in
   let proposals=List.take 3 proposals in
   if all_axes then List.concat_map proposal proposals else
     List.find_map(fun labels->match proposal labels with []->None | families->Some families)
       proposals |> Option.value ~default:[]
+
+let coupled_families ~check ?all_axes g =
+  List.map fst (coupled_candidates ~check ?all_axes g)
 
 let detect ~check ?transition_labels ~observed net =
   let g=graph ~check ?transition_labels ~observed net in
@@ -251,9 +265,19 @@ let detect_coupled ~check ?transition_labels ~observed net =
   let g=graph ~check ~refine_colors:false ?transition_labels ~observed net in
   coupled_families ~check g
 
+let detect_coupled_cycles ~check ~observed net =
+  let g=graph ~check ~refine_colors:false ~observed net in
+  coupled_candidates ~check ~with_cycles:true g
+  |> List.filter_map(fun (family,cycle)->
+    Option.map(fun map->Array.length family.members,map)cycle)
+
 let detect_all_coupled ~check ?transition_labels ~observed net =
   let g=graph ~check ~refine_colors:false ?transition_labels ~observed net in
   coupled_families ~check ~all_axes:true g
+
+let detect_local ~check net =
+  let observed=Array.make (Array.length net.Petri.places) false in
+  local_families ~check (graph ~check ~observed net)
 
 (* Verify color-derived population candidates without building the global
    place/transition refinement graph. A set of star transpositions generates
