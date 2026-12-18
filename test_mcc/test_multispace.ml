@@ -226,10 +226,19 @@ let () =
   assert(Array.length plan.family=4);
   let graph=Explicit.explore ~bound:(z 10) net in
   let published=ref [] in
-  let result=M.solve ~check ~progress:(fun _ _->()) ~backend:Config.Table
+  let history=ref [] in
+  let progress _ fields=match List.assoc_opt "phase_auxiliary_history" fields with
+    | Some(`List entries)->history:=entries
+    | _->() in
+  let result=M.solve ~check ~progress ~backend:Config.Table
     ~on_states_complete:(fun n->published:=n::!published)
     ~known_max_tokens:None ~known_max_place:None global net config plan in
   assert(!published=[result.states]);
+  assert(List.length !history=result.phases);
+  assert(List.for_all(fun entry->json "step" entry=`String "complete" &&
+    json "phase_auxiliary_proved" entry<>`Null &&
+    json "phase_auxiliary_proof_quota" entry<>`Null &&
+    json "phase_auxiliary_application_quota" entry<>`Null)!history);
   assert(Z.equal result.states(z(Array.length graph.states)));
   assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
   assert(Z.equal result.max_tokens(Array.fold_left(fun maximum marking->Z.max maximum(Array.fold_left Z.add Z.zero marking))Z.zero graph.states));
@@ -357,3 +366,100 @@ let () =
   assert(List.mem sum (Reduction.marking_sums reduction));
   assert((Reduction.disabled_transitions reduction).(2));
   assert(Array.for_all(fun bound->Z.leq bound (z 2))(Reduction.bounds reduction))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* Two independent local automata have correlated entries. Each uses four
+     Boolean coordinates but has only four reachable local markings.
+     Closing the projections independently must retain the entry correlation. *)
+  let places=Array.init 8 (fun p->Petri.{id=string_of_int p;initial=Z.zero}) in
+  let tr id pre post=Petri.Arcs.transition id
+    (List.map(fun p->p,Z.one)pre)(List.map(fun p->p,Z.one)post) in
+  let transitions=Array.of_list(List.concat_map(fun i->
+    [tr ("first"^string_of_int i) [i;i+2] [i+1;i+2];
+     tr ("second"^string_of_int i) [i+1;i+2] [i+1;i+3]]) [0;4]) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let global=Symbolic.Legacy(Symbolic.bounded_binary(Array.make 8 Z.one)) in
+  let model=S.compile_prepared ~check ~backend:Config.Table global net config in
+  let values a b=[|1-a;a;1-b;b|] in
+  let entry a b c d=S.marking model (Array.map z(Array.append(values a b)(values c d))) in
+  let seed=B.(entry 0 0 0 1 ||| entry 0 1 0 0) in
+  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 8 None)
+    ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
+  assert(S.phase_component_count local=2);
+  let expected=S.explore ~check local in
+  let run budget=S.explore_phase_auxiliary ~check ~budget ~intersects:B.intersects
+    ~on_round:ignore local in
+  let result=run(fun f->f ~check;true) in
+  assert(B.equals expected (result.restore ()));
+  assert(B.count_exact result.compact_vars result.compact_root="6");
+  assert(List.length result.compact_vars=4);
+  assert(List.assoc "phase_auxiliary_proved" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_cache_hits" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_absorbing_states" result.auxiliary_details=`Int 4);
+  let attempts=ref 0 in
+  let partial=run(fun f->incr attempts;if !attempts=1 then (f ~check;true) else false) in
+  assert(B.equals expected (partial.restore ()));
+  assert(List.assoc "phase_auxiliary_proved" partial.auxiliary_details=`Int 1);
+  let fallback=run(fun _->false) in
+  assert(B.equals expected (fallback.restore ()));
+  (* Abandoning the BDD application leaves the proof available to the
+     symmetric component and the original component to symbolic closure. *)
+  let applications=ref 0 in
+  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->incr applications;if !applications=1 then false else (f ~check;true))
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(B.equals expected (result.restore ()));
+  assert(List.assoc "phase_auxiliary_certificates" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_cache_hits" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_application_abandoned" result.auxiliary_details=`Int 1)
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* Independent components share two additive outputs. Different paths
+     to the same local marking contribute different amounts, and the
+     correlated entry counters are already nonzero. *)
+  let places=Array.init 14(fun p->Petri.{id=string_of_int p;
+    initial=z(if p=12 then 1 else if p=13 then 2 else if p mod 2=0 then 1 else 0)}) in
+  let transitions=List.concat_map(fun offset->
+    List.init 3(fun stage->
+      let p=offset+2*stage in
+      let previous=if stage=0 then [] else [p-1,Z.one] in
+      let pre=(p,Z.one)::previous and post=(p+1,Z.one)::previous in
+      List.mapi(fun i extra->Petri.Arcs.transition (Printf.sprintf "%d-%d-%d" offset stage i)
+        pre (post@extra)) [[];[12,z(stage+1)];[13,Z.one]]) |> List.concat)[0;6] |> Array.of_list in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config={config with auto_strat=true;strategy="block-delta"} in
+  let global=Symbolic.prepare ~check ~certified_bounds:["12",z 13;"13",z 8] net config in
+  let model=S.compile_prepared ~check ~backend:Config.Table global net config in
+  let entry offset counter=
+    let m=Petri.initial net in
+    m.(offset)<-Z.zero;m.(offset+1)<-Z.one;
+    m.(counter)<-Z.succ m.(counter);S.marking model m in
+  let seed=B.(entry 0 12 ||| entry 6 13) in
+  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 14 None)
+    ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
+  assert(S.phase_component_count local=2);
+  let expected=S.explore ~check local in
+  let snapshots=ref [] in
+  let run budget=S.explore_phase_auxiliary ~check ~budget ~intersects:B.intersects
+    ~on_round:ignore ~on_auxiliary:(fun step fields->snapshots:=(step,fields)::!snapshots) local in
+  let result=run(fun f->f ~check;true) in
+  assert(B.equals expected (result.restore ()));
+  assert(List.assoc "phase_auxiliary_weighted_components" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_cache_hits" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_shared_counters" result.auxiliary_details=`List[`String "12";`String "13"]);
+  assert(List.length result.compact_vars<List.length(S.vars local));
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
+  let guard=B.((S.token_bits local 1).(0) &&& (S.token_bits local 12).(0)) in
+  assert(B.count_exact result.compact_vars B.(result.compact_root &&& result.translate guard)=
+    B.count_exact(S.vars local) B.(expected &&& guard));
+  let attempts=ref 0 in
+  let partial=run(fun f->incr attempts;if !attempts=1 then (f ~check;true) else false) in
+  assert(B.equals expected (partial.restore ()));
+  assert(List.length partial.compact_vars<List.length(S.vars local));
+  assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.vars local)expected);
+  assert(List.exists(fun(step,fields)->step="fallback" &&
+    List.assoc "phase_auxiliary_weighted_components" fields=`Int 1)!snapshots)

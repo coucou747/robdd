@@ -181,6 +181,27 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?shortcut_variable_limit:int ->
     model -> B.t
 
+  type phase_closure = {
+    compact_root:B.t;
+    compact_vars:int list;
+    restore:unit -> B.t;
+    translate:B.t -> B.t;
+    auxiliary_details:(string * Yojson.Safe.t) list;
+  }
+
+  (** Close independent phase components using bounded local reachability
+      certificates. Dense local codes are injective on the certified
+      projection; [restore] recovers the original phase coordinates.
+      An exhausted proof leaves its component to ordinary symbolic closure. *)
+  val explore_phase_auxiliary :
+    check:(unit -> unit) ->
+    budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?application_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?variable_limit:int ->
+    intersects:(B.t -> B.t -> bool) -> on_round:(int -> unit) ->
+    ?on_auxiliary:(string -> (string * Yojson.Safe.t) list -> unit) ->
+    model -> phase_closure
+
   val make_loop_shortcuts :
     check:(unit -> unit) ->
     and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->

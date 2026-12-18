@@ -608,11 +608,44 @@ module Make(B:Bdd) = struct
     let totals=ref Z.zero and arcs=ref Z.zero and max_tokens=ref(Option.value ~default:Z.zero known_max_tokens)
     and max_place=ref(Option.value ~default:Z.zero known_max_place) in
     let phases=ref 0 and peak_bits=ref 0 and peak_internal=ref 0 in
+    let auxiliary_remaining=ref (min 120. (config.Config.timeout*.0.02)) in
+    let application_remaining=ref (min 300. (config.Config.timeout*.0.05)) in
+    let auxiliary_history=ref [] in
+    (* Reserve budget for future reachable phases, including phases still
+       to be discovered by crossings. Use the actual backlog and remaining
+       wall time to allocate a share; unused time stays in the global pool.
+       Discovery and application have independent pools and estimates. *)
+    let phase_budget pool ~backlog ~may_cross ~fraction ~initial ~maximum =
+      let wall=max 0. (config.timeout-.(Unix.gettimeofday()-.started)) in
+      let shares=if may_cross then max 4 (backlog+1) else backlog+1 in
+      let quota=min (max 0. !pool/.float_of_int shares) (wall*.fraction) in
+      let remaining=ref quota and estimate=ref initial in
+      let run work =
+        let allowance=min !estimate (min !remaining !pool) in
+        if allowance<=0. then false else
+        let started=Unix.gettimeofday() in
+        let deadline=started+.allowance in
+        let exception Auxiliary_budget in
+        let check_local ()=check();if Unix.gettimeofday()>=deadline then raise Auxiliary_budget in
+        let finished=Fun.protect
+          ~finally:(fun()->
+            let elapsed=Unix.gettimeofday()-.started in
+            pool:=max 0. (!pool-.elapsed);remaining:=max 0. (!remaining-.elapsed))
+          (fun()->try
+            B.with_operation_check ~check:check_local (fun()->work ~check:check_local;check_local ());
+            true
+          with Auxiliary_budget->false) in
+        let elapsed=Unix.gettimeofday()-.started in
+        estimate:=min maximum (if finished then max (initial*.0.25) (2.*.elapsed)
+          else max initial (1.5*.allowance));
+        finished in
+      quota,remaining,run in
     let publish ?(extra=[]) step key bits internal components=progress step (["completed_phases",`Int !phases;
       "phase",`List[`Int(fst key);`Int(snd key)];"phase_variables",`Int bits;
       "phase_order",`String order;
       "phase_internal_transitions",`Int internal;"phase_components",`Int components;"enumerated_states",`String(Z.to_string !totals);
-      "enumerated_transitions",`String(Z.to_string !arcs);"elapsed",`Float(Unix.gettimeofday()-.started)] @ extra) in
+      "enumerated_transitions",`String(Z.to_string !arcs);"elapsed",`Float(Unix.gettimeofday()-.started);
+      "phase_auxiliary_history",`List(List.rev_map snd !auxiliary_history)] @ extra) in
     let cube bindings=S.all(List.map(fun(v,value)->assertvar v value)bindings) in
     let metric_max reached bits upper =
       let lo=ref Z.zero and hi=ref upper in
@@ -666,28 +699,60 @@ module Make(B:Bdd) = struct
           "phase_affine_places",`List(Array.to_list(Array.mapi(fun p dropped->
             if dropped then Some(`String net.places.(p).id)else None)dropped_places) |>List.filter_map Fun.id)] in
         let next_report=ref 0. in
+        let auxiliary_snapshot=ref [] in
+        let backlog=Array.fold_left(fun n entry->if Option.is_some entry then n+1 else n)0 pending in
+        let may_cross=Array.exists Fun.id (Array.mapi(fun ti tr->
+          match kinds.(ti) with
+          | Crossing _->not disabled.(ti) && possible values may tr
+          | _->false)net.transitions) in
+        let proof_quota,proof_remaining,auxiliary_budget=phase_budget auxiliary_remaining
+          ~backlog ~may_cross ~fraction:0.02 ~initial:0.5 ~maximum:2. in
+        let application_quota,phase_application_remaining,application_budget=phase_budget application_remaining
+          ~backlog ~may_cross ~fraction:0.05 ~initial:1. ~maximum:8. in
+        let budgets ()=[
+          "phase_auxiliary_budget_remaining",`Float !auxiliary_remaining;
+          "phase_auxiliary_proof_quota",`Float proof_quota;
+          "phase_auxiliary_proof_remaining",`Float !proof_remaining;
+          "phase_auxiliary_application_budget_remaining",`Float !application_remaining;
+          "phase_auxiliary_application_quota",`Float application_quota;
+          "phase_auxiliary_application_remaining",`Float !phase_application_remaining] in
         let on_round round=
           let now=Unix.gettimeofday() in
           if now>= !next_report then begin
             next_report:=now+.10.;
-            publish ~extra:(["phase_round",`Int round;"phase_images",`Int(S.images closure)]@affine_details)
+            publish ~extra:(["phase_round",`Int round;"phase_images",`Int(S.images closure)]@affine_details@ !auxiliary_snapshot)
               "phase_closure" key closure_bits count_internal components
           end in
+        let on_auxiliary step fields=
+          let fields=fields@budgets () in
+          auxiliary_snapshot:=fields;
+          let entry=`Assoc(["phase",`List[`Int(fst key);`Int(snd key)];
+            "step",`String step;"phase_variables",`Int closure_bits] @ fields) in
+          auxiliary_history:=(key,entry)::List.remove_assoc key !auxiliary_history;
+          if step<>"proofs" || Unix.gettimeofday()>= !next_report then begin
+            next_report:=Unix.gettimeofday()+.10.;
+            publish ~extra:(affine_details@fields) ("phase_auxiliary_"^step) key closure_bits count_internal components
+          end in
         publish ~extra:affine_details "phase_closure" key closure_bits count_internal components;
-        let projected=S.explore ~check ~intersects ~on_round closure in
-        let reached=lazy(if drop=[] then projected else projected &&& reconstruction) in
+        let auxiliary=S.explore_phase_auxiliary ~check ~budget:auxiliary_budget ~intersects
+          ~application_budget ~variable_limit:(min (Z.to_int Config.symbolic_variable_limit) (Config.variable_capacity backend))
+          ~on_round ~on_auxiliary closure in
+        let affine_details=affine_details @ auxiliary.auxiliary_details @ budgets () in
+        let projected=lazy(auxiliary.restore ()) in
+        let reached=lazy(if drop=[] then Lazy.force projected else Lazy.force projected &&& reconstruction) in
         let weight=choose size (fst key) in
         let count variables root=Z.of_string(count_exact variables root) in
         (* The certified affine relation is functional, so counting the
            reduced coordinates already gives the exact phase cardinality. *)
-        totals:=Z.add !totals(Z.mul weight(count(S.vars closure)projected));
+        totals:=Z.add !totals(Z.mul weight(count auxiliary.compact_vars auxiliary.compact_root));
         (* Every enabled original transition counts, including those whose
            destination is represented by a different symmetric crossing. *)
         publish ~extra:affine_details "phase_count" key closure_bits count_internal components;
         let active_pre pre=List.filter(fun(p,_)->Option.is_none values.(p))pre in
         let phase_guard pre=S.all(List.map(fun(p,w)->not'(S.bits_le(S.token_bits local p)(Z.pred w)))pre) in
         let reads_drop pre=List.exists(fun(p,_)->dropped_places.(p))pre in
-        let guard_source pre=if reads_drop pre then Lazy.force reached else projected in
+        let guard_source pre=if reads_drop pre then Lazy.force reached else auxiliary.compact_root in
+        let encoded_guard pre condition=if reads_drop pre then condition else auxiliary.translate condition in
         let advancing=Array.to_list(Array.mapi(fun ti (tr:Petri.transition)->
           check();
           if disabled.(ti) || not(possible values may tr) then None else
@@ -695,7 +760,7 @@ module Make(B:Bdd) = struct
           | Crossing target->
             let pre=active_pre tr.pre in
             let condition=phase_guard pre in
-            if intersects (guard_source pre) condition then Some(ti,tr,target,condition)else None
+            if intersects (guard_source pre) (encoded_guard pre condition) then Some(ti,tr,target,condition)else None
           | _->None)net.transitions) |>List.filter_map Fun.id in
         (* Once every reachable phase has been closed, cardinality is exact.
            Publish it before the potentially expensive final firing count. *)
@@ -714,8 +779,8 @@ module Make(B:Bdd) = struct
           (guard_orbits ~check (Lazy.force stabilizers.(fst key)) counts);
         let firings=Hashtbl.fold(fun pre multiplicity sum->check();
           let condition=phase_guard pre in
-          let vars=if reads_drop pre then S.vars local else S.vars closure in
-          Z.add sum (Z.mul(Z.of_int multiplicity)(count vars (guard_source pre &&& condition))))conditioned Z.zero in
+          let vars=if reads_drop pre then S.vars local else auxiliary.compact_vars in
+          Z.add sum (Z.mul(Z.of_int multiplicity)(count vars (guard_source pre &&& encoded_guard pre condition))))conditioned Z.zero in
         arcs:=Z.add !arcs(Z.mul weight firings);
         if Option.is_none known_max_place then Array.iteri(fun p upper->check();
           if Z.gt upper !max_place then max_place:=Z.max !max_place(metric_max (Lazy.force reached) (S.token_bits local p)upper)) (S.bounds local);
@@ -742,9 +807,9 @@ module Make(B:Bdd) = struct
                   let condition=condition &&& not' overflow &&& restrict(cube unchanged) &&& reconstruction in
                   let assigned=target_restrict update.assigned &&& cube restored in
                   let vars=VarsSet.from_list(update.overwritten@List.map fst unchanged@List.map fst restored) in
-                  and_exists_assign vars projected condition assigned
+                  and_exists_assign vars (Lazy.force projected) condition assigned
                 | _->target_restrict(S.image ~guarded:true model event
-                    (((projected &&& condition) &&& reconstruction) &&& Lazy.force source_cube)) in
+                    (((Lazy.force projected &&& condition) &&& reconstruction) &&& Lazy.force source_cube)) in
               let destination_slot=index target in
               if equals successor f then raise(Reject "enabled_crossing_has_no_destination");
               begin
