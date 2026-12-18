@@ -201,12 +201,15 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
       [retry_application_budget] can resume a partially applied closure on
       its retained source before retrying other deferred applications.
       [compaction_budget] permits a separate dense recoding of independently
-      certified components; their exact local graphs close in these
-      coordinates. Overlapping writable components can be merged under
-      the existing local proof budget,
-      and equivalent independent certificates can close as a population
-      after exact entry-orbit verification. Remaining components are handled
-      by ordinary symbolic closure. *)
+      certified components before closure attempts; their exact local graphs
+      close in these coordinates. Overlapping writable components can be
+      merged under the existing local proof budget. [phase_symmetries] contains
+      certified place permutations for this phase, and [phase_fixed] gives
+      the fixed encoded bits. Certificates can be transported between matching
+      components by checking their entry projection and one-step images.
+      [population_budget] bounds the population closure attempts, including
+      smaller subgroups if a complete quotient is too costly. Remaining
+      components are handled by ordinary symbolic closure. *)
   val explore_phase_auxiliary :
     check:(unit -> unit) ->
     budget:((check:(unit -> unit) -> unit) -> bool) ->
@@ -215,6 +218,10 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?renew_budget:([ `Proof | `Application of float * bool ] -> unit) ->
     ?materialization_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?compaction_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?population_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?on_compaction:(unit -> unit) ->
+    ?phase_symmetries:int array list ->
+    ?phase_fixed:(int * bool) list ->
     ?measure_nodes:(B.t list -> int option) ->
     ?variable_limit:int ->
     intersects:(B.t -> B.t -> bool) -> on_round:(int -> unit) ->

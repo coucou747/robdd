@@ -244,9 +244,11 @@ let () =
     let number field=Yojson.Safe.Util.to_float (json field entry) in
     let quota=number "phase_auxiliary_phase_quota" in
     let limit=number "phase_auxiliary_phase_limit" in
+    let hard_limit=number "phase_auxiliary_phase_hard_limit" in
     let renewed=number "phase_auxiliary_phase_renewed" in
     let left=number "phase_auxiliary_shared_budget_remaining" in
     assert(quota+.renewed<=limit+.0.001);
+    assert(limit<=hard_limit);
     assert(left<= !remaining && left>=0.);
     assert(number "phase_auxiliary_phase_extension_seconds"<=renewed);
     remaining:=left)!history;
@@ -614,10 +616,11 @@ let () =
      but it is not a Cartesian product of the three local projections. *)
   let size=3 in
   let counter=2*size in
+  let start i=2*i+(i mod 2) and finish i=2*i+1-(i mod 2) in
   let places=Array.init(counter+1)(fun p->Petri.{id=string_of_int p;
-    initial=z(if p<counter && p mod 2=0 then 1 else 0)}) in
+    initial=z(if p<counter && p=start(p/2) then 1 else 0)}) in
   let transitions=List.init size(fun i->
-    let a=2*i and b=2*i+1 in
+    let a=start i and b=finish i in
     [Petri.Arcs.transition ("move"^string_of_int i) [a,Z.one] [b,Z.one];
      Petri.Arcs.transition ("increment"^string_of_int i) [a,Z.one] [b,Z.one;counter,Z.one]])
     |>List.concat|>Array.of_list in
@@ -628,18 +631,24 @@ let () =
   let marking finished count=
     S.marking model (Array.init(counter+1)(fun p->
       if p=counter then z count else
-      z(if (p mod 2=1)=List.mem (p/2) finished then 1 else 0))) in
+      z(if (p=finish(p/2))=List.mem (p/2) finished then 1 else 0))) in
+  let permutation=Array.init(counter+1)(fun p->
+    if p=counter then p else
+    let next=(p/2+1) mod size in
+    if p=start(p/2) then start next else finish next) in
   let run seed =
     let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(counter+1)None)
       ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
     assert(S.phase_component_count local=size);
     let expected=S.explore ~check local in
     let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+      ~phase_symmetries:[permutation]
       ~intersects:B.intersects ~on_round:ignore local in
     assert(B.equals expected (result.restore ()));
     assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
     result.auxiliary_details in
   let product=run(marking [] 0) in
+  assert(List.assoc "phase_auxiliary_permutation_hits" product=`Int 2);
   assert(List.assoc "phase_auxiliary_symmetry_members" product=`Int 3);
   assert(List.assoc "phase_auxiliary_weighted_components" product=`Int 3);
   let seed=B.disj(List.init size(fun i->marking [i] 1)) in
@@ -651,3 +660,43 @@ let () =
   let incomplete=run B.(seed ||| marking [0;1] 0) in
   assert(List.assoc "phase_auxiliary_symmetry_attempts" incomplete=`Int 1);
   assert(List.assoc "phase_auxiliary_symmetry_members" incomplete=`Int 0)
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* The dense coordinates are installed before any population attempt.
+     An unsuccessful large population probe splits into smaller complete
+     orbits, each of which is evaluated directly on those coordinates. *)
+  let size=6 in
+  let places=Array.init(4*size)(fun p->Petri.{id=string_of_int p;
+    initial=z(if p mod 2=0 then 1 else 0)}) in
+  let tr id pre post=Petri.Arcs.transition id
+    (List.map(fun p->p,Z.one)pre)(List.map(fun p->p,Z.one)post) in
+  let transitions=List.init size(fun i->
+    let a=4*i in
+    [tr ("begin"^string_of_int i) [a;a+2] [a+1;a+2];
+     tr ("finish"^string_of_int i) [a+1;a+2] [a+1;a+3]])
+    |>List.concat|>Array.of_list in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let plan=Symbolic.Legacy(Symbolic.bounded_binary(Array.make(4*size)Z.one)) in
+  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let seed=B.disj(List.init size(fun chosen->
+    S.marking model (Array.init(4*size)(fun p->
+      z(if p/4=chosen then (if p mod 4=1 || p mod 4=2 then 1 else 0)
+        else if p mod 2=0 then 1 else 0))))) in
+  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(4*size)None)
+    ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
+  let expected=S.explore ~check local in
+  let compacted=ref 0 and probes=ref 0 in
+  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~compaction_budget:(fun f->f ~check;true)
+    ~on_compaction:(fun()->incr compacted)
+    ~population_budget:(fun f->assert(!compacted=size);incr probes;f ~check;!probes>1)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(!compacted=size);
+  assert(List.assoc "phase_auxiliary_symmetry_groups" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_symmetry_members" result.auxiliary_details=`Int size);
+  assert(List.assoc "phase_auxiliary_compact_pending" result.auxiliary_details=`Int 0);
+  assert(List.length result.compact_vars=2*size);
+  assert(B.equals expected (result.restore ()));
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected)

@@ -621,12 +621,20 @@ module Make(B:Bdd) = struct
       let shares=if may_cross then max 4 (backlog+1) else backlog+1 in
       let available=min !auxiliary_remaining (wall*.auxiliary_fraction) in
       let quota=available/.float_of_int shares in
-      let limit=if shares=1 then available else
+      let initial_limit=if shares=1 then available else
         min (available*.0.5) (available/.sqrt(float_of_int shares)) in
+      let hard_limit=if shares=1 then available else
+        max initial_limit (available-.max (available*.0.25)
+          (float_of_int(min 2 (shares-1))*.quota)) in
+      let limit=ref initial_limit in
       let credit=ref quota and spent=ref 0. and renewed=ref 0. and materialization_reserve=ref 0. in
       let completed_applications=ref 0 and last_extension=ref (-1) and extensions=ref 0
-      and extension_seconds=ref 0. and materialization_retries=ref 0 in
-      let proof_spent=ref 0. and application_spent=ref 0. in
+      and extension_seconds=ref 0. and materialization_retries=ref 0 and limit_extensions=ref 0 in
+      let proof_spent=ref 0. and application_spent=ref 0. and compaction_spent=ref 0.
+      and population_spent=ref 0. in
+      let compaction_progress=ref 0 and compaction_estimate=ref 1. in
+      let compaction_quota=min (hard_limit*.0.4) (max quota (initial_limit*.0.5)) in
+      let population_quota=initial_limit*.0.25 and population_estimate=ref 1. in
       let proof_estimate=ref 0.5 and application_estimate=ref 1. in
       let available_credit ()=min !credit !auxiliary_remaining in
       let application_remaining ()=max 0. (available_credit ()-. !materialization_reserve) in
@@ -634,10 +642,13 @@ module Make(B:Bdd) = struct
          unused discovery credit is immediately available to applications. *)
       let proof_remaining ()=min (available_credit ()) (max 0. (quota*.0.5-. !proof_spent)) in
       let grant amount =
-        let room=max 0. (min (limit-. !spent) !auxiliary_remaining-. !credit) in
+        let room=max 0. (min (!limit-. !spent) !auxiliary_remaining-. !credit) in
         let bonus=min amount room in
         credit:= !credit+.bonus;renewed:= !renewed+.bonus;
         bonus in
+      let extend_limit amount =
+        let next=min hard_limit (max !limit (!spent+. !credit+.amount)) in
+        if next> !limit then begin limit:=next;incr limit_extensions end in
       let renew rate factored =
         incr completed_applications;
         ignore(grant (min 8. (quota*.max 0. rate)));
@@ -676,11 +687,14 @@ module Make(B:Bdd) = struct
            closures but too little credit for the next application. Allow
            one initial extension, then demand new successful applications
            between extensions. Credit is drawn only when it is needed. *)
-        if application_remaining ()<desired && !completed_applications> !last_extension then begin
-          let bonus=grant (max desired (quota*.0.5)) in
+        let progress= !completed_applications+ !compaction_progress in
+        if application_remaining ()<desired && progress> !last_extension then begin
+          let tranche=max desired (quota*.0.5) in
+          if progress>0 then extend_limit tranche;
+          let bonus=grant tranche in
           if bonus>0. then begin
             incr extensions;extension_seconds:= !extension_seconds+.bonus;
-            last_extension:= !completed_applications
+            last_extension:=progress
           end
         end;
         adaptive ~remaining:application_remaining ~used:application_spent
@@ -710,29 +724,46 @@ module Make(B:Bdd) = struct
           (fun ~check->List.iter(fun root->check();nodes:= !nodes+B.count_nodes root)diagrams) in
         if finished then Some !nodes else None in
       let compaction work =
-        (* Even when applying complete closures used up the phase credit,
-           a short recoding can pay off in the remaining ordinary closure. *)
-        let allowance=2. in
+        (* The discovery/compaction pass precedes expensive applications.
+           Reserve time for it explicitly, borrowing only within its share
+           so enough credit remains for the closure itself. *)
+        let remaining ()=min (available_credit ()) (max 0. (compaction_quota-. !compaction_spent)) in
+        let allowance=min !compaction_estimate (max 0. (compaction_quota-. !compaction_spent)) in
         ignore(grant (max 0. (allowance-.available_credit ())));
-        run ~remaining:available_credit ~used:application_spent ~allowance work in
+        adaptive ~remaining ~used:compaction_spent ~estimate:compaction_estimate
+          ~initial:1. ~maximum:6. ~retry:false work in
+      let population work =
+        let remaining ()=min (application_remaining ()) (max 0. (population_quota-. !population_spent)) in
+        let allowance=min !population_estimate (max 0. (population_quota-. !population_spent)) in
+        let demand=max 0. (allowance-.application_remaining ()) in
+        if demand>0. && (!compaction_progress>0 || !completed_applications>0) then extend_limit demand;
+        ignore(grant demand);
+        adaptive ~remaining ~used:population_spent ~estimate:population_estimate
+          ~initial:1. ~maximum:8. ~retry:false work in
       let budgets ()=[
         "phase_auxiliary_budget_remaining",`Float !auxiliary_remaining;
         "phase_auxiliary_shared_budget_remaining",`Float !auxiliary_remaining;
         "phase_auxiliary_phase_quota",`Float quota;
-        "phase_auxiliary_phase_limit",`Float limit;
+        "phase_auxiliary_phase_limit",`Float !limit;
+        "phase_auxiliary_phase_hard_limit",`Float hard_limit;
+        "phase_auxiliary_phase_limit_extensions",`Int !limit_extensions;
         "phase_auxiliary_phase_spent",`Float !spent;
         "phase_auxiliary_phase_renewed",`Float !renewed;
         "phase_auxiliary_phase_extensions",`Int !extensions;
         "phase_auxiliary_phase_extension_seconds",`Float !extension_seconds;
         "phase_auxiliary_proof_quota",`Float(quota*.0.5);
         "phase_auxiliary_proof_remaining",`Float(proof_remaining ());
+        "phase_auxiliary_compaction_quota",`Float compaction_quota;
+        "phase_auxiliary_compaction_spent",`Float !compaction_spent;
+        "phase_auxiliary_population_quota",`Float population_quota;
+        "phase_auxiliary_population_spent",`Float !population_spent;
         "phase_auxiliary_application_budget_remaining",`Float !auxiliary_remaining;
         "phase_auxiliary_application_quota",`Float quota;
         "phase_auxiliary_application_remaining",`Float(application_remaining ());
         "phase_auxiliary_materialization_reserve",`Float !materialization_reserve;
         "phase_auxiliary_materialization_estimate",`Float !materialization_estimate;
         "phase_auxiliary_materialization_retries",`Int !materialization_retries] in
-      budgets,proof,application,materialization,compaction,measure,renew in
+      budgets,proof,application,materialization,compaction,population,measure,renew,(fun()->incr compaction_progress) in
     let publish ?(extra=[]) step key bits internal components=progress step (["completed_phases",`Int !phases;
       "phase",`List[`Int(fst key);`Int(snd key)];"phase_variables",`Int bits;
       "phase_order",`String order;
@@ -798,7 +829,8 @@ module Make(B:Bdd) = struct
           match kinds.(ti) with
           | Crossing _->not disabled.(ti) && possible values may tr
           | _->false)net.transitions) in
-        let budgets,auxiliary_budget,application_budget,materialization_budget,compaction_budget,measure_nodes,renew=
+        let budgets,auxiliary_budget,application_budget,materialization_budget,compaction_budget,population_budget,
+            measure_nodes,renew,on_compaction=
           phase_budget ~backlog ~may_cross in
         let renew_budget = function
           | `Proof->()
@@ -816,7 +848,8 @@ module Make(B:Bdd) = struct
           let entry=`Assoc(["phase",`List[`Int(fst key);`Int(snd key)];
             "step",`String step;"phase_variables",`Int closure_bits] @ fields) in
           auxiliary_history:=(key,entry)::List.remove_assoc key !auxiliary_history;
-          if (step<>"proofs" && step<>"applications" && step<>"retries") || Unix.gettimeofday()>= !next_report then begin
+          if (step<>"proofs" && step<>"compact" && step<>"population" &&
+              step<>"applications" && step<>"retries") || Unix.gettimeofday()>= !next_report then begin
             next_report:=Unix.gettimeofday()+.10.;
             publish ~extra:(affine_details@fields) ("phase_auxiliary_"^step) key closure_bits count_internal components
           end in
@@ -824,7 +857,8 @@ module Make(B:Bdd) = struct
         let auxiliary=S.explore_phase_auxiliary ~check ~budget:auxiliary_budget ~intersects
           ~application_budget:(application_budget ~retry:false)
           ~retry_application_budget:(application_budget ~retry:true) ~materialization_budget
-          ~compaction_budget ~renew_budget ~measure_nodes
+          ~compaction_budget ~population_budget ~on_compaction ~renew_budget ~measure_nodes
+          ~phase_symmetries:(Lazy.force stabilizers.(fst key)) ~phase_fixed:fixed
           ~variable_limit:(min (Z.to_int Config.symbolic_variable_limit) (Config.variable_capacity backend))
           ~on_round ~on_auxiliary closure in
         let affine_details=affine_details @ auxiliary.auxiliary_details @ budgets () in
