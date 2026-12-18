@@ -103,6 +103,38 @@ let detect ~check ~prefer_axes (net:Petri.t) =
     extend accepted permutations generator)([],[identity])candidates in
   if generators=[] then None else Some {generators=List.rev generators;permutations}
 
+(* Adaptive bounds need only place orbits, not the explicit permutation
+   group. Reuse an existing certificate or discover generators on demand. *)
+let certified_place_orbits ~check ~deadline ?group ?(local_families=[]) (net:Petri.t) =
+  let exception Detection_budget in
+  let check_detection ()=
+    check();
+    if Unix.gettimeofday()>=deadline then raise Detection_budget in
+  let attempt fallback f=
+    try check_detection();f() with
+    | Detection_budget->fallback
+    | Out_of_memory->Gc.full_major();fallback in
+  let check_graph_size () =
+    let incidences=Array.fold_left(fun total (tr:Petri.transition)->
+      check_detection();total+List.length tr.pre+List.length tr.post)0 net.transitions in
+    if incidences>250_000 || Array.length net.transitions>250_000 then raise Detection_budget in
+  let group=match group with
+    | Some _->group
+    | None->attempt None (fun()->
+      check_graph_size();detect ~check:check_detection ~prefer_axes:false net) in
+  let generators,local_families=match group with
+    | Some group->group.generators,local_families
+    | None->
+      let observed=Array.make (Array.length net.places) false in
+      let cycles=attempt [] (fun()->
+        check_graph_size();
+        Symmetry.detect_coupled_cycles ~check:check_detection ~observed net |> List.map snd) in
+      let local=if local_families<>[] then local_families else
+        attempt [] (fun()->check_graph_size();Symmetry.detect_local ~check:check_detection net) in
+      cycles,local in
+  Symmetry.place_orbits ~check ~places:(Array.length net.places)
+    ~generators ~local_families
+
 type counts = {
   markings : Z.t;
   deadlocks : Z.t;

@@ -2,11 +2,13 @@
    old values only when a unique new value follows from guard + overflow check. *)
 type assignment = Code of Z.t | Values of (int * Z.t) list
 type frame = { source:int array array; target:int array array }
+type reservation = { slots:int array array; scratch:bool array; span:int }
 type t = { state:Z.t; temporary:Z.t; required:Z.t;
            assignments:(int * assignment option) list array; widths:Z.t array;
            affected:int list array; compact:bool; copied:bool array; shared_temporaries:bool;
            union_width:int;
            positions:(int * int) list option;
+           reservation:reservation option;
            ordering:Transition_order.report option }
 let group_width config (reduction:Reduction.t) g =
  match g.Reduction.kind with
@@ -88,7 +90,7 @@ let make ?(check=(fun()->())) net config reduction =
  let temporary=Z.add temporary (Z.of_int union_width) in
  let required=Z.add state temporary in
  {state;temporary;required;assignments;widths=widths_z;affected;compact;copied;shared_temporaries;
-  union_width;positions=None;ordering=None}
+  union_width;positions=None;reservation=None;ordering=None}
 
 (* List fields by increasing bit significance. The ROBDD visits the
    resulting variable indices in reverse, so high bits are tested first. *)
@@ -101,9 +103,84 @@ let contiguous_positions plan =
    List.init (Z.to_int width)(fun bit->group,bit))plan.widths)
  |> List.concat
 
+let dedicated_temporary plan =
+ Z.add (Z.of_int plan.union_width)
+   (Array.fold_left Z.add Z.zero
+     (Array.mapi(fun i width->if plan.copied.(i) then width else Z.zero)plan.widths))
+
+let with_reservation plan reservation =
+ let required=Z.add (Z.of_int reservation.span) (Z.of_int plan.union_width) in
+ if Z.gt required Config.symbolic_variable_limit ||
+    not(Array.for_all Fun.id (Array.mapi(fun group width->
+      Z.leq width (Z.of_int(Array.length reservation.slots.(group))) &&
+      (not plan.copied.(group) || reservation.scratch.(group)))plan.widths))
+ then None else
+ let positions=Array.to_list(Array.mapi(fun group width->
+   List.init (Z.to_int width)(fun bit->reservation.slots.(group).(bit),group,bit))plan.widths)
+   |> List.concat |> List.sort compare |> List.map(fun (_,group,bit)->group,bit) in
+ Some {plan with reservation=Some reservation;positions=Some positions;
+   shared_temporaries=false;temporary=dedicated_temporary plan;required}
+
+let reservation_extra reduction group =
+ match (Reduction.groups reduction).(group) with
+ | {Reduction.kind=Counter;places;_} when not (Reduction.invariant_bounds reduction).(places.(0))->2
+ | _->0
+
+(* Reserve inactive high bits only for adaptive counters. Each counter also
+   has adjacent scratch slots, regardless of whether its current updates
+   require a relation. These holes do not belong to the state support. *)
+let reserve_indices ~check reduction plan positions =
+ let widths=Array.map Z.to_int plan.widths in
+ let extras=Array.mapi(fun group _->reservation_extra reduction group)widths in
+ if not plan.compact || Array.for_all ((=) 0) extras then None else
+ let scratch=Array.map(fun g->g.Reduction.kind=Reduction.Counter)(Reduction.groups reduction) in
+ let slots=Array.mapi(fun group width->Array.make (width+extras.(group)) (-1))widths in
+ let span=ref 0 in
+ let assign group bit =
+   check();
+   slots.(group).(bit)<- !span;
+   span:= !span+(if scratch.(group) then 2 else 1) in
+ let remaining=Array.copy widths in
+ let append group =
+   for bit=widths.(group) to Array.length slots.(group)-1 do assign group bit done in
+ List.iter(fun (group,bit)->
+   assign group bit;
+   remaining.(group)<-remaining.(group)-1;
+   if remaining.(group)=0 then append group)positions;
+ Array.iteri(fun group width->if width=0 then append group)widths;
+ with_reservation plan {slots;scratch;span= !span}
+
+(* Keep every existing coordinate, even when a counter outgrows its reserved
+   slots. Additional capacity is appended so old indices remain stable. *)
+let extend_reservation ~check reduction plan reservation old_to_new =
+ let slots=Array.make (Array.length plan.widths) [||] in
+ let scratch=Array.make (Array.length plan.widths) false in
+ let span=ref reservation.span in
+ Array.iteri(fun old group->
+   check();
+   let previous=reservation.slots.(old) in
+   let width=Z.to_int plan.widths.(group) in
+   scratch.(group)<-reservation.scratch.(old);
+   let allocate ()=
+     let index= !span in
+     span:=index+(if scratch.(group) then 2 else 1);
+     index in
+   slots.(group)<-if width<=Array.length previous then previous else
+     Array.append previous (Array.init (width-Array.length previous+reservation_extra reduction group)
+       (fun _->allocate())))old_to_new;
+ with_reservation plan {slots;scratch;span= !span}
+
 (* Shared frames preserve the chosen state order and insert a scratch
    bit next to each touched state bit. *)
 let frame ?interleaved plan ~changed =
+ match plan.reservation with
+ | Some reservation->
+   let source=Array.mapi(fun group width->
+     Array.sub reservation.slots.(group) 0 (Z.to_int width))plan.widths in
+   let target=Array.mapi(fun group bits->
+     Array.map(fun v->if plan.copied.(group) then v+1 else v)bits)source in
+   {source;target}
+ | None->
  let offset=ref 0 in
  let copied=if plan.shared_temporaries then begin
    let mask=Array.make(Array.length plan.widths)false in
@@ -123,9 +200,9 @@ let frame ?interleaved plan ~changed =
       for bit=0 to Array.length bits-1 do assign group bit done)source);
  {source;target}
 
-let reduce ?(check=(fun()->())) ?(prefer_local_guards=false) ?floor_bounds ?certified_bounds
+let reduce ?(check=(fun()->())) ?(prefer_local_guards=false) ?floor_bounds ?certified_bounds ?certified_sums
     ?marking_certificates net config =
- let original=Reduction.analyze ~check ?floor_bounds ?certified_bounds ?marking_certificates net config in
+ let original=Reduction.analyze ~check ?floor_bounds ?certified_bounds ?certified_sums ?marking_certificates net config in
  let required=lazy((make ~check net config original).required) in
  let reduced=Reduction.optimize_guards ~check ~thresholds:(Reduction.guard_thresholds net original)
    ~accept:(fun candidate->Z.leq (make ~check net config candidate).required (Lazy.force required))
@@ -156,6 +233,9 @@ let to_json plan =`Assoc(["state_variables",`String(Z.to_string plan.state);
  "temporary_variables",`String(Z.to_string plan.temporary);
  "required_variables",`String(Z.to_string plan.required);"compact",`Bool plan.compact;
  "shared_temporaries",`Bool plan.shared_temporaries] @
+ (match plan.reservation with None->[] | Some _->
+   ["stable_state_indices",`Bool true;
+    "reserved_variables",`String(Z.to_string(Z.sub plan.required (Z.add plan.state plan.temporary)))]) @
  (match plan.positions with None->[] | Some positions->
    ["contiguous_group_codes",`Bool(positions=contiguous_positions plan)]) @
  (match plan.ordering with None->[] | Some report->["variable_order",Transition_order.report_json report]))

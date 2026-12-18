@@ -203,4 +203,4 @@ let state_space ~check ~memory ~progress (model:Color.t) coordinates =
       let count=B.count_exact layout.state_vars !reached |> Z.of_string in
       Some(count, !rounds, B.count_nodes !reached) in
     Progress.with_table_statistics failure_details (fun () ->
-      B.with_budget ~memory ~check ~on_sample run)
+      B.with_budget ~memory_used:(Property_schedule.memory_reader ()) ~memory ~check ~on_sample run)

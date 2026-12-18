@@ -183,3 +183,177 @@ let () =
     assert (json "implementation" fallback <> `String "multispace");
     assert (json "enabled" (json "multispace" fallback) = `Bool false)
   )
+
+let monotone_net ?(pairs=false) ?(distinguished=false) size =
+  let names=List.concat_map(fun i->
+    let prefix="Node"^string_of_int i in
+    [prefix^"Ready",1;prefix^"Inserted",0] @
+    List.filter_map(fun j->if i=j then None else Some(prefix^"Channel"^string_of_int j,0))
+      (List.init size Fun.id))(List.init size Fun.id) @ ["Budget",1;"Failures",0;"Inserted",0] in
+  let places=Array.of_list(List.map(fun(id,tokens)->Petri.{id;initial=z tokens})names) in
+  let index=Hashtbl.create 32 in
+  Array.iteri(fun i(p:Petri.place)->Hashtbl.add index p.id i)places;
+  let tr id pre post=Petri.Arcs.transition id
+    (List.map(fun(p,w)->Hashtbl.find index p,z w)pre)(List.map(fun(p,w)->Hashtbl.find index p,z w)post) in
+  let name i suffix="Node"^string_of_int i^suffix in
+  let transitions=List.concat_map(fun i->
+    let ready=name i "Ready" and inserted=name i "Inserted" in
+    tr (name i "Direct") [ready,1] [inserted,1;"Inserted",1] ::
+    List.concat_map(fun j->if i=j then [] else
+      let peer=name j "Inserted" and channel=name i ("Channel"^string_of_int j) in
+      [tr (name i ("Send"^string_of_int j)) [ready,1;peer,1] [channel,1;peer,1];
+       tr (name i ("Finish"^string_of_int j)) [channel,1] [inserted,1;"Inserted",1];
+       tr (name i ("Retry"^string_of_int j)) [channel,1;"Budget",1] [ready,1;"Failures",1]])(List.init size Fun.id))
+    (List.init size Fun.id) in
+  let simultaneous=if not pairs then [] else List.concat_map(fun i->
+    List.init (size-i-1)(fun offset->let j=i+offset+1 in
+      tr (name i ("Pair"^string_of_int j))
+        [name i "Ready",1;name j "Ready",1]
+        [name i "Inserted",1;name j "Inserted",1;"Inserted",2]))(List.init size Fun.id) in
+  let special=if not distinguished then [] else
+    [tr "SpecialDirect" [name (size-1) "Ready",1] [name (size-1) "Inserted",1;"Inserted",1]] in
+  let transitions=Array.of_list(transitions@simultaneous@special) in
+  Petri.{places;transitions;metadata=[]}
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module M=Monotone_space.Make(B) in
+  let net=monotone_net 4 in
+  let config={config with multispace="force";auto_strat=true;strategy="block-delta"} in
+  let global=Symbolic.prepare ~check ~marking_certificates:true net config in
+  let families=Symmetry.detect_coupled ~check ~observed:(Array.make(Array.length net.places)false)net in
+  let plan=Option.get(Monotone_space.prepare ~check ~families net config global) in
+  assert(Array.length plan.family=4);
+  let graph=Explicit.explore ~bound:(z 10) net in
+  let published=ref [] in
+  let result=M.solve ~check ~progress:(fun _ _->()) ~backend:Config.Table
+    ~on_states_complete:(fun n->published:=n::!published)
+    ~known_max_tokens:None ~known_max_place:None global net config plan in
+  assert(!published=[result.states]);
+  assert(Z.equal result.states(z(Array.length graph.states)));
+  assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
+  assert(Z.equal result.max_tokens(Array.fold_left(fun maximum marking->Z.max maximum(Array.fold_left Z.add Z.zero marking))Z.zero graph.states));
+  assert(Z.equal result.max_place(Array.fold_left(fun maximum marking->Array.fold_left Z.max maximum marking)Z.zero graph.states));
+  assert(result.phases>1 && result.peak_bits<Z.to_int(Symbolic.required_variables global));
+  (* The same engine also covers several irreversible individual controls. *)
+  let plan=Option.get(Monotone_space.prepare ~check ~families:[] net config global) in
+  let result=M.solve ~check ~progress:(fun _ _->()) ~backend:Config.Table
+    ~known_max_tokens:None ~known_max_place:None global net config plan in
+  assert(Z.equal result.states(z(Array.length graph.states)));
+  assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
+  (* Relational transfers, simultaneous progress and a distinguished member
+     must preserve both state multiplicity and original firing multiplicity. *)
+  let net=monotone_net ~pairs:true ~distinguished:true 4 in
+  let config={config with representation="relation"} in
+  let global=Symbolic.prepare ~check ~marking_certificates:true net config in
+  let families=Symmetry.detect_coupled ~check ~observed:(Array.make(Array.length net.places)false)net in
+  let plan=Option.get(Monotone_space.prepare ~check ~families net config global) in
+  assert(Array.length plan.family=3);
+  let graph=Explicit.explore ~bound:(z 10) net in
+  let result=M.solve ~check ~progress:(fun _ _->()) ~backend:Config.Table
+    ~known_max_tokens:None ~known_max_place:None global net config plan in
+  assert(Z.equal result.states(z(Array.length graph.states)));
+  assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
+  assert(Z.equal result.max_tokens(Array.fold_left(fun maximum marking->Z.max maximum(Array.fold_left Z.add Z.zero marking))Z.zero graph.states));
+  assert(Z.equal result.max_place(Array.fold_left(fun maximum marking->Array.fold_left Z.max maximum marking)Z.zero graph.states));
+  with_pnml net (fun path->
+    let response=Solver.run path config in
+    assert(json "implementation" response=`String "monotone_multispace");
+    assert(json "states" response=`String(Z.to_string result.states));
+    assert(json "transitions" response=`String(Z.to_string result.transitions)))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module M=Monotone_space.Make(B) in
+  (* The global supply is three. A phase crossing consumes some of it;
+     the incoming correlated markings certify the remaining local bound. *)
+  List.iter(fun consumed->
+    let places=Array.of_list(List.map(fun(id,tokens)->Petri.{id;initial=z tokens})
+      ["A",1;"B",0;"C",1;"D",0;"x",3;"y",0;"spent",0]) in
+    let tr id pre post=Petri.Arcs.transition id
+      (List.map(fun(p,w)->p,z w)pre)(List.map(fun(p,w)->p,z w)post) in
+    let transitions=[|tr "load-before" [0,1;4,1] [0,1;5,1];
+      tr "unload-before" [0,1;5,1] [0,1;4,1];
+      tr "cross" [0,1;4,consumed] [1,1;6,consumed];
+      tr "load-after" [1,1;4,1] [1,1;5,1];
+      tr "unload-after" [1,1;5,1] [1,1;4,1];
+      tr "advance" [2,1] [3,1]|] in
+    let net=Petri.{places;transitions;metadata=[]} in
+    let config={config with multispace="force";auto_strat=true;strategy="block-delta"} in
+    let global=Symbolic.prepare ~check ~marking_certificates:true net config in
+    let plan=Option.get(Monotone_space.prepare ~check ~families:[] net config global) in
+    let removed=ref 0 in
+    let progress _ fields=match List.assoc_opt "phase_bound_bits_removed" fields with
+      | Some(`Int n)->removed:=max !removed n
+      | _->() in
+    let result=M.solve ~check ~progress ~backend:Config.Table
+      ~known_max_tokens:None ~known_max_place:None global net config plan in
+    let graph=Explicit.explore ~bound:(z 10) net in
+    assert(Z.equal result.states(z(Array.length graph.states)));
+    assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
+    if consumed=2 then assert(!removed>0)) [1;2]
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module M=Monotone_space.Make(B) in
+  let places=Array.of_list(List.map(fun(id,tokens)->Petri.{id;initial=z tokens})
+    ["A",1;"B",0;"C",1;"D",0;"fuel1",2;"fuel2",2;"output",0]) in
+  let tr id pre post=Petri.Arcs.transition id
+    (List.map(fun(p,w)->p,z w)pre)(List.map(fun(p,w)->p,z w)post) in
+  let transitions=[|tr "start" [0,1] [1,1];tr "advance" [2,1] [3,1];
+    tr "produce1" [1,1;4,1] [1,1;6,1];tr "discard1" [1,1;4,1] [1,1];
+    tr "produce2" [1,1;5,1] [1,1;6,1];tr "discard2" [1,1;5,1] [1,1]|] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config={config with multispace="force";auto_strat=true;strategy="block-delta"} in
+  let global=Symbolic.prepare ~check ~marking_certificates:true net config in
+  let plan=Option.get(Monotone_space.prepare ~check ~families:[] net config global) in
+  let components=ref 0 in
+  let progress _ fields=match List.assoc_opt "phase_components" fields with
+    | Some(`Int n)->components:=max !components n|_->() in
+  let result=M.solve ~check ~progress ~backend:Config.Table
+    ~known_max_tokens:None ~known_max_place:None global net config plan in
+  let graph=Explicit.explore ~bound:(z 10) net in
+  assert(!components>=2);
+  assert(Z.equal result.states(z(Array.length graph.states)));
+  assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module M=Monotone_space.Make(B) in
+  (* The output is determined by the two fuel counters only before the
+     second control advances. Afterward discard events break the equation. *)
+  let places=Array.of_list(List.map(fun(id,tokens)->Petri.{id;initial=z tokens})
+    ["A",1;"B",0;"C",1;"D",0;"fuel1",2;"fuel2",2;"output",0]) in
+  let tr id pre post=Petri.Arcs.transition id
+    (List.map(fun(p,w)->p,z w)pre)(List.map(fun(p,w)->p,z w)post) in
+  let transitions=[|tr "start" [0,1] [1,1];tr "advance" [2,1] [3,1];
+    tr "produce1" [2,1;4,1] [2,1;6,1];tr "discard1" [3,1;4,1] [3,1];
+    tr "produce2" [2,1;5,1] [2,1;6,1];tr "discard2" [3,1;5,1] [3,1]|] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config={config with multispace="force";auto_strat=true;strategy="block-delta"} in
+  let global=Symbolic.prepare ~check ~marking_certificates:true net config in
+  let plan=Option.get(Monotone_space.prepare ~check ~families:[] net config global) in
+  let removed=ref 0 in
+  let progress _ fields=match List.assoc_opt "phase_affine_bits_removed" fields with
+    | Some(`Int n)->removed:=max !removed n|_->() in
+  let result=M.solve ~check ~progress ~backend:Config.Table
+    ~known_max_tokens:None ~known_max_place:None global net config plan in
+  let graph=Explicit.explore ~bound:(z 10) net in
+  assert(!removed>0);
+  assert(Z.equal result.states(z(Array.length graph.states)));
+  assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
+  assert(Z.equal result.max_tokens(Array.fold_left(fun maximum marking->Z.max maximum(Array.fold_left Z.add Z.zero marking))Z.zero graph.states));
+  assert(Z.equal result.max_place(Array.fold_left(fun maximum marking->Array.fold_left Z.max maximum marking)Z.zero graph.states))
+
+let () =
+  (* A certified marking bound learned before compilation is available to
+     both field sizing and guard exclusion, in the same examination. *)
+  let net=Petri.{places=[|{id="left";initial=Z.one};{id="right";initial=Z.one}|];
+    transitions=[|Petri.Arcs.transition "forward" [0,Z.one] [1,Z.one];
+      Petri.Arcs.transition "back" [1,Z.one] [0,Z.one];
+      Petri.Arcs.transition "never" [0,z 2;1,z 2] []|];metadata=[]} in
+  let sum=Marking_facts.{terms=[0,Z.one;1,Z.one];limit=z 2;exact=false} in
+  let reduction=Reduction.analyze ~check ~marking_certificates:false ~certified_sums:[sum] net config in
+  assert(List.mem sum (Reduction.marking_sums reduction));
+  assert((Reduction.disabled_transitions reduction).(2));
+  assert(Array.for_all(fun bound->Z.leq bound (z 2))(Reduction.bounds reduction))

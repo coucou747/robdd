@@ -257,3 +257,257 @@ let () =
       (Petri.initial net) (Array.sub transitions 0 3) in
     let point=S.marking model inserted in
     assert(B.equals point (B.(&&&) point positive)))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* Wide, mostly read-only state fields exercise local composition frames
+     beyond the native backend's variable capacity. *)
+  let length=10 and reserves=18 in
+  let gate=length+1 in
+  let places=Array.init (gate+1+reserves)(fun i->
+    Petri.{id="p"^string_of_int i;
+      initial=Z.of_int(if i=0 || i=gate then 1 else if i>gate then 32768 else 0)}) in
+  let moves=Array.init length(fun i->
+    Petri.Arcs.transition ("move"^string_of_int i) [i,Z.one] [i+1,Z.one]) in
+  let spend=Array.init reserves(fun i->
+    Petri.Arcs.transition ("spend"^string_of_int i) [gate,Z.one;gate+1+i,Z.one] []) in
+  let discard=Petri.Arcs.transition "discard" [gate,Z.one] [] in
+  let net=Petri.{places;transitions=Array.concat[moves;spend;[|discard|]];metadata=[]} in
+  let config=Config.{defaults with strategy="block-delta";group=length;order="interaction";workers=1} in
+  let plan=Symbolic.prepare net config in
+  assert(Config.backend (Symbolic.required_variables plan)=Config.Table);
+  let graph=Explicit.explore ~bound:(Z.of_int 32768) net in
+  B.with_budget ~memory:(512*1024*1024) ~check:ignore (fun()->
+    let make ()=S.compile_prepared ~and_exists_assign:B.and_exists_assign ~backend:Config.Table plan net config in
+    let model=make() in
+    let expected=Array.to_list(Array.map(S.marking model)graph.states) |> S.any in
+    let reached=S.explore ~and_exists_bounded:B.and_exists_bounded ~shortcut_variable_limit:1024 model in
+    assert(B.equals expected reached);
+    assert(List.assoc "calls" (List.assoc "and_exists_assign" (B.statistics ()))>0);
+    let filtered=S.compile_prepared ~and_exists_assign:B.and_exists_assign
+      ~and_exists_assign_except:B.and_exists_assign_except ~backend:Config.Table plan net config in
+    let reached=S.explore ~shortcut_budget:(fun _->None) filtered in
+    assert(B.equals expected reached);
+    assert(List.assoc "calls" (List.assoc "and_exists_assign_except" (B.statistics ()))>0);
+    let metrics=S.block_power_metrics model in
+    assert(List.assoc "block_power_hits" metrics<> `Int 0);
+    let sliced=make() in
+    let reached=S.explore ~close_below:B.close_below sliced in
+    assert(B.equals expected reached);
+    assert(List.assoc "suffix_successes" (S.block_power_metrics sliced)<> `Int 0);
+    let fallback=make() in
+    let reached=S.explore ~and_exists_bounded:B.and_exists_bounded ~shortcut_variable_limit:1024
+      ~shortcut_budget:(fun _->None) fallback in
+    assert(B.equals reached (Array.to_list(Array.map(S.marking fallback)graph.states) |> S.any));
+    let metrics=S.block_power_metrics fallback in
+    assert(List.assoc "block_power_probes" metrics<> `Int 0);
+    assert(List.assoc "block_power_plans" metrics=`Int 0);
+    let partial=make() in
+    let compositions=ref 0 in
+    let limited ~work vars a b =
+      if not(B.VarsSet.is_empty vars) then incr compositions;
+      if !compositions=2 then None else B.and_exists_bounded ~work vars a b in
+    let reached=S.explore ~and_exists_bounded:limited ~shortcut_variable_limit:1024 partial in
+    assert(B.equals reached (Array.to_list(Array.map(S.marking partial)graph.states) |> S.any));
+    let metrics=S.block_power_metrics partial in
+    assert(List.assoc "block_power_max" metrics=`Int 2);
+    assert(List.assoc "block_power_hits" metrics<> `Int 0);
+    let a=B.asserttrue 50 and b=B.asserttrue 49 in
+    let vars=B.VarsSet.from_list [50] in
+    assert(B.and_exists_bounded ~work:1 vars a b=None);
+    assert(B.equals (Option.get(B.and_exists_bounded ~work:100 vars a b)) b))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let places=Array.init 8(fun i->
+    Petri.{id="p"^string_of_int i;initial=if i=0 || i=7 then Z.one else Z.zero}) in
+  let moves=Array.init 6(fun i->
+    Petri.Arcs.transition ("move"^string_of_int i) [i,Z.one] [i+1,Z.one]) in
+  let grow=Petri.Arcs.transition "grow" [6,Z.one] [6,Z.one;7,Z.one] in
+  let net=Petri.{places;transitions=Array.append moves [|grow|];metadata=[]} in
+  let config=Config.{defaults with strategy="block-delta";group=6;bounds="uniform";
+    bound=Z.one;workers=1} in
+  let plan=Symbolic.prepare net config in
+  B.with_budget ~memory:(512*1024*1024) ~check:ignore (fun()->
+    let model=S.compile_prepared ~backend:Config.Table plan net config in
+    match S.explore ~and_exists_bounded:B.and_exists_bounded
+      ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model with
+    | _->assert false
+    | exception Bound.Overflow witness->
+      assert(witness.transition="grow");
+      assert(List.assoc "block_power_images" (S.block_power_metrics model)<> `Int 0);
+      assert(List.exists(fun (violation:Bound.violation)->
+        violation.place=7 && Z.equal violation.required (Z.of_int 2))witness.violations))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let config=Config.{defaults with bounds="uniform";bound=Z.one;strategy="block-delta";
+    group=2;order="interaction";workers=1} in
+  let places=Array.map(fun (id,n)->Petri.{id;initial=Z.of_int n})
+    [|"counter",0;"ready_a",1;"ready_b",1;"left",1;"right",0|] in
+  let transitions=[|
+    Petri.Arcs.transition "switch" [3,Z.one] [4,Z.one];
+    Petri.Arcs.transition "back" [4,Z.one] [3,Z.one];
+    Petri.Arcs.transition "inc_a" [1,Z.one] [0,Z.one];
+    Petri.Arcs.transition "inc_b" [2,Z.one] [0,Z.one];
+    Petri.Arcs.transition "discard_a" [1,Z.one] [];
+    Petri.Arcs.transition "discard_b" [2,Z.one] []
+  |] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let old=Symbolic.prepare net config in
+  let old_schema=Option.get(Symbolic.restart_schema config old) in
+  let config2={config with bound=Z.of_int 2;order="bit-interleaved";group=1} in
+  let next=Symbolic.prepare net config2 in
+  let next=Option.get(Symbolic.align_restart_plan ~check:ignore old_schema config2 next) in
+  let next_schema=Option.get(Symbolic.restart_schema config2 next) in
+  let mapping,zeros=Option.get(Symbolic.restart_mapping old_schema next_schema) in
+  assert(zeros<>[]);
+  B.with_budget ~memory:(512*1024*1024) ~check:ignore (fun()->
+    let model=S.compile_prepared ~backend:Config.Table old net config in
+    let saved=ref (S.initial model) and verified=ref None in
+    let watermarks=Hashtbl.create 8 in
+    let on_block_closed index transition_ids epoch root=
+      Hashtbl.replace watermarks index Symbolic.{transition_ids;epoch;root} in
+    let sample=ref [] in
+    let profile=S.create_bfs_profile(fun details->sample:=details) in
+    let profiled_intersects a b=
+      S.sample_bfs_profile profile (Unix.gettimeofday());
+      assert(List.assoc "active_operation" !sample=`String "overflow_intersections");
+      assert(List.assoc "active_overflow_predicate" !sample<>`Null);
+      B.intersects a b in
+    (match S.explore ~on_reached:(fun states->saved:=states) ~profile
+       ~on_verified:(fun states->verified:=Some states) ~on_block_closed ~intersects:profiled_intersects
+       ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model with
+     | _->assert false
+     | exception Bound.Overflow _->());
+    let seed=B.rename_with_zeros ~mapping ~zeros !saved in
+    let reference=B.(&&&) (B.rename_variables (B.VarsMap.from_list mapping) !saved)
+      (B.conj(List.map B.assertfalse zeros)) in
+    assert(B.equals seed reference);
+    let model2=S.compile_prepared ~backend:Config.Table next net config2 in
+    assert(B.count_exact (S.vars model) !saved=B.count_exact (S.vars model2) seed);
+    let graph=Explicit.explore ~bound:(Z.of_int 2) net in
+    let expected=Array.to_list(Array.map(S.marking model2)graph.states) |> S.any in
+    assert(B.equals B.f (B.(&&&) seed (B.not' expected)));
+    assert(B.equals expected (S.explore ~resume:seed model2));
+    assert(Symbolic.restart_checks_preserved old_schema next_schema);
+    assert(not(Symbolic.restart_checks_preserved next_schema old_schema));
+    let checked=Option.get !verified in
+    S.check_overflow model checked;
+    let verified_seed=B.rename_with_zeros ~mapping ~zeros checked in
+    let model3=S.compile_prepared ~backend:Config.Table next net config2 in
+    let first=ref true in
+    let on_states _=if !first then begin
+      first:=false;assert(S.overflow_predicates model3=0)
+    end in
+    assert(B.equals expected (S.explore ~resume:verified_seed ~resume_verified:true
+      ~on_states ~intersects:B.intersects model3));
+    assert(not !first);
+    let model_with_closed=S.compile_prepared ~backend:Config.Table next net config2 in
+    let old_watermarks=Hashtbl.to_seq_values watermarks |> List.of_seq in
+    let matched=Symbolic.match_block_checkpoints (S.block_transition_ids model_with_closed) old_watermarks in
+    assert(Array.exists Option.is_some matched);
+    let widened=B.rename_with_zeros_many ~mapping ~zeros
+      (Array.to_list matched |> List.filter_map(fun c->Option.map(fun c->c.Symbolic.root)c)) in
+    let remaining=ref widened in
+    let resume_closed=Array.map(Option.map(fun c->
+      let root=List.hd !remaining in remaining:=List.tl !remaining;
+      c.Symbolic.epoch,root))matched in
+    assert(B.equals expected (S.explore ~resume:verified_seed ~resume_verified:true
+      ~resume_closed ~intersects:B.intersects model_with_closed));
+    assert(S.images model_with_closed<S.images model3);
+    (* Skipping the already checked root must still report new overflow
+       witnesses during subsequent images. *)
+    let model4=S.compile_prepared ~backend:Config.Table old net config in
+    (match S.explore ~resume:checked ~resume_verified:true ~intersects:B.intersects
+       ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) model4 with
+     | _->assert false
+     | exception Bound.Overflow _->());
+    let prefix=B.((asserttrue 30 &&& assertfalse 31) ||| (assertfalse 30 &&& asserttrue 31)) in
+    let root=B.(&&&) prefix (B.assertfalse 8) in
+    let closed,calls,hits=Option.get(B.close_below ~level:8
+      ~close:(fun ~check:_ root->B.remove_variables (B.VarsSet.from_list [8]) root) root) in
+    assert(B.equals closed prefix && calls=1 && hits>0))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let open B in
+  let old=[0;2;5;6;9;14] in
+  let inputs=Array.of_list(List.map asserttrue old) in
+  let random=Random.State.make [|42|] in
+  let rec formula depth =
+    if depth=0 then inputs.(Random.State.int random (Array.length inputs)) else
+    match Random.State.int random 3 with
+    | 0->not'(formula(depth-1))
+    | 1->formula(depth-1) &&& formula(depth-1)
+    | _->formula(depth-1) ||| formula(depth-1) in
+  let roots=t::f::List.init 100(fun _->formula 4) in
+  List.iter(fun a->List.iter(fun b->
+    let expected=not(equals f (a &&& b)) in
+    assert(intersects a b=expected);
+    assert(intersects b a=expected))roots)roots;
+  List.iter(fun (positions,zeros)->
+    let mapping=List.combine old positions in
+    List.iter(fun root->
+      let actual=rename_with_zeros ~mapping ~zeros root in
+      let expected=rename_variables (VarsMap.from_list mapping) root &&&
+        conj(List.map assertfalse zeros) in
+      assert(equals actual expected);
+      assert(count_exact old root=count_exact (positions@zeros) actual))roots
+  )[
+    [1;4;7;9;14;20],[0;3;5;6;8;10;12;13;16;21];
+    [0;1;2;3;5;6],[4;7;18];
+    old,[1;3;4;7;8;10;11;12;13;15]
+  ];
+  let exception Stop in
+  let zeros=List.init 2048(fun i->i+30) in
+  (match with_operation_check ~check:(fun()->raise Stop) (fun()->
+    rename_with_zeros ~mapping:[] ~zeros t) with
+   | _->assert false
+   | exception Stop->());
+  assert(equals (rename_with_zeros ~mapping:[] ~zeros:[3;7] t)
+    (assertfalse 3 &&& assertfalse 7))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let places=Array.map(fun id->Petri.{id;initial=Z.zero})[|"counter_a";"counter_b"|] in
+  let transitions=[|
+    Petri.Arcs.transition "inc_a" [] [0,Z.one];
+    Petri.Arcs.transition "inc_b" [] [1,Z.one]
+  |] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config=Config.{defaults with workers=1;strategy="block-delta";order="interaction"} in
+  let prepare ?previous a =
+    let plan=Symbolic.prepare ~floor_bounds:[|Z.of_int a;Z.one|] net config in
+    let plan=Option.get(Symbolic.reserve_restart_plan ~check:ignore ?previous config plan) in
+    plan,Option.get(Symbolic.restart_schema config plan) in
+  let old,old_schema=prepare 1 in
+  let next,next_schema=prepare ~previous:old_schema 2 in
+  let wider,wider_schema=prepare ~previous:next_schema 16 in
+  let check_identity before after count =
+    let mapping,zeros=Option.get(Symbolic.restart_mapping before after) in
+    assert(List.for_all(fun (a,b)->a=b)mapping);
+    assert(List.length zeros=count);
+    mapping,zeros in
+  let mapping,zeros=check_identity old_schema next_schema 1 in
+  let mapping2,zeros2=check_identity next_schema wider_schema 3 in
+  B.with_budget ~memory:(512*1024*1024) ~check:ignore (fun()->
+    let old_model=S.compile_prepared ~backend:Config.Table old net config in
+    let next_model=S.compile_prepared ~backend:Config.Table next net config in
+    let wider_model=S.compile_prepared ~backend:Config.Table wider net config in
+    assert(List.length(S.vars old_model)=2);
+    assert(S.required_variables old_model>List.length(S.vars old_model));
+    assert(S.required_variables next_model=S.required_variables old_model);
+    let marking model a=S.marking model [|Z.of_int a;Z.one|] in
+    let extra=B.rename_with_zeros ~mapping ~zeros (marking old_model 1) in
+    assert(B.equals extra (marking next_model 1));
+    let inc model=Array.find_opt(fun e->S.event_id e="inc_a")(S.image_events model) |> Option.get in
+    assert(B.equals (S.image next_model (inc next_model) extra) (marking next_model 2));
+    let extra2=B.rename_with_zeros ~mapping:mapping2 ~zeros:zeros2 (marking next_model 2) in
+    assert(B.equals extra2 (marking wider_model 2));
+    assert(B.equals (S.image wider_model (inc wider_model) (marking wider_model 15))
+      (marking wider_model 16)))

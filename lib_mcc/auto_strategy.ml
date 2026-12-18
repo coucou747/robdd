@@ -100,7 +100,7 @@ let keep_exclusive_codes_together ~check net reduction (layout:Layout.t) =
   else None
 
 (* Profiles with measured results, before testing any symmetry-guided order. *)
-let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
+let prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?pending_properties
     ?comparison_supports net config =
   (* Chunked union relations amortize images across a full examination.
      With few pending properties, local updates avoid constructing those
@@ -145,7 +145,7 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?pending_properties
     let probe=config.bounds="certified" && config.seed_repeated_bounds<>Some false in
     let binary={binary with seed_repeated_bounds=Some probe} in
     let plan=Symbolic.prepare ~check ?progress ~prefer_local_guards:true
-      ~marking_certificates:true ?floor_bounds ?certified_bounds ?comparison_supports net binary in
+      ~marking_certificates:true ?floor_bounds ?certified_bounds ?certified_sums ?comparison_supports net binary in
     let binary,plan,capacity_fallback=match plan with
       | Symbolic.Reduced(reduction,layout,timings)
         when factor_transition_relations && Z.gt layout.required Config.symbolic_variable_limit
@@ -532,10 +532,10 @@ let symmetry_plan ~check ?progress ?floor_bounds ?(certified_bounds=[]) ?propert
       Symmetric_plan(profile,plan,reason,net,report,None)
     else Symbolic_plan(profile,plan,reason)
 
-let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula
+let select ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?properties ?generic_formula
     ?colored_model_path ?pending_properties ?pending_ids ?(allow_population=true) net (config : Config.t) =
   if not config.auto_strat then
-    Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds net config,"manual")
+    Symbolic_plan(config,Symbolic.prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums net config,"manual")
   else
     let structural =
       if config.bounds<>"certified" || Option.is_some floor_bounds || Option.is_some generic_formula then None
@@ -561,7 +561,7 @@ let select ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic
         | _->Some(fun reduction->
           try Property.ordering_comparisons ~check net comparisons reduction
           with Status.Error(Status.Invalid_input,_)->[]) in
-      let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds
+      let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums
         ?pending_properties ?comparison_supports net config in
       symmetry_plan ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula ?colored_model_path
         ~allow_population net config profile plan reason

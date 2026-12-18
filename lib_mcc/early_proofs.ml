@@ -1216,7 +1216,8 @@ let initial_phase ~check (net:Petri.t) =
         Some {entry=tr.id;separator=net.places.(separator).id;after={net with places;transitions}})
   with Multiple->None
 
-let state_space ~check ~deadline (net:Petri.t) config ~on_total publish =
+let state_space ?(on_bounds=ignore) ?(on_witness=fun _ _ _->())
+    ~check ~deadline (net:Petri.t) config ~on_total publish =
   let total=total_bound ~check net in
   Option.iter on_total total;
   let max_place=ref None and max_total=ref total in
@@ -1241,23 +1242,49 @@ let state_space ~check ~deadline (net:Petri.t) config ~on_total publish =
      max_place:=Some(if Array.length net.places=0 then Z.zero else Z.one);
      let units=Z.of_int(List.length groups) in
      max_total:=Some(Option.fold ~none:units ~some:(Z.min units)total);
+     on_total (Option.get !max_total);
      observe 0 initial []
    with Status.Error((Status.Unsupported | Status.Invalid_input),_)->());
   if not(!published_place && !published_total) && !max_place=None then begin
     let now=Unix.gettimeofday() in
-    let analysis_deadline=now+.(deadline-.now)*.0.5 in
-    try
-      let check ()=check();if Unix.gettimeofday()>=analysis_deadline then raise Budget in
-      let reduction=Reduction.analyze ~check net config in
+    let share=if Array.length net.places>384 || Array.length net.transitions>1024 then 0.8 else 0.5 in
+    let analysis_deadline=now+.(deadline-.now)*.share in
+    let reduction=
+      try
+        let check ()=check();if Unix.gettimeofday()>=analysis_deadline then raise Budget in
+        Some(Reduction.analyze ~check net config)
+      with Budget->None in
+    Option.iter(fun reduction->
       let bounds=Reduction.bounds reduction and certified=Reduction.certified reduction in
       certified_bounds:=Some(bounds,certified);
+      let invariant_limits=Array.mapi(fun p b->
+        if (Reduction.invariant_bounds reduction).(p) then Some b else None)bounds in
+      on_bounds (Array.to_list(Array.mapi(fun p cap->
+        Option.map(fun cap->net.places.(p).id,cap)cap)invariant_limits) |> List.filter_map Fun.id);
       if Array.for_all Fun.id certified then begin
         max_place:=Some(Array.fold_left Z.max Z.zero bounds);
         let sum=Array.fold_left Z.add Z.zero bounds in
         max_total:=Some(Option.fold ~none:sum ~some:(Z.min sum)!max_total);
         observe 0 initial []
-      end
-    with Budget->()
+      end;
+      Option.iter(fun cap->
+        max_total:=Some(Option.fold ~none:cap ~some:(Z.min cap)!max_total);
+        on_total (Option.get !max_total))
+        (Marking_facts.total_upper ~check ~bounds:invariant_limits (Reduction.marking_sums reduction));
+      observe 0 initial [];
+      if config.Config.auto_strat && not(!published_place && !published_total) then begin
+        let timeout=min 20. (max 0. (deadline-.Unix.gettimeofday())) in
+        let on_result key value path=
+          let best,cap,published=if key="max_token_in_place" then best_place,max_place,published_place
+            else best_total,max_total,published_total in
+          best:=value;cap:=Some value;
+          if not !published then begin
+            publish key value;published:=true;
+            on_witness key value path
+          end;
+          if key="max_token_per_marking" then on_total value in
+        ignore(Explicit.state_space_witnesses ~check ~timeout ~on_result net reduction)
+      end)reduction
   end;
   if config.Config.auto_strat && (Array.length net.places>384 || Array.length net.transitions>1024)
       && not(!published_place && !published_total) then begin

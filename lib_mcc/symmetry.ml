@@ -170,7 +170,7 @@ let identifier_parts id =
         (String.sub id i (!j-i)::numbers) in
   scan 0 0 [] []
 
-let coupled_candidates ~check ?(all_axes=false) ?(with_cycles=false) g =
+let coupled_candidates ~check ?(all_axes=false) ?(with_cycles=false) ?on_family g =
   let net=g.net in
   let templates=Hashtbl.create 16 and place_ids=Hashtbl.create (Array.length net.places) in
   let parts=Array.mapi(fun p (place:Petri.place)->
@@ -232,6 +232,10 @@ let coupled_candidates ~check ?(all_axes=false) ?(with_cycles=false) g =
           (* All star transpositions generate the full symmetric group. *)
           let labels=first::copies in
           let family={members=Array.of_list(List.map members labels);local=false} in
+          Option.iter(fun publish->
+            let swaps=List.map(fun other->permutation(fun value->
+              if value=first then other else if value=other then first else value))copies in
+            publish family swaps)on_family;
           let cycle=if not with_cycles then None else begin
             let successor=Hashtbl.create (List.length labels) in
             List.iter2 (Hashtbl.add successor) labels (copies@[first]);
@@ -271,6 +275,14 @@ let detect_coupled_cycles ~check ~observed net =
   |> List.filter_map(fun (family,cycle)->
     Option.map(fun map->Array.length family.members,map)cycle)
 
+let detect_coupled_swaps ~check net =
+  let observed=Array.make (Array.length net.Petri.places) false in
+  let g=graph ~check ~refine_colors:false ~observed net in
+  let certificates=ref [] in
+  ignore(coupled_candidates ~check ~on_family:(fun family swaps->
+    certificates:=(family,swaps)::!certificates)g);
+  List.rev !certificates
+
 let detect_all_coupled ~check ?transition_labels ~observed net =
   let g=graph ~check ~refine_colors:false ?transition_labels ~observed net in
   coupled_families ~check ~all_axes:true g
@@ -278,6 +290,38 @@ let detect_all_coupled ~check ?transition_labels ~observed net =
 let detect_local ~check net =
   let observed=Array.make (Array.length net.Petri.places) false in
   local_families ~check (graph ~check ~observed net)
+
+(* Full verified generators may move places outside the named process
+   families (for instance, a message indexed by two processes). Use the
+   actual permutations to build the place orbits, without enumerating the
+   group. Local families already certify the exchanges of corresponding
+   component roles. *)
+let place_orbits ~check ~places ~generators ~local_families =
+  let parent=Array.init places Fun.id and rank=Array.make places 0 in
+  let rec root p =
+    if parent.(p)=p then p else
+    let r=root parent.(p) in parent.(p)<-r;r in
+  let join p q =
+    let p=root p and q=root q in
+    if p<>q then
+      if rank.(p)<rank.(q) then parent.(p)<-q
+      else begin
+        parent.(q)<-p;
+        if rank.(p)=rank.(q) then rank.(p)<-rank.(p)+1
+      end in
+  List.iter(fun permutation->
+    check();
+    Array.iteri join permutation)generators;
+  List.iter(fun family->
+    check();
+    if family.local && Array.length family.members>1 then
+      Array.iter(fun member->Array.iter2 join family.members.(0) member)family.members
+  )local_families;
+  let members=Array.make places [] in
+  for p=places-1 downto 0 do
+    let r=root p in members.(r)<-p::members.(r)
+  done;
+  Array.init places(fun p->members.(root p))
 
 (* Verify color-derived population candidates without building the global
    place/transition refinement graph. A set of star transpositions generates

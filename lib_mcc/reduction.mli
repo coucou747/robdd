@@ -29,6 +29,7 @@ val implied_bounds : t -> bool array
 
 val reachable_sums : t -> (int array * Z.t) list
 val marking_sums : t -> Marking_facts.sum list
+val completed_invariants : t -> int
 val retained_guards : t -> int list
 val initial_floor : t -> bool array
 val repeated_firing_floor : t -> bool array
@@ -45,11 +46,13 @@ val counter_delta : counter -> Z.t -> Z.t
 val one_safe : t -> bool
 
 (** [certified_bounds] are upper bounds already proved on the reachable
-    markings, keyed by place identifier. With multiple workers, [check] can
-    be called from more than one domain. *)
+    markings, keyed by place identifier. [certified_sums] are marking
+    bounds proved during the current examination, using this net's place
+    indices. With multiple workers, [check] can be called from more than
+    one domain. *)
 val analyze :
   ?check:(unit -> unit) -> ?floor_bounds:Z.t array ->
-  ?certified_bounds:(string * Z.t) list -> ?guard_seeds:int list ->
+  ?certified_bounds:(string * Z.t) list -> ?certified_sums:Marking_facts.sum list -> ?guard_seeds:int list ->
   ?marking_certificates:bool -> Petri.t -> Config.t -> t
 
 (** Verified bounds from nonincreasing place sums seeded at the specified

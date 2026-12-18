@@ -884,6 +884,27 @@ let () =
       assert(generator.(mailbox i j)=mailbox generator.(i) generator.(j))
     done
   done;
+  let orbits=Grid_symmetry.certified_place_orbits ~check:ignore
+    ~deadline:0. ~group net in
+  let seed=mailbox 0 1 in
+  let members=orbits.(seed) in
+  assert(List.length members=count);
+  assert(List.mem generator.(seed) members);
+  assert(not(List.mem (mailbox 0 2) members));
+  let floors=Array.make (Array.length places) Z.one in
+  let violation=Bound.{place=seed;previous=Z.one;required=Z.of_int 2;certified=false} in
+  let next,propagated=Bound.expand_floors ~check:ignore
+    ~orbit:(Array.get orbits) floors [violation] in
+  assert(List.length propagated=count-1);
+  Array.iteri(fun p floor->
+    assert(Z.equal floor (if List.mem p members then Z.of_int 2 else Z.one)))next;
+  assert(Array.for_all (Z.equal Z.one) floors);
+  let second=generator.(seed) in
+  let next,propagated=Bound.expand_floors ~check:ignore
+    ~orbit:(Array.get orbits) next
+    [violation;{violation with place=second;previous=Z.of_int 2;required=Z.of_int 3}] in
+  assert(List.length propagated=count-2);
+  assert(List.for_all(fun p->Z.equal next.(p) (Z.of_int 4))members);
   let explicit=Explicit.explore ~bound:Z.one net in
   let edges=Array.fold_left(fun n outgoing->n+List.length outgoing)0 explicit.edges in
   match Grid_symmetry.explore ~check:ignore ~deadline:(Unix.gettimeofday()+.1.) ~limit:64
@@ -892,6 +913,23 @@ let () =
     assert(Z.equal summary.markings (Z.of_int(Array.length explicit.states)));
     assert(Z.equal summary.firings (Z.of_int edges))
   | _->failwith "the cyclic quotient must preserve counts for synchronized processes"
+
+let () =
+  let places=Array.map(fun (id,n)->Petri.{id;initial=Z.of_int n})
+    [|"start_a",1;"end_a",0;"start_b",1;"end_b",0;"start_c",2;"end_c",0|] in
+  let transitions=Array.init 3(fun i->
+    Petri.Arcs.transition ("move"^string_of_int i) [2*i,Z.one] [2*i+1,Z.one]) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let orbits=Grid_symmetry.certified_place_orbits ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.2.) net in
+  assert(orbits.(1)=[1;3]);
+  assert(orbits.(5)=[5]);
+  let floors=[|Z.one;Z.one;Z.one;Z.of_int 4;Z.of_int 2;Z.one|] in
+  let violation=Bound.{place=1;previous=Z.one;required=Z.of_int 2;certified=false} in
+  let next,propagated=Bound.expand_floors ~check:ignore
+    ~orbit:(Array.get orbits) floors [violation] in
+  assert(propagated=[]);
+  assert(next=[|Z.one;Z.of_int 4;Z.one;Z.of_int 4;Z.of_int 2;Z.one|])
 
 let () =
   let names=[|"idle";"waiting";"done";"request";"sent_a";"sent_b";
@@ -926,3 +964,94 @@ let () =
   assert(Z.equal (Z.of_string(B.count_exact (S.vars m) reached))
     (Z.of_int(Array.length graph.states)));
   Array.iter(fun marking->assert(not(B.equals B.f B.(reached &&& S.marking m marking))))graph.states
+
+let () =
+  let count=4 and counter=16 in
+  let places=Array.init (counter+1)(fun p->
+    Petri.{id="p"^string_of_int p;initial=if p<counter && p mod 4=0 then Z.one else Z.zero}) in
+  let transitions=Array.init (2*count)(fun i->
+    let p=4*(i/2) in
+    if i mod 2=0 then Petri.Arcs.transition ("start"^string_of_int i) [p,Z.one] [p+1,Z.one;p+3,Z.one]
+    else Petri.Arcs.transition ("finish"^string_of_int i) [p+1,Z.one;p+3,Z.one] [p+2,Z.one;counter,Z.one]) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let initial=Petri.initial net in
+  let units=List.init count(fun i->[|4*i;4*i+1;4*i+2|]) in
+  let messages=Array.init (counter+1)(fun p->
+    if p=counter then Z.zero else
+    match p mod 4 with 1->Z.minus_one | 3->Z.one | _->Z.zero) in
+  let completed=Array.init (counter+1)(fun p->
+    if p=counter then Z.one else if p mod 4=2 then Z.minus_one else Z.zero) in
+  let uncovered=Array.init (counter+1)(fun p->p=counter || p mod 4=3) in
+  let vectors=Marking_facts.complete_positive ~check:ignore net ~initial
+    ~basis:[|completed;messages|] ~positive:[||] ~unit_sums:units ~uncovered in
+  assert(Array.length vectors=2);
+  let bound p=Array.fold_left(fun best v->
+    if Z.sign v.(p)<=0 then best else
+    let total=Array.fold_left Z.add Z.zero (Array.map2 Z.mul v initial) in
+    Z.min best (Z.div total v.(p))) (Z.of_int 100) vectors in
+  assert(Z.equal (bound counter) (Z.of_int count));
+  for i=0 to count-1 do assert(Z.equal (bound (4*i+3)) (Z.of_int count)) done;
+  let loose=Array.make (counter+1) (Some(Z.of_int 1000)) in
+  let tightened=Marking_facts.complete_positive ~limits:loose ~check:ignore net ~initial
+    ~basis:[|completed;messages|] ~positive:[||] ~unit_sums:units
+    ~uncovered:(Array.make (counter+1) false) in
+  assert(Array.exists(fun v->
+    Z.sign v.(counter)>0 &&
+    Z.equal (Z.div (Array.fold_left Z.add Z.zero (Array.map2 Z.mul v initial)) v.(counter))
+      (Z.of_int count))tightened);
+  assert(Array.exists(fun v->
+    Z.sign v.(3)>0 &&
+    Z.equal (Z.div (Array.fold_left Z.add Z.zero (Array.map2 Z.mul v initial)) v.(3))
+      (Z.of_int count))tightened);
+  let invalid=Array.copy messages in
+  invalid.(3)<-Z.of_int 2;
+  assert(Marking_facts.complete_positive ~check:ignore net ~initial ~basis:[|invalid|]
+    ~positive:[||] ~unit_sums:units ~uncovered=[||]);
+  let reduction=Reduction.analyze net Config.{defaults with auto_strat=true;workers=1} in
+  let replay id value path=
+    let marking=List.fold_left(fun m event->
+      let tr=net.transitions.(event) in
+      assert(Petri.enabled tr m);
+      Petri.fire tr m)initial path in
+    let actual=if id="max_token_in_place" then Array.fold_left Z.max Z.zero marking
+      else Array.fold_left Z.add Z.zero marking in
+    assert(Z.equal actual value) in
+  let max_place,max_total=Explicit.state_space_witnesses ~check:ignore ~timeout:2.
+    ~on_result:replay net reduction in
+  let graph=Explicit.explore ~bound:(Z.of_int count) net in
+  let expected_place=Array.fold_left(fun n m->Array.fold_left Z.max n m)Z.zero graph.states in
+  let expected_total=Array.fold_left(fun n m->Z.max n (Array.fold_left Z.add Z.zero m))Z.zero graph.states in
+  assert(max_place=Some expected_place);
+  assert(max_total=Some expected_total);
+  let early_metrics=Hashtbl.create 2 and early_bounds=Hashtbl.create (counter+1) in
+  Early_proofs.state_space ~check:ignore ~deadline:(Unix.gettimeofday()+.5.) net
+    Config.{defaults with auto_strat=true;workers=1}
+    ~on_total:ignore ~on_bounds:(List.iter(fun(p,b)->Hashtbl.replace early_bounds p b))
+    ~on_witness:replay (Hashtbl.replace early_metrics);
+  assert(Hashtbl.find early_metrics "max_token_in_place"=expected_place);
+  assert(Hashtbl.find early_metrics "max_token_per_marking"=expected_total);
+  assert(Hashtbl.find early_bounds places.(counter).id=expected_place)
+
+let () =
+  (* The shared counters require combining the signed message balance
+     with many phase invariants. The supplied bounds are certified but
+     substantially wider than the structural limits. *)
+  let count=160 in
+  let message=3*count and finished=3*count+1 in
+  let places=Array.init (finished+1)(fun p->
+    Petri.{id="p"^string_of_int p;initial=if p<message && p mod 3=0 then Z.one else Z.zero}) in
+  let transitions=Array.init (3*count)(fun i->
+    let p=3*(i/3) and id="t"^string_of_int i in
+    match i mod 3 with
+    | 0->Petri.Arcs.transition id [p,Z.one] [p+1,Z.one;message,Z.one]
+    | 1->Petri.Arcs.transition id [p+1,Z.one;message,Z.one] [p+2,Z.one;finished,Z.one]
+    | _->Petri.Arcs.transition id [p+1,Z.one;message,Z.one] [p,Z.one]) in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let certified_bounds=Array.to_list(Array.map(fun (p:Petri.place)->p.id,Z.of_int 10000)places) in
+  let reduction=Reduction.analyze ~certified_bounds net Config.{defaults with auto_strat=true;workers=2} in
+  let bounds=Reduction.bounds reduction in
+  assert(Reduction.completed_invariants reduction>0);
+  assert(Z.equal bounds.(message) (Z.of_int count));
+  assert(Z.equal bounds.(finished) (Z.of_int count));
+  assert((Reduction.invariant_bounds reduction).(message));
+  assert((Reduction.invariant_bounds reduction).(finished))

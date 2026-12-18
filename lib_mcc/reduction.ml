@@ -11,7 +11,7 @@ type t = { groups:group array;
            retained_guards:int list;
            repeated_firing_floor:bool array;
            transition_representative:int array; disabled_transitions:bool array;
-           invariant_rank:int; positive_invariant_search_complete:bool;
+           invariant_rank:int; positive_invariant_search_complete:bool; completed_invariants:int;
            before:Z.t; after:Z.t; tightened:int; certificates:int; searched:int; truncated:bool }
 let groups reduction = reduction.groups
 let equations reduction = reduction.equations
@@ -23,6 +23,7 @@ let certified reduction = reduction.certified
 let invariant_bounds reduction = reduction.invariant_bounds
 let reachable_sums reduction = reduction.reachable_sums
 let marking_sums reduction = reduction.marking_sums
+let completed_invariants reduction = reduction.completed_invariants
 let retained_guards reduction = reduction.retained_guards
 let initial_floor reduction = reduction.initial_floor
 let repeated_firing_floor reduction = reduction.repeated_firing_floor
@@ -369,7 +370,7 @@ let one_safe reduction =
  Array.for_all2(fun bound certified->certified && Z.leq bound Z.one)
    reduction.bounds reduction.invariant_bounds
 
-let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_seeds=[])
+let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(certified_sums=[]) ?(guard_seeds=[])
     ?marking_certificates net config =
  let marking_certificates=Option.value ~default:config.Config.auto_strat marking_certificates in
  let n=Array.length net.Petri.places in
@@ -396,6 +397,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
  let candidates=ref [] and certificates=ref 0 in
  let covered=Array.make n false and initial=Petri.initial net in
  let invariant_limits=Array.copy constants in
+ let certified_sums=if config.bounds="certified" then certified_sums else [] in
  let certify_bound ?(invariant=false) i limit =
    if invariant then invariant_limits.(i)<-Some(match invariant_limits.(i) with None->limit | Some b->Z.min b limit);
    bounds.(i)<-(if known.(i) || config.bounds="uniform" then Z.min bounds.(i) limit else limit);
@@ -408,7 +410,21 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
        check();
        if Z.lt cap initial.(i) then
          Status.fail Internal_error "certified bound contradicts the initial marking";
-       certify_bound ~invariant:true i cap)certified_bounds
+       certify_bound ~invariant:true i cap)certified_bounds;
+   (* A bound obtained during the current examination is a marking
+      invariant. Account for the places already known to be constant
+      before narrowing the remaining counters. *)
+   List.iter(fun (sum:Marking_facts.sum)->
+     check();
+     if not(List.for_all(fun(p,w)->p>=0 && p<n && Z.sign w>0)sum.terms) then
+       Status.fail Internal_error "invalid certified marking sum";
+     let initial_sum=List.fold_left(fun total(p,w)->Z.add total(Z.mul initial.(p) w))Z.zero sum.terms in
+     if Z.gt initial_sum sum.limit || (sum.exact && not(Z.equal initial_sum sum.limit)) then
+       Status.fail Internal_error "certified sum contradicts the initial marking";
+     let spare=List.fold_left(fun spare(p,w)->match constants.(p) with
+       | None->spare|Some v->Z.sub spare(Z.mul v w))sum.limit sum.terms in
+     List.iter(fun(p,w)->if Option.is_none constants.(p) then
+       certify_bound ~invariant:true p (Z.div spare w))sum.terms)certified_sums
  end;
  let counters=Array.mapi(fun i changes->
    let initial=net.places.(i).initial in
@@ -436,7 +452,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
      end
    end in
  let invariants=structural.invariants in
- Array.iter(fun vector->
+ let certify_vector vector=
    check();
    let total=Array.fold_left Z.add Z.zero (Array.mapi(fun i c->Z.mul c net.places.(i).initial)vector) in
    Array.iteri(fun i c->if Z.sign c>0 then begin
@@ -445,8 +461,8 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
    end)vector;
    if Array.for_all(fun c->Z.equal c Z.zero || Z.equal c Z.one)vector then
      add(Array.to_list(Array.mapi(fun i c->i,c)vector)|>List.filter_map(fun(i,c)->if Z.equal c Z.one then Some i else None))
-   else incr certificates
- ) invariants.nonnegative;
+   else incr certificates in
+ Array.iter certify_vector invariants.nonnegative;
  let reachable_sums ()=List.rev_map(fun (places,total,_)->places,total) !candidates in
  (* Connected incidence components yield conservation laws without elimination. *)
  let parent=Array.init n Fun.id in
@@ -479,6 +495,21 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
        Array.iter(fun i->certify_bound ~invariant:true i Z.one)ids;
        candidates:=(ids,Z.one,false)::!candidates
      end);
+ let completed_invariants=if marking_certificates && config.bounds="certified" &&
+       not invariants.nonnegative_complete then begin
+   let unit_sums=List.filter_map(fun (places,_,exact)->if exact then Some places else None)!candidates in
+   (* Inherited or acyclic bounds supply numerical limits, but only
+      exact conservation laws cover places for invariant discovery. *)
+   let uncovered=Array.map Option.is_none constants in
+   Array.iter(fun vector->Array.iteri(fun p w->
+     if Z.sign w>0 then uncovered.(p)<-false)vector)invariants.nonnegative;
+   List.iter(Array.iter(fun p->uncovered.(p)<-false))unit_sums;
+   let vectors=Marking_facts.complete_positive ~limits:invariant_limits
+     ~check net ~initial ~basis:invariants.basis
+     ~positive:invariants.nonnegative ~unit_sums ~uncovered in
+   Array.iter certify_vector vectors;
+   vectors
+ end else [||] in
  let truncated=ref search_truncated in
  (* Equal place rows preserve equal markings. If their common sum never
     increases, the initial value is a certified individual upper bound. *)
@@ -538,10 +569,10 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
      Petri.seed_repeated_firing_bounds ~check ~eligible:(fun i->not known.(i)) net initial bounds;
      Array.mapi(fun i bound->Z.gt bound previous.(i))bounds
    end in
- let marking_sums=if marking_certificates then
-   Marking_facts.sums ~check ~initial ~vectors:(Array.append invariants.nonnegative invariants.basis)
+ let marking_sums=certified_sums @ (if marking_certificates then
+   Marking_facts.sums ~check ~initial ~vectors:(Array.concat [invariants.nonnegative;invariants.basis;completed_invariants])
      (reachable_sums ())
-   else [] in
+   else []) in
  let disabled_transitions=Array.make (Array.length net.transitions) false in
  let disable ~check ~certified_guards =
    let impossible=Marking_facts.guard_checker ~check ~limits:invariant_limits marking_sums in
@@ -553,7 +584,7 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
             || (certified_guards && impossible tr.pre)) then
        disabled_transitions.(i)<-true)net.transitions in
  disable ~check ~certified_guards:false;
- if marking_certificates then begin
+ if marking_certificates || certified_sums<>[] then begin
    let exception Expired in
    let deadline=Unix.gettimeofday()+.min 5. (config.timeout*.0.02) in
    let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Expired in
@@ -719,10 +750,14 @@ let analyze ?(check=(fun()->())) ?floor_bounds ?(certified_bounds=[]) ?(guard_se
    match constants.(i),invariant_limits.(i) with
    | Some v, _ | None, Some v -> Z.leq v bound
    | None, None -> false)bounds in
- let reachable_sums=List.rev_map(fun (places,total,_)->places,total) !candidates in
+ let reachable_sums=List.rev_map(fun (places,total,_)->places,total) !candidates @
+   List.filter_map(fun (sum:Marking_facts.sum)->
+     if List.for_all(fun(_,w)->Z.equal w Z.one)sum.terms then
+       Some(Array.of_list(List.map fst sum.terms),sum.limit)else None)certified_sums in
  {groups;equations;residual;constants;bounds;counters;certified=known;invariant_bounds;initial_floor;reachable_sums;marking_sums;retained_guards=[];repeated_firing_floor;transition_representative;disabled_transitions;
   invariant_rank=Array.length invariants.basis;
   positive_invariant_search_complete=invariants.nonnegative_complete;
+  completed_invariants=Array.length completed_invariants;
   before=Z.mul (Z.of_int(2*n)) (let maximum=Array.fold_left Z.max config.bound bounds in if config.encoding="one-hot" then Z.succ maximum else Z.of_int(max 1(Z.numbits maximum)));
   after;tightened=Array.fold_left(fun n b->if Z.lt b config.bound then n+1 else n)0 bounds;certificates= !certificates;searched;truncated= !truncated}
 (* Test thresholds requested by the transition compiler, with duplicates
@@ -936,6 +971,7 @@ let to_json ?required ?(capacity=256) net r =
  "repeated_firing_floor_places",`Int(Array.fold_left(fun n b->if b then n+1 else n)0 r.repeated_firing_floor);
  "certificates",`Int r.certificates;"discovery_seeds",`Int r.searched;"discovery_truncated",`Bool r.truncated;
  "positive_marking_sums",`Int(List.length r.marking_sums);
+ "completed_invariants",`Int r.completed_invariants;
  "retained_guard_places",`List(List.rev_map place r.retained_guards);
  "disabled_transitions",`Int(Array.fold_left(fun n disabled->if disabled then n+1 else n)0 r.disabled_transitions);
  "p_invariant_rank",`Int r.invariant_rank;"positive_p_invariant_search_complete",`Bool r.positive_invariant_search_complete;

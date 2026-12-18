@@ -17,6 +17,20 @@ type plan =
   | Legacy of legacy_layout
   | Reduced of Reduction.t * Layout.t * (string * float) list
 
+type restart_schema
+val restart_checks_preserved : restart_schema -> restart_schema -> bool
+val restart_schema : Config.t -> plan -> restart_schema option
+val reserve_restart_plan : check:(unit -> unit) -> ?previous:restart_schema -> Config.t -> plan -> plan option
+val align_restart_plan : check:(unit -> unit) -> restart_schema -> Config.t -> plan -> plan option
+val restart_mapping : restart_schema -> restart_schema -> ((int * int) list * int list) option
+
+type 'a block_checkpoint = {
+  transition_ids:string list;
+  epoch:int;
+  root:'a;
+}
+val match_block_checkpoints : string list array -> 'a block_checkpoint list -> 'a block_checkpoint option array
+
 val required_variables : plan -> Z.t
 val legacy_required : legacy_layout -> Z.t
 val legacy_bounds : legacy_layout -> Z.t array
@@ -39,6 +53,7 @@ val prepare :
   ?check:(unit -> unit) -> ?progress:(string -> unit) ->
   ?prefer_local_guards:bool ->
   ?floor_bounds:Z.t array -> ?certified_bounds:(string * Z.t) list ->
+  ?certified_sums:Marking_facts.sum list ->
   ?marking_certificates:bool ->
   ?comparison_supports:(Reduction.t -> (int list * int) list) ->
   Petri.t -> Config.t -> plan
@@ -84,6 +99,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val constraint_diagnostics : model -> (string * Yojson.Safe.t) list
   val preparation_timings : model -> (string * float) list
   val event_groups : model -> event array array
+  val phase_component_count : model -> int
   val filters_frontier : model -> bool
   val relation_partitions : model -> (transfer * B.t) list option
   val relation_partition_count : model -> int
@@ -112,6 +128,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   val skipped_images : model -> int
   val loop_shortcuts : model -> loop_shortcut list
   val shortcut_images : model -> int
+  val block_power_metrics : model -> (string * Yojson.Safe.t) list
 
   (** [constraints] are marking invariants already proved on the reachable
       states of [net]. Place indices refer to [net]; terms are normalized.
@@ -120,24 +137,55 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?check:(unit -> unit) -> ?progress:(string -> unit) ->
     ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
     ?constraints:marking_constraint list -> ?probe_and:(B.t -> B.t -> B.t option) ->
-    ?automatic:bool -> ?defer_event_relations:bool ->
+    ?automatic:bool -> ?and_exists_assign:(B.VarsSet.t -> B.t -> B.t -> B.t -> B.t) ->
+    ?and_exists_assign_except:(B.VarsSet.t -> B.t -> B.t -> B.t -> B.t -> B.t) ->
+    ?defer_event_relations:bool ->
     backend:Config.backend -> plan -> Petri.t -> Config.t -> model
+
+  (** Internal closure of a certified phase. The fixed state bits are
+      omitted from the initial set and all simple images. *)
+  val specialize_phase : check:(unit -> unit) -> fixed:(int * bool) list -> known:Z.t option array ->
+    restrict:(B.t -> B.t) -> keep:(string -> bool) -> seed:B.t -> model -> model
+
+  (** Project certified, reconstructible write-only phase coordinates.
+      The caller restores them before evaluating metrics or phase crossings. *)
+  val project_phase : drop:int list -> model -> model
 
   val compile :
     ?check:(unit -> unit) -> ?progress:(string -> unit) ->
     ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
     ?floor_bounds:Z.t array -> Petri.t -> Config.t -> model
 
+  val block_transition_ids : model -> string list array
+
+  (** [resume_verified] requires a committed reachable root, including the
+      initial marking, whose overflow checks remain valid in the new model.
+      [on_verified] receives such roots after successful incremental checks
+      in the local block-delta strategy. [resume_closed] is indexed by the
+      current blocks. Each watermark contains sources whose successors for
+      that block are already in the committed root. [on_block_closed] reports
+      these sources with their original transition IDs and chronological
+      epoch, including progress within a partially completed block. *)
   val explore :
     ?check:(unit -> unit) -> ?on_round:(int -> unit) ->
     ?on_states:(B.t -> unit) -> ?on_frontier:(B.t -> B.t -> unit) ->
     ?on_bound_exceeded:(Bound.witness -> unit) -> ?profile:bfs_profile ->
     ?and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->
+    ?resume:B.t -> ?resume_verified:bool -> ?resume_closed:(int * B.t) option array ->
+    ?on_reached:(B.t -> unit) -> ?on_verified:(B.t -> unit) ->
+    ?on_block_closed:(int -> string list -> int -> B.t -> unit) ->
+    ?intersects:(B.t -> B.t -> bool) ->
+    ?close_below:(level:int -> close:(check:(unit -> unit) -> B.t -> B.t) -> B.t -> (B.t * int * int) option) ->
+    ?saturation_budget:((unit -> B.t option) -> B.t option) ->
+    ?shortcut_budget:((unit -> B.t option) -> B.t option) ->
+    ?shortcut_variable_limit:int ->
     model -> B.t
 
   val make_loop_shortcuts :
     check:(unit -> unit) ->
     and_exists_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t -> B.t option) ->
+    ?shortcut_budget:((unit -> B.t option) -> B.t option) ->
+    ?variable_limit:int ->
     model -> ((B.t -> B.t -> B.t option) * B.t list * bool ref) list
 
   val overlap_groups :
@@ -185,9 +233,10 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?check:(unit -> unit) -> ?allow_incomplete:bool -> model -> reached:B.t -> target:B.t ->
     (string list * Z.t array list) option
 
-  val check_overflow : ?check:(unit -> unit) -> ?on_bound_exceeded:(Bound.witness -> unit) -> model -> B.t -> unit
+  val check_overflow : ?check:(unit -> unit) -> ?profile:bfs_profile -> ?intersects:(B.t -> B.t -> bool) -> ?on_bound_exceeded:(Bound.witness -> unit) -> model -> B.t -> unit
 
   val create_bfs_profile : ((string * Yojson.Safe.t) list -> unit) -> bfs_profile
+  val sample_bfs_profile_if_due : bfs_profile -> unit
   val sample_bfs_profile : ?active:string -> bfs_profile -> float -> unit
   val rename_calls : bfs_profile -> int
   val assignment_fusion_json : model -> Yojson.Safe.t

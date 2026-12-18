@@ -282,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                                  'colored-parametric.json', 'colored-fallback.json',
                                  'colored-upper-witnesses.json', 'ctl-lassos.json',
                                  'paired-colored-ctl.json', 'paired-colored-ctl-certificate.json',
-                                 'certified-domain.json', 'certified-domain-application.json',
+                                 'certified-domain.json', 'certified-domain-application.json', 'state-space-witnesses.json',
                                  'ctl-isolated-profile.json', 'structural-pruning.json',
                                  'deadlock-state-equation.json', 'forced-deadlock-prefix.json'}
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)

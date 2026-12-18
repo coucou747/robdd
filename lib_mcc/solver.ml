@@ -43,6 +43,46 @@ exception Adaptive_error of Status.t * string * Yojson.Safe.t
 let initial_floors net (config:Config.t) =
  Array.map(fun (place:Petri.place)->Z.max config.bound place.initial)net.Petri.places
 
+let restartable_profile (profile:Config.t) plan =
+ profile.exam="StateSpace" && profile.strategy="block-delta" &&
+ Config.local_relation profile &&
+ Z.leq (Symbolic.required_variables plan) Config.symbolic_variable_limit &&
+ Config.backend (Symbolic.required_variables plan)=Config.Table
+
+let selection_restart_schema = function
+ | Auto_strategy.Symbolic_plan(profile,plan,_)
+ | Auto_strategy.Symmetric_plan(profile,plan,_,_,_,None) when restartable_profile profile plan->
+   Symbolic.restart_schema profile plan
+ | _->None
+
+let reserve_restart_selection ~check ?previous selected =
+ let reserve profile plan rebuild =
+   if not(restartable_profile profile plan) then selected else
+   match Symbolic.reserve_restart_plan ~check ?previous profile plan with
+   | None->selected
+   | Some plan->rebuild plan in
+ match selected with
+ | Auto_strategy.Symbolic_plan(profile,plan,reason)->
+   reserve profile plan (fun plan->Auto_strategy.Symbolic_plan(profile,plan,reason))
+ | Auto_strategy.Symmetric_plan(profile,plan,reason,net,symmetry,None)->
+   reserve profile plan (fun plan->Auto_strategy.Symmetric_plan(profile,plan,reason,net,symmetry,None))
+ | _->selected
+
+let align_restart_selection ~check schema selected =
+ let align profile plan rebuild =
+   if not(restartable_profile profile plan) then selected,false else
+   match Symbolic.restart_schema profile plan with
+   | Some next when Option.is_some(Symbolic.restart_mapping schema next)->selected,false
+   | _->match Symbolic.align_restart_plan ~check schema profile plan with
+     | None->selected,false
+     | Some plan->rebuild plan,true in
+ match selected with
+ | Auto_strategy.Symbolic_plan(profile,plan,reason)->
+   align profile plan (fun plan->Auto_strategy.Symbolic_plan(profile,plan,reason))
+ | Auto_strategy.Symmetric_plan(profile,plan,reason,net,symmetry,None)->
+   align profile plan (fun plan->Auto_strategy.Symmetric_plan(profile,plan,reason,net,symmetry,None))
+ | _->selected,false
+
 let deadlock_trace transitions markings =
  `Assoc["transitions",`List(List.map(fun id->`String id)transitions);
    "markings",`List(List.map(fun marking->
@@ -1128,9 +1168,10 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
    let select floors =
      check();
      Auto_strategy.select ~check ?floor_bounds:floors ?properties ?generic_formula
-       ?colored_model_path:(paired_colored_model path) net auto
-     |> Auto_strategy.describe_selection ~net ?properties in
-   let first=select None in
+       ?colored_model_path:(paired_colored_model path) net auto in
+   let describe selected=Auto_strategy.describe_selection ~net ?properties selected in
+   let first=reserve_restart_selection ~check (select None) in
+   let previous=ref first in
    let floors=initial_floors net config in
    let open Yojson.Safe.Util in
    let retries=List.map(fun retry->
@@ -1140,9 +1181,17 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
        if Z.lt raised floors.(place) then fail Invalid_input "invalid bound replay: decreasing floor";
        floors.(place)<-raised
      )(member "expanded" retry |> to_list);
-     select(Some floors)
+     let selected=reserve_restart_selection ~check
+       ?previous:(selection_restart_schema !previous) (select(Some floors)) in
+     let selected=if member "resume_order_preserved" retry=`Bool true then
+       match selection_restart_schema !previous with
+       | Some schema->fst(align_restart_selection ~check schema selected)
+       | None->selected
+     else selected in
+     previous:=selected;
+     describe selected
    )bound_history in
-   `Assoc["status",`String "PREPARED";"auto_strategy_history",`List(first::retries)] in
+   `Assoc["status",`String "PREPARED";"auto_strategy_history",`List(describe first::retries)] in
  try inspect ?properties path with
  | Error(Unsupported,message) when String.starts_with ~prefix:"colored or unknown net type" message ->
    match if look_for_initial then Colored_input.initial_unsafe_place ~check path else None with
@@ -1166,7 +1215,15 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
  val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
+ val and_exists_assign : VarsSet.t -> t -> t -> t -> t
+ val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
+ val restrict_constants : (int * bool) list -> t -> t
  val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
+ val intersects : t -> t -> bool
+ val save_reached : Symbolic.restart_schema -> t -> t Symbolic.block_checkpoint list -> unit
+ val restore_reached : Symbolic.restart_schema -> t option
+ val restore_closed : Symbolic.restart_schema -> string list array -> on_root:(int -> int -> t -> unit) -> unit option
+ val close_below : level:int -> close:(check:(unit -> unit) -> t -> t) -> t -> (t * int * int) option
 end
 let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
  let i64 n=`Intlit(Int64.to_string n) in
@@ -1217,6 +1274,7 @@ let initial_reachability_witnesses ~check ~timeout ~on_result net witness formul
 
 let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
     ?variable_fallback ?net_override ?(seed_predicates=[]) ?(seed_bounds=[])
+    ?seed_total
     ?(allow_deadlock_prefix=true)
     ?(start=Unix.gettimeofday()) ?(ltl_worker=false) ?(cooperative_ctl=false)
     ?ltl_executable ?(ltl_invariants=[]) ?(ltl_bounds=[]) path config =
@@ -1270,7 +1328,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
       `Assoc(("forced_deadlock_prefix",`Assoc details)::fields))
  | None->
  let early_ltl=ref [] in
- let solve ?sum_cap ?(certified_predicates=[]) solved_net certified_bounds properties prefiltered_ids =
+ let record_state_space_witness net witnesses key value path =
+   let certificate=`Assoc["metric",`String key;"value",`String(Z.to_string value);
+     "firings",`List(List.map(fun event->`String net.Petri.transitions.(event).id)path)] in
+   witnesses:=certificate::!witnesses;
+   if Progress.answer_snapshot()<>[] then
+     Progress.write "state-space-witnesses.json" (`List(List.rev !witnesses)) in
+ let solve ?sum_cap ?(certified_predicates=[]) ?(state_space_metrics=[]) ?(state_space_evidence=[])
+     solved_net certified_bounds properties prefiltered_ids =
  let paired_model=if solved_net==net && net_override=None then paired_colored_model path else None in
  let net=solved_net in
  let short_quasi_liveness=
@@ -1571,6 +1636,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    | _->None in
  let solve_remaining properties =
  let bound_history=ref [] in
+ let state_space_proofs=Hashtbl.create 2 in
+ List.iter(fun (key,value)->Hashtbl.replace state_space_proofs key value)state_space_metrics;
+ let state_space_probe_done=ref (Hashtbl.mem state_space_proofs "max_token_in_place" &&
+   Hashtbl.mem state_space_proofs "max_token_per_marking") in
+ let state_space_witnesses=ref state_space_evidence in
+ let working_bounds=ref certified_bounds and working_sum_cap=ref sum_cap in
  let strategy_history=ref [] in
  let coverability_result=ref None in
  let growing_cycle_certified=ref false in
@@ -1581,21 +1652,29 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  let strategy_history_json ()=`List(List.rev !strategy_history) in
  let persist=Progress.write in
  let persist_history ()=persist "bound-history.json" (history_json()) in
+ let bound_local_families=ref [] in
+ let bound_orbits=lazy(
+   if config.auto_strat then begin
+     let deadline=Unix.gettimeofday()+.min 5. (config.timeout*.0.02) in
+     Some(Grid_symmetry.certified_place_orbits ~check ~deadline ?group:grid_group
+       ~local_families:!bound_local_families net)
+   end else None) in
  let expand_bounds (config:Config.t) floors (witness:Bound.witness) =
    if config.bounds<>"certified" then fail Bound_exceeded "enabled firing leaves the encoded domain";
    if config.encoding="nupn" && config.strategy<>"explicit" then
      fail Unsupported "NUPN encoding cannot adapt token bounds";
-   let next=Array.copy floors in
+   let orbit place=match Lazy.force bound_orbits with None->[place] | Some members->members.(place) in
+   let next,propagated=Bound.expand_floors ~check ~orbit floors witness.violations in
    let expanded=List.map(fun (violation:Bound.violation)->
-     if violation.certified then fail Internal_error "certified place bound was exceeded";
-     let doubled=Z.mul violation.previous (Z.of_int 2) in
-     let target=Z.max violation.required (Z.max Z.one doubled) in
-     if Z.leq target violation.previous then fail Internal_error "adaptive bound did not increase";
-     next.(violation.place)<-Z.max next.(violation.place) target;
      `Assoc["place",`String net.places.(violation.place).id;
        "previous",`String(Z.to_string violation.previous);
        "witness",`String(Z.to_string violation.required);
-       "raised_to",`String(Z.to_string target)])witness.violations in
+       "raised_to",`String(Z.to_string next.(violation.place))])witness.violations in
+   let expanded=expanded @ List.map(fun (place,source)->
+     `Assoc["place",`String net.places.(place).id;
+       "previous_floor",`String(Z.to_string floors.(place));
+       "symmetry_source",`String net.places.(source).id;
+       "raised_to",`String(Z.to_string next.(place))])propagated in
    let record=`Assoc["round",`Int(List.length !bound_history+1);
      "transition",`String witness.transition;
      "outcome",`String "overflow_retry";
@@ -1801,7 +1880,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
      Some(fun step details->checkpoint ~details "prepare" (Some step))
      else None in
-   let solve (config:Config.t) ~selection ~population ?multispace
+   (* Keep the Table manager and the reachable root alive across adaptive
+      retries. Other roots, images and caches remain local to each attempt. *)
+   let module Retry_table=Robdds.Table.Make(Symbolic.V) in
+   let table_checkpoint=ref None in
+   let previous_reservation=ref None in
+   let solve (config:Config.t) ~selection ~population ?multispace ?monotone
        ~(progress : ?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) backend plan =
    let net=Option.fold ~none:net ~some:(fun p->p.Population.net)population in
    let proof_start=Unix.gettimeofday() in
@@ -1973,6 +2057,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    if Option.is_none multispace then
      Config.check_symbolic_variables (Symbolic.required_variables plan);
    let native=backend=Config.C68mt in
+   let sample_bdd_progress=ref ignore in
    let packed,table_check,with_budget,table_details=if native then begin
      if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
      let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
@@ -1983,23 +2068,90 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      (module struct
        include Native
        let with_operation_check ~check run=check();run ()
+       let intersects a b=not(equals f ((&&&) a b))
+       let and_exists_assign vars a b assigned=(&&&) assigned (and_exists vars a b)
+       let and_exists_assign_except vars a b assigned known=(&&&) (and_exists_assign vars a b assigned) (not' known)
+       let restrict_constants fixed root=
+         let cube=match fixed with []->t|_->conj(List.map(fun(v,value)->assertvar v value)fixed) in
+         and_exists (VarsSet.from_list(List.map fst fixed)) root cube
+       let save_reached _ _ _=()
+       let restore_reached _=None
+       let restore_closed _ _ ~on_root:_=None
+       let close_below ~level:_ ~close:_ _=None
      end : Bdd),check,(fun run -> run ()),(fun () -> [])
    end else begin
-     let module Table=Robdds.Table.Make(Symbolic.V) in
+     let module Table=Retry_table in
      let table_details ()=Progress.table_statistics (Table.statistics ()) (Table.memory_statistics ()) in
      let with_budget run=Progress.with_table_statistics table_details (fun () ->
-       Table.with_budget ~memory:(Config.memory_bytes config.memory) ~check run) in
+       Table.with_budget ~on_sample:(fun()-> !sample_bdd_progress ())
+         ~memory_used:(Property_schedule.memory_reader ()) ~memory:(Config.memory_bytes config.memory) ~check run) in
      (module struct
        include Table
-       let and_exists_bounded ~work:_ _ _ _ = None
+       let save_reached schema root closed=table_checkpoint:=Some(schema,root,closed)
+       let restore_reached schema=
+         Option.bind !table_checkpoint (fun (old,root,_)->
+           Option.bind (Symbolic.restart_mapping old schema) (fun (mapping,zeros)->
+             try Some(rename_with_zeros ~mapping ~zeros root) with Invalid_argument _->None))
+       let restore_closed schema groups ~on_root=
+         Option.bind !table_checkpoint (fun (old,_,closed)->
+           Option.bind (Symbolic.restart_mapping old schema) (fun (mapping,zeros)->
+             let matched=Symbolic.match_block_checkpoints groups closed in
+             let by_epoch=Hashtbl.create 32 in
+             Array.iteri(fun index->
+               Option.iter(fun (c:t Symbolic.block_checkpoint)->
+                 let indices=match Hashtbl.find_opt by_epoch c.epoch with
+                   | None->[] | Some(_,indices)->indices in
+                 Hashtbl.replace by_epoch c.epoch (c.root,index::indices)))matched;
+             let roots=Hashtbl.to_seq by_epoch |> List.of_seq
+               |> List.sort(fun (a,_) (b,_)->Int.compare a b) |> Array.of_list in
+             let publish i root=
+               let epoch,(_,indices)=roots.(i) in
+               List.iter(fun index->on_root index epoch root)indices in
+             try
+               ignore(rename_with_zeros_many ~on_root:publish ~mapping ~zeros
+                 (Array.to_list(Array.map(fun (_, (root,_))->root)roots)));
+               Some ()
+             with Invalid_argument _->None))
      end : Bdd),Table.checkpoint,with_budget,table_details
    end in
    let (module B : Bdd)=packed in
    let check=table_check in
-   let progress ?(details=[]) phase step=progress ~details:(details @ table_details ()) phase step in
+   let profile_phase=ref ("prepare",None) in
+   let progress ?(details=[]) phase step=
+     profile_phase:=(phase,step);
+     progress ~details:(details @ table_details ()) phase step in
    let prepare_progress step=progress "prepare" (Some step) in
-   let run () = match multispace with
-   | Some plan->
+   let run () = match monotone,multispace with
+   | Some phases,_ ->
+     let module M=Monotone_space.Make(B) in
+     let details=Monotone_space.diagnostics phases in
+     let prepared=Unix.gettimeofday() in
+     let current=ref ("phase_compile",[]) and next_sample=ref 0. in
+     let sample ()=
+       let step,fields= !current in
+       Progress.write "monotone-space.json" (`Assoc(details @ fields @ table_details() @ ["step",`String step]));
+       progress ~details:(details @ fields) "solve" (Some step);
+       next_sample:=Unix.gettimeofday()+.10. in
+     let report step fields=current:=(step,fields);sample () in
+     sample_bdd_progress:=(fun()->if Unix.gettimeofday()>= !next_sample then sample ());
+     let result=M.solve ~check ~progress:report ~backend
+       ~on_states_complete:(fun value->Progress.exact_metric "states" (`String(Z.to_string value)))
+       ~known_max_tokens:(Hashtbl.find_opt state_space_proofs "max_token_per_marking")
+       ~known_max_place:(Hashtbl.find_opt state_space_proofs "max_token_in_place") plan net config phases in
+     let metrics=["states",result.states;"transitions",result.transitions;
+       "max_token_per_marking",result.max_tokens;"max_token_in_place",result.max_place] in
+     let fields=List.map(fun(key,value)->key,`String(Z.to_string value))metrics in
+     List.iter(fun(key,value)->Progress.exact_metric key value)fields;
+     let phases_details=details @ ["completed_phases",`Int result.phases;
+       "peak_phase_variables",`Int result.peak_bits;"peak_internal_transitions",`Int result.peak_internal] in
+     report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_monotone_phases"]@phases_details));
+     with_history(`Assoc(selection @ table_details() @ fields @ [
+       "implementation",`String "monotone_multispace";"backend",`String(Config.backend_name backend);
+       "variables",`Int result.peak_bits;"state_variables",`Int result.peak_bits;
+       "verdicts",`Assoc[];"reachability_complete",`Bool true;"trace",`Null;"nodes",`Null;
+       "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);
+         "solve",`Float(Unix.gettimeofday()-.prepared);"count_exact",`Float 0.]]))
+   | None,Some plan->
      let module M=Multispace.Make(B) in
      let layout=Multispace.diagnostics plan in
      let prepared=Unix.gettimeofday() in
@@ -2028,7 +2180,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);
          "solve",`Float(solved-.prepared);"properties",`Float 0.;
          "count_exact",`Float(counted-.solved);"diagnostics",`Float(Unix.gettimeofday()-.counted)]]))
-   | None->
+   | None,None->
    let module S=Symbolic.Make(B) in
    let module P=Property.Make(B) in
    let module Temporal=Ltl.Make(B) in
@@ -2045,8 +2197,10 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let check_work ()=check();decr ticks;if !ticks=0 then raise Work_limit in
        try Some(B.with_operation_check ~check:check_work (fun()->B.(&&&) a b))
        with Work_limit->None in
+   let and_exists_assign=if native then None else Some B.and_exists_assign in
+   let and_exists_assign_except=if native then None else Some B.and_exists_assign_except in
    let model=S.compile_prepared ~check ~progress:prepare_progress ?profile_events
-     ~automatic:early_enabled ~constraints ~probe_and
+     ?and_exists_assign ?and_exists_assign_except ~automatic:early_enabled ~constraints ~probe_and
      ~defer_event_relations:(early_enabled && List.mem config.exam
        ["CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability";
         "ReachabilityCardinality";"ReachabilityFireability";"UpperBounds"])
@@ -2251,6 +2405,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            checkpoint ~details "solve" None
          end)
      end else None in
+   let shortcut_memory_skips=ref 0 and shortcut_time_skips=ref 0 in
+   let resume_details=ref [] in
+   let shortcut_budget_details ()=
+     ["shortcut_memory_skips",`Int !shortcut_memory_skips;
+      "shortcut_time_skips",`Int !shortcut_time_skips] in
    let sample_round round=round<=4 || round mod 16=0 in
    let on_round round=
      if sample_round round then begin
@@ -2261,13 +2420,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          ["symbolic_images",`Int (S.images model);
           "symbolic_skipped_images",`Int (S.skipped_images model);
           "symbolic_rounds",`Int (S.rounds model);
-          "pending_peak_batches",`Int (S.queue_peak model)] @ fusion @ relation_groups @ memory_details)
+          "pending_peak_batches",`Int (S.queue_peak model)] @ S.block_power_metrics model @
+          shortcut_budget_details () @ !resume_details @ fusion @ relation_groups @ memory_details)
          "solve" (Some ("round "^string_of_int round))
      end;
      Option.iter(fun sample->sample ~force:false round)image_cache_profile in
    let bfs_profile=match Sys.getenv_opt "MCC_PROFILE_BFS" with
      | Some value->value="1"
-     | None->(config.exam="ReachabilityDeadlock" ||
+     | None->(not native || config.exam="ReachabilityDeadlock" ||
          (config.exam="StateSpace" && config.encoding="nupn" && config.relation="partitioned"))
          && Option.is_some(Progress.destination "bfs-profile.json") in
    let node_sample=ref [] in
@@ -2282,9 +2442,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let details=("round",`Int (S.rounds model))::("symbolic_images",`Int (S.images model))::
          ("symbolic_skipped_images",`Int (S.skipped_images model))::
          ("overflow_predicates",`Int (S.overflow_predicates model))::
-         ("overflow_static_pruned",`Int (S.overflow_static_pruned model))::(details @ native_details @ !node_sample) in
-       checkpoint ~details "solve" None))
+         ("overflow_static_pruned",`Int (S.overflow_static_pruned model))::
+         (S.block_power_metrics model @ shortcut_budget_details () @ !resume_details @ details @ native_details @ table_details () @ !node_sample) in
+       let phase,step= !profile_phase in
+       checkpoint ~details phase step))
      else None in
+   let ()=Option.iter(fun p->sample_bdd_progress:=(fun()->S.sample_bfs_profile_if_due p))profile in
    let on_states=
      if not bfs_profile || native || config.exam<>"StateSpace" then on_states else
      let next=ref 0. in
@@ -2379,6 +2542,99 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            sample reached)
        | _->profile_frontier in
    let and_exists_bounded=if native then Some B.and_exists_bounded else None in
+   let explore_bounded=
+     if native || (early_enabled && config.strategy="block-delta" && Config.local_relation config)
+     then Some B.and_exists_bounded
+     else None in
+   let shortcut_variable_limit=
+     if native then Config.variable_capacity Config.C68mt else Z.to_int Config.symbolic_variable_limit in
+   let memory=Config.memory_bytes config.memory in
+   let resident=Property_schedule.memory_reader () in
+   let shortcut_memory ()=max (resident ()) ((Gc.quick_stat()).heap_words*(Sys.word_size/8)) in
+   let optional_budget ~seconds ~growth run =
+     let before=shortcut_memory () in
+     if before>=memory/10*6 then (incr shortcut_memory_skips;None) else
+     let limit=min (memory/10*8) (before+growth) in
+     let deadline=Unix.gettimeofday()+.seconds in
+     let next_sample=ref 0. in
+     let exception Shortcut_time in
+     let exception Shortcut_memory in
+     let check_shortcut () =
+       check();
+       let now=Unix.gettimeofday() in
+       if now>=deadline then raise Shortcut_time;
+       if now>= !next_sample then begin
+         next_sample:=now+.0.05;
+         if shortcut_memory ()>=limit then raise Shortcut_memory
+       end in
+     try
+       check_shortcut();
+       let result=B.with_operation_check ~check:check_shortcut run in
+       check_shortcut();
+       if shortcut_memory ()>=limit then raise Shortcut_memory;
+       result
+     with
+     | Shortcut_time->incr shortcut_time_skips;None
+     | Shortcut_memory | Out_of_memory->
+       incr shortcut_memory_skips;
+       Gc.full_major();
+       if native then Robdds.C68MT.collect();
+       None in
+   let shortcut_budget run=optional_budget ~seconds:1. ~growth:(min (memory/16) (512*1024*1024)) run in
+   let saturation_budget run=optional_budget ~seconds:3. ~growth:(min (memory/8) (1024*1024*1024)) run in
+   let resume_schema=
+     if early_enabled && not native && Option.is_none population && restartable_profile config plan
+     then Symbolic.restart_schema config plan else None in
+   let checks_preserved=match !table_checkpoint,resume_schema with
+     | Some(old,_,_),Some schema->Symbolic.restart_checks_preserved old schema
+     | _->false in
+   let resume,resume_closed=match !table_checkpoint with
+     | None->None,None
+     | Some _->
+       let started=Unix.gettimeofday() in
+       let identity=match !table_checkpoint,resume_schema with
+         | Some(old,_,_),Some schema->
+           Option.fold ~none:false ~some:(fun (mapping,_)->List.for_all(fun (a,b)->a=b)mapping)
+             (Symbolic.restart_mapping old schema)
+         | _->false in
+       let seed,closed,closure_seconds=Fun.protect ~finally:(fun()->table_checkpoint:=None) (fun()->
+         let seed=Option.bind resume_schema (fun schema->
+           optional_budget ~seconds:(min 120. (config.timeout*.0.1)) ~growth:(memory/8)
+             (fun()->B.restore_reached schema)) in
+         let started=Unix.gettimeofday() in
+         (* A failed optional transfer of block watermarks must not discard
+            the already reencoded reachable set. *)
+         let closed=if Option.is_some seed && checks_preserved then
+           Option.map(fun schema->
+             let groups=S.block_transition_ids model in
+             let partial=Array.make (Array.length groups) None in
+             progress "prepare" (Some "adaptive_block_resume");
+             let on_root index epoch root=partial.(index)<-Some(epoch,root) in
+             let complete=optional_budget ~seconds:(min 120. (config.timeout*.0.1)) ~growth:(memory/4)
+               (fun()->B.restore_closed schema groups ~on_root) in
+             if Option.is_none complete && shortcut_memory ()>=memory/10*6 then
+               Array.fill partial 0 (Array.length partial) None;
+             partial)resume_schema
+           else None in
+         seed,closed,Unix.gettimeofday()-.started) in
+       let reused=Option.fold ~none:0 ~some:(Array.fold_left(fun n root->n+Bool.to_int(Option.is_some root))0)closed in
+       resume_details:=["resumed_reachable",`Bool(Option.is_some seed);
+         "resume_identity_mapping",`Bool identity;
+         "resume_verified",`Bool (Option.is_some seed && checks_preserved);
+         "resume_closed_blocks",`Int reused;
+         "resume_total_blocks",`Int (Array.length(S.block_transition_ids model));
+         "resume_closure_seconds",`Float closure_seconds;
+         "resume_seconds",`Float(Unix.gettimeofday()-.started)];
+       progress ~details:!resume_details "prepare" (Some "adaptive_reachability_resume");
+       seed,closed in
+   let reached_checkpoint=ref None in
+   let closed_checkpoint=Hashtbl.create 32 in
+   let on_verified=Option.map(fun _ states->reached_checkpoint:=Some states)resume_schema in
+   let on_block_closed=Option.map(fun _ index transition_ids epoch root->
+     Hashtbl.replace closed_checkpoint index Symbolic.{transition_ids;epoch;root})resume_schema in
+   let intersects=if native then None else Some B.intersects in
+   let close_below=if not native && early_enabled && config.strategy="block-delta" then
+     Some B.close_below else None in
    let exact_transfer_domain=
      if not early_enabled || config.exam<>"ReachabilityCardinality" then None else
      Option.bind (Petri.connected_unit_transfers ~check net) (fun total->
@@ -2609,11 +2865,22 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        "properties",`Int(List.length verdicts);"strategies",strategies;
        "domain_cache_hits",`Int cache_hits])))
    | None->try
-       Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded
+       profile_phase:=("solve",Some "explore");
+       Some(S.explore ~check ~on_round ~on_states ?on_frontier ?and_exists_bounded:explore_bounded
+         ?resume ~resume_verified:checks_preserved ?resume_closed ?on_verified ?on_block_closed ?intersects ?close_below
+         ~shortcut_budget ~saturation_budget ~shortcut_variable_limit
          ~on_bound_exceeded:(fun witness->raise(Bound.Overflow witness)) ?profile model),None
      with
+     | Bound.Overflow _ as error->
+       (match resume_schema,!reached_checkpoint with
+        | Some schema,Some root->
+          B.save_reached schema root (Hashtbl.to_seq_values closed_checkpoint |> List.of_seq)
+        | _->());
+       raise error
      | Witnessed(verdicts,proof)->None,Some (`Verdicts(verdicts,proof))
      | Deadlock_found(transitions,markings)->None,Some (`Deadlock(transitions,markings)) in
+   Hashtbl.clear closed_checkpoint;
+   reached_checkpoint:=None;
    let solved=Unix.gettimeofday() in
    Option.iter(fun p->S.sample_bfs_profile p solved)profile;
    Option.iter(fun sample->sample ~force:true (S.rounds model))image_cache_profile;
@@ -2735,9 +3002,11 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        done; !lo in
      progress "count_exact" (Some "max_token_in_place");
      let place_bits=Array.mapi(fun i _->S.token_bits model i)net.places in
-     let max_in_place=Array.mapi(fun i bits->
-       metric_max bits (S.bounds model).(i))place_bits
-       |> Array.fold_left Z.max Z.zero |> metric_done "max_token_in_place" in
+     let max_in_place=match Hashtbl.find_opt state_space_proofs "max_token_in_place" with
+       | Some value->value
+       | None->Array.mapi(fun i bits->
+           metric_max bits (S.bounds model).(i))place_bits
+         |> Array.fold_left Z.max Z.zero |> metric_done "max_token_in_place" in
      progress "count_exact" (Some "transitions");
      let guards=Hashtbl.create 128 in
      Array.iter(fun (tr:Petri.transition)->
@@ -2756,9 +3025,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        Z.add total (Z.mul count (Z.of_int multiplicity)))guards Z.zero |> metric_done "transitions" in
      progress "count_exact" (Some "max_token_per_marking");
      let places=Array.to_list(Array.map(fun (place:Petri.place)->place.id)net.places) in
-     let max_per_marking=match P.upper_bounds ~check model reached ["max_token_per_marking",places] with
-       | [_,value]->metric_done "max_token_per_marking" value
-       | _->assert false in
+     let max_per_marking=match Hashtbl.find_opt state_space_proofs "max_token_per_marking" with
+       | Some value->value
+       | None->
+         (match P.upper_bounds ~check model reached ["max_token_per_marking",places] with
+          | [_,value]->metric_done "max_token_per_marking" value
+          | _->assert false) in
      (transition_count,max_per_marking,max_in_place) in
    let states,counting,counted,space_metrics=match reached_for_count with
      | None->`Null,`Null,count_start,None
@@ -2800,7 +3072,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        "transitions",`String(Z.to_string transitions);
        "max_token_per_marking",`String(Z.to_string max_per_marking);
        "max_token_in_place",`String(Z.to_string max_in_place)] in
-   with_history (`Assoc(selection @ proof @ table_details () @ ["implementation",`String(Config.backend_name backend);"states",states] @ state_space_fields @ ["verdicts",`Assoc verdicts;
+   with_history (`Assoc(selection @ proof @ table_details () @ !resume_details @ ["implementation",`String(Config.backend_name backend);"states",states] @ state_space_fields @ ["verdicts",`Assoc verdicts;
      "reachability_complete",`Bool(Option.is_some reached && not ltl_on_the_fly);
      "trace",!trace;
      "ltl",!ltl_diagnostics;
@@ -2823,12 +3095,64 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      progress "prepare" None;
      let prepare_progress step=progress "prepare" (Some step) in
      if config.auto_strat then prepare_progress "auto_strategy";
-     let selected=Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
-       ~certified_bounds
-       ?pending_properties:(Option.map List.length prefiltered_ids)
-       ?pending_ids:prefiltered_ids
-       ?properties ?generic_formula ?colored_model_path:paired_model
-       ~allow_population net config in
+     let select ()=
+       let certified_sums=Option.to_list(Option.map(fun limit->Marking_facts.{
+         terms=List.init(Array.length net.Petri.places)(fun p->p,Z.one);limit;exact=false})!working_sum_cap) in
+       Auto_strategy.select ~check ~progress:prepare_progress ?floor_bounds:floors
+         ~certified_bounds:!working_bounds ~certified_sums
+         ?pending_properties:(Option.map List.length prefiltered_ids)
+         ?pending_ids:prefiltered_ids
+         ?properties ?generic_formula ?colored_model_path:paired_model
+         ~allow_population net config in
+     let selected=select() in
+     (* Give the inexpensive extrema proofs a chance before allocating a
+        ROBDD. A newly certified tighter domain triggers a single new
+        preparation, with all facts confined to this solver invocation. *)
+     let selected=match selected with
+       | (Auto_strategy.Symbolic_plan(_,Symbolic.Reduced(reduction,_,_),_)
+         | Auto_strategy.Symmetric_plan(_,Symbolic.Reduced(reduction,_,_),_,_,_,None))
+         when early_enabled && config.exam="StateSpace" && not !state_space_probe_done->
+         state_space_probe_done:=true;
+         let changed=ref false in
+         let limit=if Reduction.completed_invariants reduction>0 then 20. else 2. in
+         let timeout=min limit (max 0. (start+.config.timeout-.Unix.gettimeofday())*.0.03) in
+         let deadline=Unix.gettimeofday()+.timeout in
+         let exception Probe_expired in
+         let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Probe_expired in
+         let on_result id value path=
+           Hashtbl.replace state_space_proofs id value;
+           Progress.exact_metric id (`String(Z.to_string value));
+           record_state_space_witness net state_space_witnesses id value path;
+           if id="max_token_in_place" && Array.exists(fun bound->Z.gt bound value)(Reduction.bounds reduction) then begin
+             working_bounds:=Array.to_list(Array.map(fun(p:Petri.place)->p.id,value)net.places)@ !working_bounds;
+             changed:=true
+           end;
+           if id="max_token_per_marking" && Option.fold ~none:true ~some:(fun old->Z.gt old value)!working_sum_cap then begin
+             working_sum_cap:=Some value;changed:=true
+           end in
+         progress "properties" (Some "certified_state_space_extrema");
+         (try ignore(Explicit.state_space_witnesses ~check:check_probe ~timeout ~on_result net reduction)
+          with Probe_expired->());
+         if !changed then begin progress "prepare" (Some "state_space_proof_refinement");select() end else selected
+       | _->selected in
+     let selected=if config.auto_strat then
+       reserve_restart_selection ~check ?previous:!previous_reservation selected
+       else selected in
+     let selected,preserved_order=match !table_checkpoint with
+       | None->selected,false
+       | Some(schema,_,_)->align_restart_selection ~check schema selected in
+     if preserved_order then begin
+       (match !bound_history with
+        | `Assoc fields::rest->
+          bound_history:=`Assoc(("resume_order_preserved",`Bool true)::List.remove_assoc "resume_order_preserved" fields)::rest
+        | _->());
+       persist_history()
+     end;
+     previous_reservation:=selection_restart_schema selected;
+     (match selected with
+      | Auto_strategy.Symmetric_plan(_,_,_,_,symmetry,_)->
+        bound_local_families:=List.filter(fun family->family.Symmetry.local)symmetry.families
+      | _->());
      let selected_variables=match selected with
        | Auto_strategy.Symbolic_plan(_,plan,_) | Auto_strategy.Symmetric_plan(_,plan,_,_,_,_)->
          Symbolic.required_variables plan
@@ -2938,7 +3262,23 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
          end else begin
            report "prepare" (Some "multispace_certification");
            match Multispace.prepare ~check net {profile with multispace=config.multispace} plan with
-           | Error info->report_multispace info;global ()
+           | Error info->
+             let families=match selected with
+               | Auto_strategy.Symmetric_plan(_,_,_,_,symmetry,_)->symmetry.families
+               | _->[] in
+             (match Monotone_space.prepare ~check ~families ?sum_cap:!working_sum_cap net {profile with multispace=config.multispace} plan with
+              | None->report_multispace info;global ()
+              | Some monotone->
+                let details=Monotone_space.diagnostics monotone in
+                report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_monotone_phases"]@details));
+                let local_progress ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
+                match (try Ok(solve profile ~selection ~progress:local_progress ~population ~monotone Config.Table plan)
+                  with Monotone_space.Reject reason->Error reason
+                     | Error(Bound_exceeded,_)->Error "phase_domain_exceeded"
+                     | Error(Out_of_memory,_) | Out_of_memory->Error "phase_memory_limit") with
+                | Ok result->result
+                | Error reason->report_multispace (`Assoc(["enabled",`Bool false;"reason",`String reason]@details));
+                  Gc.full_major();global ())
            | Ok multispace->
              let variables=Multispace.required_variables multispace in
              let backend=Config.backend (Z.of_int variables) in
@@ -3539,15 +3879,28 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
            "proof",`Assoc(("kind",`String kind)::evidence)])));
    (match !result with Some result->result | None->solve net [] properties None)
  | _ when early_enabled && config.exam="StateSpace"->
-   let metrics=Hashtbl.create 2 and bounds=ref [] in
+   let metrics=Hashtbl.create 2 and bounds=Hashtbl.create (Array.length net.places) in
+   let certified_total=ref seed_total in
+   let witnesses=ref [] in
+   let tighten place cap=
+     let cap=Option.fold ~none:cap ~some:(Z.min cap)(Hashtbl.find_opt bounds place) in
+     Hashtbl.replace bounds place cap in
+   let cap_total total=
+     certified_total:=Some(Option.fold ~none:total ~some:(Z.min total)!certified_total);
+     Array.iter(fun(p:Petri.place)->tighten p.id total)net.places in
+   List.iter(fun(p,cap)->tighten p cap)seed_bounds;
+   Option.iter cap_total seed_total;
    progress "properties" (Some "certified_state_space_maxima");
    Early_proofs.within ~check ~start config (fun check deadline->
      Early_proofs.state_space ~check ~deadline net config
-       ~on_total:(fun total->
-         bounds:=Array.to_list(Array.map(fun (p:Petri.place)->p.id,total)net.places))
+       ~on_total:cap_total
+       ~on_bounds:(List.iter(fun(p,cap)->tighten p cap))
+       ~on_witness:(record_state_space_witness net witnesses)
        (fun key value->
-         let value=`String(Z.to_string value) in
-         Progress.exact_metric key value;Hashtbl.replace metrics key value));
+         if key="max_token_in_place" then
+           Array.iter(fun(p:Petri.place)->tighten p.id value)net.places;
+         if key="max_token_per_marking" then cap_total value;
+         Progress.exact_metric key (`String(Z.to_string value));Hashtbl.replace metrics key value));
    let phase=ref None in
    if net_override=None && config.requests_ast && config.reduction="structural" then
      Early_proofs.within ~check ~start config (fun check _->
@@ -3572,17 +3925,21 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        Progress.write "state-space-phase.json" (`Assoc proof);
        try
          let result=Progress.with_metric_transform transform (fun()->
-           run_pt_with_fallback ~start ~net_override:phase.after path config) in
+           run_pt_with_fallback ~start ~net_override:phase.after
+             ~seed_bounds:(Hashtbl.to_seq bounds |>List.of_seq) ?seed_total:!certified_total path config) in
          (match result with
           | `Assoc fields->
             let fields=List.map(fun (key,value)->key,transform key value)fields in
             Some(`Assoc(("initial_phase",`Assoc proof)::fields))
           | _->None)
        with Error((Unsupported | Variable_limit),_) | Adaptive_error((Unsupported | Variable_limit),_,_)->None in
-   let result=match from_after with Some result->result | None->solve net !bounds properties None in
+   let result=match from_after with Some result->result | None->
+     solve ?sum_cap:!certified_total ~state_space_metrics:(Hashtbl.to_seq metrics |> List.of_seq)
+       ~state_space_evidence:!witnesses net (Hashtbl.to_seq bounds |> List.of_seq) properties None in
    (match result with
     | `Assoc fields->
       `Assoc(Hashtbl.fold(fun key value fields->
+        let value=`String(Z.to_string value) in
         match List.assoc_opt key fields with
         | None | Some `Null->(key,value)::List.remove_assoc key fields
         | Some exact when exact=value->fields

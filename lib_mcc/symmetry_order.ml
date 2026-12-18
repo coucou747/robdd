@@ -71,6 +71,7 @@ let measure ~check net config plan =
     let disj xs=tick();disj xs
     let equal_var a b=tick();equal_var a b
     let and_exists vs a b=tick();and_exists vs a b
+    let and_exists_assign vs a b assigned=tick();and_exists_assign vs a b assigned
     let and_exists_flip vs map a b=tick();and_exists_flip vs map a b
     let remove_variables vs a=tick();remove_variables vs a
     let polarity_flip vs a=tick();polarity_flip vs a
@@ -79,7 +80,8 @@ let measure ~check net config plan =
   let module S=Symbolic.Make(B) in
   let config={config with Config.diagnostics=false} in
   let run () =
-    let model=S.compile_prepared ~check:Table.checkpoint ~backend:Config.Table plan net config in
+    let model=S.compile_prepared ~check:Table.checkpoint ~and_exists_assign:B.and_exists_assign
+      ~backend:Config.Table plan net config in
     let preparation_operations= !operations in
     let nodes=B.count_nodes in
     let preparation_nodes=Array.fold_left(fun count (e:S.event)->
@@ -97,4 +99,4 @@ let measure ~check net config plan =
       let next=B.(&&&) (S.post model frontier) (B.not' reached) in
       sample (rounds-1) (B.(|||) reached next) next in
     {preparation_nodes;preparation_operations;reached_nodes=sample 3 (S.initial model) (S.initial model)} in
-  Table.with_budget ~memory:(Config.memory_bytes config.memory) ~check run
+  Table.with_budget ~memory_used:(Property_schedule.memory_reader ()) ~memory:(Config.memory_bytes config.memory) ~check run

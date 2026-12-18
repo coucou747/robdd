@@ -284,7 +284,7 @@ let estimate_partitions (model:Model.t) layout events =
 
 let with_compiled ~admit ~symbolic_writes ~check ~memory ~progress
     (model:Model.t) aggregate run =
-  B.with_budget ~memory ~check (fun ()->
+  B.with_budget ~memory_used:(Property_schedule.memory_reader ()) ~memory ~check (fun ()->
     let check ()=B.checkpoint () in
     progress ~details:[] "certify_layout";
     let events=Array.map(fun event->match P.compile event with

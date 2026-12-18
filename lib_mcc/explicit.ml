@@ -447,6 +447,111 @@ let schedule_firings ?(on_stop=fun _ _->false) ~check ~deadline net initial coun
     done
   with Finished->()
 
+(* The maxima of an incomplete exploration are only lower bounds. Publish
+   them as exact StateSpace metrics once a constructive firing witness
+   reaches a certified structural upper bound. *)
+let state_space_witnesses ~check ~timeout ~on_result (net:Petri.t) reduction =
+  let initial=Petri.initial net in
+  let initial_total=Array.fold_left Z.add Z.zero initial in
+  let initial_max=Array.fold_left Z.max Z.zero initial in
+  let bounds=Reduction.bounds reduction and certified=Reduction.invariant_bounds reduction in
+  let sums=Reduction.marking_sums reduction in
+  let limits=Array.mapi(fun p b->if certified.(p) then Some b else None)bounds in
+  let nonincreasing=Array.make (Array.length initial) true
+  and monotone=Array.make (Array.length initial) true
+  and producers=Array.make (Array.length initial) [] in
+  let enabled_initial=ref [] in
+  Array.iteri(fun i (tr:Petri.transition)->
+    check();
+    if Petri.enabled tr initial then enabled_initial:=tr::!enabled_initial;
+    List.iter(fun(p,d)->
+      if Z.sign d>0 then begin nonincreasing.(p)<-false;producers.(p)<-i::producers.(p) end
+      else monotone.(p)<-false)tr.delta)net.transitions;
+  (* If all initially enabled firings consume a nonincreasing place, its
+     initial value is impossible after the first step. This helps bound
+     the total in nets with a one-shot initialization phase. *)
+  let later=Array.copy limits in
+  (match !enabled_initial with
+   | []->()
+   | first::rest->
+     List.iter(fun(p,d)->
+       if Z.sign d<0 && nonincreasing.(p) then begin
+         let largest=List.fold_left(fun change tr->Z.max change (Petri.delta tr p))d rest in
+         if Z.sign largest<0 then later.(p)<-Some(Z.add initial.(p) largest)
+       end)first.delta);
+  let max_cap=if !enabled_initial=[] then Some initial_max else if Array.for_all Option.is_some limits then
+    Some(Array.fold_left Z.max Z.zero bounds) else None in
+  let total_cap=if !enabled_initial=[] then Some initial_total else
+    Option.map(Z.max initial_total)(Marking_facts.total_upper ~check ~bounds:later sums) in
+  let place_answer=ref None and total_answer=ref None in
+  let observe marking path=
+    let maximum=Array.fold_left Z.max Z.zero marking and total=Array.fold_left Z.add Z.zero marking in
+    let record answer cap key value=
+      if !answer=None && cap=Some value then begin
+        answer:=Some value;
+        on_result key value (List.rev path)
+      end in
+    record place_answer max_cap "max_token_in_place" maximum;
+    record total_answer total_cap "max_token_per_marking" total in
+  observe initial [];
+  let deadline=Unix.gettimeofday()+.timeout in
+  let exception Expired in
+  let check_probe ()=check();if Unix.gettimeofday()>=deadline then raise Expired in
+  let complete ()=
+    (max_cap=None || !place_answer<>None) && (total_cap=None || !total_answer<>None) in
+  let attempt target cap =
+    (* Rank firings by distance to a positive producer of the target.
+       Relaxed distances only guide the search; every selected event is
+       enabled in the concrete marking and its exact effect is applied. *)
+    let place_distance=Array.make (Array.length initial) (-1) in
+    let event_distance=Array.make (Array.length net.transitions) (-1) in
+    let queue=Queue.create () in
+    place_distance.(target)<-0;Queue.add target queue;
+    while not(Queue.is_empty queue) do
+      check_probe();
+      let p=Queue.take queue in
+      let distance=place_distance.(p)+1 in
+      List.iter(fun event->
+        if event_distance.(event)<0 then begin
+          event_distance.(event)<-distance;
+          List.iter(fun (source,_)->
+            if place_distance.(source)<0 then begin
+              place_distance.(source)<-distance;
+              Queue.add source queue
+            end)net.transitions.(event).pre
+        end)producers.(p)
+    done;
+    let order=Array.to_list(Array.mapi(fun i d->if d<0 then None else Some i)event_distance)
+      |>List.filter_map Fun.id
+      |>List.sort(fun a b->
+        let cmp=Int.compare event_distance.(a) event_distance.(b) in
+        if cmp=0 then Int.compare a b else cmp) |>Array.of_list in
+    let marking=Array.copy initial in
+    let rec advance remaining stagnant best path =
+      check_probe();
+      if not(complete ()) && Z.lt marking.(target) cap && remaining>0 && stagnant<512 then
+        match Array.find_opt(fun event->
+          Petri.enabled net.transitions.(event) marking)order with
+        | None->()
+        | Some event->
+          List.iter(fun(p,d)->marking.(p)<-Z.add marking.(p) d)net.transitions.(event).delta;
+          let path=event::path in
+          observe marking path;
+          let value=marking.(target) in
+          let improved=Z.gt value best in
+          advance (remaining-1) (if improved then 0 else stagnant+1) (Z.max value best) path in
+    advance (max 4096 (8*Array.length initial)) 0 initial.(target) [] in
+  (try
+     if not(complete ()) && timeout>0. then
+       Option.iter(fun cap->
+         let targets=Array.to_list(Array.mapi(fun p b->
+           if certified.(p) && Z.equal b cap && Z.lt initial.(p) cap then Some p else None)bounds)
+           |>List.filter_map Fun.id
+           |>List.stable_sort(fun p q->Bool.compare monotone.(q) monotone.(p)) in
+         List.iter(fun p->if not(complete ()) then attempt p cap)targets)max_cap
+   with Expired->());
+  !place_answer,!total_answer
+
 let upper_bound_witnesses ?(workers=1) ?(timeout=Config.defaults.timeout) ?(on_certified=ignore)
     ?(state_equation=false)
     ?(on_excluded=(fun _ _->())) ~check ~on_result net reduction queries =
