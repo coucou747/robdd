@@ -2892,9 +2892,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type additive_counter = { place:int; bits:int list; cap:Z.t; counter:Reduction.counter }
   type local_certificate = {
     patterns:bool list array;
+    edges:(int * Z.t list) list array;
     closures:((int * Z.t list) list * int list) list;
     terminal:int;
     pruned:int;
+    complexity:int;
+    mutable application_cost:float option;
+    mutable application_gain:float option;
   }
   type local_signature = {
     writes:int list;
@@ -2904,10 +2908,31 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   type local_context = {
     support:VarsSet.t;
     local_vars:int list;
-    disjoint:bool;
+    independent:bool;
+    private_support:VarsSet.t;
     counters:additive_counter list;
     events:(event * Z.t list) list;
     seed:B.t;
+  }
+  type auxiliary_root =
+    | Packed of B.t
+    | Factored of (Z.t list * B.t) list
+
+  type local_encoding = {
+    original_patterns:B.t array;
+    local_patterns:B.t array;
+    local_mask:VarsSet.t;
+    target_vars:int list;
+    recoding:((B.t -> B.t) * (B.t -> B.t)) option;
+    encode_seed:(check:(unit -> unit) -> B.t -> B.t) option;
+  }
+
+  type closure_job = {
+    advance:check:(unit -> unit) -> unit;
+    partial:unit -> auxiliary_root;
+    finished:unit -> bool;
+    committed:unit -> int;
+    increment_cases:int;
   }
 
   (* A complete graph of the projection of a phase component is a local
@@ -2918,6 +2943,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
      code when applying the closure to the full phase seed. *)
   let explore_phase_auxiliary ~check ~budget
       ?(application_budget=fun run->run ~check;true)
+      ?retry_application_budget ?(renew_budget=ignore)
+      ?(materialization_budget=fun run->run ~check;true)
+      ?(compaction_budget=fun _->false)
+      ?(measure_nodes=fun _->None)
       ?(variable_limit=Config.variable_capacity Config.C68mt) ~intersects ~on_round
       ?(on_auxiliary=fun _ _->()) model =
     let restore_check=check in
@@ -2926,20 +2955,40 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     Array.iter(fun event->Hashtbl.add by_id event.id event)model.explore_events;
     let transitions=Hashtbl.create (Array.length model.net.transitions) in
     Array.iter(fun (tr:Petri.transition)->Hashtbl.add transitions tr.id tr)model.net.transitions;
+    let independent_predicate mask predicate=equals predicate (remove_variables mask predicate) in
+    let predicate_support mask event=
+      independent_predicate mask event.guard && independent_predicate mask event.overflow &&
+      match event.update with
+      | Simple update->independent_predicate mask update.condition && independent_predicate mask update.assigned
+      | _->true in
+    let event_support event =
+      let tr=Hashtbl.find transitions event.id in
+      let writes=VarsSet.inter active (VarsSet.from_list event.write_set) in
+      let declared=VarsSet.inter active (VarsSet.from_list(event.read_support@event.write_set)) in
+      let conservative=VarsSet.union declared (VarsSet.inter active (VarsSet.from_list
+        (List.concat_map(fun p->model.place_support.(p) @ Array.to_list model.fields.(p).current)
+          (Petri.Arcs.touched tr)))) in
+      (* Reduced local relations read the old values of their written
+         fields and the guard/overflow predicates. The phase may have fixed
+         a touched place whose old reconstruction depended on other fields.
+         Check these predicates before dropping such conservative reads. *)
+      if Option.is_some model.reduction && Config.local_relation model.config then
+        if predicate_support (VarsSet.diff active writes) event then writes
+        else if predicate_support (VarsSet.diff active declared) event then declared
+        else conservative
+      else conservative in
     let components=Option.value ~default:[] model.phase_components |> List.map(fun(first,past)->
       check();
       let events=Array.sub model.event_groups first (past-first) |> Array.to_list
         |> List.concat_map Array.to_list
         |> List.concat_map(fun event->event.provenance)
         |> List.sort_uniq String.compare |> List.map(Hashtbl.find by_id) in
-      let support=List.concat_map(fun event->
-        let tr=Hashtbl.find transitions event.id in
-        event.read_support @ event.write_set @
-        List.concat_map(fun p->model.place_support.(p) @ Array.to_list model.fields.(p).current)
-          (Petri.Arcs.touched tr))events
-        |> VarsSet.from_list |> VarsSet.inter active in
+      let support=List.fold_left(fun support event->check();
+        VarsSet.union support (event_support event))VarsSet.empty events in
       first,past,events,support) in
     let uses=Hashtbl.create (List.length model.vars) in
+    let written=Array.fold_left(fun written event->
+      VarsSet.union written (VarsSet.from_list event.write_set))VarsSet.empty model.explore_events in
     List.iter(fun(_,_,_,support)->VarsSet.iter(fun v->
       Hashtbl.replace uses v (1+Option.value ~default:0 (Hashtbl.find_opt uses v)))support)components;
     (* An additive field must have a certified bound, no internal reader
@@ -2978,22 +3027,97 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           else None)
       | _->[] in
     let additive_mask=VarsSet.from_list(List.concat_map(fun counter->counter.bits)additive) in
+    let shared=Hashtbl.fold(fun v count shared->
+      if count>1 then VarsSet.add v shared else shared)uses VarsSet.empty in
+    let shared=VarsSet.diff shared additive_mask in
+    let shared_written=VarsSet.inter shared written in
+    (* Encoded fields may straddle otherwise independent Petri components.
+       Close connected clusters together, excluding additive outputs which
+       can instead be accumulated as integers. The bounded proof below
+       determines whether a merged local graph is tractable; preserve the
+       original groups for a retry if it is not. *)
+    let clusters=Hashtbl.create 32 in
+    let supports=Array.of_list(List.map(fun(_,_,_,support)->
+      VarsSet.elements(VarsSet.inter support shared_written))components) in
+    let labels=Event_components.labels ~check ~vertices:model.required_variables supports in
+    List.iteri(fun i component->
+      let label=if supports.(i)=[] then -(i+1) else labels.(i) in
+      Hashtbl.replace clusters label (component::Option.value ~default:[] (Hashtbl.find_opt clusters label)))components;
+    let clusters=Hashtbl.to_seq_values clusters |> Seq.map List.rev |> List.of_seq |>
+      List.sort(fun a b->let first (i,_,_,_)=i in compare (first(List.hd a)) (first(List.hd b))) in
+    let original_components=List.length components in
+    let fallback_ranges=Hashtbl.create 32 and fallback_members=Hashtbl.create 32 in
+    let offset=ref 0 and groups=ref [] in
+    let components=List.map(fun cluster->
+      let first= !offset in
+      let ranges=List.map(fun(a,b,_,_)->
+        let start= !offset in offset:=start+b-a;
+        groups:=Array.sub model.event_groups a (b-a)::!groups;
+        start,!offset)cluster in
+      let past= !offset in
+      Hashtbl.add fallback_ranges (first,past) ranges;
+      if List.length cluster>1 then Hashtbl.add fallback_members (first,past)
+        (List.map2(fun(_,_,events,support)(a,b)->a,b,events,support)cluster ranges);
+      let events=List.concat_map(fun(_,_,events,_)->events)cluster in
+      let support=List.fold_left(fun set (_,_,_,support)->VarsSet.union set support)VarsSet.empty cluster in
+      first,past,events,support)clusters in
+    let model=if Option.is_none model.phase_components then model else
+      {model with event_groups=Array.concat(List.rev !groups);
+        phase_components=Some(List.map(fun(a,b,_,_)->a,b)components)} in
+    Hashtbl.clear uses;
+    List.iter(fun(_,_,_,support)->VarsSet.iter(fun v->
+      Hashtbl.replace uses v (1+Option.value ~default:0 (Hashtbl.find_opt uses v)))support)components;
+    let shared=Hashtbl.fold(fun v count shared->
+      if count>1 then VarsSet.add v shared else shared)uses VarsSet.empty |> fun set->VarsSet.diff set additive_mask in
+    let shared_written=VarsSet.inter shared written in
+    let shared_read_only=VarsSet.diff shared written in
+    let independent support=VarsSet.disjoint shared_written support in
     let component_counters support=List.filter(fun counter->
       List.exists(fun v->VarsSet.mem v support)counter.bits)additive in
     let shape events support=
       VarsSet.cardinal(VarsSet.diff support additive_mask),List.length events,
       List.map(fun c->c.cap)(component_counters support) in
     let shapes=Hashtbl.create 32 in
-    List.iter(fun(_,_,events,support)->
+    let register_shape (_,_,events,support)=
       let key=shape events support in
-      Hashtbl.replace shapes key (1+Option.value ~default:0 (Hashtbl.find_opt shapes key)))components;
-    let root=ref model.initial and variables=ref active and restore=ref [] and translate=ref [] in
+      Hashtbl.replace shapes key (1+Option.value ~default:0 (Hashtbl.find_opt shapes key)) in
+    List.iter register_shape components;
+    Hashtbl.iter(fun _ members->List.iter register_shape members)fallback_members;
+    let root=ref (Packed model.initial) and variables=ref active and restore=ref [] and translate=ref [] in
+    (* Each application preserves its exact correlations inside every
+       counter slice, even if other encoded component supports overlap.
+       Keep the binary representation for large counter products. *)
+    let can_factor=additive<>[] &&
+      Z.leq (List.fold_left(fun size c->Z.mul size (Z.succ c.cap))Z.one additive) (Z.of_int 256) in
+    let counter_cube values=all(List.concat(List.map2(fun counter value->
+      List.mapi(fun bit v->assertvar v (Z.testbit value bit))counter.bits)additive values)) in
+    let materialize ~check = function
+      | Packed root->root
+      | Factored slices->List.fold_left(fun root (values,slice)->
+        check();root ||| (slice &&& counter_cube values))f slices in
+    let diagrams = function Packed root->[root] | Factored slices->List.map snd slices in
+    let project_seed ~check support =
+      let mask=VarsSet.diff !variables support in
+      List.fold_left(fun result diagram->
+        check();result ||| remove_variables mask diagram)f (diagrams !root) in
     let attempted=ref 0 and proved=ref 0 and codes=ref 0 and removed=ref 0
     and absorbing=ref 0 and excluded=ref 0 and seconds=ref 0.
     and weighted=ref 0 and increments=ref 0
     and discovered=ref 0 and rebuilt=ref 0 and reused=ref 0
     and proof_seconds=ref 0. and application_seconds=ref 0.
-    and application_attempts=ref 0 and application_abandoned=ref 0 in
+    and application_attempts=ref 0 and application_retries=ref 0
+    and application_expired=ref 0 and application_skipped=ref 0
+    and application_inconclusive=ref 0
+    and saved_events=ref 0 and saved_nodes=ref 0
+    and measured_applications=ref 0 and slice_applications=ref 0 and peak_slices=ref 0
+    and materialization_seconds=ref 0. and rolled_back=ref 0
+    and weighted_certificates=ref 0 and weighted_attempts=ref 0
+    and revalidated=ref 0 and reproved=ref 0
+    and resumed_jobs=ref 0 and partial_jobs=ref 0 and retained_images=ref 0
+    and compact_pending_count=ref 0 and compact_fallback_closed=ref 0 and compact_fallback_rounds=ref 0
+    and compact_only=ref 0 and compaction_seconds=ref 0.
+    and symmetry_groups=ref 0 and symmetry_members=ref 0
+    and symmetry_attempts=ref 0 and symmetry_orbits=ref 0 in
     let cache=Hashtbl.create 32 in
     let allocated=VarsSet.union active (VarsSet.from_list(List.init model.required_variables Fun.id)) in
     let remaining=ref [] in
@@ -3010,13 +3134,47 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "phase_auxiliary_proof_seconds",`Float !proof_seconds;
       "phase_auxiliary_application_seconds",`Float !application_seconds;
       "phase_auxiliary_application_attempts",`Int !application_attempts;
-      "phase_auxiliary_application_abandoned",`Int !application_abandoned;
+      "phase_auxiliary_application_abandoned",`Int(!discovered- !proved);
+      "phase_auxiliary_application_retries",`Int !application_retries;
+      "phase_auxiliary_application_expired",`Int !application_expired;
+      "phase_auxiliary_application_skipped",`Int !application_skipped;
+      "phase_auxiliary_application_inconclusive",`Int !application_inconclusive;
+      "phase_auxiliary_resumed_jobs",`Int !resumed_jobs;
+      "phase_auxiliary_partial_jobs",`Int !partial_jobs;
+      "phase_auxiliary_retained_images",`Int !retained_images;
+      "phase_auxiliary_compact_pending",`Int !compact_pending_count;
+      "phase_auxiliary_compact_fallback_closed",`Int !compact_fallback_closed;
+      "phase_auxiliary_compact_fallback_rounds",`Int !compact_fallback_rounds;
+      "phase_auxiliary_compaction_only",`Int !compact_only;
+      "phase_auxiliary_compaction_seconds",`Float !compaction_seconds;
+      "phase_auxiliary_symmetry_groups",`Int !symmetry_groups;
+      "phase_auxiliary_symmetry_members",`Int !symmetry_members;
+      "phase_auxiliary_symmetry_attempts",`Int !symmetry_attempts;
+      "phase_auxiliary_symmetry_orbits",`Int !symmetry_orbits;
+      "phase_auxiliary_closed_events",`Int !saved_events;
+      "phase_auxiliary_nodes_removed",`Int !saved_nodes;
+      "phase_auxiliary_measured_applications",`Int !measured_applications;
+      "phase_auxiliary_factored_applications",`Int !slice_applications;
+      "phase_auxiliary_peak_counter_slices",`Int !peak_slices;
+      "phase_auxiliary_materialization_seconds",`Float !materialization_seconds;
+      "phase_auxiliary_factorization_rolled_back",`Int !rolled_back;
+      "phase_auxiliary_factorization_eligible",`Bool can_factor;
+      "phase_auxiliary_merged_components",`Int(original_components-List.length components);
+      "phase_auxiliary_components_after_merge",`Int(List.length components);
+      "phase_auxiliary_independent_components",`Int(List.fold_left(fun n (_,_,_,support)->
+        if independent support then n+1 else n)0 components);
+      "phase_auxiliary_shared_read_only_bits",`Int(VarsSet.cardinal shared_read_only);
+      "phase_auxiliary_shared_written_bits",`Int(VarsSet.cardinal shared_written);
+      "phase_auxiliary_weighted_certificates",`Int !weighted_certificates;
+      "phase_auxiliary_weighted_attempts",`Int !weighted_attempts;
+      "phase_auxiliary_revalidated_certificates",`Int !revalidated;
+      "phase_auxiliary_reproved_certificates",`Int !reproved;
       "phase_auxiliary_shared_counters",`List(List.map(fun c->`String model.net.places.(c.place).id)additive);
       "phase_auxiliary_weighted_components",`Int !weighted;
       "phase_auxiliary_increment_cases",`Int !increments;
       "phase_auxiliary_fallback_components",`Int(List.length !remaining)] in
     let exception Inconclusive in
-    let context ~check events support =
+    let context ~check ~force_dependent events support =
       check();
       let counters=component_counters support in
       let support=VarsSet.diff support additive_mask in
@@ -3026,18 +3184,19 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let events=List.map(fun event->event,increment event)events in
       let local_vars=VarsSet.elements support |> List.sort Int.compare in
       let outside=VarsSet.diff active support in
-      let disjoint=List.for_all(fun v->Hashtbl.find uses v=1)local_vars in
-      (* Disjoint components preserve this projection, even if earlier
-         closures have already re-encoded their own variables. *)
-      let seed=if disjoint then remove_variables outside model.initial
-        else remove_variables (VarsSet.diff !variables support) !root in
+      let independent=not force_dependent && independent support in
+      let private_support=if independent then VarsSet.diff support shared_read_only else support in
+      (* Shared read-only fields remain part of the certificate and are
+         never recoded. Independent projections retain their entry set. *)
+      let seed=if independent then remove_variables outside model.initial
+        else project_seed ~check support in
       (* Verify the guard/overflow dependency as well as the structural
          support. Relational updates only use the changed stored fields. *)
       List.iter(fun (event,_)->check();
         if not(equals event.guard (remove_variables outside event.guard)) ||
            not(equals event.overflow (remove_variables outside event.overflow)) then
           raise Inconclusive)events;
-      {support;local_vars;disjoint;counters;events;seed} in
+      {support;local_vars;independent;private_support;counters;events;seed} in
     (* Normalize the projected transition semantics, including the entry
        set, under the order-preserving renaming of local coordinates.
        Fixed assignments have a cheap signature. For a relational update,
@@ -3143,10 +3302,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           if List.for_all(fun(target,delta)->target=code && delta=zero)edges then total+1 else total)0
           (Array.mapi(fun code node->code,node)graph) in
         {patterns=Array.map(fun(bindings,_,_)->List.map snd bindings)graph;
+         edges=Array.map(fun(_,_,edges)->edges)graph;
          closures=Hashtbl.to_seq groups |> List.of_seq |> List.sort compare;
-         terminal;pruned=List.length events-Hashtbl.length enabled} in
-    let prove ~check events support =
-      let ctx=context ~check events support in
+         terminal;pruned=List.length events-Hashtbl.length enabled;
+         complexity=Hashtbl.fold(fun targets _ total->total+1+List.length targets)groups 0;
+         application_cost=None;application_gain=None} in
+    let prove ~check ~force_dependent events support =
+      let ctx=context ~check ~force_dependent events support in
       let key=shape events support in
       let previous=Option.value ~default:[] (Hashtbl.find_opt cache key) in
       let share=Hashtbl.find shapes key>1 || previous<>[] in
@@ -3161,21 +3323,53 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           Option.iter(fun sign->Hashtbl.replace cache key ((sign,certificate)::previous))signature;
           certificate,false in
       ctx,certificate,hit in
-    let apply ~check ctx certificate =
-        let {support;local_vars;disjoint;counters;_}=ctx in
+    let make_encoding ~check ctx certificate =
+        let {private_support;local_vars;independent;_}=ctx in
         let cube bindings=all(List.map(fun(v,value)->assertvar v value)bindings) in
-        let old=Array.map(fun pattern->cube(List.combine local_vars pattern))certificate.patterns in
+        let bindings=Array.map(List.combine local_vars)certificate.patterns in
+        let old=Array.map cube bindings in
         let size=Array.length old in
-        let width=Z.numbits(Z.of_int(size-1)) in
-        let compact=width<List.length local_vars && disjoint in
-        let target_vars=if compact then List.take width local_vars else local_vars in
-        let targets=Array.mapi(fun code old->
-          if compact then cube(List.mapi(fun bit v->v,Z.testbit(Z.of_int code)bit)target_vars)
-          else old)old in
+        let private_vars=List.filter(fun v->VarsSet.mem v private_support)local_vars in
+        let private_codes,width=
+          if not independent then [||],List.length private_vars
+          else if List.length private_vars=List.length local_vars then
+            Array.init size Fun.id,Z.numbits(Z.of_int(size-1))
+          else
+            let codes=Hashtbl.create size in
+            let private_codes=Array.map(fun bindings->
+              check();
+              let pattern=List.filter_map(fun(v,value)->
+                if VarsSet.mem v private_support then Some value else None)bindings in
+              match Hashtbl.find_opt codes pattern with
+              | Some code->code
+              | None->let code=Hashtbl.length codes in Hashtbl.add codes pattern code;code)bindings in
+            private_codes,Z.numbits(Z.of_int(Hashtbl.length codes-1)) in
+        let compact=independent && width<List.length private_vars in
+        let target_vars=if compact then List.take width private_vars else private_vars in
+        let targets=if not compact then old else
+          Array.mapi(fun i bindings->
+            let shared=List.filter(fun(v,_)->not(VarsSet.mem v private_support))bindings in
+            let code=Z.of_int private_codes.(i) in
+            cube(shared@List.mapi(fun bit v->v,Z.testbit code bit)target_vars))bindings in
+        let local_mask=VarsSet.from_list target_vars in
+        let remap ~check mask source target root=
+          Array.fold_left(fun result (code,old)->
+            check();result ||| (and_exists mask root old &&& target.(code)))f
+            (Array.mapi(fun code old->code,old)source) in
+        let recoding,encode_seed=if not compact then None,None else
+          let encode_seed ~check root=remap ~check private_support old targets root in
+          let encode root=if equals root (remove_variables private_support root) then root
+            else encode_seed ~check:restore_check root in
+          let decode root=remap ~check:restore_check local_mask targets old root in
+          Some(decode,encode),Some encode_seed in
+        {original_patterns=old;local_patterns=targets;local_mask;target_vars;recoding;encode_seed} in
+    let map_root ~check transform = function
+      | Packed root->Packed(transform ~check root)
+      | Factored slices->Factored(List.map(fun(values,root)->check();values,transform ~check root)slices) in
         (* Shift an existing encoded counter by the exact path increment.
            The two roots keep the carry separated while visiting its bits
            from least to most significant, preserving all other variables. *)
-        let shift counter amount root =
+    let shift ~check counter amount root =
           if Z.equal amount Z.zero then root else
           let low=ref root and high=ref f in
           List.iteri(fun bit v->
@@ -3190,83 +3384,580 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let limit=bits_le (Array.of_list(List.map asserttrue counter.bits)) counter.cap in
           if intersects !low (not' limit) then raise Inconclusive;
           !low in
-        let increment_cases=ref 0 in
-        let next=List.fold_left(fun result (reachable,entries)->
-          check();
-          let source=any(List.map(Array.get old)entries) in
-          let base=and_exists support !root source in
-          let by_increment=Hashtbl.create 8 in
-          List.iter(fun(code,delta)->
-            let previous=Option.value ~default:f (Hashtbl.find_opt by_increment delta) in
-            Hashtbl.replace by_increment delta (previous ||| targets.(code)))reachable;
-          increment_cases:= !increment_cases+Hashtbl.length by_increment;
-          Hashtbl.fold(fun delta target result->
+    let split ~check packed =
+          let counter_vars=VarsSet.elements additive_mask in
+          let projection=remove_variables (VarsSet.diff active additive_mask) packed in
+          let slices=ref [] in
+          iter(fun bindings->
             check();
-            let shifted=List.fold_left2(fun root c amount->shift c amount root)base counters delta in
-            result ||| (shifted &&& target))by_increment result)f certificate.closures in
-        let recoding=if compact then
-          let mask=VarsSet.from_list target_vars in
-          let recode mask source target root=
-            if equals root (remove_variables mask root) then root else
-            Array.fold_left(fun result (code,old)->
-              restore_check();result ||| (and_exists mask root old &&& target code))f
-              (Array.mapi(fun code old->code,old)source) in
-          (* State decoding must also restore fields whose compact code is
-             empty or unconstrained in the current root. *)
-          let decode encoded=Array.fold_left(fun result (code,target)->
-            restore_check();result ||| (and_exists mask encoded target &&& old.(code))) f
-            (Array.mapi(fun code target->code,target)targets) in
-          Some(decode,recode support old (Array.get targets))
-          else None in
-        next,recoding,support,target_vars,size,certificate.terminal,certificate.pruned,
-          counters<>[],!increment_cases in
+            let values=List.map(fun counter->
+              List.fold_left (fun (bit,value) v->
+                bit+1,(if List.assoc v bindings then Z.logor value (Z.shift_left Z.one bit) else value))
+                (0,Z.zero)counter.bits |> snd)additive in
+            let slice=and_exists additive_mask packed (all(List.map(fun(v,value)->assertvar v value)bindings)) in
+            if not(equals slice f) then slices:=(values,slice)::!slices)counter_vars projection;
+          List.rev !slices in
+    let compile_groups ~check encoding closures =
+      List.map(fun (reachable,entries)->
+        check();
+        let source=any(List.map(Array.get encoding.local_patterns)entries) in
+        let by_increment=Hashtbl.create 8 in
+        List.iter(fun(code,delta)->
+          check();
+          let previous=Option.value ~default:f (Hashtbl.find_opt by_increment delta) in
+          Hashtbl.replace by_increment delta (previous ||| encoding.local_patterns.(code)))reachable;
+        source,Hashtbl.to_seq by_increment |> List.of_seq |> List.sort(fun(a,_)(b,_)->compare a b))closures in
+    (* A job retains its original source, the current source group and the
+       accumulated images. Each target commits independently. The source is
+       included in the accumulator, so every checkpoint is a reachable
+       partial closure in the chosen coordinates. *)
+    let start_job ~check ~factor ~counters ~mask ~groups input =
+      let input=match input with
+        | Packed packed when factor && can_factor && counters<>[]->Factored(split ~check packed)
+        | input->input in
+      let factored,inputs=match input with
+        | Packed packed->false,[None,packed]
+        | Factored slices->true,List.map(fun(values,slice)->Some values,slice)slices in
+      let groups=if not factored then groups else
+        List.map(fun(source,targets)->source,List.map(fun(delta,target)->
+          let changes=List.combine counters delta in
+          let delta=List.map(fun global->
+            match List.find_opt(fun(c,_)->c.place=global.place)changes with
+            | Some(_,d)->d | None->Z.zero)additive in
+          delta,target)targets)groups in
+      let result=Hashtbl.create (List.length inputs) in
+      List.iter(fun(key,diagram)->Hashtbl.add result key diagram)inputs;
+      let slices=ref inputs and source_groups=ref [] and current=ref None in
+      let committed=ref 0 in
+      let rec advance ~check =
+        check();
+        match !current with
+        | Some(key,base,(delta,target)::rest)->
+          let destination,shifted=match key with
+            | Some values->
+              let destination=List.map2 Z.add values delta in
+              if List.exists2(fun c value->Z.gt value c.cap)additive destination then raise Inconclusive;
+              Some destination,base
+            | None->None,List.fold_left2(fun root c amount->shift ~check c amount root)base counters delta in
+          let previous=Option.value ~default:f (Hashtbl.find_opt result destination) in
+          let next=previous ||| (shifted &&& target) in
+          Hashtbl.replace result destination next;
+          incr committed;current:=Some(key,base,rest);
+          advance ~check
+        | Some(_,_,[])->current:=None;advance ~check
+        | None->
+          match !source_groups with
+          | (key,diagram,(source,targets))::rest->
+            let base=and_exists mask diagram source in
+            source_groups:=rest;
+            if not(equals base f) then current:=Some(key,base,targets);
+            advance ~check
+          | []->match !slices with
+            | []->()
+            | (key,diagram)::rest->
+              source_groups:=List.map(fun group->key,diagram,group)groups;
+              slices:=rest;advance ~check in
+      let partial ()=if factored then
+        Factored (Hashtbl.to_seq result |> Seq.filter_map(fun(key,diagram)->
+          Option.map(fun values->values,diagram)key) |> List.of_seq |>
+          List.sort(fun(a,_)(b,_)->compare a b))
+        else Packed(Hashtbl.find result None) in
+      {advance;partial;finished=(fun()-> !slices=[] && !source_groups=[] && Option.is_none !current);
+       committed=(fun()-> !committed);
+       increment_cases=List.fold_left(fun n (_,targets)->n+List.length targets)0 groups} in
+    let roots_equal left right=match left,right with
+      | Packed a,Packed b->equals a b
+      | Factored a,Factored b->List.length a=List.length b &&
+        List.for_all2(fun (x,a)(y,b)->x=y && equals a b)a b
+      | _->false in
     (* Prefer projections with more bits per event. Abandon a proof on its
        own budget and retain the original symbolic component in that case. *)
     let ordered=List.stable_sort(fun(_,_,a,x)(_,_,b,y)->
       Int.compare (VarsSet.cardinal y * max 1 (List.length a))
         (VarsSet.cardinal x * max 1 (List.length b)))components in
-    List.iter(fun(first,past,events,support)->
+    let candidates=ref [] and deferred=ref [] in
+    let factored_ranges=ref [] and rollback=ref (fun()->()) in
+    let current_nodes=ref None in
+    let structural_gain ctx certificate =
+      let compact_bits=if ctx.independent then
+        max 0 (VarsSet.cardinal ctx.private_support-Z.numbits(Z.of_int(Array.length certificate.patterns-1)))
+        else 0 in
+      float_of_int(List.length ctx.events)/.float_of_int(max 1 (Array.length model.explore_events)) +.
+      float_of_int compact_bits/.float_of_int(max 1 (List.length model.vars)) in
+    let priority (_,ctx,certificate) =
+      let gain=Option.value ~default:(structural_gain ctx certificate) certificate.application_gain in
+      let estimate=0.05+.0.01*.float_of_int certificate.complexity in
+      let estimate=if ctx.counters=[] || can_factor then estimate else estimate*.2. in
+      let cost=Option.value ~default:estimate certificate.application_cost in
+      gain/.max 0.001 cost in
+    let compact_pending=ref [] in
+    let install_checkpoint previous next =
+      match previous,next with
+      | Packed _,Factored _->
+        let vars= !variables and decoders= !restore and encoders= !translate
+        and pending= !compact_pending in
+        let metrics=List.map(fun counter->counter,!counter)
+          [proved;codes;absorbing;excluded;removed;weighted;increments;saved_events;saved_nodes;
+           compact_pending_count;symmetry_groups;symmetry_members;symmetry_orbits;
+           partial_jobs;retained_images] in
+        rollback:=(fun()->
+          root:=previous;variables:=vars;restore:=decoders;translate:=encoders;
+          compact_pending:=pending;
+          List.iter(fun(counter,value)->counter:=value)metrics)
+      | _->() in
+    let install_encoding ctx encoding =
+      Option.iter(fun(decode,encode)->
+        restore:=decode::!restore;translate:=encode::!translate;
+        removed:= !removed+VarsSet.cardinal ctx.private_support-List.length encoding.target_vars;
+        variables:=VarsSet.union (VarsSet.diff !variables ctx.private_support)
+          (VarsSet.from_list encoding.target_vars))encoding.recoding in
+    let install_root range next =
+      install_checkpoint !root next;
+      root:=next;
+      match next with
+      | Factored slices->
+        factored_ranges:=range::!factored_ranges;
+        peak_slices:=max !peak_slices (List.length slices);true
+      | Packed _->false in
+    let commit_full ctx certificate factored cases =
+      incr proved;codes:= !codes+Array.length certificate.patterns;
+      absorbing:= !absorbing+certificate.terminal;excluded:= !excluded+certificate.pruned;
+      saved_events:= !saved_events+List.length ctx.events;
+      if factored then incr slice_applications;
+      if ctx.counters<>[] then begin incr weighted;increments:= !increments+cases end in
+    let report_gain ctx certificate encoding previous next factored elapsed =
+      let compact_bits=match encoding.recoding with
+        | None->0 | Some _->VarsSet.cardinal ctx.private_support-List.length encoding.target_vars in
+      let gain=float_of_int(List.length ctx.events)/.float_of_int(max 1 (Array.length model.explore_events)) +.
+        float_of_int compact_bits/.float_of_int(max 1 (List.length model.vars)) in
+      let measure_started=Unix.gettimeofday() in
+      let previous_nodes=match !current_nodes with Some _ as n->n | None->measure_nodes (diagrams previous) in
+      let next_nodes=measure_nodes (diagrams next) in
+      current_nodes:=next_nodes;
+      let node_gain=match previous,next,previous_nodes,next_nodes with
+        | Packed _,Packed _,Some before,Some after
+        | Factored _,Factored _,Some before,Some after->
+          incr measured_applications;
+          let difference=max 0 (before-after) in
+          saved_nodes:= !saved_nodes+difference;
+          float_of_int difference/.float_of_int(max 1 before)
+        | _->0. in
+      let sampling=Unix.gettimeofday()-.measure_started in
+      application_seconds:= !application_seconds+.sampling;seconds:= !seconds+.sampling;
+      let cost=max 0.001 (elapsed+.sampling) in
+      certificate.application_cost<-Some cost;
+      certificate.application_gain<-Some(gain+.node_gain);
+      renew_budget (`Application ((gain+.node_gain)/.cost,factored));
+      on_round model.metrics.rounds in
+    let apply_certificate ~retry run range ctx certificate =
+      let started=Unix.gettimeofday() in
+      let prepared=ref None and job=ref None and attempted=ref false and invalid=ref false in
+      let work ~check =
+        try
+          let ctx,certificate,encoding,input=match !prepared with
+            | Some prepared->prepared
+            | None->
+              let ctx,certificate=if ctx.independent then ctx,certificate else begin
+                incr revalidated;
+                let seed=project_seed ~check ctx.support in
+                if equals seed ctx.seed then ctx,certificate
+                else begin incr reproved;let ctx={ctx with seed} in ctx,discover ~check ctx end
+              end in
+              let encoding=make_encoding ~check ctx certificate in
+              let input=match encoding.encode_seed with
+                | None-> !root | Some encode->map_root ~check encode !root in
+              let value=ctx,certificate,encoding,input in
+              prepared:=Some value;value in
+          let current=match !job with
+            | Some job->job
+            | None->
+              let groups=compile_groups ~check encoding certificate.closures in
+              let current=start_job ~check ~factor:true ~counters:ctx.counters
+                ~mask:encoding.local_mask ~groups input in
+              job:=Some current;current in
+          current.advance ~check
+        with Inconclusive->invalid:=true in
+      let attempt ~retry run =
+        let entered=ref false in
+        let finished=run(fun ~check->
+          entered:=true;attempted:=true;incr application_attempts;
+          if retry then incr application_retries;
+          if retry && Option.fold ~none:false ~some:(fun current->current.committed ()>0)!job then
+            incr resumed_jobs;
+          if ctx.counters<>[] then incr weighted_attempts;
+          work ~check) in
+        if not finished then begin
+          if !entered then incr application_expired else incr application_skipped
+        end;
+        finished in
+      let finished=attempt ~retry run in
+      (* Resume immediately against the same immutable source. Other
+         components must not advance before this suspended job resumes. *)
+      let finished=match finished,!job,retry_application_budget with
+        | false,Some current,Some resume when not retry && not !invalid &&
+            current.committed ()>0 && not(current.finished ())->
+          attempt ~retry:true resume
+        | _->finished in
+      let elapsed=Unix.gettimeofday()-.started in
+      application_seconds:= !application_seconds+.elapsed;seconds:= !seconds+.elapsed;
+      match !prepared,!job with
+      | Some(ctx,certificate,encoding,_),Some current when not !invalid && current.finished ()->
+        let previous= !root in
+        let next=current.partial () in
+        let factored=install_root range next in
+        install_encoding ctx encoding;
+        commit_full ctx certificate factored current.increment_cases;
+        report_gain ctx certificate encoding previous next factored elapsed;
+        `Applied
+      | Some(ctx,certificate,encoding,input),current
+          when not !invalid && (Option.is_some encoding.recoding ||
+            Option.fold ~none:false ~some:(fun job->job.committed ()>0)current)->
+        let next=Option.fold ~none:input ~some:(fun job->job.partial ())current in
+        ignore(install_root range next);
+        install_encoding ctx encoding;
+        current_nodes:=None;
+        incr partial_jobs;
+        retained_images:= !retained_images+Option.fold ~none:0 ~some:(fun job->job.committed ())current;
+        (match encoding.recoding with
+        | Some _->compact_pending:=(range,ctx,certificate,encoding)::!compact_pending;
+          incr compact_pending_count
+        | None->remaining:=range::!remaining);
+        `Retained
+      | _->
+        if !invalid || finished then begin incr application_inconclusive;`Failed end
+        else begin
+          if !attempted then
+            certificate.application_cost<-Some(max (Option.value ~default:0. certificate.application_cost) (1.5*.elapsed));
+          `Deferred
+        end in
+    let process (range,ctx,certificate) =
+      match apply_certificate ~retry:false application_budget range ctx certificate with
+      | `Applied | `Retained->()
+      | `Deferred when Option.is_some retry_application_budget->
+        deferred:=((range,ctx,certificate),!proved)::!deferred
+      | `Deferred | `Failed->remaining:=range::!remaining in
+    let rec discover_component ~force_dependent (first,past,events,support)=
       check();
       let started=Unix.gettimeofday() in
       let candidate=ref None in
       let finished=budget(fun ~check->
         incr attempted;
-        try candidate:=Some(prove ~check events support) with Inconclusive->()) in
+        try candidate:=Some(prove ~check ~force_dependent events support) with Inconclusive->()) in
       let elapsed=Unix.gettimeofday()-.started in
       proof_seconds:= !proof_seconds+.elapsed;seconds:= !seconds+.elapsed;
-      let result=match if finished then !candidate else None with
-        | None->None
+      (match if finished then !candidate else None with
+        | None->
+          (match Hashtbl.find_opt fallback_members (first,past) with
+          | Some members->List.iter(discover_component ~force_dependent:true)members
+          | None->remaining:=(first,past)::!remaining)
         | Some(ctx,certificate,hit)->
           incr discovered;
           if hit then incr reused else incr rebuilt;
-          on_auxiliary "proofs" (details ());
-          let started=Unix.gettimeofday() in
-          let applied=ref None in
-          let finished=application_budget(fun ~check->
-            incr application_attempts;
-            try applied:=Some(apply ~check ctx certificate) with Inconclusive->()) in
-          let elapsed=Unix.gettimeofday()-.started in
-          application_seconds:= !application_seconds+.elapsed;seconds:= !seconds+.elapsed;
-          let result=if finished then !applied else None in
-          if Option.is_none result then incr application_abandoned;
-          result in
-      (match result with
-      | None->remaining:=(first,past)::!remaining
-      | Some(next,recoding,support,target_vars,size,terminal,pruned,has_counters,cases)->
-        root:=next;incr proved;codes:= !codes+size;absorbing:= !absorbing+terminal;
-        excluded:= !excluded+pruned;
-        if has_counters then begin incr weighted;increments:= !increments+cases end;
-        Option.iter(fun (decode,encode)->
-          restore:=decode::!restore;
-          translate:=encode::!translate;
-          removed:= !removed+VarsSet.cardinal support-List.length target_vars;
-          variables:=VarsSet.union (VarsSet.diff !variables support) (VarsSet.from_list target_vars))recoding;
-        on_round model.metrics.rounds);
+          if ctx.counters<>[] then incr weighted_certificates;
+          renew_budget `Proof;
+          candidates:=((first,past),ctx,certificate)::!candidates);
       let key=shape events support in
       let pending=Hashtbl.find shapes key-1 in
       Hashtbl.replace shapes key pending;
       if pending=0 then Hashtbl.remove cache key;
-      on_auxiliary "proofs" (details ()))ordered;
+      on_auxiliary "proofs" (details ()) in
+    List.iter(discover_component ~force_dependent:false)ordered;
+    Hashtbl.clear cache;
+    (* Discover every candidate before application spends any of the shared
+       credit. For overlapping writable supports, the projected entry set
+       is checked again (and the certificate rebuilt if it has changed).
+       Rank the remaining certificates using costs measured on their peers. *)
+    (* Equal normalized certificates give a certified local symmetry.
+       For a population of private components, quotient each incoming
+       marking by the histogram of its local entry codes. Verify the complete
+       orbit (including its correlation with outside fields) before closing
+       it. Reconstruct labelled states by a memoized multinomial recurrence:
+       distinct permutations become disjoint BDD assignments, so subsequent
+       exact state and firing counts need no change of weighting. *)
+    let population ~check members =
+      let members=Array.of_list members in
+      let _,first,certificate=members.(0) in
+      let counters=first.counters in
+      let size=Array.length members and kinds=Array.length certificate.patterns in
+      let encodings=Array.map(fun(_,ctx,certificate)->make_encoding ~check ctx certificate)members in
+      let support=Array.fold_left(fun support (_,ctx,_)->VarsSet.union support ctx.support)VarsSet.empty members in
+      let vars=VarsSet.elements support in
+      let zero=List.map(fun _->Z.zero)counters in
+      let entries=Array.make kinds None in
+      List.iter(fun(reachable,codes)->List.iter(fun code->entries.(code)<-Some reachable)codes)certificate.closures;
+      let entry_codes=List.init kinds Fun.id |> List.filter(fun code->Option.is_some entries.(code)) in
+      let add table key diagram =
+        let previous=Option.value ~default:f (Hashtbl.find_opt table key) in
+        let diagram=previous ||| diagram in
+        if not(Hashtbl.mem table key) && Hashtbl.length table>=4096 then raise Inconclusive;
+        Hashtbl.replace table key diagram in
+      let targets index codes =
+        let table=Hashtbl.create 8 in
+        List.iter(fun code->check();
+          List.iter(fun(target,delta)->check();add table delta encodings.(index).local_patterns.(target))
+            (Option.get entries.(code)))codes;
+        Hashtbl.to_seq table |> List.of_seq in
+      let convolve table left right =
+        List.iter(fun(delta,a)->List.iter(fun(change,b)->
+          check();
+          let sum=List.map2 Z.add delta change in
+          if List.exists2(fun c d->Z.gt d c.cap)counters sum then raise Inconclusive;
+          add table sum (a &&& b))right)left in
+      let increment_cases=ref 0 and orbits=ref 0 in
+      let orbit_memo=Hashtbl.create 32 and closure_memo=Hashtbl.create 32
+      and product_memo=Hashtbl.create 8 in
+      let memo_roots=ref 0 in
+      let bounded_memo ~weight memo key compute=
+        match Hashtbl.find_opt memo key with
+        | Some result->result
+        | None->
+          check();if Hashtbl.length memo>=4096 then raise Inconclusive;
+          let result=compute () in
+          memo_roots:= !memo_roots+weight result;
+          if !memo_roots>16384 then raise Inconclusive;
+          Hashtbl.add memo key result;result in
+      let choices counts=List.filter_map(fun(code,n)->if n>0 then
+        Some(code,List.mapi(fun i count->if i=code then count-1 else count)counts)
+        else None)(List.mapi(fun i n->i,n)counts) in
+      let rec orbit counts=bounded_memo ~weight:(fun _->1) orbit_memo counts (fun()->
+        let left=List.fold_left (+)0 counts in
+        if left=0 then t else
+        let index=size-left in
+        List.fold_left(fun result (code,rest)->
+          check();result ||| (encodings.(index).original_patterns.(code) &&& orbit rest))f (choices counts)) in
+      let rec close_population counts=bounded_memo ~weight:List.length closure_memo counts (fun()->
+        let left=List.fold_left (+)0 counts in
+        if left=0 then [zero,t] else
+        let index=size-left in
+        let table=Hashtbl.create 8 in
+        List.iter(fun(code,rest)->convolve table (targets index [code]) (close_population rest))(choices counts);
+        Hashtbl.to_seq table |> List.of_seq) in
+      let close_product codes=bounded_memo ~weight:List.length product_memo codes (fun()->
+        (* A Cartesian population of identical entry sets is the union of
+           all its histograms. Compile it by convolution without enumerating
+           the individual histograms. *)
+        let result=ref [zero,t] in
+        for index=0 to size-1 do
+          let table=Hashtbl.create 8 in
+          convolve table !result (targets index codes);
+          result:=Hashtbl.to_seq table |> List.of_seq
+        done;!result) in
+      let input=match !root with
+        | Packed packed when can_factor && counters<>[]->Factored(split ~check packed)
+        | input->input in
+      let factored,diagrams=match input with
+        | Packed packed->false,[None,packed]
+        | Factored slices->true,List.map(fun(values,slice)->Some values,slice)slices in
+      let result=Hashtbl.create (List.length diagrams) in
+      let output key outside population =
+        List.iter(fun(delta,diagram)->
+          check();incr increment_cases;
+          let destination,shifted=match key with
+            | None->None,List.fold_left2(fun root c amount->shift ~check c amount root)outside counters delta
+            | Some values->
+              let changes=List.combine counters delta in
+              let delta=List.map(fun counter->
+                match List.find_opt(fun(c,_)->c.place=counter.place)changes with
+                | Some(_,d)->d | None->Z.zero)additive in
+              let values=List.map2 Z.add values delta in
+              if List.exists2(fun c value->Z.gt value c.cap)additive values then raise Inconclusive;
+              Some values,outside in
+          add result destination (shifted &&& diagram))population in
+      let codes_of index diagram =
+        let codes=List.filter(fun code->intersects diagram encodings.(index).original_patterns.(code))entry_codes in
+        if not(equals diagram (any(List.map(Array.get encodings.(index).original_patterns)codes))) then
+          raise Inconclusive;
+        codes in
+      List.iter(fun(key,diagram)->
+        check();
+        let outside=remove_variables support diagram in
+        let projection=remove_variables (VarsSet.diff !variables support) diagram in
+        let projections=Array.map(fun(_,ctx,_)->remove_variables (VarsSet.diff support ctx.support)projection)members in
+        let codes=Array.mapi codes_of projections in
+        if Array.for_all(fun other->other=codes.(0))codes &&
+           equals diagram (Array.fold_left (&&&) outside projections) then
+          output key outside (close_product codes.(0))
+        else begin
+          let pending=ref projection in
+          while not(equals !pending f) do
+            check();if !orbits>=4096 then raise Inconclusive;
+            let exception Entry of (int * bool) list in
+            let binding=try iter(fun binding->raise(Entry binding))vars !pending;
+              raise Inconclusive with Entry binding->VarsMap.from_list binding in
+            let counts=Array.make kinds 0 in
+            Array.iter(fun encoding->
+              match List.find_opt(fun code->fetch (fun v->VarsMap.find v binding) encoding.original_patterns.(code))entry_codes with
+              | None->raise Inconclusive
+              | Some code->counts.(code)<-counts.(code)+1)encodings;
+            let counts=Array.to_list counts in
+            let representatives=orbit counts in
+            let outside=and_exists support diagram representatives in
+            if not(equals (diagram &&& representatives) (outside &&& representatives)) ||
+               not(equals (representatives &&& !pending) representatives) then raise Inconclusive;
+            output key outside (close_population counts);
+            pending:= !pending &&& not' representatives;incr orbits
+          done
+        end)diagrams;
+      let next=if factored then Factored(Hashtbl.to_seq result |> Seq.filter_map(fun(key,diagram)->
+        Option.map(fun values->values,diagram)key) |> List.of_seq |> List.sort(fun(a,_)(b,_)->compare a b))
+        else Packed(Hashtbl.find result None) in
+      next,encodings,!increment_cases,!orbits in
+    let population_eligible (_,ctx,_) =
+      ctx.independent && VarsSet.equal ctx.support ctx.private_support in
+    let same_population ((_,ctx,certificate) as candidate) ((_,peer,other) as member) =
+      certificate==other && population_eligible candidate && population_eligible member &&
+      List.map(fun c->c.place)ctx.counters=List.map(fun c->c.place)peer.counters in
+    let try_population members =
+      let started=Unix.gettimeofday() in
+      let result=ref None in
+      let finished=application_budget(fun ~check->
+        incr symmetry_attempts;
+        try result:=Some(population ~check members) with Inconclusive->()) in
+      let elapsed=Unix.gettimeofday()-.started in
+      application_seconds:= !application_seconds+.elapsed;seconds:= !seconds+.elapsed;
+      match finished,!result with
+      | true,Some(next,encodings,cases,orbits)->
+        install_checkpoint !root next;
+        root:=next;current_nodes:=None;
+        let factored=match next with Factored slices->peak_slices:=max !peak_slices (List.length slices);true | _->false in
+        let gain=ref 0. in
+        List.iteri(fun index (range,ctx,certificate)->
+          let encoding=encodings.(index) in
+          if factored then factored_ranges:=range::!factored_ranges;
+          install_encoding ctx encoding;
+          commit_full ctx certificate factored 0;
+          let saving=match encoding.recoding with None->0 | Some _->
+            VarsSet.cardinal ctx.private_support-List.length encoding.target_vars in
+          gain:= !gain+.float_of_int(List.length ctx.events)/.float_of_int(max 1 (Array.length model.explore_events)) +.
+            float_of_int saving/.float_of_int(max 1 (List.length model.vars));
+          certificate.application_cost<-Some(elapsed/.float_of_int(List.length members)))members;
+        incr symmetry_groups;symmetry_members:= !symmetry_members+List.length members;
+        symmetry_orbits:= !symmetry_orbits+orbits;
+        if List.exists(fun(_,ctx,_)->ctx.counters<>[])members then increments:= !increments+cases;
+        renew_budget (`Application (!gain/.max 0.001 elapsed,factored));
+        on_round model.metrics.rounds;true
+      | _->false in
+    let by_priority a b=Float.compare (priority b) (priority a) in
+    let tested_populations=ref [] in
+    let rec apply_candidates candidates =
+      match List.stable_sort by_priority candidates with
+      | []->()
+      | candidate::rest->
+        check();
+        let peers,others=if List.exists(same_population candidate)!tested_populations
+          then [],rest else List.partition(same_population candidate)rest in
+        let remaining=if List.length peers>=2 then begin
+          tested_populations:=candidate::!tested_populations;
+          if try_population (candidate::peers) then others
+          else begin process candidate;rest end
+        end else begin process candidate;rest end in
+        on_auxiliary "applications" (details ());
+        apply_candidates remaining in
+    let proven_candidates=List.rev !candidates in
+    apply_candidates proven_candidates;
+    candidates:=[];
+    (* Retry only when other committed applications have simplified the
+       original problem. Each eligible certificate receives at most one
+       further attempt using the longer retry allowance. *)
+    Option.iter(fun run->
+      let retries=List.rev !deferred in
+      let rec retry_candidates candidates =
+        match List.stable_sort (fun(a,_) (b,_)->by_priority a b) candidates with
+        | []->()
+        | ((range,ctx,certificate),epoch)::rest->
+          check();
+          (if !proved>epoch then
+            match apply_certificate ~retry:true run range ctx certificate with
+            | `Applied | `Retained->()
+            | `Deferred | `Failed->remaining:=range::!remaining
+           else remaining:=range::!remaining);
+          on_auxiliary "retries" (details ());
+          retry_candidates rest in
+      retry_candidates retries)retry_application_budget;
+    deferred:=[];
+    (* Reconstruct the binary counter coordinates once, within the reserved
+       credit. If this exceeds the budget, retain the last packed checkpoint
+       and let ordinary closure handle all components applied after it. *)
+    let packed=match !root with
+      | Packed packed->packed
+      | Factored _->
+        on_auxiliary "materialize" (details ());
+        let started=Unix.gettimeofday() in
+        let result=ref None in
+        let finished=materialization_budget(fun ~check->result:=Some(materialize ~check !root)) in
+        materialization_seconds:=Unix.gettimeofday()-.started;
+        seconds:= !seconds+. !materialization_seconds;
+        match finished,!result with
+        | true,Some packed->packed
+        | _->
+          rolled_back:=List.length !factored_ranges;
+          let affected= !factored_ranges in
+          !rollback();
+          remaining:=List.filter(fun range->not(List.exists(fun(r,_,_,_)->r=range)!compact_pending))
+            (affected@ !remaining);
+          materialize ~check !root in
+    rollback:=(fun()->());
+    root:=Packed packed;
+    (* A successful local proof is already sufficient to recode its
+       reachable private patterns. Give unapplied independent candidates a
+       separate bounded opportunity to recode, even if no closure job was
+       ever started. *)
+    List.iter(fun(range,ctx,certificate)->
+      check();
+      if ctx.independent && List.mem range !remaining &&
+        (VarsSet.cardinal ctx.private_support>Z.numbits(Z.of_int(Array.length certificate.patterns-1)) ||
+         not(VarsSet.equal ctx.private_support ctx.support)) then begin
+        let started=Unix.gettimeofday() in
+        let candidate=ref None in
+        let finished=compaction_budget(fun ~check->
+          let encoding=make_encoding ~check ctx certificate in
+          Option.iter(fun encode->
+            candidate:=Some(encoding,map_root ~check encode !root))encoding.encode_seed) in
+        let elapsed=Unix.gettimeofday()-.started in
+        compaction_seconds:= !compaction_seconds+.elapsed;seconds:= !seconds+.elapsed;
+        match finished,!candidate with
+        | true,Some(encoding,next)->
+          root:=next;install_encoding ctx encoding;
+          remaining:=List.filter((<>)range)!remaining;
+          compact_pending:=(range,ctx,certificate,encoding)::!compact_pending;
+          incr compact_pending_count;incr compact_only;
+          on_auxiliary "compact" (details ())
+        | _->()
+      end)proven_candidates;
+    (* Compaction is a certificate-backed change of coordinates, independent
+       of the shortcut budget. Run the exact local graph on compact codes
+       for unfinished components, before ordinary closure of the rest. *)
+    let rec close_pending ()=match !compact_pending with
+      | []->()
+      | (_,ctx,certificate,encoding)::rest->
+      check();on_auxiliary "compact_fallback" (details ());
+      let edges=Array.to_list(Array.mapi(fun code targets->targets,[code])certificate.edges) in
+      let groups=compile_groups ~check encoding edges in
+      let rec close ()=
+        let previous= !root in
+        let job=start_job ~check ~factor:true ~counters:ctx.counters
+          ~mask:encoding.local_mask ~groups previous in
+        job.advance ~check;
+        let next=job.partial () in
+        root:=next;
+        incr compact_fallback_rounds;
+        model.metrics.rounds<-model.metrics.rounds+1;
+        on_round model.metrics.rounds;
+        if not(roots_equal previous next) then close () in
+      close();incr compact_fallback_closed;decr compact_pending_count;
+      compact_pending:=rest;close_pending () in
+    compact_pending:=List.rev !compact_pending;
+    (try close_pending () with Inconclusive->
+      (* Restore the original coordinates if a local graph cannot be used
+         on the current symbolic root. All committed partial images remain
+         reachable and the ordinary closure handles the unresolved ranges. *)
+      let packed=materialize ~check !root in
+      root:=Packed(List.fold_left(fun root decode->decode root)packed !restore);
+      variables:=active;restore:=[];translate:=[];removed:=0;
+      remaining:=List.map(fun(range,_,_,_)->range)!compact_pending@ !remaining;
+      compact_pending:=[];compact_pending_count:=0);
+    let packed=materialize ~check !root in
+    root:=Packed packed;
     let expand root=List.fold_left(fun root decode->decode root)root !restore in
     let encode predicate=List.fold_right(fun encode root->encode root)!translate predicate in
     let result root variables expand encode =
@@ -3279,9 +3970,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         translate=encode;auxiliary_details=fields} in
     match !remaining with
     | [] when Option.is_some model.phase_components->
-      result !root (VarsSet.elements !variables) expand encode
+      result packed (VarsSet.elements !variables) expand encode
     | _->
-      let ranges=List.sort compare !remaining in
+      let ranges=List.sort_uniq compare !remaining |> List.concat_map(fun range->
+        Option.value ~default:[range] (Hashtbl.find_opt fallback_ranges range)) |> List.sort_uniq compare in
       let groups=List.map(fun(first,past)->Array.sub model.event_groups first (past-first))ranges in
       let offset=ref 0 in
       let ranges=List.map(fun groups->let first= !offset in offset:=first+Array.length groups;first,!offset)groups in
@@ -3293,8 +3985,8 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
          root, since their supports exclude every re-encoded field. *)
       let keep_compact=Option.is_some model.phase_components &&
         Array.for_all(fun event->equals event.overflow f)events in
-      let seed,vars,expand,encode=if keep_compact then !root,VarsSet.elements !variables,expand,encode
-        else expand !root,model.vars,Fun.id,Fun.id in
+      let seed,vars,expand,encode=if keep_compact then packed,VarsSet.elements !variables,expand,encode
+        else expand packed,model.vars,Fun.id,Fun.id in
       let pending=match model.phase_components with None->model | Some _->
         {model with initial=seed;vars;phase_components=Some ranges;event_groups=Array.concat groups;
           explore_events=events} in

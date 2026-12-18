@@ -239,6 +239,17 @@ let () =
     json "phase_auxiliary_proved" entry<>`Null &&
     json "phase_auxiliary_proof_quota" entry<>`Null &&
     json "phase_auxiliary_application_quota" entry<>`Null)!history);
+  let remaining=ref (config.timeout*.0.15) in
+  List.iter(fun entry->
+    let number field=Yojson.Safe.Util.to_float (json field entry) in
+    let quota=number "phase_auxiliary_phase_quota" in
+    let limit=number "phase_auxiliary_phase_limit" in
+    let renewed=number "phase_auxiliary_phase_renewed" in
+    let left=number "phase_auxiliary_shared_budget_remaining" in
+    assert(quota+.renewed<=limit+.0.001);
+    assert(left<= !remaining && left>=0.);
+    assert(number "phase_auxiliary_phase_extension_seconds"<=renewed);
+    remaining:=left)!history;
   assert(Z.equal result.states(z(Array.length graph.states)));
   assert(Z.equal result.transitions(z(Array.fold_left(fun count es->count+List.length es)0 graph.edges)));
   assert(Z.equal result.max_tokens(Array.fold_left(fun maximum marking->Z.max maximum(Array.fold_left Z.add Z.zero marking))Z.zero graph.states));
@@ -413,7 +424,8 @@ let () =
   assert(B.equals expected (result.restore ()));
   assert(List.assoc "phase_auxiliary_certificates" result.auxiliary_details=`Int 2);
   assert(List.assoc "phase_auxiliary_cache_hits" result.auxiliary_details=`Int 1);
-  assert(List.assoc "phase_auxiliary_application_abandoned" result.auxiliary_details=`Int 1)
+  assert(List.assoc "phase_auxiliary_application_abandoned" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_application_skipped" result.auxiliary_details=`Int 1)
 
 let () =
   let module B=Robdds.Table.Make(Symbolic.V) in
@@ -449,6 +461,8 @@ let () =
   let result=run(fun f->f ~check;true) in
   assert(B.equals expected (result.restore ()));
   assert(List.assoc "phase_auxiliary_weighted_components" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_factored_applications" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_peak_counter_slices" result.auxiliary_details>`Int 1);
   assert(List.assoc "phase_auxiliary_cache_hits" result.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_shared_counters" result.auxiliary_details=`List[`String "12";`String "13"]);
   assert(List.length result.compact_vars<List.length(S.vars local));
@@ -462,4 +476,178 @@ let () =
   assert(List.length partial.compact_vars<List.length(S.vars local));
   assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.vars local)expected);
   assert(List.exists(fun(step,fields)->step="fallback" &&
-    List.assoc "phase_auxiliary_weighted_components" fields=`Int 1)!snapshots)
+    List.assoc "phase_auxiliary_weighted_components" fields=`Int 1)!snapshots);
+  (* Even if the final deadline check expires, a finished job is valid.
+     Interrupt a second run inside the first application to verify that
+     its committed target images survive resumption. *)
+  let ticks=ref 0 and probes=ref 0 in
+  let baseline=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->incr probes;
+      f ~check:(fun()->if !probes=1 then incr ticks);true)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(B.equals expected (baseline.restore ()));
+  let applications=ref 0 and proofs=ref 0 and successes=ref 0 in
+  let interrupt f =
+    let remaining=ref (!ticks-5) in
+    let exception Expired in
+    try f ~check:(fun()->decr remaining;if !remaining<=0 then raise Expired);true
+    with Expired->false in
+  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->incr applications;if !applications=1 then interrupt f else (f ~check;true))
+    ~retry_application_budget:(fun f->assert(!successes=0);f ~check;true)
+    ~renew_budget:(function `Proof->incr proofs | `Application (gain,_)->assert(gain>0.);incr successes)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(!proofs=2 && !successes=2);
+  assert(B.equals expected (result.restore ()));
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
+  assert(List.assoc "phase_auxiliary_application_retries" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_resumed_jobs" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_application_expired" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_application_abandoned" result.auxiliary_details=`Int 0);
+  assert(List.assoc "phase_auxiliary_weighted_components" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_fallback_components" result.auxiliary_details=`Int 0);
+  let applications=ref 0 in
+  let partial=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->incr applications;if !applications=1 then interrupt f else false)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(List.assoc "phase_auxiliary_partial_jobs" partial.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_retained_images" partial.auxiliary_details>`Int 0);
+  assert(List.assoc "phase_auxiliary_compact_fallback_closed" partial.auxiliary_details=`Int 1);
+  assert(B.equals expected (partial.restore ()));
+  assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.vars local)expected);
+  let compact_only=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun _->false) ~compaction_budget:(fun f->f ~check;true)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(List.assoc "phase_auxiliary_compaction_only" compact_only.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_compact_fallback_closed" compact_only.auxiliary_details=`Int 2);
+  assert(List.length compact_only.compact_vars<List.length(S.vars local));
+  assert(B.equals expected (compact_only.restore ()));
+  assert(B.count_exact compact_only.compact_vars compact_only.compact_root=B.count_exact(S.vars local)expected);
+  let rollback=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~materialization_budget:(fun f->f ~check;false)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(B.equals expected (rollback.restore ()));
+  assert(B.count_exact rollback.compact_vars rollback.compact_root=B.count_exact(S.vars local)expected);
+  assert(List.assoc "phase_auxiliary_factorization_rolled_back" rollback.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_proved" rollback.auxiliary_details=`Int 0);
+  assert(List.assoc "phase_auxiliary_fallback_components" rollback.auxiliary_details=`Int 2)
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* The two read-only mode places share an encoded field. They remain
+     separate Petri components and their entry correlations stay intact. *)
+  let places=Array.init 6(fun p->Petri.{id=string_of_int p;
+    initial=z(if List.mem p [0;2;4] then 1 else 0)}) in
+  let tr id pre post=Petri.Arcs.transition id
+    (List.map(fun p->p,Z.one)pre)(List.map(fun p->p,Z.one)post) in
+  let net=Petri.{places;transitions=[|
+    tr "swap" [0] [1];tr "swap_back" [1] [0];
+    tr "left" [0;2] [0;3];tr "right" [1;4] [1;5]|];metadata=[]} in
+  let config={config with auto_strat=true;strategy="block-delta"} in
+  let mode=Marking_facts.{terms=[0,Z.one;1,Z.one];limit=Z.one;exact=true} in
+  let plan=Symbolic.prepare ~check ~certified_sums:[mode] net config in
+  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let seed=B.(S.marking model (Array.map z [|1;0;1;0;1;0|]) |||
+    S.marking model (Array.map z [|0;1;1;0;1;0|])) in
+  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 6 None)
+    ~restrict:Fun.id ~keep:(fun id->id="left" || id="right") ~seed model in
+  assert(S.phase_component_count local=2);
+  let expected=S.explore ~check local in
+  let proofs=ref 0 in
+  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->assert(!proofs=2);f ~check;true)
+    ~renew_budget:(function `Proof->incr proofs | `Application _->())
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(List.assoc "phase_auxiliary_shared_read_only_bits" result.auxiliary_details>`Int 0);
+  assert(List.assoc "phase_auxiliary_independent_components" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_proved" result.auxiliary_details=`Int 2);
+  assert(B.equals expected (result.restore ()));
+  assert(B.count_exact result.compact_vars result.compact_root="4")
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* Two components write distinct places of one exclusive group and add
+     to the same counter. Merge their small overlapping encoded supports. *)
+  let places=Array.init 5(fun p->Petri.{id=string_of_int p;
+    initial=(if p=0 then Z.one else Z.zero)}) in
+  let tr id a b=Petri.Arcs.transition id [a,Z.one] [b,Z.one] in
+  let increment id a b=Petri.Arcs.transition id [a,Z.one] [b,Z.one;4,Z.one] in
+  let net=Petri.{places;transitions=[|
+    tr "left" 0 1;increment "left_inc" 0 1;
+    tr "right" 2 3;increment "right_inc" 2 3;tr "cross" 1 2|];metadata=[]} in
+  let config={config with auto_strat=true;strategy="block-delta"} in
+  let sum=Marking_facts.{terms=List.init 4(fun p->p,Z.one);limit=Z.one;exact=true} in
+  let plan=Symbolic.prepare ~check ~certified_sums:[sum] ~certified_bounds:["4",z 2] net config in
+  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let seed=B.(S.marking model (Array.map z [|1;0;0;0;0|]) |||
+    S.marking model (Array.map z [|0;0;1;0;0|])) in
+  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 5 None)
+    ~restrict:Fun.id ~keep:(fun id->id<>"cross") ~seed model in
+  assert(S.phase_component_count local=2);
+  let expected=S.explore ~check local in
+  let proofs=ref 0 in
+  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->assert(!proofs=1);f ~check;true)
+    ~renew_budget:(function `Proof->incr proofs | `Application _->())
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(List.assoc "phase_auxiliary_merged_components" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_independent_components" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_factored_applications" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_proved" result.auxiliary_details=`Int 1);
+  assert(B.equals expected (result.restore ()));
+  assert(B.count_exact result.compact_vars result.compact_root="6");
+  let attempts=ref 0 in
+  let split=S.explore_phase_auxiliary ~check
+    ~budget:(fun f->incr attempts;if !attempts=1 then false else (f ~check;true))
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(List.assoc "phase_auxiliary_proved" split.auxiliary_details=`Int 2);
+  assert(B.equals expected (split.restore ()));
+  assert(B.count_exact split.compact_vars split.compact_root="6")
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* Three symmetric one-token processes add to a shared counter. An entry
+     population with one finished process contains all three permutations,
+     but it is not a Cartesian product of the three local projections. *)
+  let size=3 in
+  let counter=2*size in
+  let places=Array.init(counter+1)(fun p->Petri.{id=string_of_int p;
+    initial=z(if p<counter && p mod 2=0 then 1 else 0)}) in
+  let transitions=List.init size(fun i->
+    let a=2*i and b=2*i+1 in
+    [Petri.Arcs.transition ("move"^string_of_int i) [a,Z.one] [b,Z.one];
+     Petri.Arcs.transition ("increment"^string_of_int i) [a,Z.one] [b,Z.one;counter,Z.one]])
+    |>List.concat|>Array.of_list in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config={config with auto_strat=true;strategy="block-delta";order="pnml"} in
+  let plan=Symbolic.prepare ~check ~certified_bounds:[string_of_int counter,z size] net config in
+  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let marking finished count=
+    S.marking model (Array.init(counter+1)(fun p->
+      if p=counter then z count else
+      z(if (p mod 2=1)=List.mem (p/2) finished then 1 else 0))) in
+  let run seed =
+    let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(counter+1)None)
+      ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
+    assert(S.phase_component_count local=size);
+    let expected=S.explore ~check local in
+    let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+      ~intersects:B.intersects ~on_round:ignore local in
+    assert(B.equals expected (result.restore ()));
+    assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
+    result.auxiliary_details in
+  let product=run(marking [] 0) in
+  assert(List.assoc "phase_auxiliary_symmetry_members" product=`Int 3);
+  assert(List.assoc "phase_auxiliary_weighted_components" product=`Int 3);
+  let seed=B.disj(List.init size(fun i->marking [i] 1)) in
+  let histogram=run seed in
+  assert(List.assoc "phase_auxiliary_symmetry_members" histogram=`Int 3);
+  assert(List.assoc "phase_auxiliary_symmetry_orbits" histogram=`Int 1);
+  (* Reject an incomplete orbit, even when all local projections coincide.
+     A symmetric quotient must not introduce the missing labelled states. *)
+  let incomplete=run B.(seed ||| marking [0;1] 0) in
+  assert(List.assoc "phase_auxiliary_symmetry_attempts" incomplete=`Int 1);
+  assert(List.assoc "phase_auxiliary_symmetry_members" incomplete=`Int 0)

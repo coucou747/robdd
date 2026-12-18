@@ -608,38 +608,131 @@ module Make(B:Bdd) = struct
     let totals=ref Z.zero and arcs=ref Z.zero and max_tokens=ref(Option.value ~default:Z.zero known_max_tokens)
     and max_place=ref(Option.value ~default:Z.zero known_max_place) in
     let phases=ref 0 and peak_bits=ref 0 and peak_internal=ref 0 in
-    let auxiliary_remaining=ref (min 120. (config.Config.timeout*.0.02)) in
-    let application_remaining=ref (min 300. (config.Config.timeout*.0.05)) in
+    let auxiliary_fraction=0.15 in
+    let auxiliary_remaining=ref (config.Config.timeout*.auxiliary_fraction) in
+    let materialization_estimate=ref 1. in
     let auxiliary_history=ref [] in
-    (* Reserve budget for future reachable phases, including phases still
-       to be discovered by crossings. Use the actual backlog and remaining
-       wall time to allocate a share; unused time stays in the global pool.
-       Discovery and application have independent pools and estimates. *)
-    let phase_budget pool ~backlog ~may_cross ~fraction ~initial ~maximum =
+    (* Give each phase an initial fair share. Productive phases can borrow
+       additional tranches, with a square-root share limit to avoid starving
+       a costly phase when there are many pending entries. Keep at least
+       half the available pool for later phases whenever they are possible. *)
+    let phase_budget ~backlog ~may_cross =
       let wall=max 0. (config.timeout-.(Unix.gettimeofday()-.started)) in
       let shares=if may_cross then max 4 (backlog+1) else backlog+1 in
-      let quota=min (max 0. !pool/.float_of_int shares) (wall*.fraction) in
-      let remaining=ref quota and estimate=ref initial in
-      let run work =
-        let allowance=min !estimate (min !remaining !pool) in
+      let available=min !auxiliary_remaining (wall*.auxiliary_fraction) in
+      let quota=available/.float_of_int shares in
+      let limit=if shares=1 then available else
+        min (available*.0.5) (available/.sqrt(float_of_int shares)) in
+      let credit=ref quota and spent=ref 0. and renewed=ref 0. and materialization_reserve=ref 0. in
+      let completed_applications=ref 0 and last_extension=ref (-1) and extensions=ref 0
+      and extension_seconds=ref 0. and materialization_retries=ref 0 in
+      let proof_spent=ref 0. and application_spent=ref 0. in
+      let proof_estimate=ref 0.5 and application_estimate=ref 1. in
+      let available_credit ()=min !credit !auxiliary_remaining in
+      let application_remaining ()=max 0. (available_credit ()-. !materialization_reserve) in
+      (* During discovery leave space for applying the certificates. All
+         unused discovery credit is immediately available to applications. *)
+      let proof_remaining ()=min (available_credit ()) (max 0. (quota*.0.5-. !proof_spent)) in
+      let grant amount =
+        let room=max 0. (min (limit-. !spent) !auxiliary_remaining-. !credit) in
+        let bonus=min amount room in
+        credit:= !credit+.bonus;renewed:= !renewed+.bonus;
+        bonus in
+      let renew rate factored =
+        incr completed_applications;
+        ignore(grant (min 8. (quota*.max 0. rate)));
+        if factored then
+          materialization_reserve:=min !materialization_estimate (quota*.0.2) in
+      let run ~remaining ~used ~allowance work =
+        let allowance=min allowance (remaining ()) in
         if allowance<=0. then false else
         let started=Unix.gettimeofday() in
         let deadline=started+.allowance in
         let exception Auxiliary_budget in
         let check_local ()=check();if Unix.gettimeofday()>=deadline then raise Auxiliary_budget in
-        let finished=Fun.protect
+        Fun.protect
           ~finally:(fun()->
             let elapsed=Unix.gettimeofday()-.started in
-            pool:=max 0. (!pool-.elapsed);remaining:=max 0. (!remaining-.elapsed))
+            auxiliary_remaining:=max 0. (!auxiliary_remaining-.elapsed);
+            credit:=max 0. (!credit-.elapsed);
+            spent:= !spent+.elapsed;used:= !used+.elapsed)
           (fun()->try
             B.with_operation_check ~check:check_local (fun()->work ~check:check_local;check_local ());
             true
           with Auxiliary_budget->false) in
-        let elapsed=Unix.gettimeofday()-.started in
-        estimate:=min maximum (if finished then max (initial*.0.25) (2.*.elapsed)
-          else max initial (1.5*.allowance));
+      let adaptive ~remaining ~used ~estimate ~initial ~maximum ~retry work =
+        let allowance=min (if retry then maximum else !estimate) (remaining ()) in
+        let before= !used in
+        let finished=run ~remaining ~used ~allowance work in
+        if allowance>0. then
+          estimate:=min maximum (if finished then max (initial*.0.25) (2.*.(!used-.before))
+            else max initial (1.5*.allowance));
         finished in
-      quota,remaining,run in
+      let proof=adaptive ~remaining:proof_remaining ~used:proof_spent
+        ~estimate:proof_estimate ~initial:0.5 ~maximum:2. ~retry:false in
+      let application ~retry work =
+        let desired=if retry then 12. else !application_estimate in
+        (* Rate-based rewards alone can leave a phase with many certified
+           closures but too little credit for the next application. Allow
+           one initial extension, then demand new successful applications
+           between extensions. Credit is drawn only when it is needed. *)
+        if application_remaining ()<desired && !completed_applications> !last_extension then begin
+          let bonus=grant (max desired (quota*.0.5)) in
+          if bonus>0. then begin
+            incr extensions;extension_seconds:= !extension_seconds+.bonus;
+            last_extension:= !completed_applications
+          end
+        end;
+        adaptive ~remaining:application_remaining ~used:application_spent
+          ~estimate:application_estimate ~initial:1. ~maximum:12. ~retry work in
+      let materialization work =
+        (* Reconstruction is mandatory once factored applications have
+           committed. Use the measured cost from earlier phases of this
+           same solve, and retain access to unused credit within the limit. *)
+        materialization_reserve:=0.;
+        ignore(grant (max 0. (!materialization_estimate-.available_credit ())));
+        let attempt () =
+          let before= !application_spent in
+          let finished=run ~remaining:available_credit ~used:application_spent
+            ~allowance:(available_credit ()) work in
+          finished,!application_spent-.before in
+        let finished,elapsed=attempt () in
+        let finished,elapsed=if finished then finished,elapsed
+          else if grant (max 1. (2.*.max elapsed !materialization_estimate))>0. then begin
+            incr materialization_retries;attempt ()
+          end else finished,elapsed in
+        materialization_estimate:=min 12. (max 0.25
+          (if finished then 4.*.elapsed else max (2.*. !materialization_estimate) (2.*.elapsed)));
+        finished in
+      let measure diagrams =
+        let nodes=ref 0 in
+        let finished=run ~remaining:application_remaining ~used:application_spent ~allowance:0.05
+          (fun ~check->List.iter(fun root->check();nodes:= !nodes+B.count_nodes root)diagrams) in
+        if finished then Some !nodes else None in
+      let compaction work =
+        (* Even when applying complete closures used up the phase credit,
+           a short recoding can pay off in the remaining ordinary closure. *)
+        let allowance=2. in
+        ignore(grant (max 0. (allowance-.available_credit ())));
+        run ~remaining:available_credit ~used:application_spent ~allowance work in
+      let budgets ()=[
+        "phase_auxiliary_budget_remaining",`Float !auxiliary_remaining;
+        "phase_auxiliary_shared_budget_remaining",`Float !auxiliary_remaining;
+        "phase_auxiliary_phase_quota",`Float quota;
+        "phase_auxiliary_phase_limit",`Float limit;
+        "phase_auxiliary_phase_spent",`Float !spent;
+        "phase_auxiliary_phase_renewed",`Float !renewed;
+        "phase_auxiliary_phase_extensions",`Int !extensions;
+        "phase_auxiliary_phase_extension_seconds",`Float !extension_seconds;
+        "phase_auxiliary_proof_quota",`Float(quota*.0.5);
+        "phase_auxiliary_proof_remaining",`Float(proof_remaining ());
+        "phase_auxiliary_application_budget_remaining",`Float !auxiliary_remaining;
+        "phase_auxiliary_application_quota",`Float quota;
+        "phase_auxiliary_application_remaining",`Float(application_remaining ());
+        "phase_auxiliary_materialization_reserve",`Float !materialization_reserve;
+        "phase_auxiliary_materialization_estimate",`Float !materialization_estimate;
+        "phase_auxiliary_materialization_retries",`Int !materialization_retries] in
+      budgets,proof,application,materialization,compaction,measure,renew in
     let publish ?(extra=[]) step key bits internal components=progress step (["completed_phases",`Int !phases;
       "phase",`List[`Int(fst key);`Int(snd key)];"phase_variables",`Int bits;
       "phase_order",`String order;
@@ -705,17 +798,11 @@ module Make(B:Bdd) = struct
           match kinds.(ti) with
           | Crossing _->not disabled.(ti) && possible values may tr
           | _->false)net.transitions) in
-        let proof_quota,proof_remaining,auxiliary_budget=phase_budget auxiliary_remaining
-          ~backlog ~may_cross ~fraction:0.02 ~initial:0.5 ~maximum:2. in
-        let application_quota,phase_application_remaining,application_budget=phase_budget application_remaining
-          ~backlog ~may_cross ~fraction:0.05 ~initial:1. ~maximum:8. in
-        let budgets ()=[
-          "phase_auxiliary_budget_remaining",`Float !auxiliary_remaining;
-          "phase_auxiliary_proof_quota",`Float proof_quota;
-          "phase_auxiliary_proof_remaining",`Float !proof_remaining;
-          "phase_auxiliary_application_budget_remaining",`Float !application_remaining;
-          "phase_auxiliary_application_quota",`Float application_quota;
-          "phase_auxiliary_application_remaining",`Float !phase_application_remaining] in
+        let budgets,auxiliary_budget,application_budget,materialization_budget,compaction_budget,measure_nodes,renew=
+          phase_budget ~backlog ~may_cross in
+        let renew_budget = function
+          | `Proof->()
+          | `Application (rate,factored)->renew rate factored in
         let on_round round=
           let now=Unix.gettimeofday() in
           if now>= !next_report then begin
@@ -729,13 +816,16 @@ module Make(B:Bdd) = struct
           let entry=`Assoc(["phase",`List[`Int(fst key);`Int(snd key)];
             "step",`String step;"phase_variables",`Int closure_bits] @ fields) in
           auxiliary_history:=(key,entry)::List.remove_assoc key !auxiliary_history;
-          if step<>"proofs" || Unix.gettimeofday()>= !next_report then begin
+          if (step<>"proofs" && step<>"applications" && step<>"retries") || Unix.gettimeofday()>= !next_report then begin
             next_report:=Unix.gettimeofday()+.10.;
             publish ~extra:(affine_details@fields) ("phase_auxiliary_"^step) key closure_bits count_internal components
           end in
         publish ~extra:affine_details "phase_closure" key closure_bits count_internal components;
         let auxiliary=S.explore_phase_auxiliary ~check ~budget:auxiliary_budget ~intersects
-          ~application_budget ~variable_limit:(min (Z.to_int Config.symbolic_variable_limit) (Config.variable_capacity backend))
+          ~application_budget:(application_budget ~retry:false)
+          ~retry_application_budget:(application_budget ~retry:true) ~materialization_budget
+          ~compaction_budget ~renew_budget ~measure_nodes
+          ~variable_limit:(min (Z.to_int Config.symbolic_variable_limit) (Config.variable_capacity backend))
           ~on_round ~on_auxiliary closure in
         let affine_details=affine_details @ auxiliary.auxiliary_details @ budgets () in
         let projected=lazy(auxiliary.restore ()) in

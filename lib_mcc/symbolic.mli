@@ -190,13 +190,32 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
   }
 
   (** Close independent phase components using bounded local reachability
-      certificates. Dense local codes are injective on the certified
-      projection; [restore] recovers the original phase coordinates.
-      An exhausted proof leaves its component to ordinary symbolic closure. *)
+      certificates. Shared read-only coordinates are retained while private
+      coordinates can be recoded injectively; [restore] recovers the original
+      phase coordinates. Discovery precedes application, and overlapping
+      writable projections are revalidated before using a certificate.
+      [renew_budget] reports a new certificate or the measured fractional
+      gain per second of a committed application and whether it uses a
+      factored counter representation. [measure_nodes] optionally
+      samples the size of the stored roots under a caller-controlled budget.
+      [retry_application_budget] can resume a partially applied closure on
+      its retained source before retrying other deferred applications.
+      [compaction_budget] permits a separate dense recoding of independently
+      certified components; their exact local graphs close in these
+      coordinates. Overlapping writable components can be merged under
+      the existing local proof budget,
+      and equivalent independent certificates can close as a population
+      after exact entry-orbit verification. Remaining components are handled
+      by ordinary symbolic closure. *)
   val explore_phase_auxiliary :
     check:(unit -> unit) ->
     budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?application_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?retry_application_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?renew_budget:([ `Proof | `Application of float * bool ] -> unit) ->
+    ?materialization_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?compaction_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?measure_nodes:(B.t list -> int option) ->
     ?variable_limit:int ->
     intersects:(B.t -> B.t -> bool) -> on_round:(int -> unit) ->
     ?on_auxiliary:(string -> (string * Yojson.Safe.t) list -> unit) ->
