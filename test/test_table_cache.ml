@@ -87,6 +87,21 @@ let test_cache_contexts () =
   let complemented=and_exists_flip quant moves (not' a) b in
   assert (equals complemented (not' (x 6)))
 
+let test_shared_boolean_cache () =
+  let module F=Fixture () in
+  let open F in
+  let open B in
+  let a=a () and b=b () in
+  let union=a ||| b in
+  let hits=stats "and" "current_hits" in
+  assert(equals (not' union) (not' b &&& not' a));
+  assert(stats "and" "current_hits"=hits+1);
+  let conjunction=a &&& b in
+  Gc.full_major ();
+  let hits=stats "and" "current_hits" in
+  assert(equals (not' conjunction) (not' a ||| not' b));
+  assert(stats "and" "current_hits"=hits+1)
+
 let test_weak_values () =
   let module F=Fixture () in
   let open F in
@@ -341,6 +356,7 @@ let test_memory_limit () =
 let () =
   test_admission_and_rotation ();
   test_cache_contexts ();
+  test_shared_boolean_cache ();
   test_weak_values ();
   test_numeric_keys ();
   test_memo_limit_and_deadline ();

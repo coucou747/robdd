@@ -326,7 +326,11 @@ module Make(B:Bdd) = struct
   open B
 
   type frame = { values:Z.t option array; fixed:(int*bool) list }
-  type entry = { mutable seed:B.t; may:bool array }
+  type entry = {
+    mutable seed:B.t;
+    mutable quotients:(key * S.phase_transfer) list;
+    may:bool array;
+  }
 
   (* Reprove bounds on the restricted transition set. A nonincreasing unit
      sum is useful only if all actual incoming markings satisfy its bound.
@@ -599,7 +603,7 @@ module Make(B:Bdd) = struct
     let initial_frame=get_frame(0,0) in
     let initial=restrict_constants initial_frame.fixed (S.initial model) in
     if equals initial f then raise(Reject "empty_initial_phase");
-    pending.(0)<-Some{seed=initial;
+    pending.(0)<-Some{seed=initial;quotients=[];
       may=Array.map(fun(p:Petri.place)->Z.sign p.initial>0)net.places};
     let by_id=Hashtbl.create(Array.length net.transitions) in
     Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add by_id tr.id i)net.transitions;
@@ -763,7 +767,10 @@ module Make(B:Bdd) = struct
         "phase_auxiliary_materialization_reserve",`Float !materialization_reserve;
         "phase_auxiliary_materialization_estimate",`Float !materialization_estimate;
         "phase_auxiliary_materialization_retries",`Int !materialization_retries] in
-      budgets,proof,application,materialization,compaction,population,measure,renew,(fun()->incr compaction_progress) in
+      let compact_closed rate=
+        incr completed_applications;ignore(grant (min 8. (quota*.max 0. rate))) in
+      budgets,proof,application,materialization,compaction,population,measure,renew,
+      (fun()->incr compaction_progress),compact_closed in
     let publish ?(extra=[]) step key bits internal components=progress step (["completed_phases",`Int !phases;
       "phase",`List[`Int(fst key);`Int(snd key)];"phase_variables",`Int bits;
       "phase_order",`String order;
@@ -780,6 +787,14 @@ module Make(B:Bdd) = struct
       check();let slot=index key in
       match pending.(slot) with None->()|Some entry->
       pending.(slot)<-None;
+      let entry_quotients=List.length entry.quotients in
+      let entry_started=Unix.gettimeofday() in
+      List.iter(fun(_,transfer)->check();
+        entry.seed<-entry.seed ||| transfer.S.expand_quotient transfer.quotient_root)entry.quotients;
+      entry.quotients<-[];
+      let entry_quotient_details=[
+        "phase_auxiliary_entry_quotients",`Int entry_quotients;
+        "phase_auxiliary_entry_quotient_seconds",`Float(Unix.gettimeofday()-.entry_started)] in
       if not(equals entry.seed f) then begin
         let static=get_frame key in
         let values=Array.copy static.values and may=entry.may in
@@ -830,7 +845,7 @@ module Make(B:Bdd) = struct
           | Crossing _->not disabled.(ti) && possible values may tr
           | _->false)net.transitions) in
         let budgets,auxiliary_budget,application_budget,materialization_budget,compaction_budget,population_budget,
-            measure_nodes,renew,on_compaction=
+            measure_nodes,renew,on_compaction,on_compact_closure=
           phase_budget ~backlog ~may_cross in
         let renew_budget = function
           | `Proof->()
@@ -843,7 +858,7 @@ module Make(B:Bdd) = struct
               "phase_closure" key closure_bits count_internal components
           end in
         let on_auxiliary step fields=
-          let fields=fields@budgets () in
+          let fields=fields@budgets ()@entry_quotient_details in
           auxiliary_snapshot:=fields;
           let entry=`Assoc(["phase",`List[`Int(fst key);`Int(snd key)];
             "step",`String step;"phase_variables",`Int closure_bits] @ fields) in
@@ -858,6 +873,7 @@ module Make(B:Bdd) = struct
           ~application_budget:(application_budget ~retry:false)
           ~retry_application_budget:(application_budget ~retry:true) ~materialization_budget
           ~compaction_budget ~population_budget ~on_compaction ~renew_budget ~measure_nodes
+          ~persistent_population:true ~on_compact_closure
           ~phase_symmetries:(Lazy.force stabilizers.(fst key)) ~phase_fixed:fixed
           ~variable_limit:(min (Z.to_int Config.symbolic_variable_limit) (Config.variable_capacity backend))
           ~on_round ~on_auxiliary closure in
@@ -868,15 +884,15 @@ module Make(B:Bdd) = struct
         let count variables root=Z.of_string(count_exact variables root) in
         (* The certified affine relation is functional, so counting the
            reduced coordinates already gives the exact phase cardinality. *)
-        totals:=Z.add !totals(Z.mul weight(count auxiliary.compact_vars auxiliary.compact_root));
+        totals:=Z.add !totals(Z.mul weight(auxiliary.count_states ()));
         (* Every enabled original transition counts, including those whose
            destination is represented by a different symmetric crossing. *)
         publish ~extra:affine_details "phase_count" key closure_bits count_internal components;
         let active_pre pre=List.filter(fun(p,_)->Option.is_none values.(p))pre in
         let phase_guard pre=S.all(List.map(fun(p,w)->not'(S.bits_le(S.token_bits local p)(Z.pred w)))pre) in
         let reads_drop pre=List.exists(fun(p,_)->dropped_places.(p))pre in
-        let guard_source pre=if reads_drop pre then Lazy.force reached else auxiliary.compact_root in
-        let encoded_guard pre condition=if reads_drop pre then condition else auxiliary.translate condition in
+        let enabled pre condition=if reads_drop pre then intersects (Lazy.force reached) condition
+          else auxiliary.intersects_where condition in
         let advancing=Array.to_list(Array.mapi(fun ti (tr:Petri.transition)->
           check();
           if disabled.(ti) || not(possible values may tr) then None else
@@ -884,7 +900,7 @@ module Make(B:Bdd) = struct
           | Crossing target->
             let pre=active_pre tr.pre in
             let condition=phase_guard pre in
-            if intersects (guard_source pre) (encoded_guard pre condition) then Some(ti,tr,target,condition)else None
+            if enabled pre condition then Some(ti,tr,target,condition)else None
           | _->None)net.transitions) |>List.filter_map Fun.id in
         (* Once every reachable phase has been closed, cardinality is exact.
            Publish it before the potentially expensive final firing count. *)
@@ -903,8 +919,9 @@ module Make(B:Bdd) = struct
           (guard_orbits ~check (Lazy.force stabilizers.(fst key)) counts);
         let firings=Hashtbl.fold(fun pre multiplicity sum->check();
           let condition=phase_guard pre in
-          let vars=if reads_drop pre then S.vars local else auxiliary.compact_vars in
-          Z.add sum (Z.mul(Z.of_int multiplicity)(count vars (guard_source pre &&& encoded_guard pre condition))))conditioned Z.zero in
+          let cardinality=if reads_drop pre then count (S.vars local) (Lazy.force reached &&& condition)
+            else auxiliary.count_where condition in
+          Z.add sum (Z.mul(Z.of_int multiplicity)cardinality))conditioned Z.zero in
         arcs:=Z.add !arcs(Z.mul weight firings);
         if Option.is_none known_max_place then Array.iteri(fun p upper->check();
           if Z.gt upper !max_place then max_place:=Z.max !max_place(metric_max (Lazy.force reached) (S.token_bits local p)upper)) (S.bounds local);
@@ -915,6 +932,7 @@ module Make(B:Bdd) = struct
         end;
         let source_cube=lazy(cube fixed) in
         publish ~extra:affine_details "phase_transfer" key closure_bits count_internal components;
+        let quotient_transfers=ref 0 in
         List.iter(fun (ti,(tr:Petri.transition),target,condition)->check();
             let event=Option.get events.(ti) in
               let overflow=restrict(S.event_overflow event) in
@@ -923,7 +941,7 @@ module Make(B:Bdd) = struct
               let destination=get_frame target in
               let target_restrict=restrict_constants destination.fixed in
               let target_bits=VarsMap.from_list destination.fixed in
-              let successor=match S.event_update event with
+              let successor,quotient=match S.event_update event with
                 | S.Simple update->
                   let written=VarsSet.from_list update.overwritten in
                   let unchanged=List.filter(fun(v,_)->not(VarsSet.mem v written))destination.fixed in
@@ -931,21 +949,45 @@ module Make(B:Bdd) = struct
                   let condition=condition &&& not' overflow &&& restrict(cube unchanged) &&& reconstruction in
                   let assigned=target_restrict update.assigned &&& cube restored in
                   let vars=VarsSet.from_list(update.overwritten@List.map fst unchanged@List.map fst restored) in
-                  and_exists_assign vars (Lazy.force projected) condition assigned
-                | _->target_restrict(S.image ~guarded:true model event
-                    (((Lazy.force projected &&& condition) &&& reconstruction) &&& Lazy.force source_cube)) in
+                  (match auxiliary.transfer_quotient ~reads:[condition;assigned] ~writes:vars
+                     (fun root->and_exists_assign vars root condition assigned) with
+                   | Some transfer->transfer.quotient_root,Some transfer
+                   | None->and_exists_assign vars (Lazy.force projected) condition assigned,None)
+                | _->
+                  let source_condition=condition &&& reconstruction &&& Lazy.force source_cube in
+                  let writes=VarsSet.from_list(S.event_write_set event@List.map fst destination.fixed) in
+                  let apply root=target_restrict(S.image ~guarded:true model event (root &&& source_condition)) in
+                  (match auxiliary.transfer_quotient ~reads:[source_condition;S.event_overflow event] ~writes apply with
+                   | Some transfer->transfer.quotient_root,Some transfer
+                   | None->apply (Lazy.force projected),None) in
               let destination_slot=index target in
               if equals successor f then raise(Reject "enabled_crossing_has_no_destination");
               begin
                 let next=match pending.(destination_slot) with
-                  | Some next->next.seed<-next.seed ||| successor;next
-                  | None->let next={seed=successor;may=Array.make(Array.length may)false} in
+                  | Some next->next
+                  | None->let next={seed=f;quotients=[];may=Array.make(Array.length may)false} in
                     pending.(destination_slot)<-Some next;next in
+                (match quotient with
+                | None->next.seed<-next.seed ||| successor
+                | Some transfer->
+                  incr quotient_transfers;
+                  let matching (source,other)=source=key && other.S.quotient_key=transfer.quotient_key in
+                  match List.find_opt matching next.quotients with
+                  | Some(_,other)->
+                    let union={other with S.quotient_root=other.quotient_root ||| successor} in
+                    next.quotients<-(key,union)::List.filter(fun entry->not(matching entry))next.quotients
+                  | None->next.quotients<-(key,transfer)::next.quotients);
                 Array.iteri(fun p yes->if yes then next.may.(p)<-true)may;
                 List.iter(fun(p,_)->next.may.(p)<-true)tr.post
               end)advancing;
         incr phases;frames.(slot)<-None;
-        publish ~extra:affine_details "phase_complete" key closure_bits count_internal components
+        let transfer_detail="phase_auxiliary_quotient_transfers",`Int !quotient_transfers in
+        (match List.assoc_opt key !auxiliary_history with
+         | Some(`Assoc fields)->
+           auxiliary_history:=(key,`Assoc(transfer_detail::fields))::List.remove_assoc key !auxiliary_history
+         | _->());
+        publish ~extra:(("phase_auxiliary_quotient_transfers",`Int !quotient_transfers)::affine_details)
+          "phase_complete" key closure_bits count_internal components
       end)keys;
     {states= !totals;transitions= !arcs;max_tokens= !max_tokens;max_place= !max_place;
       phases= !phases;peak_bits= !peak_bits;peak_internal= !peak_internal}

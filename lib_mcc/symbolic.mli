@@ -181,11 +181,21 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?shortcut_variable_limit:int ->
     model -> B.t
 
+  type phase_transfer = {
+    quotient_root:B.t;
+    quotient_key:int list list;
+    expand_quotient:B.t -> B.t;
+  }
+
   type phase_closure = {
     compact_root:B.t;
     compact_vars:int list;
     restore:unit -> B.t;
     translate:B.t -> B.t;
+    count_states:unit -> Z.t;
+    count_where:B.t -> Z.t;
+    intersects_where:B.t -> bool;
+    transfer_quotient:reads:B.t list -> writes:B.VarsSet.t -> (B.t -> B.t) -> phase_transfer option;
     auxiliary_details:(string * Yojson.Safe.t) list;
   }
 
@@ -207,9 +217,16 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
       certified place permutations for this phase, and [phase_fixed] gives
       the fixed encoded bits. Certificates can be transported between matching
       components by checking their entry projection and one-step images.
-      [population_budget] bounds the population closure attempts, including
-      smaller subgroups if a complete quotient is too costly. Remaining
-      components are handled by ordinary symbolic closure. *)
+      [population_budget] bounds resumable population closure attempts,
+      with shared orbit extraction across counter slices. When
+      [persistent_population] is enabled, beneficial population histograms
+      retain integer count coordinates. [count_states], [count_where] and
+      [intersects_where] interpret these coordinates exactly; direct counting
+      of [compact_root] only counts quotient markings. [transfer_quotient]
+      expands distinguished members when necessary and retains the other
+      populations for compatible transfers. Remaining components are handled
+      by ordinary symbolic closure, and [on_compact_closure] reports their
+      successful compact graph closures to the caller's budget controller. *)
   val explore_phase_auxiliary :
     check:(unit -> unit) ->
     budget:((check:(unit -> unit) -> unit) -> bool) ->
@@ -219,6 +236,8 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?materialization_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?compaction_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?population_budget:((check:(unit -> unit) -> unit) -> bool) ->
+    ?persistent_population:bool ->
+    ?on_compact_closure:(float -> unit) ->
     ?on_compaction:(unit -> unit) ->
     ?phase_symmetries:int array list ->
     ?phase_fixed:(int * bool) list ->

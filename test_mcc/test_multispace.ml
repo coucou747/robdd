@@ -525,6 +525,15 @@ let () =
   assert(List.length compact_only.compact_vars<List.length(S.vars local));
   assert(B.equals expected (compact_only.restore ()));
   assert(B.count_exact compact_only.compact_vars compact_only.compact_root=B.count_exact(S.vars local)expected);
+  let recodings=ref 0 and granted=ref false in
+  let renewed=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~application_budget:(fun f->if !granted then (f ~check;true) else false)
+    ~compaction_budget:(fun f->incr recodings;if !recodings=1 then(f ~check;true)else false)
+    ~on_compact_closure:(fun _->granted:=true)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(!granted);
+  assert(List.assoc "phase_auxiliary_post_compact_attempts" renewed.auxiliary_details=`Int 1);
+  assert(B.equals expected (renewed.restore ()));
   let rollback=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~materialization_budget:(fun f->f ~check;false)
     ~intersects:B.intersects ~on_round:ignore local in
@@ -655,6 +664,10 @@ let () =
   let histogram=run seed in
   assert(List.assoc "phase_auxiliary_symmetry_members" histogram=`Int 3);
   assert(List.assoc "phase_auxiliary_symmetry_orbits" histogram=`Int 1);
+  let shared_seed=B.(seed ||| disj(List.init size(fun i->marking [i] 0))) in
+  let shared=run shared_seed in
+  assert(List.assoc "phase_auxiliary_symmetry_orbits" shared=`Int 1);
+  assert(List.assoc "phase_auxiliary_shared_orbits" shared=`Int 1);
   (* Reject an incomplete orbit, even when all local projections coincide.
      A symmetric quotient must not introduce the missing labelled states. *)
   let incomplete=run B.(seed ||| marking [0;1] 0) in
@@ -687,16 +700,74 @@ let () =
   let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(4*size)None)
     ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
   let expected=S.explore ~check local in
-  let compacted=ref 0 and probes=ref 0 in
+  let compacted=ref 0 and probes=ref 0 and ticks=ref 0 in
+  let baseline=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~compaction_budget:(fun f->f ~check;true)
+    ~population_budget:(fun f->f ~check:(fun()->incr ticks);true)
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(B.equals expected (baseline.restore ()));
   let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~compaction_budget:(fun f->f ~check;true)
     ~on_compaction:(fun()->incr compacted)
-    ~population_budget:(fun f->assert(!compacted=size);incr probes;f ~check;!probes>1)
+    ~population_budget:(fun f->assert(!compacted=size);incr probes;
+      if !probes>1 then (f ~check;true) else
+      let left=ref (!ticks-10) in let exception Expired in
+      try f ~check:(fun()->decr left;if !left<=0 then raise Expired);true with Expired->false)
     ~intersects:B.intersects ~on_round:ignore local in
   assert(!compacted=size);
-  assert(List.assoc "phase_auxiliary_symmetry_groups" result.auxiliary_details=`Int 2);
+  assert(List.assoc "phase_auxiliary_symmetry_groups" result.auxiliary_details=`Int 1);
+  assert(List.assoc "phase_auxiliary_population_resumes" result.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_symmetry_members" result.auxiliary_details=`Int size);
   assert(List.assoc "phase_auxiliary_compact_pending" result.auxiliary_details=`Int 0);
   assert(List.length result.compact_vars=2*size);
   assert(B.equals expected (result.restore ()));
-  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected)
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
+  let quotient=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    ~compaction_budget:(fun f->f ~check;true) ~persistent_population:true
+    ~intersects:B.intersects ~on_round:ignore local in
+  assert(List.assoc "phase_auxiliary_persistent_populations" quotient.auxiliary_details=`Int 1);
+  assert(List.length quotient.compact_vars<2*size);
+  assert(Z.to_string(quotient.count_states ())=B.count_exact(S.vars local)expected);
+  let guard=B.(S.token_value local 0 Z.one &&& S.token_value local 5 Z.one) in
+  assert(Z.to_string(quotient.count_where guard)=B.count_exact(S.vars local)B.(expected &&& guard));
+  assert(quotient.intersects_where guard=B.intersects expected guard);
+  let event=(S.events model).(Option.get(Array.find_index(fun e->S.event_id e="begin0")(S.events model))) in
+  let transfer=Option.get(quotient.transfer_quotient
+    ~reads:[S.event_guard event;S.event_overflow event]
+    ~writes:(B.VarsSet.from_list(S.event_write_set event))
+    (S.image model event)) in
+  assert(B.equals (transfer.expand_quotient transfer.quotient_root) (S.image model event expected));
+  assert(B.equals expected (quotient.restore ()))
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module M=Monotone_space.Make(B) in
+  (* Count a population of reversible local states, then transfer one member
+     to an irreversible phase while the other members stay in histogram
+     coordinates. Every original marking and labelled firing must count. *)
+  let size=6 in
+  let places=Array.init(4*size)(fun p->Petri.{id="node"^string_of_int(p/4)^"_"^string_of_int(p mod 4);
+    initial=z(if p mod 4=0 then 1 else 0)}) in
+  let transitions=List.init size(fun i->
+    let a=4*i in
+    List.map(fun(name,src,dst)->Petri.Arcs.transition (name^string_of_int i)
+      [a+src,Z.one] [a+dst,Z.one])
+      ["wait",0,1;"retry",1,2;"back",2,0;"insert",0,3;"observe",3,3])
+    |>List.concat|>Array.of_list in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config={config with multispace="force";auto_strat=true;strategy="block-delta";order="pnml"} in
+  let global=Symbolic.prepare ~check ~marking_certificates:true net config in
+  let families=Symmetry.detect_local ~check net in
+  let plan=Option.get(Monotone_space.prepare ~check ~families net config global) in
+  let quotient_transfers=ref 0 and persistent=ref 0 in
+  let progress step fields=
+    if step="phase_complete" then begin
+      (match List.assoc_opt "phase_auxiliary_quotient_transfers" fields with Some(`Int n)->quotient_transfers:= !quotient_transfers+n | _->());
+      (match List.assoc_opt "phase_auxiliary_persistent_populations" fields with Some(`Int n)->persistent:= !persistent+n | _->())
+    end in
+  let result=M.solve ~check ~progress ~backend:Config.Table
+    ~known_max_tokens:None ~known_max_place:None global net config plan in
+  let explicit=Explicit.explore ~bound:Z.one net in
+  assert(!persistent>0 && !quotient_transfers>0);
+  assert(Z.equal result.states(z(Array.length explicit.states)));
+  assert(Z.equal result.transitions(z(Array.fold_left(fun n edges->n+List.length edges)0 explicit.edges)))

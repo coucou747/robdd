@@ -388,50 +388,6 @@ module Make (Var : Intf.IndexedVariable) = struct
           check_budget budget None
         end
 
-  (* OR results are useful across successive AndExistsFlip calls. Keep only
-     numeric identities in the keys and weakly reference the result, so this
-     cache never keeps a BDD alive by itself. Two bounded generations give
-     recent results a chance to be reused without unbounded cache growth. *)
-  module Weak_or = Hashtbl.Make(struct
-    type root = int * int64
-    type t = root * root
-    let equal = (=)
-    let hash = Hashtbl.hash
-  end)
-  let weak_or_current = ref (Weak_or.create 32768)
-  let weak_or_previous = ref (Weak_or.create 32768)
-  let weak_or_size = ref 0
-  let weak_or_limit = generation_limit
-  let root_key = function
-    | Leaf bits -> 0,bits
-    | Edge (node,negated) -> node.id,(if negated then 1L else 0L)
-  let weak_or_key a b =
-    let a=root_key a and b=root_key b in
-    if Stdlib.compare a b<=0 then a,b else b,a
-  let weak_or_find table key =
-    match Weak_or.find_opt table key with
-    | None -> None
-    | Some weak -> Weak.get weak 0
-  let weak_or_add key value =
-    if !weak_or_size>=weak_or_limit then begin
-      weak_or_previous:= !weak_or_current;
-      weak_or_current:=Weak_or.create weak_or_limit;
-      weak_or_size:=0;
-      or_stats.rotations<-or_stats.rotations+1
-    end;
-    let weak=Weak.create 1 in
-    Weak.set weak 0 (Some value);
-    Weak_or.replace !weak_or_current key weak;
-    incr weak_or_size
-  let weak_or_get a b =
-    let key=weak_or_key a b in
-    match weak_or_find !weak_or_current key with
-    | Some _ as hit -> or_stats.current_hits<-or_stats.current_hits+1;hit
-    | None ->
-      match weak_or_find !weak_or_previous key with
-      | Some _ as hit -> or_stats.previous_hits<-or_stats.previous_hits+1;hit
-      | None -> or_stats.misses<-or_stats.misses+1;None
-
   (* Numeric contexts are shared by keys from different invocations. The
      interner itself only keeps them weakly. *)
   type context = { quantified:int list; renamed:(int*int) list; fixed:(int*bool) list; hash:int }
@@ -472,11 +428,14 @@ module Make (Var : Intf.IndexedVariable) = struct
 
   type cache = {
     stats:counters;
+    limit:int;
     mutable current:generation;
     mutable previous:generation;
   }
-  let cache ()={stats=counters ();current=generation ();previous=generation ()}
-  let and_cache=cache () and exists_cache=cache () and flip_cache=cache ()
+  let cache ?(limit=generation_limit) ()={stats=counters ();limit;current=generation ();previous=generation ()}
+  (* AND and OR use the same normalized conjunction keys, with the
+     combined capacity of their former persistent generations. *)
+  let and_cache=cache ~limit:(2*generation_limit) () and exists_cache=cache () and flip_cache=cache ()
   let assign_cache=cache ()
 
   let weak_result value =
@@ -492,7 +451,7 @@ module Make (Var : Intf.IndexedVariable) = struct
       match Weak.get weak 0 with None -> None | Some node -> Some (Edge (node,negated))
 
   let store cache ((_,pair) as key) weak =
-    if Persistent.length cache.current.values=generation_limit
+    if Persistent.length cache.current.values=cache.limit
        && not (Persistent.mem cache.current.values key) then begin
       let reusable=cache.previous in
       Persistent.clear reusable.values;
@@ -552,7 +511,7 @@ module Make (Var : Intf.IndexedVariable) = struct
        "current_entries",current;"previous_entries",previous] in
     let persistent name cache =
       name,fields cache.stats (Persistent.length cache.current.values) (Persistent.length cache.previous.values) in
-    ["or",fields or_stats (Weak_or.length !weak_or_current) (Weak_or.length !weak_or_previous);
+    ["or",fields or_stats 0 0;
      persistent "and" and_cache;persistent "and_exists" exists_cache;
      persistent "and_exists_flip" flip_cache; persistent "and_exists_assign" assign_cache;
      "and_exists_assign_except",fields fresh_assign_stats 0 0;
@@ -623,7 +582,7 @@ module Make (Var : Intf.IndexedVariable) = struct
   let binary_memo operation persistent context capacity =
     lazy {persistent;context;local=memo operation (fun () -> Binary.create capacity) Binary.reset}
 
-  let[@inline always] memo_pair operation get_memo a b compute =
+  let[@inline always] memo_pair ?(admit_root=false) operation get_memo a b compute =
     tick operation;
     match a,b with
     | Leaf _,Leaf _ -> compute ()
@@ -650,17 +609,23 @@ module Make (Var : Intf.IndexedVariable) = struct
         | None ->
           let result=compute () in
           reserve operation;
-          Binary.add table pair {result;reused=false};
+          Binary.add table pair {result;reused=admit_root};
+          if admit_root then begin
+            let key=Lazy.force memo.context,pair in
+            admit operation (fun()->
+              persistent.stats.admissions<-persistent.stats.admissions+1;
+              store persistent key (weak_result result))
+          end;
           result
 
-  let rec conjunction operation cache a b =
+  let rec conjunction ?(admit_root=false) operation cache a b =
     match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logand x y)
     | Leaf 0L,_ | _,Leaf 0L -> f
     | Leaf (-1L),other | other,Leaf (-1L) -> other
     | Edge (x,xn),Edge (y,yn) when x==y -> if xn=yn then a else f
     | _ ->
-      memo_pair operation cache a b (fun ()->
+      memo_pair ~admit_root operation cache a b (fun ()->
         let idx=max (top a) (top b) in
         let variable,ah,al,bh,bl=split idx a b in
         make idx variable (conjunction operation cache ah bh) (conjunction operation cache al bl))
@@ -731,22 +696,22 @@ module Make (Var : Intf.IndexedVariable) = struct
 
   let boolean operation = binary_memo operation and_cache (lazy no_context) 16
 
+  (* Root results are useful across independent invocations. Admit the
+     normalized conjunction result once, using the same weak-node cache as
+     recursive Boolean work. OR needs no separate keys or result wrappers. *)
+  let boolean_root operation cache a b=conjunction ~admit_root:true operation cache a b
+
   let conjunction_root ?work a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logand x y)
     | Leaf 0L,_ | _,Leaf 0L -> f
     | Leaf (-1L),other | other,Leaf (-1L) -> other
     | Edge (x,xn),Edge (y,yn) when x==y -> if xn=yn then a else f
     | _ -> run_operation ?work ~adaptive_memo:true and_cache.stats (fun operation ->
-      conjunction operation (boolean operation) a b)
+      boolean_root operation (boolean operation) a b)
   let (&&&) a b=conjunction_root a b
   let union operation cache a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logor x y)
-    | _ -> match weak_or_get a b with
-    | Some value -> value
-    | None ->
-      let value=not' (conjunction operation cache (not' a) (not' b)) in
-      (match value with Edge _ -> weak_or_add (weak_or_key a b) value | Leaf _ -> ());
-      value
+    | _ ->not' (boolean_root operation cache (not' a) (not' b))
   let (|||) a b = match a,b with
     | Leaf x,Leaf y -> Leaf (Int64.logor x y)
     | _ -> run_operation ~adaptive_memo:true or_stats (fun operation -> union operation (boolean operation) a b)
