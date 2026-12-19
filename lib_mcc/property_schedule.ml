@@ -13,19 +13,22 @@ let resident_bytes () =
     read ())
   with Sys_error _->0
 
+let memory_sampler ~resident ~cgroup () =
+  match cgroup with
+  | None->resident ()
+  | Some read->max (resident ()) (read ())
+
 let memory_reader () =
-  let cgroup=try In_channel.with_open_text "/proc/self/cgroup" (fun input->
-    In_channel.input_lines input |> List.find_map(fun line->
-      if String.starts_with ~prefix:"0::/" line && String.length line>4 then
-        Some("/sys/fs/cgroup"^String.sub line 3 (String.length line-3)^"/memory.current")
-      else None))
-    with Sys_error _->None in
+  let cgroup=match Sys.getenv_opt "MCC_MEMORY_CGROUP" with
+    | Some path when path<>""->Some(Filename.concat path "memory.current")
+    | _->None in
   let cgroup_bytes () =
     match cgroup with None->0 | Some path->
     try In_channel.with_open_text path (fun input->
       Option.value ~default:0 (Option.bind (In_channel.input_line input) (fun s->int_of_string_opt(String.trim s))))
     with Sys_error _->0 in
-  fun ()->max (cgroup_bytes ()) (resident_bytes ())
+  memory_sampler ~resident:resident_bytes
+    ~cgroup:(Option.map (fun _->cgroup_bytes) cgroup)
 
 let solve ?(retry_work=false) ?(wide_slices=false) ?work_fallback
     ~check ~deadline ~memory ~reclaim ~defer queries run =

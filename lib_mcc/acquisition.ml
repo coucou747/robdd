@@ -1,6 +1,6 @@
 (** Acquisition and indexing use the same safe, digest-checked implementation as the CLI. *)
 let command args =
- let argv=Array.of_list("python3"::"scripts/mcc_data.py"::args) in
+ let argv=Array.of_list("python3"::(Script_path.resolve "mcc_data.py")::args) in
  let pid=Unix.create_process "python3" argv Unix.stdin Unix.stdout Unix.stderr in
  match snd(Unix.waitpid [] pid) with
  | Unix.WEXITED 0->()

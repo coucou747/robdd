@@ -105,10 +105,10 @@ let () =
                       "transitions",`Int(Array.length net.events)])
        with Colored_pnml.Model.Unsupported message->Status.fail Unsupported message)
     | ["--yaml-json";path]->emit(Config.yaml_json path)
-    | ("fetch"|"index"|"list")::_->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_data.py"::args))
-    | "prepare"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_prepare.py"::"--executable"::Sys.executable_name::rest))
-    | "sweep"::rest->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_sweep.py"::"--executable"::Sys.executable_name::rest))
-    | _->Unix.execvp "python3" (Array.of_list("python3"::"scripts/mcc_run.py"::"--executable"::Sys.executable_name::"--"::args))
+    | ("fetch"|"index"|"list")::_->Unix.execvp "python3" (Array.of_list("python3"::(Lib_mcc.Script_path.resolve "mcc_data.py")::args))
+    | "prepare"::rest->Unix.execvp "python3" (Array.of_list("python3"::(Lib_mcc.Script_path.resolve "mcc_prepare.py")::"--executable"::Sys.executable_name::rest))
+    | "sweep"::rest->Unix.execvp "python3" (Array.of_list("python3"::(Lib_mcc.Script_path.resolve "mcc_sweep.py")::"--executable"::Sys.executable_name::rest))
+    | _->Unix.execvp "python3" (Array.of_list("python3"::(Lib_mcc.Script_path.resolve "mcc_run.py")::"--executable"::Sys.executable_name::"--"::args))
   end
  with
  | Solver.Adaptive_error(status,message,bound_history)->failure status ["message",`String message;"bound_history",bound_history]

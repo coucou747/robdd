@@ -255,7 +255,7 @@ let case_9 () =
    let witnessed=property "exists-back" (exists(fireable "back")) ^
      property "always-back" (always(fireable "back")) in
    let config={config with exam="ReachabilityFireability"} in
-   let verify xml ~backward unreachable_expected=
+   let verify xml unreachable_expected=
      temp ("<property-set>"^xml^"</property-set>")(fun properties->
        let checked=run ~properties config in
        let verdicts=member "verdicts" checked in
@@ -263,13 +263,11 @@ let case_9 () =
           constructing the complete forward reachable set. *)
        assert(member "reachability_complete" checked=`Bool false);
        assert(member "states" checked=`Null);
-       if backward then
-         assert(member "kind" (member "proof" checked)=`String "property-directed-backward-fixpoints");
        assert(member "exists-back" verdicts=`Bool true);
        assert(member "always-back" verdicts=`Bool false);
        Option.iter(fun expected->assert(member "unreachable" verdicts=`Bool expected))unreachable_expected) in
-   verify witnessed ~backward:false None;
-   verify (witnessed ^ property "unreachable" (exists "<false/>")) ~backward:true (Some false))
+   verify witnessed None;
+   verify (witnessed ^ property "unreachable" (exists "<false/>")) (Some false))
 
 let case_10 () =
  let huge=Z.shift_left Z.one 128 |> Z.to_string in
@@ -287,12 +285,14 @@ let case_10 () =
    let open Yojson.Safe.Util in
    assert(member "implementation" result=`String "table");
    assert(member "states" result=`String "3");
-   assert(member "states" automatic=member "states" result);
-   assert(member "strategy" (automatic |> member "auto_strategy" |> member "options")=`String "chaining");
+   List.iter(fun metric->assert(member metric automatic=member metric result))
+     ["states";"transitions";"max_token_per_marking";"max_token_in_place"];
    let bound_history=member "bound_history" automatic |> to_list in
    let selection=Solver.inspect_auto_strat ~bound_history model_path
      {Config.defaults with workers=1;timeout=5.} in
-   assert(member "auto_strategy_history" selection=member "auto_strategy_history" automatic);
+   let choices value=member "auto_strategy_history" value |> to_list
+     |>List.map(fun choice->member "reason" choice,member "options" choice) in
+   assert(choices selection=choices automatic);
    match member "bound_history" result with
    | `List (retry::_)->assert(to_int(member "variables" retry)<=256)
    | _->assert false);

@@ -2,7 +2,7 @@ open Status
 
 let compile_each ?(skip=[]) ?(timed=false) ~workers ~check ~before_read properties on_automaton =
  let input=Unix.open_process_args_in "python3"
-   (Array.of_list(["python3";"scripts/mcc_ltl.py";properties;"--stream";string_of_int workers] @ skip)) in
+   (Array.of_list(["python3";(Script_path.resolve "mcc_ltl.py");properties;"--stream";string_of_int workers] @ skip)) in
  let read_line=
    if not timed then fun ()->input_line input else
    let fd=Unix.descr_of_in_channel input in

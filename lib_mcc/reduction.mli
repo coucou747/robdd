@@ -76,6 +76,11 @@ val before : t -> Z.t
 (** Return the state or context after the recorded stage. *)
 val after : t -> Z.t
 
+(** Exact total-token maximum when the initial marking attains the sum of
+    individually certified bounds. Encoding floors alone never suffice.
+    The net must be the one used to construct this reduction. *)
+val attained_initial_total : Petri.t -> t -> Z.t option
+
 (** Compute the number of bits required for the exact nonnegative bound. *)
 val width : string -> Z.t -> Z.t
 

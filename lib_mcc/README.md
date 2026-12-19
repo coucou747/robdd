@@ -83,3 +83,37 @@ opam exec -- dune runtest test_mcc
 
 Catalogue benchmark campaigns remain separate from unit tests and use the local
 `mcc-bench` service described in `../data_mcc/README.md`.
+
+## Contrats de résultat et ressources
+
+En mode normal, `StateSpace` fournit quatre mesures exactes : `states`,
+`transitions` (tirs), `max_token_per_marking` (maximum total) et
+`max_token_in_place` (maximum par place). Avec `--diagnostics true`, une
+exploration complète fournit aussi les comptes d’états pour les examens de
+propriétés, les blocages et les nœuds ROBDD lorsque la représentation le permet.
+Les champs optionnels non calculés valent `null`, jamais un zéro implicite.
+Le comptage séparé des nœuds porte `nodes_source: "count_nodes"` ; son temps
+`timings.count_nodes` est distinct de `timings.count_exact`. Les sous-temps de
+`counting` totalisent `count_exact`. Les réponses exactes déjà acquises restent
+disponibles après interruption. Une preuve de non-bornitude rend
+`state_space_finite: false` et conserve les métriques finies à `null`.
+
+La vivacité colorée porte sur les transitions d’origine : chacune doit pouvoir
+redevenir tirable depuis tout marquage atteignable, pour au moins une de ses
+liaisons. Une transition sans liaison possible est non vivante ; un réseau
+sans transition satisfait la conjonction vide. Les réductions doivent conserver
+ces obligations originales.
+
+Le budget mémoire utilise le RSS du processus. Un lanceur qui entre réellement
+dans un cgroup dédié transmet son chemin par `MCC_MEMORY_CGROUP` ; dans ce cas
+seulement, le lecteur prend aussi en compte `memory.current`. Un groupe parent
+partagé n’est pas imputé au solveur. Sous `RLIMIT_AS`, un échec du chargeur à
+mapper une bibliothèque est classé `OUT_OF_MEMORY` ; une bibliothèque absente
+reste une erreur interne.
+
+Les scripts internes sont résolus dans `MCC_SCRIPT_DIR` lorsqu’il est défini,
+sinon dans `../scripts` par rapport au répertoire de l’exécutable. Les ressources
+sont déclarées dans Dune ; les workers peuvent être lancés hors du dépôt avec
+des chemins d’entrée absolus. Le maximum total évite une addition ROBDD globale
+si le marquage initial atteint la somme de bornes individuellement certifiées ;
+les planchers d’encodage ne sont pas des certificats.

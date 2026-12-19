@@ -53,13 +53,15 @@ type graph_summary = {
   orbits : int;
 }
 
-(** Compute exact graph using the checked colored optimization representation. *)
+(** Compute an exact graph. With [count=false], liveness quantifies over original
+    transitions, using the union of their enabled bindings. An empty transition
+    set is live; a transition with no possible binding is not live. *)
 val exact_graph :
   check:(unit -> unit) ->
   deadline:float ->
   count:bool -> ?seed:Simulation.marking -> Model.t -> graph_summary option
 
-(** A non-live binding in the exact closure of a reachable marking also refutes liveness from
+(** A non-live original transition in the exact closure of a reachable marking also refutes liveness from
     the original initial marking. Keep the concrete prefix so the seed of the certificate
     can be reconstructed. *)
 val liveness_region :

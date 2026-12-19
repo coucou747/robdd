@@ -354,13 +354,8 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let profile_frontier=
      if native && Sys.getenv_opt "MCC_PROFILE_LIVE_ROOTS"=Some "1" then begin
        let next=ref 0. and samples=ref [] in
-       let memory_file=try
-         In_channel.with_open_text "/proc/self/cgroup" (fun ch->
-           In_channel.input_lines ch |> List.find_map(fun line->
-             if String.starts_with ~prefix:"0::/" line then
-               Some("/sys/fs/cgroup"^String.sub line 3 (String.length line-3)^"/memory.current")
-             else None))
-         with Sys_error _->None in
+       let memory_file=Option.map (fun path->Filename.concat path "memory.current")
+         (Sys.getenv_opt "MCC_MEMORY_CGROUP") in
        let i64 n=`Intlit(Int64.to_string n) in
        let early_gc=Sys.getenv_opt "MCC_C68MT_EARLY_GC"=Some "1" in
        let ocaml_gc=Sys.getenv_opt "MCC_C68MT_OCAML_GC"=Some "1" in
@@ -868,14 +863,16 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
    List.iter Progress.verdict verdicts;
    let count_start=Unix.gettimeofday() in
-   let weighted_count=if config.exam<>"StateSpace" then None else Option.bind population (fun quotient->
+   let weighted_count=if config.exam<>"StateSpace" && not config.diagnostics then None else Option.bind population (fun quotient->
      if not quotient.Population.countable then None else Some(
      let module Count=Population.Count(B) in
      let coordinate place n=S.Model.token_value model place (Z.of_int n) in
      Count.create ~check quotient ~coordinate
        ~count:(fun set->Z.of_string(B.count_exact (S.Model.vars model) set)))
    ) in
-   let reached_for_count=if config.exam<>"StateSpace" || ltl_on_the_fly then None else reached in
+   let reached_for_count=if (config.exam<>"StateSpace" && not config.diagnostics) || ltl_on_the_fly ||
+     Option.fold ~none:false ~some:(fun quotient->not quotient.Population.countable) population
+     then None else reached in
    let state_space_metrics reached =
      let metric_done name value=
        Progress.exact_metric name (`String(Z.to_string value));
@@ -916,7 +913,10 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      let max_per_marking=match Hashtbl.find_opt state_space_proofs "max_token_per_marking" with
        | Some value->value
        | None->
-         (match P.upper_bounds ~check model reached ["max_token_per_marking",places] with
+         let attained=Option.bind (S.Model.reduction model) (Reduction.attained_initial_total net) in
+         (match attained with
+          | Some value->metric_done "max_token_per_marking" value
+          | None->match P.upper_bounds ~check model reached ["max_token_per_marking",places] with
           | [_,value]->metric_done "max_token_per_marking" value
           | _->assert false) in
      (transition_count,max_per_marking,max_in_place) in
@@ -936,6 +936,18 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        `Assoc["states",`Float(states_counted-.count_start);
          "state_space_metrics",`Float(counted-.states_counted)],
        counted,state_space_metrics in
+   let nodes_started=Unix.gettimeofday() in
+   let nodes=match reached_for_count with
+     | Some reached when config.diagnostics->`Int(B.count_nodes reached)
+     | _->`Null in
+   let nodes_seconds=Unix.gettimeofday()-.nodes_started in
+   let deadlocks=match reached_for_count with
+     | Some reached when config.diagnostics->
+       let deadlocks=S.Image.deadlocks ~check model reached in
+       `String(match weighted_count with
+         | None->B.count_exact (S.Model.vars model) deadlocks
+         | Some count->Z.to_string(count deadlocks))
+     | _->`Null in
    progress "diagnostics" None;
    let i64 n=`Intlit(Int64.to_string n) in
    let native_stats,native_peak=
@@ -971,9 +983,10 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      "exploration",exploration;"symbolic_total",S.Diagnostics.metrics_json model;
      "reduction",(match S.Model.reduction model with None->`Null | Some r->
        Reduction.to_json ~required:(Z.of_int (S.Model.required_variables model)) ~capacity:(Config.variable_capacity backend) net r);
-     "nodes",`Null;
-     "nodes_source",`Null;
+     "deadlocks",deadlocks;
+     "nodes",nodes;
+     "nodes_source",(if nodes=`Null then `Null else `String "count_nodes");
      "native_stats",native_stats;"native_solve",native_solve;
      "native_peak_bytes",native_peak;
-     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.Diagnostics.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.Diagnostics.node_seconds model)+.finished-.counted);"count_exact",`Float(counted-.count_start)]]))
+     "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float(prepared-.parsed);"solve",`Float(max 0.(solved-.prepared-.(S.Diagnostics.node_seconds model)));"properties",`Float(max 0. (count_start-.solved-. !diagnostics_seconds));"diagnostics",`Float(!diagnostics_seconds+.(S.Diagnostics.node_seconds model)+.finished-.counted-.nodes_seconds);"count_nodes",`Float nodes_seconds;"count_exact",`Float(counted-.count_start)]]))
 end

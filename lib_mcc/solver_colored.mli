@@ -20,7 +20,8 @@ val colored_symbolic_liveness :
   Config.t ->
   Colored_pnml.Model.t -> [> `Assoc of (string * Yojson.Safe.t) list ] option
 
-(** Execute the stage or subprocess described by this module. *)
+(** Select colored proofs and checked P/T fallbacks. StateSpace only selects
+    counters that provide all four exact MCC metrics. *)
 val run :
   run_pt:Solver_backend_types.pt_entry ->
   run_pt_with_fallback:Solver_backend_types.pt_runner ->

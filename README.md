@@ -518,6 +518,39 @@ Le [protocole de canonisation](bench/canonical.md) détaille les relations, la q
 
 Le périmètre comprend StateSpace, les blocages, les examens génériques P/T, les bornes de places, les propriétés d’accessibilité, CTL et LTL. Pour LTL, une version figée de Spot produit l’automate de Büchi et le moteur calcule le produit symboliquement par prédécesseurs sur les marquages atteignables. Pour une formule réfutée, le rapport fournit un préfixe et un cycle. Le moteur traite directement certains réseaux colorés et peut utiliser Z3 pour prouver des propriétés de cardinalité. Selon le modèle et l’examen, l’import passe aussi par une conversion intégrée, une variante P/T officielle vérifiée ou un dépliage avec correspondance d’identifiants contrôlée. [Outils externes du moteur MCC](data_mcc/README.md#outils-externes)
 
+
+En mode normal, `StateSpace` fournit quatre mesures exactes : `states`,
+`transitions` (tirs), `max_token_per_marking` (maximum total) et
+`max_token_in_place` (maximum par place). Avec `--diagnostics true`, une
+exploration complète fournit aussi les comptes d’états pour les examens de
+propriétés, les blocages et les nœuds ROBDD lorsque la représentation le permet.
+Les champs optionnels non calculés valent `null`, jamais un zéro implicite.
+Le comptage séparé des nœuds porte `nodes_source: "count_nodes"` ; son temps
+`timings.count_nodes` est distinct de `timings.count_exact`. Les sous-temps de
+`counting` totalisent `count_exact`. Les réponses exactes déjà acquises restent
+disponibles après interruption. Une preuve de non-bornitude rend
+`state_space_finite: false` et conserve les métriques finies à `null`.
+
+La vivacité colorée porte sur les transitions d’origine : chacune doit pouvoir
+redevenir tirable depuis tout marquage atteignable, pour au moins une de ses
+liaisons. Une transition sans liaison possible est non vivante ; un réseau
+sans transition satisfait la conjonction vide. Les réductions doivent conserver
+ces obligations originales.
+
+Le budget mémoire utilise le RSS du processus. Un lanceur qui entre réellement
+dans un cgroup dédié transmet son chemin par `MCC_MEMORY_CGROUP` ; dans ce cas
+seulement, le lecteur prend aussi en compte `memory.current`. Un groupe parent
+partagé n’est pas imputé au solveur. Sous `RLIMIT_AS`, un échec du chargeur à
+mapper une bibliothèque est classé `OUT_OF_MEMORY` ; une bibliothèque absente
+reste une erreur interne.
+
+Les scripts internes sont résolus dans `MCC_SCRIPT_DIR` lorsqu’il est défini,
+sinon dans `../scripts` par rapport au répertoire de l’exécutable. Les ressources
+sont déclarées dans Dune ; les workers peuvent être lancés hors du dépôt avec
+des chemins d’entrée absolus. Le maximum total évite une addition ROBDD globale
+si le marquage initial atteint la somme de bornes individuellement certifiées ;
+les planchers d’encodage ne sont pas des certificats.
+
 Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` réserve des temporaires fixes tant que le codage tient dans 256 variables. Au-delà, il essaie de les partager entre les transitions. Le nombre de bits temporaires partagés correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
 
 Dans ce même mode local, `--temporaries shared` utilise le partage dès qu’il économise des variables.

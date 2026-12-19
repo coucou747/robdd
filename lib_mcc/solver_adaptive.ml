@@ -226,10 +226,14 @@ let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_de
         "max_token_per_marking",`String(Z.to_string max_per_marking);
         "max_token_in_place",`String(Z.to_string max_in_place)]
      end else [] in
-     let states=if config.exam="StateSpace" then `String(string_of_int(Array.length graph.states)) else `Null in
+     let states=if config.exam="StateSpace" || config.diagnostics then `String(string_of_int(Array.length graph.states)) else `Null in
      List.iter(fun (key,value)->Progress.exact_metric key value)(
        if config.exam="StateSpace" then ("states",states)::state_space_fields else []);
-     `Assoc(["trace",trace;"states",states;"deadlocks",`Null] @ state_space_fields @
+     let deadlocks=if config.diagnostics then
+       `String(string_of_int(Array.fold_left(fun n edges->if edges=[] then n+1 else n)0 graph.edges))
+       else `Null in
+     `Assoc(["implementation",`String "explicit";"reachability_complete",`Bool true;
+       "trace",trace;"states",states;"deadlocks",deadlocks] @ state_space_fields @
        ["verdicts",`Assoc(if config.exam="ReachabilityDeadlock" then ["deadlock",`Bool deadlocked] else []);
        "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float(finished-.parsed);"properties",`Float 0.;"count_exact",`Float 0.]] )
     with Bound.Overflow witness->

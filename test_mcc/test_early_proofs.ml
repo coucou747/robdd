@@ -307,7 +307,13 @@ let () =
   assert((graph false cycle).liveness=Some true);
   let places=Array.copy cycle.places in
   places.(0)<-{places.(0) with initial=Int_map.singleton 0 Z.one};
-  assert((graph false {cycle with places}).liveness=Some false)
+  let red_cycle={cycle with places} in
+  assert((graph false red_cycle).liveness=Some true);
+  let impossible={back with guard=Compare(Ne,constant,constant)} in
+  assert((graph false {red_cycle with events=[|move;impossible|]}).liveness=Some false);
+  assert((graph false {red_cycle with events=[||]}).liveness=Some true);
+  let empty=Array.map(fun (place:place)->{place with initial=Int_map.empty})places in
+  assert((graph false {red_cycle with places=empty}).liveness=Some false)
 
 let () =
   let open Property in

@@ -87,7 +87,7 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
    match if look_for_initial then Colored_input.initial_unsafe_place ~check path else None with
    | Some witness->inspect_initial witness
    | None->
-   let slots=if bound_history=[] && Colored_solve.eligible auto then Colored_slots.compile ~check path else None in
+   let slots=if bound_history=[] && auto.exam<>"StateSpace" && Colored_solve.eligible auto then Colored_slots.compile ~check path else None in
    (match slots with
     | Some plan->
       let witnesses=auto.exam="ReachabilityCardinality" &&
@@ -96,7 +96,7 @@ let inspect_auto_strat ?native_unfolder ?properties ?(bound_history=[]) path con
       `Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_solve.choice ~witnesses auto plan];
                        "proof",Colored_solve.certificate plan]
     | None->
-      let direct=if bound_history=[] then Colored_input.direct ~check path auto else None in
+      let direct=if bound_history=[] && auto.exam<>"StateSpace" then Colored_input.direct ~check path auto else None in
       match direct with
       | Some plan->`Assoc["status",`String "PREPARED";"auto_strategy_history",`List[Colored_input.choice auto plan];
                          "proof",Colored_input.proof plan]

@@ -675,8 +675,17 @@ let run_ltl_job job =
  Progress.complete_answers result;
  `Assoc["id",`String id;"generation",`Int generation;"status",`String "SOLVED";"result",result]
 
+let optional_metrics = function
+ | `Assoc fields->
+   let missing=List.filter_map(fun key->
+     if List.mem_assoc key fields then None else Some(key,`Null))
+     ["states";"transitions";"max_token_per_marking";"max_token_in_place";
+      "deadlocks";"nodes";"nodes_source";"counting"] in
+   `Assoc(fields @ missing)
+ | value->value
+
 let run_pt ?properties ?generic_formula ?parse_step ?start path config =
- run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config
+ run_pt_with_fallback ?properties ?generic_formula ?parse_step ?start path config |> optional_metrics
 
 let run ?native_unfolder ?properties path config =
-  Solver_colored.run ~run_pt ~run_pt_with_fallback ?native_unfolder ?properties path config
+  Solver_colored.run ~run_pt ~run_pt_with_fallback ?native_unfolder ?properties path config |> optional_metrics

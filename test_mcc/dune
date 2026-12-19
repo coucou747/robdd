@@ -1,98 +1,149 @@
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_mcc)
  (modules test_mcc mcc_test_common mcc_test_pt mcc_test_properties
           mcc_test_reductions mcc_test_exploration mcc_test_bounds
           mcc_test_colored mcc_test_symmetry)
  (libraries colored_pnml lib_mcc robdds zarith unix)
- (deps ../data_mcc/fixtures/cycle.pnml))
+ (deps ../bin/mcc.exe ../data_mcc/fixtures/cycle.pnml (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_functional_colored)
  (modules test_functional_colored)
- (libraries colored_pnml lib_mcc zarith unix))
+ (libraries colored_pnml lib_mcc zarith unix)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_colored_functional_symbolic)
  (modules test_colored_functional_symbolic)
- (libraries colored_pnml lib_mcc robdds zarith unix))
+ (libraries colored_pnml lib_mcc robdds zarith unix)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_exact)
  (modules test_exact)
  (libraries robdds zarith))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_request_ast)
  (modules test_request_ast)
- (libraries lib_mcc zarith))
+ (libraries lib_mcc zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_coverability)
  (modules test_coverability)
- (libraries lib_mcc zarith))
+ (libraries lib_mcc zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_transition_order)
  (modules test_transition_order)
- (libraries lib_mcc zarith))
+ (libraries lib_mcc zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_effect_fusion)
  (modules test_effect_fusion)
- (libraries lib_mcc robdds zarith))
+ (libraries lib_mcc robdds zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_property_coi)
  (modules test_property_coi)
- (libraries lib_mcc robdds zarith))
+ (libraries lib_mcc robdds zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_reduction_library)
  (modules test_reduction_library)
- (libraries lib_mcc petri_reduction robdds zarith))
+ (libraries lib_mcc petri_reduction robdds zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (rule
  (alias runtest)
  (deps test_pipeline.py
        ../scripts/mcc_data.py ../scripts/mcc_prepare.py ../scripts/mcc_ltl.py ../scripts/mcc_sweep.py
-       ../scripts/mcc_benchkit.py ../scripts/mcc_run.py ../scripts/mcc_reference.py ../scripts/mcc_import.py ../scripts/mcc_shared_memory.py
+       ../scripts/mcc_z3.py ../scripts/mcc_benchkit.py ../scripts/mcc_run.py ../scripts/mcc_reference.py ../scripts/mcc_import.py ../scripts/mcc_shared_memory.py
        ../bin/mcc.exe ../data_mcc/fixtures/cycle.pnml ../data_mcc/fixtures/shared-memory-col.pnml
        ../data_mcc/fixtures/colored-bindings.pnml
        ../data_mcc/converters.json)
- (action (run python3 %{dep:test_pipeline.py} ../scripts
-   %{dep:../bin/mcc.exe} %{dep:../data_mcc/fixtures/cycle.pnml})))
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run python3 %{dep:test_pipeline.py} ../scripts
+   %{dep:../bin/mcc.exe} %{dep:../data_mcc/fixtures/cycle.pnml}))))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_multispace)
  (modules test_multispace)
- (libraries lib_mcc robdds zarith yojson))
+ (libraries lib_mcc robdds zarith yojson)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_interface_space)
  (modules test_interface_space)
- (libraries lib_mcc zarith yojson))
+ (libraries lib_mcc zarith yojson)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_wide_direct_proofs)
  (modules test_wide_direct_proofs)
- (libraries lib_mcc zarith yojson))
+ (libraries lib_mcc zarith yojson)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_upper_bound_witnesses)
  (modules test_upper_bound_witnesses)
- (libraries lib_mcc zarith))
+ (libraries lib_mcc zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_domains)
  (modules test_domains)
- (libraries lib_mcc mcc_domains petri_reduction zarith))
+ (libraries lib_mcc mcc_domains petri_reduction zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_colored_parametric)
  (modules test_colored_parametric)
- (libraries colored_pnml lib_mcc robdds zarith))
+ (libraries colored_pnml lib_mcc robdds zarith)
+ (deps (glob_files ../scripts/*.py)))
 
 (test
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test})))
  (name test_early_proofs)
  (modules test_early_proofs)
- (libraries lib_mcc robdds zarith unix yojson))
+ (libraries lib_mcc robdds zarith unix yojson)
+ (deps (glob_files ../scripts/*.py)))
+
+(test
+ (name test_memory_budget)
+ (modules test_memory_budget)
+ (libraries lib_mcc robdds unix)
+ (deps (glob_files ../scripts/*.py)))
+
+(test
+ (name test_total_bound)
+ (modules test_total_bound)
+ (libraries lib_mcc zarith)
+ (deps (glob_files ../scripts/*.py))
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test}))))
+
+(test
+ (name test_liveness_semantics)
+ (modules test_liveness_semantics)
+ (libraries colored_pnml lib_mcc zarith unix)
+ (deps (glob_files ../scripts/*.py)))

@@ -1,4 +1,4 @@
-let with_pt ?(native_unfolder="_build/default/bin/mcc.exe") ?(factor_reads=false)
+let with_pt ?(native_unfolder=Script_path.worker ()) ?(factor_reads=false)
     ?(empty_places=[]) ?(dead_events=[]) path properties (config:Config.t) fn =
  let exam=config.exam in
  let temp=Filename.temp_file ?temp_dir:(Sys.getenv_opt "MCC_IMPORT_TMP") "mcc-import" "" in
@@ -11,7 +11,7 @@ let with_pt ?(native_unfolder="_build/default/bin/mcc.exe") ?(factor_reads=false
     string_of_int config.workers] @ (if factor_reads then ["factor-reads"] else [])
     @ List.map(fun id->"empty-place="^id)empty_places
     @ List.map(fun id->"dead-event="^id)dead_events in
-  let args=Array.of_list(["python3";"scripts/mcc_import.py";path;Option.value ~default:"-" properties;exam;temp] @ native) in
+  let args=Array.of_list(["python3";(Script_path.resolve "mcc_import.py");path;Option.value ~default:"-" properties;exam;temp] @ native) in
   let pid=Unix.create_process "python3" args Unix.stdin fd Unix.stderr in
   Unix.close fd;let _,status=Unix.waitpid [] pid in
   (match status with

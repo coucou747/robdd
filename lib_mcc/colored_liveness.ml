@@ -1,4 +1,3 @@
-open Status
 open Colored_pnml
 
 module M = Model
@@ -106,51 +105,6 @@ let certify ~check (model : M.t) =
           |> List.filter_map Fun.id |> Array.of_list;
         place_fields}
     with Unsupported_shape->None) candidates
-
-let restricted_growth n emit =
-  if n=0 then emit [||] else begin
-    let pattern=Array.make n 0 in
-    let rec fill index maximum =
-      if index=n then emit(Array.copy pattern)
-      else for color=0 to maximum+1 do
-        pattern.(index)<-color;
-        fill(index+1)(max maximum color)
-      done in
-    fill 1 0
-  end
-
-let orbit_key event pattern =
-  string_of_int event^":"^String.concat "," (Array.to_list(Array.map string_of_int pattern))
-
-let event_orbits ~check (model:M.t) =
-  let static=Array.mapi(fun p _->M.constant_marking model p)model.places in
-  let initial=S.initial model in
-  let orbits=ref [] and by_key=Hashtbl.create 32 in
-  Array.iteri(fun ei (event:M.event)->
-    check();
-    require(List.length event.variables<=5);
-    restricted_growth (List.length event.variables) (fun pattern->
-      check();
-      let env=Array.make(Array.length model.variables)(-1) in
-      List.iteri(fun i variable->env.(variable)<-pattern.(i))event.variables;
-      let enabled_guard=M.check_guard ~check env event.guard in
-      if enabled_guard then begin
-        let pre=Bindings.bags ~check env event.inputs in
-        let fixed=IM.filter(fun place _->static.(place))pre in
-        if S.enabled initial fixed then begin
-          let key=orbit_key ei pattern in
-          if not(Hashtbl.mem by_key key)then begin
-            let orbit={event=ei;pattern;label=event.id^"["^
-              String.concat ","(Array.to_list(Array.map string_of_int pattern))^"]"} in
-            Hashtbl.add by_key key (List.length !orbits);
-            orbits:=orbit::!orbits
-          end
-        end
-      end))model.events;
-  let orbits=Array.of_list(List.rev !orbits) in
-  Hashtbl.clear by_key;
-  Array.iteri(fun index orbit->Hashtbl.add by_key (orbit_key orbit.event orbit.pattern) index)orbits;
-  orbits,by_key
 
 let graph_view (layout:layout) (marking:S.marking) =
   let n=layout.size and unary=layout.unary_places and pairs=layout.pair_places in
@@ -273,7 +227,10 @@ let solve ~start ~parsed ~check
   try
     let layout=match certify ~check model with Some layout->layout | None->raise Unsupported_shape in
     progress "prepare" (Some "colored_permutation_symmetry");
-    let orbits,orbit_ids=event_orbits ~check model in
+    (* Each original transition has one color-invariant target: the union
+       of its enabled bindings. No color must stay fixed for these targets. *)
+    let orbits=Array.mapi (fun event (definition:M.event)->
+      {event;pattern=[||];label=definition.id}) model.events in
     let selection=`Assoc["reason",`String "certified_colored_sort_permutation";
       "implementation",`String "colored_symmetry_liveness";"variables",`Null;
       "symmetry",`Assoc["sort",`String layout.sort.name;"size",`Int layout.size;
@@ -283,12 +240,6 @@ let solve ~start ~parsed ~check
     Progress.write "auto-strategy-history.json" (`List[selection]);
     let plans=S.prepare ~check model in
     let capacity=max 1(min 100_000 (memory_bytes/(32*1024))) in
-    let pattern event env =
-      let values=Array.of_list(List.map(fun variable->env.(variable))model.events.(event).variables) in
-      let renaming=Hashtbl.create(Array.length values) and next=ref 0 in
-      Array.map(fun color->match Hashtbl.find_opt renaming color with
-        | Some name->name
-        | None->let name= !next in incr next;Hashtbl.add renaming color name;name)values in
     let orbit_size orbit=Array.fold_left max (-1)orbit.pattern+1 in
     let state_counts=ref [] and failures=ref [] and checked_orbits=ref 0 in
     let max_fixed=Array.fold_left(fun n orbit->max n (orbit_size orbit))0 orbits in
@@ -326,16 +277,10 @@ let solve ~start ~parsed ~check
           let node=(!nodes).(source) in
           let local_targets=Hashtbl.create 32 in
           Array.iteri(fun ei event_plan->
-            S.each_firing ~check model event_plan node.marking (fun env next->
+            S.each_firing ~check model event_plan node.marking (fun _env next->
               check();
-              let label=orbit_key ei (pattern ei env) in
-              if not(Hashtbl.mem orbit_ids label)then
-                fail Internal_error ("unclassified colored transition orbit "^label);
               List.iter(fun local->
-                let orbit=local_orbits.(local) in
-                let enabled=List.for_all2(fun variable color->env.(variable)=color)
-                    model.events.(ei).variables (Array.to_list orbit.pattern) in
-                if enabled && not(Hashtbl.mem target_sets.(local)source)then begin
+                if not(Hashtbl.mem target_sets.(local)source)then begin
                   Hashtbl.add target_sets.(local)source();targets.(local)<-source::targets.(local)
                 end)targets_by_event.(ei);
               let normalized,key=normalize ~check ~fixed_count layout next in

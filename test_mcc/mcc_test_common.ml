@@ -2,6 +2,10 @@ open Lib_mcc
 
 (* Direct unit tests initialize the native manager before the MCC solver
    can configure its memory budget. Keep an explicit override available. *)
+let strategy_history value =
+ let open Yojson.Safe.Util in
+ to_list value |> List.map(fun choice->member "reason" choice,member "options" choice)
+
 let () =
   if Sys.getenv_opt "ROBDD_C68MT_MEMORY_LIMIT"=None then
     Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" "2GiB"

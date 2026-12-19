@@ -330,37 +330,17 @@ let exact_graph ~check ~deadline ~count ?seed (model:Model.t) =
   let limit=max 1 (min 4096 (262_144/max 1 (Array.length model.places))) in
   try
     let plans=Simulation.prepare ~check model in
-    (* An orbit of markings can change the identity of an enabled binding.
-       Keep concrete markings when checking liveness of individual bindings. *)
+    (* Counting may use rotation weights. Liveness collects the union of
+       enabling states for every original transition, including empty unions. *)
     let concrete m=m,1 in
     let orbit=if count then Option.value ~default:concrete (rotation ~complete:true ~check model)
       else concrete in
     let queue=Queue.create () and ids=Simulation.States.create 128 in
     let predecessors=Array.make limit [] in
-    let enabled=Array.init (Array.length plans) (fun _->Hashtbl.create 8) in
+    let enabled=Array.make (Array.length plans) [] in
     let states=ref Z.zero and transitions=ref Z.zero and maximum=ref Z.zero
     and maximum_sum=ref Z.zero and deadlocks=ref Z.zero and edges=ref 0 in
     let initial=Option.value ~default:(Simulation.initial model)seed in
-    let binding event env=List.map (Array.get env) model.events.(event).variables in
-    let binding_count=ref 0 in
-    if not count then begin
-      let open Colored_pnml in
-      let fixed,dead=Unfold.static_markings ~check model in
-      Array.iteri(fun event definition->
-        if not dead.(event) then begin
-          let search=Bindings.prepare ~check model definition in
-          let env=Array.make (Array.length model.variables) (-1) in
-          Bindings.complete ~check search env (fun env->
-            check();
-            let pre=Bindings.bags ~check env definition.Model.inputs
-              |> Model.Int_map.filter(fun p _->fixed.(p)) in
-            if Simulation.enabled initial pre then begin
-              incr binding_count;
-              if !binding_count>4096 then raise Exhausted;
-              Hashtbl.replace enabled.(event) (binding event env) []
-            end)
-        end)model.events
-    end;
     let add marking =
       check();
       let key,weight=orbit marking in
@@ -385,23 +365,21 @@ let exact_graph ~check ~deadline ~count ?seed (model:Model.t) =
       let successors=Hashtbl.create 16 and live=ref false in
       Array.iteri(fun event plan->
         check();
-        Simulation.each_firing ~check model plan marking (fun env next->
+        Simulation.each_firing ~check model plan marking (fun _env next->
           check();incr edges;
           if !edges>200_000 then raise Exhausted;
           live:=true;
           if count then transitions:=Z.add !transitions (Z.of_int weight)
           else begin
-            let key=binding event env in
-            match Hashtbl.find_opt enabled.(event) key with
-            | Some (first::_) when first=id->()
-            | Some seeds->Hashtbl.replace enabled.(event) key (id::seeds)
-            | None->raise Exhausted
+            match enabled.(event) with
+            | first::_ when first=id->()
+            | seeds->enabled.(event)<-id::seeds
           end;
           let target=add next in
           if not count then Hashtbl.replace successors target ()))plans;
       if not !live then begin
         if count then deadlocks:=Z.add !deadlocks (Z.of_int weight)
-        else if !binding_count>0 then raise Deadlock
+        else if Array.length plans>0 then raise Deadlock
       end;
       Hashtbl.iter(fun target ()->predecessors.(target)<-id::predecessors.(target))successors
     done;
@@ -416,9 +394,8 @@ let exact_graph ~check ~deadline ~count ?seed (model:Model.t) =
       !visited=orbits in
     let liveness=if count then None else
       let home=reaches_everywhere [0] in
-      Some(Array.for_all(fun bindings->
-        Hashtbl.to_seq_values bindings |> Seq.for_all(fun starts->
-          check();if home then starts<>[] else reaches_everywhere starts))enabled) in
+      Some(Array.for_all(fun starts->
+        check();if home then starts<>[] else reaches_everywhere starts)enabled) in
     Some {states= !states;transitions= !transitions;deadlocks= !deadlocks;maximum= !maximum;
       maximum_sum= !maximum_sum;liveness;orbits}
   with
@@ -426,7 +403,7 @@ let exact_graph ~check ~deadline ~count ?seed (model:Model.t) =
       liveness=Some false;orbits=0}
   | Exhausted | Model.Unsupported _->None
 
-(* A non-live binding in the exact closure of a reachable marking also
+(* A non-live original transition in the exact closure of a reachable marking also
    refutes liveness from the original initial marking. Keep the concrete
    prefix so the seed of the certificate can be reconstructed. *)
 let liveness_region ~check ~deadline (model:Model.t) =

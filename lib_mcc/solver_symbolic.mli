@@ -6,7 +6,9 @@ module Make :
   (B : Solver_backend_types.Bdd) ->
     sig
 
-      (** Execute the stage or subprocess described by this module. *)
+      (** Return the four MCC StateSpace metrics. Diagnostics on complete global
+          reachability also count states, deadlocks and nodes separately;
+          absent optional counts are [null]. *)
       val run :
         backend:Config.backend ->
         bound_queries:(string * string list) list Lazy.t ->

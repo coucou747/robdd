@@ -16,7 +16,7 @@ let run ~check input =
           let pid=with_fd source [Unix.O_RDONLY] (fun stdin->
               with_fd output [Unix.O_WRONLY] (fun stdout->
                   with_fd "/dev/null" [Unix.O_WRONLY] (fun stderr->
-                      Unix.create_process "python3" [|"python3";"scripts/mcc_z3.py"|] stdin stdout stderr))) in
+                      Unix.create_process "python3" [|"python3";(Script_path.resolve "mcc_z3.py")|] stdin stdout stderr))) in
           let rec wait flags =
             try Unix.waitpid flags pid with Unix.Unix_error(Unix.EINTR,_,_)->wait flags in
           let finished=ref false in

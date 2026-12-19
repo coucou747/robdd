@@ -42,7 +42,9 @@ val normalize :
   check:(unit -> unit) ->
   fixed_count:int -> layout -> S.marking -> S.marking * string
 
-(** Execute this module's solving stage using the supplied model, context and callbacks. *)
+(** Verify original-transition liveness on a certified color-permutation quotient.
+    Enabled bindings of each transition form one invariant target union; no
+    particular color or binding is required to remain live. *)
 val solve :
   start:float ->
   parsed:float ->

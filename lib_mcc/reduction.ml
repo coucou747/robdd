@@ -33,6 +33,13 @@ let before reduction = reduction.before
 let after reduction = reduction.after
 let with_group_order reduction groups = { reduction with groups }
 
+let attained_initial_total (net:Petri.t) reduction =
+  if not(Array.for_all2 (||) reduction.certified reduction.invariant_bounds) then None
+  else
+    let upper=Array.fold_left Z.add Z.zero reduction.bounds in
+    let initial=Array.fold_left (fun sum (p:Petri.place)->Z.add sum p.initial) Z.zero net.places in
+    if Z.equal upper initial then Some initial else None
+
 let width encoding bound =
  if Z.equal bound Z.zero then Z.zero else
  if encoding="one-hot" then Z.succ bound else Z.of_int(Z.numbits bound)

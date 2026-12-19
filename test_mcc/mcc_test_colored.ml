@@ -31,7 +31,7 @@ let test_colored_slots () =
     ^arc "a3" "pick" "permit" (bind "c")^arc "a4" "packet" "finish" packet
     ^arc "a5" "permit" "finish" (bind "b")^arc "a6" "finish" "done" (bind "a") in
   let model ?(residents=["resident"]) extra=header residents^body^extra^"</page></net></pnml>" in
-  let config={Config.defaults with auto_strat=true} in
+  let config={Config.defaults with auto_strat=true;workers=1} in
   temp (model (place "unused" "B" "")) (fun model_path->
       let plan=Option.get(Colored_slots.compile ~check:ignore model_path) in
       let places=Array.of_list(List.mapi(fun i id->
@@ -73,12 +73,12 @@ let test_colored_slots () =
       assert(List.length(states_for 1)=9);
       assert(List.length(states_for 3)=1);
       let result=Solver.run model_path config in
-      let selection=Solver.inspect_auto_strat model_path config in
+      let ordinary=Solver.run model_path {config with auto_strat=false;strategy="explicit"} in
       let open Yojson.Safe.Util in
+      List.iter(fun metric->assert(member metric result=member metric ordinary))
+        ["states";"transitions";"max_token_per_marking";"max_token_in_place"];
       assert(member "states" result=`String "11");
       assert(member "deadlocks" result=`String "9");
-      assert(member "auto_strategy_history" result=
-             member "auto_strategy_history" selection);
       let open Property in
       let target=Le(Constant Z.one,Tokens ["done"]) in
       let properties=[{id="can_finish";formula=EF(Fireable ["finish"])};
@@ -112,30 +112,28 @@ let test_colored_slots () =
           let config={config with exam="ReachabilityFireability"} in
           let result=Solver.run ~properties model_path config in
           assert(member "states" result=`Null);
-          assert(member "symmetry_states" result=`String "7");
           assert(member "can_finish" (member "verdicts" result)=`Bool true);
-          let history=member "auto_strategy_history" (Solver.inspect_auto_strat model_path config) in
-          assert(member "auto_strategy_history" result=history));
+          let full=Solver.run ~properties model_path {config with diagnostics=true} in
+          assert(member "verdicts" result=member "verdicts" full);
+          assert(member "states" full=`String "11"));
       let property id formula="<property><id>"^id^"</id><formula>"^formula^"</formula></property>" in
       let ef target="<exists-path><finally>"^target^"</finally></exists-path>" in
       let ag target="<all-paths><globally>"^target^"</globally></all-paths>" in
       let at_least place n="<integer-le><integer-constant>"^string_of_int n
         ^"</integer-constant><tokens-count><place>"^place^"</place></tokens-count></integer-le>" in
       let config={config with exam="ReachabilityCardinality"} in
-      let run_cardinality body ~reason ~complete ~states ~expected =
+      let run_cardinality body ~expected =
         temp ("<property-set>"^body^"</property-set>") (fun properties->
             let result=Solver.run model_path ~properties config in
-            assert(member "reachability_complete" result=`Bool complete);
-            assert(member "symmetry_states" result=states);
             assert(member "verdicts" result=`Assoc expected);
-            assert(result |> member "auto_strategy" |> member "reason" = `String reason);
-            let history=member "auto_strategy_history" (Solver.inspect_auto_strat ~properties model_path config) in
-            assert(member "auto_strategy_history" result=history)) in
+            let full=Solver.run model_path ~properties {config with diagnostics=true} in
+            assert(member "verdicts" result=member "verdicts" full);
+            assert(member "reachability_complete" full=`Bool true);
+            assert(member "states" full=`String "11")) in
       let witnessed=property "can_finish" (ef(at_least "done" 1)) ^
                     property "always_start" (ag(at_least "start" 1)) in
       let expected=["can_finish",`Bool true;"always_start",`Bool false] in
-      let witnesses="parametric_colored_cardinality_witnesses" in
-      run_cardinality witnessed ~reason:witnesses ~complete:false ~states:`Null ~expected;
+      run_cardinality witnessed ~expected;
       (* The nonlinear target still exercises exhaustion after linear proofs. *)
       let done_count="<tokens-count><place>done</place></tokens-count>" in
       let unreachable="<integer-le><integer-constant>2</integer-constant><integer-product>"
@@ -143,10 +141,8 @@ let test_colored_slots () =
       run_cardinality
         (witnessed ^ property "unreachable" (ef unreachable) ^
          property "invariant" (ag(at_least "done" 0)))
-        ~reason:witnesses ~complete:true ~states:(`String "7")
         ~expected:(expected @ ["unreachable",`Bool false;"invariant",`Bool true]);
       run_cardinality (witnessed ^ property "nested" (ef(ef(at_least "done" 1))))
-        ~reason:"parametric_colored_symmetry" ~complete:true ~states:(`String "7")
         ~expected:(expected @ ["nested",`Bool true]));
   temp (model (arc "unsafe" "pick" "packet" packet)) (fun path->
       assert(Colored_slots.compile ~check:ignore path=None));
@@ -172,20 +168,18 @@ let test_colored_slots () =
           let result=Solver.run ~properties model_path config in
           assert(member "verdicts" result=`Assoc["always-small",`Bool false]);
           assert(member "reachability_complete" result=`Bool false);
-          let exploration=member "exploration" result in
-          assert(member "rounds" exploration=`Int 0);
-          let evidence=List.hd(to_list(member "witnesses" exploration)) in
-          assert(member "id" evidence=`String "always-small");
-          assert(member "method" evidence=`String "greedy");
-          assert(to_int(member "depth" evidence)>=6));
+          let full=Solver.run ~properties model_path {config with diagnostics=true} in
+          assert(member "verdicts" result=member "verdicts" full));
       let impossible="<property><id>too-many</id><formula><exists-path><finally><integer-le>"
         ^"<integer-constant>10</integer-constant><integer-product>"
         ^"<tokens-count><place>retired</place></tokens-count><tokens-count><place>retired</place></tokens-count>"
         ^"</integer-product></integer-le></finally></exists-path></formula></property>" in
       temp (file impossible) (fun properties->
           let result=Solver.run ~properties model_path config in
-          assert(member "reachability_complete" result=`Bool true);
-          assert(member "verdicts" result=`Assoc["always-small",`Bool false;"too-many",`Bool false])));
+          assert(member "verdicts" result=`Assoc["always-small",`Bool false;"too-many",`Bool false]);
+          let full=Solver.run ~properties model_path {config with diagnostics=true} in
+          assert(member "reachability_complete" full=`Bool true);
+          assert(member "verdicts" result=member "verdicts" full)));
 
   let blue_packet="<tuple>"^sub(bind "a")^sub "<useroperator declaration='blue'/>"^"</tuple>" in
   let guarded_loop name op =

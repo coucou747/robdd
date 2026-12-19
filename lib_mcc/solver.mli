@@ -10,7 +10,9 @@ val run_ltl_job : string -> Yojson.Safe.t
 
 (** Solve a P/T or colored input with the configured examination. [native_unfolder] selects the
     temporal/unfolding executable. Status failures propagate as [Status.Error] or
-    [Adaptive_error] with retained bound history. *)
+    [Adaptive_error] with retained bound history. StateSpace returns the four
+    exact MCC metrics. Optional metrics that were not computed are [null];
+    diagnostics add state/deadlock counts and ROBDD nodes when supported. *)
 val run :
   ?native_unfolder:string -> ?properties:string ->
   string -> Config.t -> Yojson.Safe.t

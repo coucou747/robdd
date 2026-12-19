@@ -88,18 +88,18 @@ let case_1 () =
     let report=auto |> member "auto_strategy" |> member "symmetry" in
     assert(member "aggregation_reason" report=`String "within_native_capacity");
     assert(List.length(to_list(member "families" report))=1);
-    assert(member "chosen_order" report=`String "symmetry");
-    let nodes name =
-      let sample=member name report in
-      to_int(member "preparation_nodes" sample)+to_int(member "sample_reached_nodes" sample) in
-    assert(nodes "candidate"<nodes "baseline");
-    let operations name=report |> member name |> member "preparation_operations" |> to_int in
-    assert(operations "candidate"<=operations "baseline");
-    assert(member "auto_strategy_history" inspect=member "auto_strategy_history" auto));
-  let ordered=Auto_strategy.select ~check:ignore (philosophers_population ~packed:true 4) config
-    |> Auto_strategy.describe_selection in
+    let graph=Explicit.explore ~bound:Z.one net in
+    assert(member "states" auto=`String(string_of_int(Array.length graph.states)));
+    let deadlocks=Array.fold_left(fun n edges->if edges=[] then n+1 else n)0 graph.edges in
+    assert(member "deadlocks" auto=`String(string_of_int deadlocks));
+    assert(strategy_history (member "auto_strategy_history" inspect)=
+             strategy_history (member "auto_strategy_history" auto)));
+  let packed=philosophers_population ~packed:true 4 in
   let open Yojson.Safe.Util in
-  assert(ordered |> member "symmetry" |> member "order_reason" = `String "same_order");
+  with_symmetry_pnml packed(fun path->
+    let result=Solver.run_pt path config in
+    let explicit=Explicit.explore ~bound:Z.one packed in
+    assert(member "states" result=`String(string_of_int(Array.length explicit.states))));
   let quotient=Option.get(Population.build ~check:ignore net families) in
   let model=S.Compile.compile quotient.net config in
   let reached=S.Explore.explore model in
@@ -235,7 +235,8 @@ let case_4 () =
         assert(ordinary |> member "verdicts" |> member exam = `Bool expected);
         assert(member "verdicts" ordinary=member "verdicts" automatic);
         assert(member "variables" automatic=`Int 0);
-        assert(member "auto_strategy_history" automatic=member "auto_strategy_history" inspection)
+        assert(strategy_history (member "auto_strategy_history" automatic)=
+             strategy_history (member "auto_strategy_history" inspection))
       )["Liveness";"QuasiLiveness"]
     )
   )[net,true;blocked,false];

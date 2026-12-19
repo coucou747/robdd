@@ -19,8 +19,7 @@ flowchart TD
   I -->|oui| H
   I -->|sinon| J{"Stratégie colorée directe disponible ?"}
   J -->|StableMarking| K["Preuve par conservation du total d’une place"]
-  J -->|StateSpace fonctionnel reconnu comme anneau| L["Fermeture symbolique avec Table"]
-  J -->|autre StateSpace fonctionnel ou compacté| M["Exploration explicite colorée"]
+  J -->|StateSpace et petit graphe exact| L["Graphe coloré pondéré : quatre métriques"]
   J -->|sinon| N["Conversion et remappage des propriétés"]
   N --> E
 ```
@@ -31,10 +30,10 @@ coloré associé concerne `ReachabilityCardinality`,
 `ReachabilityFireability`, `CTLCardinality` et `CTLFireability`.
 Il exige un fichier de propriétés colorées associé et une projection
 certifiée. Si la projection échoue, l’erreur de limite du solveur P/T
-est conservée. Le solveur coloré symbolique reconnaît les anneaux
-fonctionnels pris en charge et utilise directement Table. Il publie
-les états et les blocages. Le résultat MCC `StateSpace` attend aussi
-les trois mesures de transitions et de maxima.
+est conservée. Les compteurs fonctionnels colorés restent disponibles en
+bibliothèque pour comparer les états et les blocages. Le choix automatique
+`StateSpace` utilise un graphe exact pondéré ou le chemin P/T, qui fournissent
+les quatre métriques MCC.
 [Point d’entrée](../lib_mcc/solver.ml) · [Sélection colorée](../lib_mcc/colored_input.ml) · [Solveur coloré symbolique](../lib_mcc/colored_functional_symbolic.ml)
 
 ### Chemin P/T
@@ -538,14 +537,15 @@ soumis au budget de l’essai et à la taille du réseau P/T obtenu.
 [Inventaire PNML](runs/colored-exam-coverage-v1/inputs.json) · [Validation du compilateur](runs/native-colored-pnml-v1/summary.json)
 
 Avec `--auto-strat`, le moteur peut prouver `StableMarking` dès qu’une
-place conserve un total constant. Pour `StateSpace`, il explore directement
-les marquages lorsqu’une coordonnée de tuple identifie exactement un jeton
-dans chaque place et que les transitions préservent ces clés. Il trouve les
-liaisons en joignant les jetons présents sur les arcs d’entrée. Le rapport
-indique respectivement `colored_conserved_total` ou
-`colored_functional_coordinates`.
+place conserve un total constant (`colored_conserved_total`). Les compteurs
+fonctionnels disponibles en bibliothèque explorent les marquages lorsqu’une
+coordonnée de tuple identifie exactement un jeton dans chaque place et que
+les transitions préservent ces clés. Ils trouvent les liaisons en joignant les
+jetons présents sur les arcs d’entrée. L’ancien profil portait le nom
+`colored_functional_coordinates` ; ces compteurs restent hors de la sélection
+MCC `StateSpace` tant qu’ils ne fournissent pas les quatre métriques.
 
-Pour `StateSpace`, `--auto-strat` cherche aussi des groupes de places
+Ces compteurs directs détectent aussi des groupes de places
 qui conservent exactement leur multiset de clés de couleur. Pour chaque
 transition, il projette les inscriptions sur la clé, équilibre les
 coefficients et vérifie la conservation du groupe. Un groupe est retenu
@@ -568,11 +568,9 @@ Dans la campagne colorée historique, sur TokenRing-COL-005, les 13 examens conc
 avec 166 marquages et aucun blocage. Sur TokenRing-COL-500,
 `StableMarking` est prouvé en moins d’une seconde. `StateSpace` atteint
 plus d’un million de marquages, avec un pic RSS de 0,70 Gio, avant la
-limite de 30 secondes. Le chemin actuel de `StateSpace` essaie d’abord la fermeture symbolique
-Table quand le réseau correspond à un anneau fonctionnel pris en
-charge. Les autres réseaux fonctionnels reconnus utilisent
-l’exploration explicite. Le résultat symbolique expose `symbolic_rounds`
-et, lorsque le comptage aboutit, `nodes` pour la taille du ROBDD atteint.
+limite de 30 secondes. Ces compteurs historiques fournissaient les états et
+les blocages. Ils restent testés directement en bibliothèque ; leur sélection
+automatique en `StateSpace` attend la prise en charge des quatre métriques MCC.
 [Résultats historiques](runs/native-colored-pnml-v1/summary.json) · [Sélection colorée](../lib_mcc/colored_input.ml)
 
 ## Où trouver les résultats ?
@@ -1473,10 +1471,11 @@ positifs. Les transferts dirigés redistribuent le surplus de paires à
 Le calcul dénombre ces marquages par des sommes de coefficients
 binomiaux. Un blocage exige `n = |h|` et `h ≤ 1` dans chaque bloc.
 Les sommes utilisent les entiers exacts et parcourent les blocs.
-Si le réseau ne satisfait pas les hypothèses, l'autostrat choisit un profil
-symbolique. Le rapport indique
-`auto_strategy.reason = paired_transfer_ring` et contient le nombre de
-blocs et de paires dans le certificat.
+Le compteur reste testé directement, y compris avec de grands entiers.
+`StateSpace` choisit un profil fournissant les quatre métriques MCC ; il
+n’impose plus la sélection du compteur combinatoire, limité aux états et
+aux blocages. Les anciens rapports portent
+`auto_strategy.reason = paired_transfer_ring` et le certificat des blocs et paires.
 
 Sur PGCD-PT-D05N025, le lanceur obtient **1 585 536 525 017 640 états
 et 1 245 836 blocages** en environ **35 ms**. Le modèle D02N005 concorde
@@ -1867,3 +1866,37 @@ Pour la conception détaillée des moteurs ROBDD, voir la
 [spécification algorithmique](../mcc_algorithms.md). Pour retrouver les
 rapports locaux et les exports versionnés, voir
 [où trouver les résultats](#où-trouver-les-résultats-).
+
+## Contrat local du solveur MCC
+
+En mode normal, `StateSpace` fournit quatre mesures exactes : `states`,
+`transitions` (tirs), `max_token_per_marking` (maximum total) et
+`max_token_in_place` (maximum par place). Avec `--diagnostics true`, une
+exploration complète fournit aussi les comptes d’états pour les examens de
+propriétés, les blocages et les nœuds ROBDD lorsque la représentation le permet.
+Les champs optionnels non calculés valent `null`, jamais un zéro implicite.
+Le comptage séparé des nœuds porte `nodes_source: "count_nodes"` ; son temps
+`timings.count_nodes` est distinct de `timings.count_exact`. Les sous-temps de
+`counting` totalisent `count_exact`. Les réponses exactes déjà acquises restent
+disponibles après interruption. Une preuve de non-bornitude rend
+`state_space_finite: false` et conserve les métriques finies à `null`.
+
+La vivacité colorée porte sur les transitions d’origine : chacune doit pouvoir
+redevenir tirable depuis tout marquage atteignable, pour au moins une de ses
+liaisons. Une transition sans liaison possible est non vivante ; un réseau
+sans transition satisfait la conjonction vide. Les réductions doivent conserver
+ces obligations originales.
+
+Le budget mémoire utilise le RSS du processus. Un lanceur qui entre réellement
+dans un cgroup dédié transmet son chemin par `MCC_MEMORY_CGROUP` ; dans ce cas
+seulement, le lecteur prend aussi en compte `memory.current`. Un groupe parent
+partagé n’est pas imputé au solveur. Sous `RLIMIT_AS`, un échec du chargeur à
+mapper une bibliothèque est classé `OUT_OF_MEMORY` ; une bibliothèque absente
+reste une erreur interne.
+
+Les scripts internes sont résolus dans `MCC_SCRIPT_DIR` lorsqu’il est défini,
+sinon dans `../scripts` par rapport au répertoire de l’exécutable. Les ressources
+sont déclarées dans Dune ; les workers peuvent être lancés hors du dépôt avec
+des chemins d’entrée absolus. Le maximum total évite une addition ROBDD globale
+si le marquage initial atteint la somme de bornes individuellement certifiées ;
+les planchers d’encodage ne sont pas des certificats.

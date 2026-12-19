@@ -8,7 +8,12 @@ exception Slice of failure
 (** Read the process's resident memory usage in bytes. *)
 val resident_bytes : unit -> int
 
-(** Create a resident-memory sampler; readings are in bytes. *)
+(** Combine injected byte readings. Only a declared dedicated cgroup participates. *)
+val memory_sampler : resident:(unit -> int) -> cgroup:(unit -> int) option -> unit -> int
+
+(** Create a byte sampler using process RSS by default. [MCC_MEMORY_CGROUP]
+    declares a dedicated cgroup directory; then take the maximum of its
+    [memory.current] and process RSS. Inherited shared groups are ignored. *)
 val memory_reader : unit -> unit -> int
 
 (** Execute this module's solving stage using the supplied model, context and callbacks. *)

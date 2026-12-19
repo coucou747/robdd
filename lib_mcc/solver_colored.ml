@@ -375,7 +375,9 @@ let run ~(run_pt:pt_entry) ~(run_pt_with_fallback:pt_runner) ?native_unfolder ?p
        let plan=Colored_slots.without_events plan (fun id->List.mem id dead_events) in
        Colored_solve.run ~start ~parsed ~check ?properties config plan
      | None->
-       match Colored_input.direct ~check path config with
+       (* The direct functional/packed counters expose only states and deadlocks.
+          StateSpace needs all four metrics, supplied by the exact graph or P/T path. *)
+       match (if config.exam="StateSpace" then None else Colored_input.direct ~check path config) with
        | Some plan->Colored_input.run_direct ~start ~check config plan
        | None->
          let exact=if config.auto_strat && config.exam="StateSpace" && config.bounds="certified"

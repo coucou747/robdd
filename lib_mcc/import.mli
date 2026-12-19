@@ -1,6 +1,7 @@
 (** Import MCC inputs and their catalogue metadata. *)
 
-(** Apply with pt while retaining the surrounding solver context. *)
+(** Convert while retaining original obligations. The default native worker is
+    the companion [bin/mcc.exe], independent of the working directory. *)
 val with_pt :
   ?native_unfolder:string ->
   ?factor_reads:bool ->

@@ -106,7 +106,9 @@ module Make :
          unit) *
         (float -> unit)
 
-      (** Execute this module's solving stage using the supplied model, context and callbacks. *)
+      (** Count closed phases and their four exact MCC metrics. If no total
+          maximum is supplied, use the initial total only when it attains the
+          sum of individually certified global bounds. *)
       val solve :
         check:(unit -> unit) ->
         progress:(string -> (string * Yojson.Safe.t) list -> unit) ->

@@ -129,10 +129,10 @@ let case_3 () =
  assert(P.upper_bounds ~check:ignore model reached ["same",["p0";"p1"];"different",["p0";"p2"]]
    =["same",Z.one;"different",Z.of_int 2]);
  let reads=List.init units(fun i->2*i,Z.one) in
- let joint=Petri.Arcs.transition "joint-read" reads reads in
+ let joint=Petri.Arcs.transition "joint-move" reads (List.init units(fun i->2*i+1,Z.one)) in
  let net={net with transitions=Array.append transitions [|joint|]} in
  let profile,_,reason=Auto_strategy.prepare ~check:ignore net config in
- assert(reason="binary_default" && profile.strategy="bfs-frontier");
+ assert(reason<>"independent_components" && profile.strategy="bfs-frontier");
  print_endline "Automatic component closure preserves independent blocks and checks cross-component reads"
 
 let case_4 () =

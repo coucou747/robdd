@@ -116,7 +116,7 @@ val global_exam :
     names. *)
 val initial_phase :
   check:(unit -> unit) ->
-  Petri.t -> Early_global.phase option
+  Petri.t -> phase option
 
 (** Compute or certify the requested state-space information, reporting only exact attained
     maxima or exact completed counts. *)
