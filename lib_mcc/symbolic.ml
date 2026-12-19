@@ -1225,6 +1225,15 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
   let post_simple states update=update.assigned &&& and_exists(VarsSet.from_list update.overwritten)states update.condition
   let pre_simple states update=update.condition &&& and_exists(VarsSet.from_list update.overwritten)states update.assigned
   let remap map states=if VarsMap.is_empty map then states else rename_variables map states
+  let post_relation movement relation states =
+    if equals states f then f else
+    let framed=remap movement.enter_source states in
+    and_exists_flip movement.source movement.leave_target framed (Deferred.force relation)
+  let post_mixed (update:mixed_update) relation states =
+    if equals states f then f else
+    let framed=remap update.movement.enter_source states in
+    update.fixed_values &&& and_exists_flip update.project_source update.movement.leave_target
+      framed (Deferred.force relation)
   let image ?(guarded=false) model event states =
     model.metrics.images<-model.metrics.images+1;
     let without_overflow ()=
@@ -1238,19 +1247,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     | Mixed update->
       (* Guards read old values. Project every written source bit before
          installing the constant outputs in the stable frame. *)
-      let filtered=without_overflow () in
-      if equals filtered f then f else
-      let framed=remap update.movement.enter_source filtered in
-      update.fixed_values &&& and_exists_flip update.project_source update.movement.leave_target
-        framed (Deferred.force event.relation)
+      post_mixed update event.relation (without_overflow ())
     | Local_relation movement->
     if model.config.relation="partitioned" then full_image model (full_relation model event) states else
     let states=match model.reduction with
       | None->states
       | Some _->without_overflow () in
-    if equals states f then f else
-    let states=remap movement.enter_source states in
-    and_exists_flip movement.source movement.leave_target states (Deferred.force event.relation)
+    post_relation movement event.relation states
   let preimage_with ~quantify ~quantify_flip ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
     if equals states f then f else match source,event.update with
@@ -2197,35 +2200,76 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     {configured with filter_frontier;and_exists_assign;and_exists_assign_except;
       preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
   (* Internal edges of a certified phase preserve its fixed bit values.
-     Simple images operate in the smaller state frame; relational images
-     restore the fixed source before using their original local relation. *)
-  let specialize_phase ~check ~fixed ~known ~restrict ~keep ~seed model =
+     Local relations are cofactors of both their source and target frames;
+     neither the relation nor the quantification and renaming maps need
+     coordinates for these constants during a firing. *)
+  let specialize_phase ~check ~fixed ~known
+      ?(restrict_constants=fun bindings->
+        let mask=VarsSet.from_list(List.map fst bindings) in
+        let cube=all(List.map(fun(v,value)->assertvar v value)bindings) in
+        fun root->and_exists mask root cube)
+      ~restrict ~keep ~seed model =
     let variables=VarsSet.from_list(List.map fst fixed) in
-    let cube=all(List.map(fun(v,value)->assertvar v value)fixed) in
+    let cube=lazy(all(List.map(fun(v,value)->assertvar v value)fixed)) in
     let active v=not(VarsSet.mem v variables) in
-    let original=Hashtbl.create 32 in
+    let local=Config.local_relation model.config in
+    let moved map v=Option.value ~default:v (VarsMap.find_opt v map) in
+    let active_frame leave v=active (moved leave v) in
+    let specialize_movement movement =
+      {source=VarsSet.filter (active_frame movement.leave_source) movement.source;
+       target=VarsSet.filter (active_frame movement.leave_target) movement.target;
+       enter_source=VarsMap.filter(fun v _->active v)movement.enter_source;
+       leave_source=VarsMap.filter(fun _ v->active v)movement.leave_source;
+       enter_target=VarsMap.filter(fun v _->active v)movement.enter_target;
+       leave_target=VarsMap.filter(fun _ v->active v)movement.leave_target} in
+    let specialize_relation movement relation =
+      if fixed=[] then relation else defer(fun()->
+        check();
+        (* The two frames can share axes of unchanged fields. Require the
+           same constant on a shared axis, even for an inconsistent input. *)
+        let exception Conflicting_axes in
+        let add bindings v value=match VarsMap.find_opt v bindings with
+          | Some previous when previous<>value->raise Conflicting_axes
+          | _->VarsMap.add v value bindings in
+        try
+          let bindings=List.fold_left(fun bindings (v,value)->
+            let bindings=add bindings (moved movement.enter_source v) value in
+            add bindings (moved movement.enter_target v) value)VarsMap.empty fixed in
+          restrict_constants (VarsMap.bindings bindings) (Deferred.force relation)
+        with Conflicting_axes->f) in
+    let originals=Hashtbl.create 32 in
     let transitions=Hashtbl.create(Array.length model.net.transitions) in
     Array.iter(fun(tr:Petri.transition)->Hashtbl.add transitions tr.id tr)model.net.transitions;
     let events=Array.to_list model.explore_events |> List.filter_map(fun event->
       check();
       if not(keep event.id) then None else begin
-        Hashtbl.add original event.id event;
         let tr=Hashtbl.find transitions event.id in
         let pre=List.filter(fun(p,_)->Option.is_none known.(p))tr.Petri.pre in
         let guard=if List.exists(fun(p,w)->Option.fold ~none:false ~some:(fun value->Z.lt value w)known.(p))tr.pre then f
           else all(List.map(fun(p,w)->not'(bits_le (Array.map restrict (token_bits model p)) (Z.pred w)))pre) in
         if equals guard f || equals event.guard f then None else
         let overflow=restrict event.overflow in
-        let update=match event.update with
+        let update,relation=match event.update with
           | Simple update->Simple {condition=guard &&& not' overflow;
-              overwritten=List.filter active update.overwritten;assigned=restrict update.assigned}
-          | other->other in
+              overwritten=List.filter active update.overwritten;assigned=restrict update.assigned},event.relation
+          | Local_relation movement when local->
+            Local_relation(specialize_movement movement),specialize_relation movement event.relation
+          | Mixed update when local->
+            let movement=update.movement in
+            let project_source=VarsSet.filter (active_frame movement.leave_source) update.project_source in
+            let project_target=VarsSet.diff update.project_target variables in
+            let fixed_values=restrict update.fixed_values in
+            Mixed{movement=specialize_movement movement;project_source;project_target;fixed_values},
+              specialize_relation movement event.relation
+          | other->other,event.relation in
         let write_set=List.filter active event.write_set in
         let read_support=List.concat_map(fun(p,_)->model.place_support.(p))pre @ write_set
           |>List.filter active |>List.sort_uniq Int.compare in
         let assignment_key=match update with Simple _->event.assignment_key|_->None in
-        Some {event with guard;overflow;update;assignment_key;read_support;write_set;
-          level=List.fold_left max 0 (read_support@write_set)}
+        let specialized={event with guard;overflow;update;relation;assignment_key;read_support;write_set;
+          level=List.fold_left max 0 (read_support@write_set)} in
+        Hashtbl.add originals event.id (if local then specialized else event);
+        Some specialized
       end) |> Array.of_list in
     let images=fuse_assignments ~check ~within_components:false events in
     (* Independence is established in the original marking coordinates.
@@ -2256,7 +2300,16 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let ranges=List.map(fun groups->let first= !offset in offset:=first+Array.length groups;first,!offset)groups in
     let phase_image event states=
       let enabled=states &&& event.guard in
-      restrict(image ~guarded:true model (Hashtbl.find original event.id) (enabled &&& cube)) in
+      let original=Hashtbl.find originals event.id in
+      if local then begin
+        (* Keep the pre-projection overflow predicate: an affine projection
+           of the phase may have removed additional write-only axes. *)
+        let filtered=enabled &&& not' original.overflow in
+        match original.update with
+        | Local_relation movement->post_relation movement original.relation filtered
+        | Mixed update->post_mixed update original.relation filtered
+        | Simple _->assert false
+      end else restrict(image ~guarded:true model original (enabled &&& Lazy.force cube)) in
     let tokens=Some(Array.init(Array.length model.net.places)(fun place->
       defer(fun()->Array.map restrict (token_bits model place)))) in
     {model with phase_components=Some ranges;phase_image=Some phase_image;tokens;vars=List.filter active model.vars;
@@ -3953,9 +4006,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         end in
     let process (range,ctx,certificate) =
       match apply_certificate ~retry:false application_budget range ctx certificate with
-      | `Applied | `Retained->()
+      | `Applied->()
+      | `Retained when Option.is_some retry_application_budget && Option.is_some(existing_encoding range)->
+        deferred:=(range,ctx,certificate)::!deferred
+      | `Retained->()
       | `Deferred when Option.is_some retry_application_budget->
-        deferred:=((range,ctx,certificate),!proved)::!deferred
+        deferred:=(range,ctx,certificate)::!deferred
       | `Deferred | `Failed->remaining:=range::!remaining in
     let rec discover_component ~force_dependent (first,past,events,support)=
       check();
@@ -4315,7 +4371,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         incr symmetry_groups;symmetry_members:= !symmetry_members+List.length members;
         symmetry_orbits:= !symmetry_orbits+current.population_orbits ();
         if List.exists(fun(_,ctx,_)->ctx.counters<>[])members then increments:= !increments+current.population_cases ();
-        renew_budget (`Application (!gain/.max 0.001 elapsed,factored));
+        renew_budget (`Population (!gain/.max 0.001 elapsed,factored,List.length members));
         on_round model.metrics.rounds;`Applied
       | Some current when current.population_partial && current.population_cases ()>0->
         (* The partial images are reachable and include the input, but they
@@ -4398,6 +4454,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           compact_pending:=(range,ctx,certificate,encoding)::!compact_pending;
           incr compact_pending_count;incr compact_only;
           if before then incr precompacted;
+          let gain=float_of_int(VarsSet.cardinal ctx.private_support-List.length encoding.target_vars)
+            /.float_of_int(max 1 (List.length model.vars)) in
+          renew_budget (`Compaction (gain/.max 0.001 elapsed));
           on_compaction ();
           on_auxiliary "compact" (details ())
         | _->()
@@ -4407,21 +4466,20 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     List.iter(try_compact ~before:true) (List.stable_sort(fun a b->compare(savings b)(savings a))proven_candidates);
     apply_candidates (population_pass (List.stable_sort by_priority proven_candidates));
     candidates:=[];
-    (* Retry only when other committed applications have simplified the
-       original problem. Each eligible certificate receives at most one
-       further attempt using the longer retry allowance. *)
+    (* Each deferred certificate receives at most one further attempt.
+       The budget controller can reserve credit for retries even when the
+       first pass has not completed a certificate yet. *)
     Option.iter(fun run->
       let retries=List.rev !deferred in
       let rec retry_candidates candidates =
-        match List.stable_sort (fun(a,_) (b,_)->by_priority a b) candidates with
+        match List.stable_sort by_priority candidates with
         | []->()
-        | ((range,ctx,certificate),epoch)::rest->
+        | (range,ctx,certificate)::rest->
           check();
-          (if !proved>epoch then
-            match apply_certificate ~retry:true run range ctx certificate with
-            | `Applied | `Retained->()
-            | `Deferred | `Failed->remaining:=range::!remaining
-           else remaining:=range::!remaining);
+          (match apply_certificate ~retry:true run range ctx certificate with
+           | `Applied->remaining:=List.filter((<>)range)!remaining
+           | `Retained->()
+           | `Deferred | `Failed->remaining:=range::!remaining);
           on_auxiliary "retries" (details ());
           retry_candidates rest in
       retry_candidates retries)retry_application_budget;

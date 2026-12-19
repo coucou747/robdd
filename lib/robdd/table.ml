@@ -87,7 +87,6 @@ module Make (Var : Intf.IndexedVariable) = struct
   let suffix_stats=counters ()
   let fixed_insert_stats=counters ()
   let fresh_assign_stats=counters ()
-  let restrict_stats=counters ()
   let rename_stats=counters ()
   let polarity_stats=counters ()
   let swap_stats=counters ()
@@ -442,6 +441,7 @@ module Make (Var : Intf.IndexedVariable) = struct
      combined capacity of their former persistent generations. *)
   let and_cache=cache ~limit:(2*generation_limit) () and exists_cache=cache ~adaptive:true () and flip_cache=cache ~adaptive:true ()
   let assign_cache=cache ~adaptive:true ()
+  let restrict_cache=cache ~adaptive:true ()
 
   let weak_result value =
     match value with
@@ -537,7 +537,7 @@ module Make (Var : Intf.IndexedVariable) = struct
      "intersects",fields intersects_stats (Binary.length !intersection_current) (Binary.length !intersection_previous);
      "rename",fields rename_stats 0 0;"count",fields count_stats 0 0;
      "fixed_insert",fields fixed_insert_stats 0 0;
-     "restrict_constants",fields restrict_stats 0 0;
+     persistent "restrict_constants" restrict_cache;
      "count_exact",fields exact_count_stats 0 0;"count_nodes",fields node_count_stats 0 0;
      "iter",fields iter_stats 0 0;"close_below",fields suffix_stats 0 0;
      "polarity_flip",fields polarity_stats 0 0;"swap",fields swap_stats 0 0]
@@ -1456,30 +1456,30 @@ module Make (Var : Intf.IndexedVariable) = struct
   let remove_variables vars a = and_exists vars a t
 
   let restrict_constants bindings =
-    let fixed=List.fold_left(fun values (v,value)->VarsMap.add v value values)VarsMap.empty bindings in
+    let fixed=VarsMap.from_list bindings in
+    let bindings=VarsMap.bindings fixed in
     let low=List.filter_map(fun(v,value)->
       let i=index v in if i<6 then Some(i,value) else None)bindings in
     let first=List.fold_left(fun first(v,_)->min first(index v))max_int bindings in
-    fun root->run_operation restrict_stats (fun operation->
-      let cache=memo operation (fun()->Unary.create 32) Unary.reset in
-      let rec visit root =
+    let parameters=lazy (suffix_context
+      ~fixed:(List.map(fun(v,value)->index v,value)bindings) [] []) in
+    let context_at level=(Lazy.force parameters) level in
+    fun root->run_operation ~adaptive_memo:true restrict_cache.stats (fun operation->
+      let cache=binary_memo operation restrict_cache context_at 32 in
+      let rec visit ?(admit_root=false) root =
         if top root<first || equals root f || equals root t then root else
         match root with
         | Leaf bits->Leaf(List.fold_left(fun bits(i,value)->
             let high,low=cofactors i bits in if value then high else low)bits low)
         | Edge(n,negated)->
-          tick operation;
-          let memo=Lazy.force cache in
-          match Unary.find_opt memo root with
-          | Some result->operation.stats.local_hits<-operation.stats.local_hits+1;result
-          | None->
-            let high,low=branches n negated in
-            let result=match VarsMap.find_opt n.variable fixed with
-              | Some value->visit(if value then high else low)
-              | None->make n.index n.variable (visit high) (visit low) in
-            reserve operation;
-            Unary.replace memo root result;result in
-      visit root)
+          (* A cofactor commutes with complementation. Cache the regular
+             decision once and restore the caller's polarity on return. *)
+          let result=memo_pair ~admit_root operation cache (Edge(n,false)) t (fun()->
+            match VarsMap.find_opt n.variable fixed with
+            | Some value->visit(if value then n.high else n.low)
+            | None->make n.index n.variable (visit n.high) (visit n.low)) in
+          if negated then not' result else result in
+      visit ~admit_root:true root)
 
   let polarity_flip vars root = run_operation polarity_stats (fun operation ->
     let mask=make_mask (VarsSet.from_list vars) in

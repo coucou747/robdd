@@ -283,7 +283,18 @@ let test_restriction () =
     let vars=VarsSet.from_list(List.map fst fixed) in
     let cube=match fixed with []->t|_->conj(List.map(fun(v,value)->assertvar v value)fixed) in
     List.iter(fun root->assert(equals (restrict root) (and_exists vars root cube)))roots)
-    [[];[1,true;5,false];[7,true;14,false;27,true];[1,false;7,true;21,false]]
+    [[];[1,true;5,false];[7,true;14,false;27,true];[1,false;7,true;21,false]];
+  let sub=ite 21 (x 1 ||| x 14) (x 2 &&& x 13) in
+  let root=ite 30 sub (not' sub) in
+  let restrict=restrict_constants [1,false] in
+  let local_hits=stats "restrict_constants" "local_hits" in
+  let result=restrict root in
+  assert(stats "restrict_constants" "local_hits">local_hits);
+  let hits=stats "restrict_constants" "current_hits" in
+  assert(equals (not' result) (restrict (not' root)));
+  assert(stats "restrict_constants" "current_hits"=hits+1);
+  assert(equals result (restrict_constants [1,false;40,true] root));
+  assert(stats "restrict_constants" "current_hits"=hits+2)
 
 let test_projection_memory_fallback () =
   let module F=Fixture () in

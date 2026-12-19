@@ -28,7 +28,8 @@ module Make (Var : Intf.IndexedVariable) : sig
       projection itself when every quantified variable receives a constant. *)
   val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
 
-  (** Prepare a cofactor restricting a fixed set of variables to constants. *)
+  (** Prepare a cofactor. Complementary roots share regular-node cache
+      entries, with persistent reuse for identical remaining assignments. *)
   val restrict_constants : (var * bool) list -> t -> t
 
   (** Transfer a Boolean set to a widened, order-preserving layout. The

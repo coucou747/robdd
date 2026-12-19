@@ -184,6 +184,53 @@ let () =
     assert (json "enabled" (json "multispace" fallback) = `Bool false)
   )
 
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  (* Two independent mixed updates share moving scratch axes. Compare the
+     specialized image with the old lift, fire, and cofactor construction,
+     including restrictions on both moving and constant output bits. *)
+  let places=Array.init 8(fun p->
+    let local=p mod 4 in
+    Petri.{id=string_of_int p;initial=z(if local=0 then 1 else if local=2 then 3 else 0)}) in
+  let transition id pre post=Petri.Arcs.transition id
+    (List.map(fun p->p,Z.one)pre)(List.map(fun p->p,Z.one)post) in
+  let transitions=List.init 2(fun i->
+    let p=4*i and name=string_of_int i in
+    [transition ("work"^name) [p;p+2] [p+1;p+3];
+     transition ("return"^name) [p+1] [p];
+     transition ("move"^name) [p+2] [p+3]]) |> List.concat |> Array.of_list in
+  let net=Petri.{places;transitions;metadata=[]} in
+  List.iter(fun (settings,shared)->
+    let plan=Symbolic.prepare ~check net settings in
+    (match plan with Symbolic.Reduced(_,layout,_)->assert(layout.Layout.shared_temporaries=shared)
+     | Symbolic.Legacy _->assert false);
+    let model=S.compile_prepared ~check ~backend:Config.Table plan net settings in
+    let reached=S.explore ~check model in
+    let vars=S.vars model in
+    let fixed_sets=[]::List.concat_map(fun v->[[v,false];[v,true]])vars in
+    let fixed_sets=fixed_sets@List.map(fun v->[v,false;List.hd vars,true])(List.tl vars) in
+    let mixed=ref false and relational=ref false in
+    List.iter(fun fixed->
+      let restrict=B.restrict_constants fixed in
+      let cube=S.all(List.map(fun(v,value)->B.assertvar v value)fixed) in
+      let seed=B.(reached &&& cube) in
+      if not(B.equals seed B.f) then begin
+        let phase=S.specialize_phase ~check ~fixed ~known:(Array.make 8 None)
+          ~restrict_constants:B.restrict_constants ~restrict ~keep:(fun _->true) ~seed model in
+        Array.iter(fun event->
+          (match S.event_update event with S.Mixed _->mixed:=true | S.Local_relation _->relational:=true | S.Simple _->());
+          let original=Option.get(Array.find_opt(fun old->S.event_id old=S.event_id event)(S.events model)) in
+          let lifted=B.(S.initial phase &&& S.event_guard event &&& cube) in
+          let expected=restrict(S.image ~guarded:true model original lifted) in
+          let actual=S.image phase event (S.initial phase) in
+          assert(B.equals expected actual);
+          ignore(B.count_exact (S.vars phase) actual))(S.events phase)
+      end)fixed_sets;
+    if shared then assert(!mixed) else assert(!relational))
+    [{config with temporaries="shared";order="bit-interleaved"},true;
+     {config with temporaries="dedicated";representation="relation"},false]
+
 let monotone_net ?(pairs=false) ?(distinguished=false) size =
   let names=List.concat_map(fun i->
     let prefix="Node"^string_of_int i in
@@ -214,6 +261,44 @@ let monotone_net ?(pairs=false) ?(distinguished=false) size =
     [tr "SpecialDirect" [name (size-1) "Ready",1] [name (size-1) "Inserted",1;"Inserted",1]] in
   let transitions=Array.of_list(transitions@simultaneous@special) in
   Petri.{places;transitions;metadata=[]}
+
+let () =
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module M=Monotone_space.Make(B) in
+  (* Reproduce the scarce late-phase credit with a deterministic clock.
+     Discovery is productive, compaction and population spend their shares
+     unsuccessfully, and none of the first transitive probes completes. *)
+  let time=ref 0. and shared=ref 60.7 and materialization_estimate=ref 1. in
+  let budgets,proof,application,_,compaction,population,_,renew,_=
+    M.phase_budget ~now:(fun()-> !time) ~check ~auxiliary_remaining:shared
+      ~materialization_estimate ~available:60.7 ~backlog:7 ~may_cross:true in
+  let field key=List.assoc ("phase_auxiliary_"^key) (budgets ()) in
+  let number key=Yojson.Safe.Util.to_float(field key) in
+  let spend seconds ~check =
+    let target= !time+.seconds in
+    while !time<target do time:=min target (!time+.0.001);check() done in
+  for _=1 to 39 do
+    assert(proof(spend 0.12));renew `Proof
+  done;
+  for _=1 to 20 do ignore(compaction(spend 10.)) done;
+  for _=1 to 20 do ignore(population(spend 10.)) done;
+  assert(number "preprocessing_spent"<=number "preprocessing_quota"+.0.01);
+  assert(number "application_remaining">=number "application_quota"-.0.01);
+  assert(field "transitive_untried"=`Int 39);
+  let entered=ref 0 in
+  for i=1 to 39 do
+    assert(not(application ~retry:false (fun ~check->incr entered;spend 2. ~check)));
+    if i=1 then assert(application ~retry:true (spend 4.))
+  done;
+  assert(!entered=39);
+  assert(field "transitive_untried"=`Int 0);
+  assert(field "transitive_first_attempts"=`Int 39);
+  (* Retry can borrow unused phase credit even without a single reward for
+     a successful application. The global and per-phase limits still hold. *)
+  assert(application ~retry:true (spend 0.1));
+  assert(number "phase_spent"<=number "phase_hard_limit"+.0.01);
+  assert(!shared>=0.);
+  assert(number "phase_quota"+.number "phase_renewed"<=number "phase_limit"+.0.01)
 
 let () =
   let module B=Robdds.Table.Make(Symbolic.V) in
@@ -497,7 +582,7 @@ let () =
   let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->incr applications;if !applications=1 then interrupt f else (f ~check;true))
     ~retry_application_budget:(fun f->assert(!successes=0);f ~check;true)
-    ~renew_budget:(function `Proof->incr proofs | `Application (gain,_)->assert(gain>0.);incr successes)
+    ~renew_budget:(function `Proof->incr proofs | `Application (gain,_)->assert(gain>0.);incr successes | `Compaction _ | `Population _->())
     ~intersects:B.intersects ~on_round:ignore local in
   assert(!proofs=2 && !successes=2);
   assert(B.equals expected (result.restore ()));
@@ -568,7 +653,7 @@ let () =
   let proofs=ref 0 in
   let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->assert(!proofs=2);f ~check;true)
-    ~renew_budget:(function `Proof->incr proofs | `Application _->())
+    ~renew_budget:(function `Proof->incr proofs | `Application _ | `Compaction _ | `Population _->())
     ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_shared_read_only_bits" result.auxiliary_details>`Int 0);
   assert(List.assoc "phase_auxiliary_independent_components" result.auxiliary_details=`Int 2);
@@ -601,7 +686,7 @@ let () =
   let proofs=ref 0 in
   let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->assert(!proofs=1);f ~check;true)
-    ~renew_budget:(function `Proof->incr proofs | `Application _->())
+    ~renew_budget:(function `Proof->incr proofs | `Application _ | `Compaction _ | `Population _->())
     ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_merged_components" result.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_independent_components" result.auxiliary_details=`Int 1);

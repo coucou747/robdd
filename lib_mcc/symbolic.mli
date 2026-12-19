@@ -142,10 +142,11 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?defer_event_relations:bool ->
     backend:Config.backend -> plan -> Petri.t -> Config.t -> model
 
-  (** Internal closure of a certified phase. The fixed state bits are
-      omitted from the initial set and all simple images. *)
+  (** Internal closure of a certified phase. Fixed state bits are removed
+      from the initial set, simple updates, and both frames of local relations.
+      [restrict_constants] optionally supplies a backend cofactor operation. *)
   val specialize_phase : check:(unit -> unit) -> fixed:(int * bool) list -> known:Z.t option array ->
-    restrict:(B.t -> B.t) -> keep:(string -> bool) -> seed:B.t -> model -> model
+    ?restrict_constants:((int * bool) list -> B.t -> B.t) -> restrict:(B.t -> B.t) -> keep:(string -> bool) -> seed:B.t -> model -> model
 
   (** Project certified, reconstructible write-only phase coordinates.
       The caller restores them before evaluating metrics or phase crossings. *)
@@ -204,9 +205,10 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
       coordinates can be recoded injectively; [restore] recovers the original
       phase coordinates. Discovery precedes application, and overlapping
       writable projections are revalidated before using a certificate.
-      [renew_budget] reports a new certificate or the measured fractional
-      gain per second of a committed application and whether it uses a
-      factored counter representation. [measure_nodes] optionally
+      [renew_budget] reports successful discovery, compaction, population
+      and transitive application. Gains are measured per second; population
+      reports the number of certificates closed, and closure reports
+      whether it uses a factored counter representation. [measure_nodes] optionally
       samples the size of the stored roots under a caller-controlled budget.
       [retry_application_budget] can resume a partially applied closure on
       its retained source before retrying other deferred applications.
@@ -234,7 +236,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?application_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?retry_application_budget:((check:(unit -> unit) -> unit) -> bool) ->
-    ?renew_budget:([ `Proof | `Application of float * bool ] -> unit) ->
+    ?renew_budget:([ `Proof | `Compaction of float | `Population of float * bool * int | `Application of float * bool ] -> unit) ->
     ?materialization_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?compaction_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?population_budget:((check:(unit -> unit) -> unit) -> bool) ->
