@@ -255,6 +255,62 @@ class Store:
             jobs.append(job)
         return {'total': total, 'limit': limit, 'offset': offset, 'jobs': jobs}
 
+    def finished_jobs(self, *, instance=None, exam=None, latest=False):
+        """Stream lightweight comparison inputs, without the potentially large diagnostics."""
+        conditions, values = ["state = 'finished'"], []
+        for column, value in (('instance', instance), ('exam', exam)):
+            if value is not None:
+                conditions.append(f'{column} = ?')
+                values.append(value)
+        where = ' AND '.join(conditions)
+        # JSON arrow extraction keeps JSON booleans and exact decimal strings
+        # intact. The full solver/diagnostic JSON is only needed when comparing
+        # two particular tests, not while scanning an entire campaign.
+        projection = """
+            j.id, j.instance, j.exam, j.options, j.source, j.attempts, j.finished_at,
+            json_object(
+                'outcome', j.result -> '$.outcome',
+                'elapsed_seconds', j.result -> '$.elapsed_seconds',
+                'cgroup_peak_bytes', j.result -> '$.cgroup_peak_bytes',
+                'timeout_seconds', j.result -> '$.timeout_seconds',
+                'memory_bytes', j.result -> '$.memory_bytes',
+                'cpus', j.result -> '$.cpus', 'build', j.result -> '$.build',
+                'solver', json_object(
+                    'status', j.result -> '$.solver.status',
+                    'solver_status', j.result -> '$.solver.solver_status',
+                    'partial', j.result -> '$.solver.partial',
+                    'variable_limit', j.result -> '$.solver.variable_limit',
+                    'reference_disagreement', j.result -> '$.solver.reference_disagreement',
+                    'model_sha256', j.result -> '$.solver.model_sha256',
+                    'properties_sha256', j.result -> '$.solver.properties_sha256',
+                    'config', json_object('exam', j.result -> '$.solver.config.exam'),
+                    'result', json_object(
+                        'states', j.result -> '$.solver.result.states',
+                        'transitions', j.result -> '$.solver.result.transitions',
+                        'max_token_per_marking', j.result -> '$.solver.result.max_token_per_marking',
+                        'max_token_in_place', j.result -> '$.solver.result.max_token_in_place',
+                        'deadlocks', j.result -> '$.solver.result.deadlocks',
+                        'verdicts', json(coalesce(json_extract(j.result, '$.solver.result.verdicts'), '{}'))
+                    )
+                )
+            ) AS result
+        """
+        selection = f'SELECT {projection} FROM jobs j WHERE {where}'
+        if latest:
+            selection = f"""
+                SELECT {projection} FROM jobs j JOIN (
+                    SELECT id, row_number() OVER (
+                        PARTITION BY instance, exam ORDER BY finished_at DESC, seq DESC
+                    ) AS rank FROM jobs WHERE {where}
+                ) ranked USING(id) WHERE ranked.rank = 1
+            """
+        with self.connect() as db:
+            for row in db.execute(f'{selection} ORDER BY j.finished_at, j.seq', values):
+                job = dict(row)
+                job['options'] = json.loads(job['options'])
+                job['result'] = json.loads(job['result'])
+                yield job
+
     def score(self, db):
         if self.scorecard is None:
             return None

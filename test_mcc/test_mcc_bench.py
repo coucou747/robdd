@@ -112,6 +112,129 @@ class BenchTests(unittest.TestCase):
         self.assertIsNotNone(Store(campaign_directory(self.state, archive_id) / 'queue.sqlite3',
                                    read_only=True).get(current_job))
 
+    def record(self, store, instance, outcome, answers=None, *, options=None, seconds=2, memory=4096,
+               digest=None, operations=None):
+        tests = store.submit(instance, 'StateSpace', options or {'auto-strat': True})
+        job = store.claim(forced_only=True)
+        self.assertEqual(tests, job['id'])
+        solver = {'status': {'success': 'SOLVED', 'timeout': 'TIMEOUT', 'memory': 'OUT_OF_MEMORY',
+                             'internal-fail': 'INTERNAL_ERROR'}[outcome],
+                  'model_sha256': digest or instance, 'properties_sha256': None,
+                  'config': {'exam': 'StateSpace'}}
+        if answers is not None:
+            solver['result'] = answers
+            if outcome in {'timeout', 'memory'}:
+                solver['partial'] = True
+        if operations is not None:
+            solver['table_stats'] = {'operations': operations}
+        store.finish(job, {'outcome': outcome, 'solver': solver, 'elapsed_seconds': seconds,
+                           'cgroup_peak_bytes': memory})
+        return job['id']
+
+    def test_regressions_use_previous_best_and_latest_finished_result(self):
+        first = self.record(self.store, 'A', 'success', {'states': '10', 'transitions': '20'})
+        failure = self.record(self.store, 'A', 'timeout', {'states': '10'})
+        latest = self.record(self.store, 'A', 'memory', {'max_token_in_place': '5'})
+        self.store.submit('A', 'StateSpace', {})  # A pending retest must not hide a regression.
+        self.record(self.store, 'B', 'success', {'states': '9'})
+        self.record(self.store, 'B', 'timeout', digest='different-model')
+        self.record(self.store, 'C', 'timeout')
+        self.record(self.store, 'C', 'success', {'states': '8'})
+        self.record(self.store, 'D', 'timeout')
+        with running_http(self.store, Event()) as port:
+            status, result = http(port, 'GET', '/api/v1/regressions')
+            self.assertEqual(status, 200)
+            self.assertEqual(result['total'], 1)
+            change = result['regressions'][0]
+            self.assertEqual((change['before']['id'], change['after']['id']), (first, latest))
+            self.assertIn('success-lost', change['regressions'])
+            self.assertIn('answers-lost', change['regressions'])
+            self.assertEqual(change['answers']['lost'], [{'path': ['states'], 'value': '10'},
+                                                         {'path': ['transitions'], 'value': '20'}])
+            history = http(port, 'GET', '/api/v1/regressions?scope=history&limit=1&offset=1')[1]
+            self.assertEqual(history['total'], 2)
+            self.assertEqual(history['regressions'][0]['after']['id'], failure)
+            self.assertEqual(http(port, 'GET', '/api/v1/regressions?instance=B')[1]['total'], 0)
+            self.assertEqual(http(port, 'GET', '/api/v1/regressions?scope=invalid')[0], 400)
+            self.assertEqual(http(port, 'GET', '/api/v1/regressions?limit=0')[0], 400)
+            self.assertEqual(http(port, 'GET', '/api/v1/regressions?campaign=missing')[0], 404)
+            self.record(self.store, 'A', 'success', {'states': '10', 'transitions': '20'})
+            self.assertEqual(http(port, 'GET', '/api/v1/regressions')[1]['total'], 0)
+
+    def test_compare_two_completed_tests(self):
+        first = self.record(self.store, 'A', 'success', {'states': '10', 'transitions': '20'},
+                            operations={'and_exists': {'microseconds': 1000000, 'calls': 3}})
+        second = self.record(self.store, 'A', 'timeout', {'states': '10'}, seconds=10, memory=8192,
+                             options={'strategy': 'explicit'}, operations={'and_exists': {
+                                 'microseconds': 3000000, 'active_microseconds': 1000000, 'calls': 5}})
+        for job, phases in [(first, 4), (second, 2)]:
+            folder = self.state / 'runs' / job / 'attempt-001'
+            folder.mkdir(parents=True)
+            (folder / 'progress.json').write_text(json.dumps({'completed_phases': phases,
+                'phase_auxiliary_history': [{'phase': [0, 1], 'phase_compact_variables': phases}]}))
+        route = f'/api/v1/tests/compare?before={first}&after={second}'
+        with running_http(self.store, Event()) as port:
+            status, result = http(port, 'GET', route)
+            self.assertEqual(status, 200)
+            self.assertEqual(result['classification'], 'regression')
+            self.assertEqual(result['elapsed_seconds']['delta'], 8)
+            self.assertEqual(result['cgroup_peak_bytes']['ratio'], 2.)
+            self.assertEqual(result['answers']['lost'], [{'path': ['transitions'], 'value': '20'}])
+            self.assertEqual(result['options_changed']['strategy']['after'], 'explicit')
+            diagnostics = result['diagnostics']
+            self.assertEqual(diagnostics['table_operations']['and_exists']['elapsed_seconds']['delta'], 3.)
+            self.assertEqual(diagnostics['progress']['completed_phases']['delta'], -2)
+            self.assertEqual(diagnostics['phases'][0]['metrics']['phase_compact_variables']['delta'], -2)
+            self.assertEqual(http(port, 'GET', '/api/v1/tests/compare')[0], 400)
+            self.assertEqual(http(port, 'GET', f'/api/v1/tests/compare?before=bad&after={second}')[0], 400)
+            self.assertEqual(http(port, 'GET', f'/api/v1/tests/compare?before={uuid4()}&after={second}')[0], 404)
+            pending = self.store.submit('A', 'StateSpace', {})
+            self.assertEqual(http(port, 'GET', f'/api/v1/tests/compare?before={first}&after={pending}')[0], 409)
+
+    def test_regression_in_verified_points(self):
+        case = dict(instance='A', exam='StateSpace', model_sha256='A', properties_sha256=None)
+        reference = dict(case, result={'states': '10', 'transitions': '20'}, source={})
+        (self.state / 'references.json').write_text(json.dumps({'references': [reference]}))
+        store = Store(self.db, [case], Scorecard([case], self.state))
+        before = self.record(store, 'A', 'success', reference['result'])
+        after = self.record(store, 'A', 'success', {'states': '9'})
+        with running_http(store, Event()) as port:
+            change = http(port, 'GET', f'/api/v1/tests/compare?before={before}&after={after}')[1]
+            self.assertEqual(change['after']['outcome'], 'internal-fail')
+            self.assertIn('verified-points-lost', change['regressions'])
+            self.assertIn('reference-disagreement', change['regressions'])
+            self.assertEqual(change['score']['verified']['points']['delta'], -16.)
+            self.assertEqual(http(port, 'GET', '/api/v1/regressions')[1]['total'], 1)
+
+    def test_comparison_across_archived_campaigns(self):
+        first = self.record(self.store, 'A', 'success', {'states': '10'})
+        self.record(self.store, 'B', 'success', {'states': '20'})
+        archive = str(uuid4())
+        archive_campaign(self.state, archive, None)
+        active = Store(campaign_directory(self.state, archive) / 'queue.sqlite3', CASES.values())
+        second = self.record(active, 'A', 'timeout')
+        self.record(active, 'C', 'success', {'states': '6'})
+        with running_http(active, Event(), state=self.state) as port:
+            result = http(port, 'GET', '/api/v1/regressions')[1]
+            self.assertEqual(result['total'], 1)
+            self.assertEqual(result['regressions'][0]['before']['campaign'], archive)
+            self.assertEqual(result['regressions'][0]['after']['id'], second)
+            self.assertEqual(http(port, 'GET', f'/api/v1/regressions?campaign={archive}')[1]['total'], 0)
+            result = http(port, 'GET', f'/api/v1/tests/compare?before={first}&after={second}')[1]
+            self.assertEqual(result['before']['url'], f'/api/v1/archives/{archive}/tests/{first}')
+            self.assertEqual(result['after']['url'], f'/api/v1/tests/{second}')
+            route = f'/api/v1/campaigns/compare?before={archive}&after=active'
+            status, result = http(port, 'GET', route)
+            self.assertEqual(status, 200)
+            self.assertEqual(result['counts']['regression'], 1)
+            self.assertEqual(result['counts']['only-before'], 1)
+            self.assertEqual(result['counts']['only-after'], 1)
+            self.assertEqual(result['campaign_totals']['counts_delta']['success']['delta'], -1)
+            result = http(port, 'GET', f'{route}&change=regression')[1]
+            self.assertEqual(result['total'], 1)
+            self.assertEqual(result['cases'][0]['after']['id'], second)
+            self.assertEqual(http(port, 'GET', '/api/v1/campaigns/compare?before=bad&after=active')[0], 404)
+
     def test_archive_request_reserves_a_single_restart(self):
         route = '/api/v1/service/archive-and-restart'
         with running_http(self.store, Event()) as port, patch(

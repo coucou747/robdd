@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 from mcc_bench_store import REPLAY_OUTCOMES, Store, utcnow
+import mcc_bench_compare as comparison
 from mcc_bench_worker import (
     BINARY, DATA, LOG, PROJECT, BuildUnavailable, Cancellation, Interrupted, Preempted, cpu_slots,
     delegated_root, run_attempt,
@@ -37,6 +39,9 @@ RESTART_URL = '/api/v1/service/restart'
 CLEAR_RESTART_URL = '/api/v1/service/clear-and-restart'
 ARCHIVE_RESTART_URL = '/api/v1/service/archive-and-restart'
 ARCHIVES_URL = '/api/v1/archives'
+REGRESSIONS_URL = '/api/v1/regressions'
+TEST_COMPARE_URL = f'{TESTS_URL}/compare'
+CAMPAIGN_COMPARE_URL = '/api/v1/campaigns/compare'
 PAGE = Path(__file__).with_name('mcc_bench.html')
 SPOT_DEFAULT = {'MCC_SPOT': '/tmp/mcc-deps/spot/bin/ltl2tgba'}
 DIAGNOSTICS = (
@@ -177,11 +182,133 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(400, {'error': 'Expected a local Host header'})
         return False
 
+    def comparison_campaigns(self):
+        entries = campaigns(self.server.state)['archives']
+        result = {}
+        for archive_id, entry in sorted(entries.items(), key=lambda item: item[1]['archived_at']):
+            directory = campaign_directory(self.server.state, entry['directory'])
+            result[archive_id] = (Store(directory / 'queue.sqlite3', read_only=True), directory, entry['summary'])
+        result['active'] = (self.server.store, self.server.campaign, None)
+        return result
+
+    def comparison_query(self, allowed, required=()):
+        query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if set(query) - set(allowed) or any(len(values) != 1 for values in query.values()):
+            raise ValueError('Invalid comparison query parameters')
+        query = {key: values[0] for key, values in query.items()}
+        if any(not query.get(key) for key in required):
+            raise ValueError(f"Expected parameters: {', '.join(required)}")
+        return query
+
+    @staticmethod
+    def comparison_page(query):
+        try:
+            limit, offset = int(query.get('limit', '100')), int(query.get('offset', '0'))
+            if not 1 <= limit <= 100 or offset < 0:
+                raise ValueError
+            return limit, offset
+        except ValueError:
+            raise ValueError('limit must be 1–100 and offset must be non-negative') from None
+
+    def comparison_snapshots(self, store, campaign, query, *, latest=False):
+        for job in store.finished_jobs(instance=query.get('instance'), exam=query.get('exam'), latest=latest):
+            yield comparison.snapshot(job, campaign, self.server.store.scorecard)
+
+    def get_regressions(self):
+        query = self.comparison_query({'campaign', 'scope', 'instance', 'exam', 'limit', 'offset'})
+        limit, offset = self.comparison_page(query)
+        target = query.get('campaign', 'active')
+        scope = query.get('scope', 'latest')
+        if scope not in {'latest', 'history'}:
+            raise ValueError('scope must be latest or history')
+        stores = self.comparison_campaigns()
+        if target not in stores:
+            self.respond(404, {'error': 'Campaign not found'})
+            return
+        def history():
+            for campaign, (store, _, _) in stores.items():
+                yield from self.comparison_snapshots(store, campaign, query)
+                if campaign == target:
+                    break
+        found = comparison.regressions(history(), target, scope=scope)
+        self.respond(200, {'campaign': target, 'scope': scope, 'total': len(found),
+                           'limit': limit, 'offset': offset, 'regressions': found[offset:offset + limit]})
+
+    def get_test_comparison(self):
+        query = self.comparison_query({'before', 'after'}, ('before', 'after'))
+        try:
+            ids = [str(UUID(query[key])) for key in ('before', 'after')]
+        except ValueError:
+            raise ValueError('before and after must be test UUIDs') from None
+        stores = self.comparison_campaigns()
+        def find(job_id):
+            for campaign, (store, directory, _) in reversed(stores.items()):
+                job = store.get(job_id)
+                if job:
+                    return job, directory, campaign
+            return None
+        before, after = map(find, ids)
+        if before is None or after is None:
+            self.respond(404, {'error': 'Test not found'})
+            return
+        if any(entry[0]['state'] != 'finished' for entry in (before, after)):
+            self.respond(409, {'error': 'Both tests must be finished'})
+            return
+        snapshots = [comparison.snapshot(job, campaign, self.server.store.scorecard)
+                     for job, _, campaign in (before, after)]
+        change = comparison.compare(*snapshots)
+        change['diagnostics'] = comparison.diagnostics(before[0], before[1], after[0], after[1])
+        self.respond(200, change)
+
+    def get_campaign_comparison(self):
+        query = self.comparison_query({'before', 'after', 'instance', 'exam', 'change', 'limit', 'offset'},
+                                      ('before', 'after'))
+        limit, offset = self.comparison_page(query)
+        change_filter = query.get('change', 'all')
+        if change_filter not in {'all', 'regression', 'improvement', 'mixed', 'unchanged',
+                                 'incompatible', 'only-before', 'only-after'}:
+            raise ValueError('Invalid change filter')
+        stores = self.comparison_campaigns()
+        before, after = query['before'], query['after']
+        if before not in stores or after not in stores:
+            self.respond(404, {'error': 'Campaign not found'})
+            return
+        counts, changes = comparison.compare_campaigns(*(
+            self.comparison_snapshots(stores[campaign][0], campaign, query, latest=True)
+            for campaign in (before, after)))
+        def matches(change):
+            return (change_filter == 'all' or change['classification'] == change_filter
+                    or (change_filter == 'regression' and bool(change['regressions']))
+                    or (change_filter == 'improvement' and bool(change['improvements'])))
+        selected = [change for change in changes if matches(change)]
+        summaries = [stores[campaign][2] or stores[campaign][0].summary() for campaign in (before, after)]
+        totals = {'before': {key: summaries[0][key] for key in ('total', 'counts', 'score')},
+                  'after': {key: summaries[1][key] for key in ('total', 'counts', 'score')},
+                  'counts_delta': comparison.numeric_metrics(summaries[0]['counts'], summaries[1]['counts']),
+                  'score_delta': comparison.score_delta(summaries[0]['score'], summaries[1]['score'])}
+        self.respond(200, {'before': before, 'after': after, 'counts': counts, 'campaign_totals': totals,
+                           'total': len(selected), 'limit': limit, 'offset': offset,
+                           'cases': selected[offset:offset + limit]})
+
     def do_GET(self):
         if not self.valid_host():
             return
         path = urlsplit(self.path).path
         store, directory = self.server.store, self.server.campaign
+        if path in {REGRESSIONS_URL, TEST_COMPARE_URL, CAMPAIGN_COMPARE_URL}:
+            try:
+                if path == REGRESSIONS_URL:
+                    self.get_regressions()
+                elif path == TEST_COMPARE_URL:
+                    self.get_test_comparison()
+                else:
+                    self.get_campaign_comparison()
+            except ValueError as error:
+                self.respond(400, {'error': str(error)})
+            except sqlite3.Error as error:
+                LOG.warning('comparison database unavailable: %s', error)
+                self.respond(503, {'error': 'Comparison data unavailable'})
+            return
         if path == ARCHIVES_URL:
             entries = campaigns(self.server.state)['archives']
             archives = [archive_metadata(key, value) for key, value in entries.items()]

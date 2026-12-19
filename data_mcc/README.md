@@ -324,6 +324,60 @@ redémarrage. Les routes de consultation sont en lecture seule.
 | `/api/v1/archives/{archive}/tests/{id}` | Détail d’un essai |
 | `/api/v1/archives/{archive}/tests/{id}/artifacts/{nom}` | Artefact d’une tentative |
 
+### Régressions et comparaisons
+
+Les trois routes suivantes sont en lecture seule et incluent les archives.
+
+| Route GET | Contenu |
+| --- | --- |
+| `/api/v1/regressions` | Régressions des derniers essais terminés de la campagne active |
+| `/api/v1/tests/compare?before={id}&after={id}` | Évolution entre deux essais terminés, actuels ou archivés |
+| `/api/v1/campaigns/compare?before={archive}&after=active` | Comparaison des derniers résultats par couple dans deux campagnes |
+
+Une régression correspond à la perte d'un succès, de réponses définitives ou
+de points, à un changement contradictoire de réponses ou à un nouveau désaccord
+avec une référence. Les variations de durée et de mémoire sont indiquées
+séparément. Lorsque les empreintes des modèles ou propriétés sont connues et
+incompatibles, les réponses et scores ne sont pas comparés. Une empreinte
+manquante est signalée par `same_input: null`.
+
+Pour chaque couple, `/api/v1/regressions` compare le dernier essai **terminé**
+au meilleur résultat antérieur compatible, en tenant compte des archives.
+Un essai en attente ou en cours ne masque donc pas une régression existante.
+Les réponses contiennent `total`, `limit`, `offset` et `regressions`. Utiliser
+`scope=history` pour inclure aussi les régressions historiques, `campaign={archive}`
+pour arrêter la comparaison à cette archive et les filtres `instance`, `exam`,
+`limit` (1–100) et `offset` pour parcourir les résultats.
+
+```sh
+curl -fsS 'http://127.0.0.1:8765/api/v1/regressions?limit=100' | python3 -m json.tool
+curl -fsS 'http://127.0.0.1:8765/api/v1/tests/compare?before=UUID1&after=UUID2' | python3 -m json.tool
+```
+
+La comparaison de deux essais présente leurs identifiants, provenance de build,
+options, empreintes, statut, variations de durée et mémoire (`delta` et `ratio`),
+réponses gagnées, perdues ou changées et scores si les références sont disponibles.
+Les diagnostics contiennent aussi les compteurs ROBDD et la comparaison des
+phases lorsque les fichiers de progression sont disponibles. Les deux essais
+doivent être terminés (`409` dans le cas contraire).
+
+La comparaison des campagnes accepte `active` pour la campagne courante et
+les identifiants renvoyés par `/api/v1/archives` pour les campagnes archivées.
+Elle utilise seulement le dernier essai terminé pour chaque couple dans chaque
+campagne. Les couples présents dans une seule campagne ont une catégorie
+`only-before` ou `only-after`. Le champ `counts` résume les classifications,
+`cases` contient la page demandée. Utiliser `change=regression` ou
+`change=improvement` pour filtrer les évolutions, y compris les résultats mixtes,
+ainsi que `instance`, `exam`, `limit` et `offset`. Les totaux globaux de chaque
+campagne (`campaign_totals`) utilisent les scores enregistrés lors de l'archivage
+ou le score courant; les scores par couple sont calculés avec les références
+chargées par le service.
+
+```sh
+curl -fsS 'http://127.0.0.1:8765/api/v1/campaigns/compare?before=ARCHIVE_ID&after=active&change=regression' \
+  | python3 -m json.tool
+```
+
 Le champ `id` d’un essai permet ensuite de consulter sa fiche directement.
 Les fichiers de diagnostic d’une tentative sont accessibles sous
 `/api/v1/tests/IDENTIFIANT/artifacts/NOM`. Les noms autorisés sont
