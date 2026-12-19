@@ -278,12 +278,12 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   }
 
   let compile ~check backend config (layout : layout) =
-    let model = S.compile_prepared ~check ~backend (Symbolic.Legacy layout.binary) layout.net config in
+    let model = S.Compile.compile_prepared ~check ~backend (Symbolic.Legacy layout.binary) layout.net config in
     { layout; model }
 
   let compile_transfer ~check (source : 'source space) (target : 'target space)
       (tr : Petri.transition) : ('source, 'target) transfer =
-    let source_vars = S.vars source.model and target_vars = S.vars target.model in
+    let source_vars = S.Model.vars source.model and target_vars = S.Model.vars target.model in
     (* Current bits are even in both layouts. The destination occupies the
        odd bits during conversion, including where the layouts overlap. *)
     let write_target = VarsMap.from_list (List.map (fun v -> v, v + 1) target_vars)
@@ -291,35 +291,35 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     let source_slots = Array.make (Array.length source.layout.fixed) (-1) in
     Array.iteri (fun slot i -> source_slots.(i) <- slot) source.layout.stored;
     let bits i = match source.layout.fixed.(i) with
-      | Some v -> S.constant_bits (Z.numbits v) v
-      | None -> S.token_bits source.model source_slots.(i) in
-    let guard = S.all (List.map (fun (i, pre) ->
-      check (); not' (S.bits_le (bits i) (Z.pred pre))
+      | Some v -> S.Arithmetic.constant_bits (Z.numbits v) v
+      | None -> S.Model.token_bits source.model source_slots.(i) in
+    let guard = S.Arithmetic.all (List.map (fun (i, pre) ->
+      check (); not' (S.Arithmetic.bits_le (bits i) (Z.pred pre))
     ) tr.pre) in
     let fixed = Array.to_list (Array.mapi (fun i value ->
       check ();
       Option.map (fun v ->
         let input = Z.sub v (Petri.delta tr i) in
         let bits = bits i in
-        S.bits_le bits input &&& not' (S.bits_le bits (Z.pred input))
+        S.Arithmetic.bits_le bits input &&& not' (S.Arithmetic.bits_le bits (Z.pred input))
       ) value
-    ) target.layout.fixed) |> List.filter_map Fun.id |> S.all in
-    let bound slot = (S.bounds target.model).(slot) in
+    ) target.layout.fixed) |> List.filter_map Fun.id |> S.Arithmetic.all in
+    let bound slot = (S.Model.bounds target.model).(slot) in
     let updates = Array.mapi (fun slot i ->
       check ();
       let input = bits i and delta = Petri.delta tr i in
-      let output = S.current_bits (S.fields target.model).(slot) in
-      let sums = S.add_bits (Array.length output) input
-        (S.constant_bits (Array.length output) delta) f in
-      let fits = S.bits_le input (Z.sub (bound slot) delta)
-        &&& not' (S.bits_le input (Z.pred (Z.neg delta))) in
+      let output = S.Model.current_bits (S.Model.fields target.model).(slot) in
+      let sums = S.Arithmetic.add_bits (Array.length output) input
+        (S.Arithmetic.constant_bits (Array.length output) delta) f in
+      let fits = S.Arithmetic.bits_le input (Z.sub (bound slot) delta)
+        &&& not' (S.Arithmetic.bits_le input (Z.pred (Z.neg delta))) in
       let matches = Array.to_list (Array.mapi (fun bit v ->
         (asserttrue (v + 1) &&& sums.(bit)) ||| (assertfalse (v + 1) &&& not' sums.(bit))
-      ) output) |> S.all in
+      ) output) |> S.Arithmetic.all in
       fits &&& matches
-    ) target.layout.stored |> Array.to_list |> S.all in
-    let relation = S.all [S.domain source.model; guard; fixed; updates;
-      rename_variables write_target (S.domain target.model)] in
+    ) target.layout.stored |> Array.to_list |> S.Arithmetic.all in
+    let relation = S.Arithmetic.all [S.Model.domain source.model; guard; fixed; updates;
+      rename_variables write_target (S.Model.domain target.model)] in
     { relation; guard; source_vars = VarsSet.from_list source_vars;
       target_vars = VarsSet.from_list (List.map (fun v -> v + 1) target_vars);
       write_target; read_target; event = tr.id }
@@ -332,9 +332,9 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       (rename_variables transfer.write_target target) transfer.relation)
 
   let seed (space : 'mode space) (States initial : 'mode states) =
-    { space with model = S.with_initial space.model initial }
+    { space with model = S.Model.with_initial space.model initial }
 
-  let closure ~check (space : 'mode space) : 'mode states = States (S.explore ~check space.model)
+  let closure ~check (space : 'mode space) : 'mode states = States (S.Explore.explore ~check space.model)
 
   let solve ~check ~progress ~backend plan =
     progress "multispace_compile";
@@ -359,7 +359,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       build_seconds = built -. started; apply_seconds = applied -. built }
 
   let cardinality (space : 'mode space) (States root : 'mode states) =
-    Z.of_string (count_exact (S.vars space.model) root)
+    Z.of_string (count_exact (S.Model.vars space.model) root)
 
   let count s = Z.add (cardinality s.a s.reached_a) (cardinality s.b s.reached_b)
 
@@ -369,18 +369,18 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       while Z.lt !low !high do
         check();
         let middle=Z.succ(Z.div(Z.add !low !high)(Z.of_int 2)) in
-        if equals f (reached &&& not'(S.bits_le bits (Z.pred middle)))
+        if equals f (reached &&& not'(S.Arithmetic.bits_le bits (Z.pred middle)))
         then high:=Z.pred middle else low:=middle
       done;
       !low in
     let mode_total_max space (States reached) =
       let slots=Array.make(Array.length space.layout.fixed)(-1) in
       Array.iteri(fun slot place->slots.(place)<-slot)space.layout.stored;
-      let bounds=S.bounds space.model in
+      let bounds=S.Model.bounds space.model in
       let place_bits=Array.mapi(fun place fixed->
         match fixed with
-        | Some value->S.constant_bits (max 1 (Z.numbits value)) value
-        | None->S.token_bits space.model slots.(place))space.layout.fixed in
+        | Some value->S.Arithmetic.constant_bits (max 1 (Z.numbits value)) value
+        | None->S.Model.token_bits space.model slots.(place))space.layout.fixed in
       let upper=Array.fold_left(fun total place->
         let value=match space.layout.fixed.(place) with
           | Some value->value
@@ -391,15 +391,15 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       let extra=ref 0 and capacity=ref 1 in
       while !capacity<Array.length place_bits do incr extra;capacity:= !capacity*2 done;
       let width=max 1(max_width+ !extra) in
-      let total_bits=Array.fold_left(fun total bits->S.add_bits width total bits f)
+      let total_bits=Array.fold_left(fun total bits->S.Arithmetic.add_bits width total bits f)
         (Array.make width f)place_bits in
       metric_max reached total_bits upper in
     let transition_firings space (States reached) =
       Array.fold_left(fun total (tr:Petri.transition)->
         check();
         let enabled=List.map(fun(place,needed)->
-          not'(S.bits_le (S.token_bits space.model place) (Z.pred needed)))tr.pre in
-        Z.add total (Z.of_string(count_exact (S.vars space.model) (reached &&& S.all enabled))))
+          not'(S.Arithmetic.bits_le (S.Model.token_bits space.model place) (Z.pred needed)))tr.pre in
+        Z.add total (Z.of_string(count_exact (S.Model.vars space.model) (reached &&& S.Arithmetic.all enabled))))
         Z.zero space.layout.net.transitions in
     let place_max space (States reached) place =
       match space.layout.fixed.(place) with
@@ -408,9 +408,9 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
         let slot=ref None in
         Array.iteri(fun i original->if original=place then slot:=Some i)space.layout.stored;
         let slot=Option.get !slot in
-        metric_max reached (S.token_bits space.model slot) (S.bounds space.model).(slot) in
+        metric_max reached (S.Model.token_bits space.model slot) (S.Model.bounds space.model).(slot) in
     let state_a=let States set=s.reached_a in set in
-    let crossing=Z.of_string(count_exact (S.vars s.a.model)
+    let crossing=Z.of_string(count_exact (S.Model.vars s.a.model)
       (state_a &&& s.conversion.guard)) in
     let transitions=Z.add crossing
       (Z.add (transition_firings s.a s.reached_a) (transition_firings s.b s.reached_b)) in
@@ -433,18 +433,18 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     if Array.length marking <> Array.length space.layout.fixed ||
        not (Array.for_all2 (fun n -> Option.fold ~none:true ~some:(Z.equal n)) marking space.layout.fixed)
     then States f
-    else States (S.marking space.model (Array.map (Array.get marking) space.layout.stored))
+    else States (S.Model.marking space.model (Array.map (Array.get marking) space.layout.stored))
 
   let iter s visit =
     let visit_space : type mode. mode space -> mode states -> unit = fun space (States root) ->
       B.iter (fun bindings ->
-        visit (decode space.layout (S.decode space.model (fun v -> List.assoc v bindings)))
-      ) (S.vars space.model) root in
+        visit (decode space.layout (S.Model.decode space.model (fun v -> List.assoc v bindings)))
+      ) (S.Model.vars space.model) root in
     visit_space s.a s.reached_a;
     visit_space s.b s.reached_b
 
   let local_witness ~check (space : 'mode space) (States reached : 'mode states) (States target : 'mode states) =
-    S.witness ~check space.model ~reached ~target:(reached &&& target)
+    S.Witness.witness ~check space.model ~reached ~target:(reached &&& target)
     |> Option.map (fun (events, markings) -> events, List.map (decode space.layout) markings)
 
   let witness ~check s marking =

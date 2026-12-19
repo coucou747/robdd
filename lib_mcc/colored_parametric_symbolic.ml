@@ -65,7 +65,7 @@ let compare_bits left right =
 
 let equals_number registers value =
   if Z.sign value<0 || Z.numbits value>Array.length registers then f else
-  Array.mapi(fun i bit->if Z.testbit value i then bit else not' bit)registers |> Array.to_list |> S.all
+  Array.mapi(fun i bit->if Z.testbit value i then bit else not' bit)registers |> Array.to_list |> S.Arithmetic.all
 
 let get (place:place) rank =
   match place.storage with
@@ -77,7 +77,7 @@ let tokens next place rank =
   match get place rank,place.storage with
   | None,Fixed values->
     let n=Option.value ~default:Z.zero (M.find_opt rank values) in
-    S.constant_bits (width n) n,n
+    S.Arithmetic.constant_bits (width n) n,n
   | Some(field,code),_->
     let regs=bits (if next then field.next else field.old) in
     if field.packed then [|equals_number regs (Z.of_int code)|],Z.one else regs,field.capacity
@@ -96,11 +96,11 @@ let initialize (model:Model.t) layout =
           require (Z.equal n Z.zero && Z.equal value Z.one) "initial marking violates colored encoding";
           Z.of_int(rank-field.ranks.(0)+1))Z.zero field.ranks in
       equals_number (bits field.old) value)layout.places.(p).fields))model.places
-  |> Array.to_list |> List.concat |> S.all
+  |> Array.to_list |> List.concat |> S.Arithmetic.all
 
 let add (a,upper_a) (b,upper_b) =
   let upper=Z.add upper_a upper_b in
-  S.add_bits (width upper) a b f,upper
+  S.Arithmetic.add_bits (width upper) a b f,upper
 
 let projection_variables (place:place) (expression:expression) =
   let values= match place.storage,expression.value with
@@ -149,20 +149,20 @@ let partition ~check (model:Model.t) layout (event:P.event) env =
     match expression.value with
     | Variable v when Z.equal offset Z.zero && env.(v)<0->bits registers.(v)
     | _ when Colored_pnml.Bindings.is_bound env expression->
-      S.constant_bits width (Z.add offset (Z.of_int(Model.scalar ~check env expression)))
+      S.Arithmetic.constant_bits width (Z.add offset (Z.of_int(Model.scalar ~check env expression)))
     | _->
       require (size<=20_000) "guard color expression exceeds compilation budget";
       let digits=Array.make width f in
       for rank=0 to size-1 do
         let code=Z.add offset (Z.of_int rank) in
-        let condition=S.any(matches expression rank) in
+        let condition=S.Arithmetic.any(matches expression rank) in
         Array.iteri(fun i value->if Z.testbit code i then digits.(i)<-value ||| condition)digits
       done;
       digits in
   let rec guard = function
     | True->t
-    | And terms->List.map guard terms |> S.all
-    | Or terms->List.map guard terms |> S.any
+    | And terms->List.map guard terms |> S.Arithmetic.all
+    | Or terms->List.map guard terms |> S.Arithmetic.any
     | Compare(op,left,right)->
       let offset (expr:expression)=match expr.sort.domain with Range(start,_)->start | _->Z.zero in
       let minimum=Z.min (offset left) (offset right) in
@@ -186,7 +186,7 @@ let partition ~check (model:Model.t) layout (event:P.event) env =
         | choices ->
           let count=List.fold_left(fun total choice->
             let value=Array.map(fun bit->if equals bit t then choice else f)
-                (S.constant_bits (width term.weight) term.weight) in
+                (S.Arithmetic.constant_bits (width term.weight) term.weight) in
             add total (value,term.weight)) ([||],Z.zero) choices in
           let combined=match M.find_opt rank !values with
             | None->count,term_vars
@@ -204,7 +204,7 @@ let partition ~check (model:Model.t) layout (event:P.event) env =
   List.iter(fun v->
     if Array.length registers.(v)>0 then
       add_factor (Array.to_list registers.(v))
-        (S.bits_le (bits registers.(v)) (Z.of_int(model.variables.(v).size-1))))event.original.variables;
+        (S.Arithmetic.bits_le (bits registers.(v)) (Z.of_int(model.variables.(v).size-1))))event.original.variables;
   add_factor (selectors (P.guard_variables I.empty event.original.guard)) (guard event.original.guard);
   let by_place=List.fold_left(fun groups (term:P.term)->
     M.update term.place (fun previous->Some(term::Option.value ~default:[] previous))groups)
@@ -219,9 +219,9 @@ let partition ~check (model:Model.t) layout (event:P.event) env =
       let allowed=ref f in
       for rank=first to last-1 do
         let value,_=tokens false place rank in
-        let enabled=not'(S.bits_le value (Z.pred term.weight)) in
+        let enabled=not'(S.Arithmetic.bits_le value (Z.pred term.weight)) in
         if not(equals enabled f) then
-          allowed:= !allowed ||| (enabled &&& S.any(matches term.color rank))
+          allowed:= !allowed ||| (enabled &&& S.Arithmetic.any(matches term.color rank))
       done;
       add_factor (selectors(P.term_variables I.empty term)) !allowed
     | _->
@@ -246,16 +246,16 @@ let partition ~check (model:Model.t) layout (event:P.event) env =
     Int.compare a.old.(0) b.old.(0)) in
   List.iter(fun (p,field)->
     let place=layout.places.(p) in
-    add_factor [] (S.bits_le (bits field.next) field.capacity);
+    add_factor [] (S.Arithmetic.bits_le (bits field.next) field.capacity);
     Array.iter(fun rank->
       check();
       let old,stock=tokens false place rank and next,_=tokens true place rank in
       let (minus,consumed),vars_minus=rank_count consume p rank
       and (plus,produced),vars_plus=rank_count produce p rank in
       let length=width(Z.add stock (Z.add produced consumed)) in
-      let sum=S.add_bits length old plus f in
+      let sum=S.Arithmetic.add_bits length old plus f in
       let negative=Array.init length (fun i->if i<Array.length minus then not' minus.(i) else t) in
-      let new_count=S.add_bits length sum negative t in
+      let new_count=S.Arithmetic.add_bits length sum negative t in
       let _,equal=compare_bits next new_count in
       add_factor (selectors (I.union vars_minus vars_plus)) equal)field.ranks)written;
   let quantify=List.concat_map (fun v->Array.to_list registers.(v))event.original.variables in
@@ -329,7 +329,7 @@ let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bo
       match place.storage with
       | Fixed bag ->
         let total=M.fold(fun _ n sum->Z.add n sum)bag Z.zero in
-        S.constant_bits (width total) total,total
+        S.Arithmetic.constant_bits (width total) total,total
       | _ ->
         Array.fold_left(fun total field->
           let values=bits field.old in
@@ -350,7 +350,7 @@ let solve ?(admit=fun ~bits:_ ~partitions:_->()) ~check ~memory ~progress ~on_bo
         while Z.lt !maximum !hi do
           check();
           let threshold=Z.succ(Z.div (Z.add !maximum !hi) (Z.of_int 2)) in
-          if equals f (states &&& not'(S.bits_le registers (Z.pred threshold))) then hi:=Z.pred threshold
+          if equals f (states &&& not'(S.Arithmetic.bits_le registers (Z.pred threshold))) then hi:=Z.pred threshold
           else maximum:=threshold
         done;
         if complete || certified=Some !maximum || Z.equal capacity !maximum then begin

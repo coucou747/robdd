@@ -358,17 +358,17 @@ module Make(B:Bdd) = struct
     (* The search for a unit bound uses an initial marking to guide its
        choices. Use a genuine phase entry, then verify every entry below. *)
     let static_bits=VarsMap.from_list static.fixed in
-    let variables=List.filter(fun v->not(VarsMap.mem v static_bits))(S.vars model) in
+    let variables=List.filter(fun v->not(VarsMap.mem v static_bits))(S.Model.vars model) in
     let exception Entry of (int * bool) list in
     let assignment=try iter(fun binding->raise(Entry binding))variables seed;
       raise(Reject "empty_bound_seed") with Entry binding->VarsMap.from_list(binding@static.fixed) in
-    let marking=S.decode model (fun v->VarsMap.find v assignment) in
+    let marking=S.Model.decode model (fun v->VarsMap.find v assignment) in
     let places=Array.mapi(fun p place->{place with Petri.initial=marking.(p)})plan.net.places in
     let phase_net={plan.net with Petri.places;transitions} in
     let restrict=restrict_constants static.fixed in
     let at_least p value=match known.(p) with
       | Some tokens->if Z.geq tokens value then t else f
-      | None->restrict(not'(S.bits_le (S.token_bits model p) (Z.pred value))) in
+      | None->restrict(not'(S.Arithmetic.bits_le (S.Model.token_bits model p) (Z.pred value))) in
     let seed_one_safe members =
       let seen=ref f in
       Array.for_all(fun p->
@@ -407,8 +407,8 @@ module Make(B:Bdd) = struct
     let referenced=Array.make n false in
     List.iter(fun(_,equation: int * Petri_reduction.Equations.affine)->
       List.iter(fun(p,_)->referenced.(p)<-true)equation.terms)(Reduction.equations plan.reduction);
-    let active=VarsSet.from_list(S.vars local) in
-    let field p=Array.to_list(S.current_bits(S.fields local).(p)) |>List.filter(fun v->VarsSet.mem v active) in
+    let active=VarsSet.from_list(S.Model.vars local) in
+    let field p=Array.to_list(S.Model.current_bits(S.Model.fields local).(p)) |>List.filter(fun v->VarsSet.mem v active) in
     let targets=Array.to_list(Reduction.groups plan.reduction) |>List.filter_map(fun group->
       let p=group.Reduction.places.(0) in
       if group.kind=Reduction.Counter && Option.is_none known.(p) && produced.(p) &&
@@ -430,11 +430,11 @@ module Make(B:Bdd) = struct
       let pivots,pivot_columns=I.sparse_row_basis ~check:check_local (Array.length columns)rows in
       let descending=List.sort (fun a b->Int.compare b a)pivot_columns in
       let exception Entry of (int*bool) list in
-      let seed=S.initial local in
-      let marking=try iter(fun binding->raise(Entry binding))(S.vars local)seed;
+      let seed=S.Model.initial local in
+      let marking=try iter(fun binding->raise(Entry binding))(S.Model.vars local)seed;
         raise(Reject "empty_affine_seed") with Entry binding->
-        let assignment=VarsMap.from_list binding in S.decode local(fun v->VarsMap.find v assignment) in
-      let rank p=Array.fold_left max 0 (S.current_bits(S.fields local).(p)) in
+        let assignment=VarsMap.from_list binding in S.Model.decode local(fun v->VarsMap.find v assignment) in
+      let rank p=Array.fold_left max 0 (S.Model.current_bits(S.Model.fields local).(p)) in
       let exclusive=Array.make n None in
       Array.iteri(fun gi (group:Reduction.group)->if group.kind=Reduction.Exclusive then
         Array.iter(fun p->exclusive.(p)<-Some gi)group.places)(Reduction.groups plan.reduction);
@@ -454,8 +454,8 @@ module Make(B:Bdd) = struct
         let rec sum first past=
           check_local();
           if first=past then [||] else if past-first=1 then terms.(first)
-          else let middle=(first+past)/2 in S.add_bits width (sum first middle) (sum middle past) f in
-        S.add_bits width (S.constant_bits width !offset) (sum 0 (Array.length terms)) f in
+          else let middle=(first+past)/2 in S.Arithmetic.add_bits width (sum first middle) (sum middle past) f in
+        S.Arithmetic.add_bits width (S.Arithmetic.constant_bits width !offset) (sum 0 (Array.length terms)) f in
       (* Compile the equality in the existing field order. An exclusive
          code contributes one weight, and a binary counter one integer.
          Memoization on the residual sum avoids a succession of large
@@ -483,8 +483,8 @@ module Make(B:Bdd) = struct
             check_local();
             if Array.for_all(fun p->Z.equal weights.(p) Z.zero)group.Reduction.places then None else
             let p=group.places.(0) in
-            let bits=S.current_bits(S.fields local).(p) in
-            let cube code=S.all(Array.to_list(Array.mapi(fun bit variable->
+            let bits=S.Model.current_bits(S.Model.fields local).(p) in
+            let cube code=S.Arithmetic.all(Array.to_list(Array.mapi(fun bit variable->
               if VarsSet.mem variable active then Some(assertvar variable (Z.testbit code bit)) else None)bits)
               |>List.filter_map Fun.id) in
             let possibilities=Hashtbl.create 8 in
@@ -531,7 +531,7 @@ module Make(B:Bdd) = struct
             | Some result->result
             | None->
               let _,_,_,values=factors.(i) in
-              let result=S.any(List.map(fun(weight,guard)->
+              let result=S.Arithmetic.any(List.map(fun(weight,guard)->
                 guard &&& visit(i+1)(Z.sub remaining weight))values) in
               Hashtbl.add cache.(i) remaining result;result in
           Some(visit 0 remaining)
@@ -560,8 +560,8 @@ module Make(B:Bdd) = struct
                   (Z.add(Z.abs constant)bounds.(p))terms in
                 let width=1+Z.numbits magnitude in
                 let expression=expression_bits width constant terms in
-                let bits=S.token_bits local p in
-                Some(S.all(List.init width(fun i->
+                let bits=S.Model.token_bits local p in
+                Some(S.Arithmetic.all(List.init width(fun i->
                   let bit=if i<Array.length bits then bits.(i) else f in
                   (bit &&& expression.(i)) ||| (not' bit &&& not' expression.(i)))))
               | None->None in
@@ -790,10 +790,10 @@ module Make(B:Bdd) = struct
     let order=if ordered==global then "original" else "process-contiguous" in
     let global=ordered in
     progress "phase_compile" [];
-    let model=S.compile_prepared ~check ~progress:(fun step->progress "phase_compile" ["compile_step",`String step])
+    let model=S.Compile.compile_prepared ~check ~progress:(fun step->progress "phase_compile" ["compile_step",`String step])
       ~backend ~automatic:true ~defer_event_relations:true
       ~and_exists_assign:B.and_exists_assign ~and_exists_assign_except:B.and_exists_assign_except global net config in
-    let fields=Array.map(fun (group:Reduction.group)->S.current_bits (S.fields model).(group.places.(0)))
+    let fields=Array.map(fun (group:Reduction.group)->S.Model.current_bits (S.Model.fields model).(group.places.(0)))
       (Reduction.groups plan.reduction) in
     let frame key =
       let values=fixed_values ~check plan key in
@@ -809,14 +809,14 @@ module Make(B:Bdd) = struct
       | Some frame->frame
       | None->let frame=frame key in frames.(i)<-Some frame;frame in
     let initial_frame=get_frame(0,0) in
-    let initial=restrict_constants initial_frame.fixed (S.initial model) in
+    let initial=restrict_constants initial_frame.fixed (S.Model.initial model) in
     if equals initial f then raise(Reject "empty_initial_phase");
     pending.(0)<-Some{seed=initial;quotients=[];
       may=Array.map(fun(p:Petri.place)->Z.sign p.initial>0)net.places};
     let by_id=Hashtbl.create(Array.length net.transitions) in
     Array.iteri(fun i (tr:Petri.transition)->Hashtbl.add by_id tr.id i)net.transitions;
     let events=Array.make(Array.length net.transitions)None in
-    Array.iter(fun event->events.(Hashtbl.find by_id (S.event_id event))<-Some event)(S.events model);
+    Array.iter(fun event->events.(Hashtbl.find by_id (S.Model.event_id event))<-Some event)(S.Model.events model);
     let totals=ref Z.zero and arcs=ref Z.zero and max_tokens=ref(Option.value ~default:Z.zero known_max_tokens)
     and max_place=ref(Option.value ~default:Z.zero known_max_place) in
     let phases=ref 0 and peak_bits=ref 0 and peak_internal=ref 0 in
@@ -830,11 +830,11 @@ module Make(B:Bdd) = struct
       "phase_internal_transitions",`Int internal;"phase_components",`Int components;"enumerated_states",`String(Z.to_string !totals);
       "enumerated_transitions",`String(Z.to_string !arcs);"elapsed",`Float(Unix.gettimeofday()-.started);
       "phase_auxiliary_history",`List(List.rev_map snd !auxiliary_history)] @ extra) in
-    let cube bindings=S.all(List.map(fun(v,value)->assertvar v value)bindings) in
+    let cube bindings=S.Arithmetic.all(List.map(fun(v,value)->assertvar v value)bindings) in
     let metric_max reached bits upper =
       let lo=ref Z.zero and hi=ref upper in
       while Z.lt !lo !hi do check();let mid=Z.succ(Z.div(Z.add !lo !hi)(Z.of_int 2)) in
-        if intersects reached (not'(S.bits_le bits (Z.pred mid))) then lo:=mid else hi:=Z.pred mid done;
+        if intersects reached (not'(S.Arithmetic.bits_le bits (Z.pred mid))) then lo:=mid else hi:=Z.pred mid done;
       !lo in
     Array.iter(fun key->
       check();let slot=index key in
@@ -876,16 +876,16 @@ module Make(B:Bdd) = struct
         let restrict=restrict_constants fixed in
         let bound_bits=List.length fixed-List.length previous in
         let count_internal=Array.fold_left(fun n yes->if yes then n+1 else n)0 internal in
-        let local=S.specialize_phase ~check ~fixed ~known:values ~restrict_constants ~restrict ~keep:(fun id->internal.(Hashtbl.find by_id id)) ~seed:entry.seed model in
-        if equals (S.initial local) f then raise(Reject "empty_specialized_seed");
-        let bits=List.length(S.vars local) in peak_bits:=max !peak_bits bits;peak_internal:=max !peak_internal count_internal;
-        let components=S.phase_component_count local in
+        let local=S.Phase.specialize_phase ~check ~fixed ~known:values ~restrict_constants ~restrict ~keep:(fun id->internal.(Hashtbl.find by_id id)) ~seed:entry.seed model in
+        if equals (S.Model.initial local) f then raise(Reject "empty_specialized_seed");
+        let bits=List.length(S.Model.vars local) in peak_bits:=max !peak_bits bits;peak_internal:=max !peak_internal count_internal;
+        let components=S.Model.phase_component_count local in
         publish ~extra:["phase_bound_bits_removed",`Int bound_bits] "phase_closure" key bits count_internal components;
         let deadline=Unix.gettimeofday()+.min 5. (max 0.1 (config.timeout/.float_of_int total*.0.25)) in
         let drop,reconstruction=phase_affine ~check ~deadline plan local values bounds internal in
-        let closure=if drop=[] then local else S.project_phase ~drop local in
-        let closure_bits=List.length(S.vars closure) in
-        let dropped_places=Array.map(fun field->Array.exists(fun v->List.mem v drop)(S.current_bits field))(S.fields local) in
+        let closure=if drop=[] then local else S.Phase.project_phase ~drop local in
+        let closure_bits=List.length(S.Model.vars closure) in
+        let dropped_places=Array.map(fun field->Array.exists(fun v->List.mem v drop)(S.Model.current_bits field))(S.Model.fields local) in
         let affine_details=["phase_bound_bits_removed",`Int bound_bits;
           "phase_affine_bits_removed",`Int(List.length drop);
           "phase_affine_places",`List(Array.to_list(Array.mapi(fun p dropped->
@@ -907,7 +907,7 @@ module Make(B:Bdd) = struct
           let now=Unix.gettimeofday() in
           if now>= !next_report then begin
             next_report:=now+.10.;
-            publish ~extra:(["phase_round",`Int round;"phase_images",`Int(S.images closure)]@affine_details@ !auxiliary_snapshot)
+            publish ~extra:(["phase_round",`Int round;"phase_images",`Int(S.Diagnostics.images closure)]@affine_details@ !auxiliary_snapshot)
               "phase_closure" key closure_bits count_internal components
           end in
         let on_auxiliary step fields=
@@ -922,7 +922,7 @@ module Make(B:Bdd) = struct
             publish ~extra:(affine_details@fields) ("phase_auxiliary_"^step) key closure_bits count_internal components
           end in
         publish ~extra:affine_details "phase_closure" key closure_bits count_internal components;
-        let auxiliary=S.explore_phase_auxiliary ~check ~budget:auxiliary_budget ~intersects
+        let auxiliary=S.Phase.explore_phase_auxiliary ~check ~budget:auxiliary_budget ~intersects
           ~application_budget:(application_budget ~retry:false)
           ~retry_application_budget:(application_budget ~retry:true) ~materialization_budget
           ~compaction_budget ~population_budget ~renew_budget ~measure_nodes
@@ -942,7 +942,7 @@ module Make(B:Bdd) = struct
            destination is represented by a different symmetric crossing. *)
         publish ~extra:affine_details "phase_count" key closure_bits count_internal components;
         let active_pre pre=List.filter(fun(p,_)->Option.is_none values.(p))pre in
-        let phase_guard pre=S.all(List.map(fun(p,w)->not'(S.bits_le(S.token_bits local p)(Z.pred w)))pre) in
+        let phase_guard pre=S.Arithmetic.all(List.map(fun(p,w)->not'(S.Arithmetic.bits_le(S.Model.token_bits local p)(Z.pred w)))pre) in
         let reads_drop pre=List.exists(fun(p,_)->dropped_places.(p))pre in
         let enabled pre condition=if reads_drop pre then intersects (Lazy.force reached) condition
           else auxiliary.intersects_where condition in
@@ -972,12 +972,12 @@ module Make(B:Bdd) = struct
           (guard_orbits ~check (Lazy.force stabilizers.(fst key)) counts);
         let firings=Hashtbl.fold(fun pre multiplicity sum->check();
           let condition=phase_guard pre in
-          let cardinality=if reads_drop pre then count (S.vars local) (Lazy.force reached &&& condition)
+          let cardinality=if reads_drop pre then count (S.Model.vars local) (Lazy.force reached &&& condition)
             else auxiliary.count_where condition in
           Z.add sum (Z.mul(Z.of_int multiplicity)cardinality))conditioned Z.zero in
         arcs:=Z.add !arcs(Z.mul weight firings);
         if Option.is_none known_max_place then Array.iteri(fun p upper->check();
-          if Z.gt upper !max_place then max_place:=Z.max !max_place(metric_max (Lazy.force reached) (S.token_bits local p)upper)) (S.bounds local);
+          if Z.gt upper !max_place then max_place:=Z.max !max_place(metric_max (Lazy.force reached) (S.Model.token_bits local p)upper)) (S.Model.bounds local);
         if Option.is_none known_max_tokens then begin
           let names=Array.to_list(Array.map(fun(p:Petri.place)->p.id)net.places) in
           let value=List.assoc "total" (P.upper_bounds ~check local (Lazy.force reached) ["total",names]) in
@@ -988,13 +988,13 @@ module Make(B:Bdd) = struct
         let quotient_transfers=ref 0 in
         List.iter(fun (ti,(tr:Petri.transition),target,condition)->check();
             let event=Option.get events.(ti) in
-              let overflow=restrict(S.event_overflow event) in
+              let overflow=restrict(S.Model.event_overflow event) in
               if not(equals overflow f) && intersects (Lazy.force reached) overflow then
                 Status.fail Status.Bound_exceeded "phase crossing exceeds its certified domain";
               let destination=get_frame target in
               let target_restrict=restrict_constants destination.fixed in
               let target_bits=VarsMap.from_list destination.fixed in
-              let successor,quotient=match S.event_update event with
+              let successor,quotient=match S.Model.event_update event with
                 | S.Simple update->
                   let written=VarsSet.from_list update.overwritten in
                   let unchanged=List.filter(fun(v,_)->not(VarsSet.mem v written))destination.fixed in
@@ -1008,9 +1008,9 @@ module Make(B:Bdd) = struct
                    | None->and_exists_assign vars (Lazy.force projected) condition assigned,None)
                 | _->
                   let source_condition=condition &&& reconstruction &&& Lazy.force source_cube in
-                  let writes=VarsSet.from_list(S.event_write_set event@List.map fst destination.fixed) in
-                  let apply root=target_restrict(S.image ~guarded:true model event (root &&& source_condition)) in
-                  (match auxiliary.transfer_quotient ~reads:[source_condition;S.event_overflow event] ~writes apply with
+                  let writes=VarsSet.from_list(S.Model.event_write_set event@List.map fst destination.fixed) in
+                  let apply root=target_restrict(S.Image.image ~guarded:true model event (root &&& source_condition)) in
+                  (match auxiliary.transfer_quotient ~reads:[source_condition;S.Model.event_overflow event] ~writes apply with
                    | Some transfer->transfer.quotient_root,Some transfer
                    | None->apply (Lazy.force projected),None) in
               let destination_slot=index target in

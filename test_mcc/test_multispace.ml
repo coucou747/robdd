@@ -57,8 +57,8 @@ module Compare (B : Robdds.Intf.S with type var=int) = struct
   let check_net ~backend ~plan ~expect_transfer net =
     let solution = M.solve ~check ~progress:ignore ~backend plan in
     let explicit = Explicit.explore ~bound:(z 10) net in
-    let global = S.compile_prepared ~check ~backend (Symbolic.prepare ~check net config) net config in
-    let global_reached = S.explore ~check global in
+    let global = S.Compile.compile_prepared ~check ~backend (Symbolic.prepare ~check net config) net config in
+    let global_reached = S.Explore.explore ~check global in
     let states = M.count solution in
     let transitions,max_tokens,max_place=M.state_space_metrics ~check solution in
     let explicit_transitions = Array.fold_left (fun n es -> n+List.length es) 0 explicit.edges in
@@ -70,7 +70,7 @@ module Compare (B : Robdds.Intf.S with type var=int) = struct
     assert (Z.equal transitions (z explicit_transitions));
     assert (Z.equal max_tokens explicit_max_tokens);
     assert (Z.equal max_place explicit_max_place);
-    assert (Z.to_string states = B.count_exact (S.vars global) global_reached);
+    assert (Z.to_string states = B.count_exact (S.Model.vars global) global_reached);
     let decoded = ref [] and crossed = ref false in
     let replay target (ids, markings) =
       let rec steps ids markings = match ids, markings with
@@ -84,7 +84,7 @@ module Compare (B : Robdds.Intf.S with type var=int) = struct
     M.iter solution (fun marking ->
       decoded := marking :: !decoded;
       let local = Option.get (M.witness ~check solution marking) in
-      let global_path = Option.get (S.witness ~check global ~reached:global_reached ~target:(S.marking global marking)) in
+      let global_path = Option.get (S.Witness.witness ~check global ~reached:global_reached ~target:(S.Model.marking global marking)) in
       if List.mem "start" (fst local) then crossed := true;
       replay marking local;
       replay marking global_path
@@ -205,27 +205,27 @@ let () =
     let plan=Symbolic.prepare ~check net settings in
     (match plan with Symbolic.Reduced(_,layout,_)->assert(layout.Layout.shared_temporaries=shared)
      | Symbolic.Legacy _->assert false);
-    let model=S.compile_prepared ~check ~backend:Config.Table plan net settings in
-    let reached=S.explore ~check model in
-    let vars=S.vars model in
+    let model=S.Compile.compile_prepared ~check ~backend:Config.Table plan net settings in
+    let reached=S.Explore.explore ~check model in
+    let vars=S.Model.vars model in
     let fixed_sets=[]::List.concat_map(fun v->[[v,false];[v,true]])vars in
     let fixed_sets=fixed_sets@List.map(fun v->[v,false;List.hd vars,true])(List.tl vars) in
     let mixed=ref false and relational=ref false in
     List.iter(fun fixed->
       let restrict=B.restrict_constants fixed in
-      let cube=S.all(List.map(fun(v,value)->B.assertvar v value)fixed) in
+      let cube=S.Arithmetic.all(List.map(fun(v,value)->B.assertvar v value)fixed) in
       let seed=B.(reached &&& cube) in
       if not(B.equals seed B.f) then begin
-        let phase=S.specialize_phase ~check ~fixed ~known:(Array.make 8 None)
+        let phase=S.Phase.specialize_phase ~check ~fixed ~known:(Array.make 8 None)
           ~restrict_constants:B.restrict_constants ~restrict ~keep:(fun _->true) ~seed model in
         Array.iter(fun event->
-          (match S.event_update event with S.Mixed _->mixed:=true | S.Local_relation _->relational:=true | S.Simple _->());
-          let original=Option.get(Array.find_opt(fun old->S.event_id old=S.event_id event)(S.events model)) in
-          let lifted=B.(S.initial phase &&& S.event_guard event &&& cube) in
-          let expected=restrict(S.image ~guarded:true model original lifted) in
-          let actual=S.image phase event (S.initial phase) in
+          (match S.Model.event_update event with S.Mixed _->mixed:=true | S.Local_relation _->relational:=true | S.Simple _->());
+          let original=Option.get(Array.find_opt(fun old->S.Model.event_id old=S.Model.event_id event)(S.Model.events model)) in
+          let lifted=B.(S.Model.initial phase &&& S.Model.event_guard event &&& cube) in
+          let expected=restrict(S.Image.image ~guarded:true model original lifted) in
+          let actual=S.Image.image phase event (S.Model.initial phase) in
           assert(B.equals expected actual);
-          ignore(B.count_exact (S.vars phase) actual))(S.events phase)
+          ignore(B.count_exact (S.Model.vars phase) actual))(S.Model.events phase)
       end)fixed_sets;
     if shared then assert(!mixed) else assert(!relational))
     [{config with temporaries="shared";order="bit-interleaved"},true;
@@ -479,15 +479,15 @@ let () =
      tr ("second"^string_of_int i) [i+1;i+2] [i+1;i+3]]) [0;4]) in
   let net=Petri.{places;transitions;metadata=[]} in
   let global=Symbolic.Legacy(Symbolic.bounded_binary(Array.make 8 Z.one)) in
-  let model=S.compile_prepared ~check ~backend:Config.Table global net config in
+  let model=S.Compile.compile_prepared ~check ~backend:Config.Table global net config in
   let values a b=[|1-a;a;1-b;b|] in
-  let entry a b c d=S.marking model (Array.map z(Array.append(values a b)(values c d))) in
+  let entry a b c d=S.Model.marking model (Array.map z(Array.append(values a b)(values c d))) in
   let seed=B.(entry 0 0 0 1 ||| entry 0 1 0 0) in
-  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 8 None)
+  let local=S.Phase.specialize_phase ~check ~fixed:[] ~known:(Array.make 8 None)
     ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
-  assert(S.phase_component_count local=2);
-  let expected=S.explore ~check local in
-  let run budget=S.explore_phase_auxiliary ~check ~budget ~intersects:B.intersects
+  assert(S.Model.phase_component_count local=2);
+  let expected=S.Explore.explore ~check local in
+  let run budget=S.Phase.explore_phase_auxiliary ~check ~budget ~intersects:B.intersects
     ~on_round:ignore local in
   let result=run(fun f->f ~check;true) in
   assert(B.equals expected (result.restore ()));
@@ -505,7 +505,7 @@ let () =
   (* Abandoning the BDD application leaves the proof available to the
      symmetric component and the original component to symbolic closure. *)
   let applications=ref 0 in
-  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let result=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->incr applications;if !applications=1 then false else (f ~check;true))
     ~intersects:B.intersects ~on_round:ignore local in
   assert(B.equals expected (result.restore ()));
@@ -532,18 +532,18 @@ let () =
   let net=Petri.{places;transitions;metadata=[]} in
   let config={config with auto_strat=true;strategy="block-delta"} in
   let global=Symbolic.prepare ~check ~certified_bounds:["12",z 13;"13",z 8] net config in
-  let model=S.compile_prepared ~check ~backend:Config.Table global net config in
+  let model=S.Compile.compile_prepared ~check ~backend:Config.Table global net config in
   let entry offset counter=
     let m=Petri.initial net in
     m.(offset)<-Z.zero;m.(offset+1)<-Z.one;
-    m.(counter)<-Z.succ m.(counter);S.marking model m in
+    m.(counter)<-Z.succ m.(counter);S.Model.marking model m in
   let seed=B.(entry 0 12 ||| entry 6 13) in
-  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 14 None)
+  let local=S.Phase.specialize_phase ~check ~fixed:[] ~known:(Array.make 14 None)
     ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
-  assert(S.phase_component_count local=2);
-  let expected=S.explore ~check local in
+  assert(S.Model.phase_component_count local=2);
+  let expected=S.Explore.explore ~check local in
   let snapshots=ref [] in
-  let run budget=S.explore_phase_auxiliary ~check ~budget ~intersects:B.intersects
+  let run budget=S.Phase.explore_phase_auxiliary ~check ~budget ~intersects:B.intersects
     ~on_round:ignore ~on_auxiliary:(fun step fields->snapshots:=(step,fields)::!snapshots) local in
   let result=run(fun f->f ~check;true) in
   assert(B.equals expected (result.restore ()));
@@ -552,23 +552,23 @@ let () =
   assert(List.assoc "phase_auxiliary_peak_counter_slices" result.auxiliary_details>`Int 1);
   assert(List.assoc "phase_auxiliary_cache_hits" result.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_shared_counters" result.auxiliary_details=`List[`String "12";`String "13"]);
-  assert(List.length result.compact_vars<List.length(S.vars local));
-  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
-  let guard=B.((S.token_bits local 1).(0) &&& (S.token_bits local 12).(0)) in
+  assert(List.length result.compact_vars<List.length(S.Model.vars local));
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.Model.vars local)expected);
+  let guard=B.((S.Model.token_bits local 1).(0) &&& (S.Model.token_bits local 12).(0)) in
   assert(B.count_exact result.compact_vars B.(result.compact_root &&& result.translate guard)=
-    B.count_exact(S.vars local) B.(expected &&& guard));
+    B.count_exact(S.Model.vars local) B.(expected &&& guard));
   let attempts=ref 0 in
   let partial=run(fun f->incr attempts;if !attempts=1 then (f ~check;true) else false) in
   assert(B.equals expected (partial.restore ()));
-  assert(List.length partial.compact_vars<List.length(S.vars local));
-  assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.vars local)expected);
+  assert(List.length partial.compact_vars<List.length(S.Model.vars local));
+  assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.Model.vars local)expected);
   assert(List.exists(fun(step,fields)->step="fallback" &&
     List.assoc "phase_auxiliary_weighted_components" fields=`Int 1)!snapshots);
   (* Even if the final deadline check expires, a finished job is valid.
      Interrupt a second run inside the first application to verify that
      its committed target images survive resumption. *)
   let ticks=ref 0 and probes=ref 0 in
-  let baseline=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let baseline=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->incr probes;
       f ~check:(fun()->if !probes=1 then incr ticks);true)
     ~intersects:B.intersects ~on_round:ignore local in
@@ -579,14 +579,14 @@ let () =
     let exception Expired in
     try f ~check:(fun()->decr remaining;if !remaining<=0 then raise Expired);true
     with Expired->false in
-  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let result=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->incr applications;if !applications=1 then interrupt f else (f ~check;true))
     ~retry_application_budget:(fun f->assert(!successes=0);f ~check;true)
     ~renew_budget:(function `Proof->incr proofs | `Application (gain,_)->assert(gain>0.);incr successes | `Compaction _ | `Population _->())
     ~intersects:B.intersects ~on_round:ignore local in
   assert(!proofs=2 && !successes=2);
   assert(B.equals expected (result.restore ()));
-  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.Model.vars local)expected);
   assert(List.assoc "phase_auxiliary_application_retries" result.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_resumed_jobs" result.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_application_expired" result.auxiliary_details=`Int 1);
@@ -594,24 +594,24 @@ let () =
   assert(List.assoc "phase_auxiliary_weighted_components" result.auxiliary_details=`Int 2);
   assert(List.assoc "phase_auxiliary_fallback_components" result.auxiliary_details=`Int 0);
   let applications=ref 0 in
-  let partial=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let partial=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->incr applications;if !applications=1 then interrupt f else false)
     ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_partial_jobs" partial.auxiliary_details=`Int 1);
   assert(List.assoc "phase_auxiliary_retained_images" partial.auxiliary_details>`Int 0);
   assert(List.assoc "phase_auxiliary_compact_fallback_closed" partial.auxiliary_details=`Int 1);
   assert(B.equals expected (partial.restore ()));
-  assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.vars local)expected);
-  let compact_only=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  assert(B.count_exact partial.compact_vars partial.compact_root=B.count_exact(S.Model.vars local)expected);
+  let compact_only=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun _->false) ~compaction_budget:(fun f->f ~check;true)
     ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_compaction_only" compact_only.auxiliary_details=`Int 2);
   assert(List.assoc "phase_auxiliary_compact_fallback_closed" compact_only.auxiliary_details=`Int 2);
-  assert(List.length compact_only.compact_vars<List.length(S.vars local));
+  assert(List.length compact_only.compact_vars<List.length(S.Model.vars local));
   assert(B.equals expected (compact_only.restore ()));
-  assert(B.count_exact compact_only.compact_vars compact_only.compact_root=B.count_exact(S.vars local)expected);
+  assert(B.count_exact compact_only.compact_vars compact_only.compact_root=B.count_exact(S.Model.vars local)expected);
   let recodings=ref 0 and granted=ref false in
-  let renewed=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let renewed=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->if !granted then (f ~check;true) else false)
     ~compaction_budget:(fun f->incr recodings;if !recodings=1 then(f ~check;true)else false)
     ~on_compact_closure:(fun _->granted:=true)
@@ -619,11 +619,11 @@ let () =
   assert(!granted);
   assert(List.assoc "phase_auxiliary_post_compact_attempts" renewed.auxiliary_details=`Int 1);
   assert(B.equals expected (renewed.restore ()));
-  let rollback=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let rollback=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~materialization_budget:(fun f->f ~check;false)
     ~intersects:B.intersects ~on_round:ignore local in
   assert(B.equals expected (rollback.restore ()));
-  assert(B.count_exact rollback.compact_vars rollback.compact_root=B.count_exact(S.vars local)expected);
+  assert(B.count_exact rollback.compact_vars rollback.compact_root=B.count_exact(S.Model.vars local)expected);
   assert(List.assoc "phase_auxiliary_factorization_rolled_back" rollback.auxiliary_details=`Int 2);
   assert(List.assoc "phase_auxiliary_proved" rollback.auxiliary_details=`Int 0);
   assert(List.assoc "phase_auxiliary_fallback_components" rollback.auxiliary_details=`Int 2)
@@ -643,15 +643,15 @@ let () =
   let config={config with auto_strat=true;strategy="block-delta"} in
   let mode=Marking_facts.{terms=[0,Z.one;1,Z.one];limit=Z.one;exact=true} in
   let plan=Symbolic.prepare ~check ~certified_sums:[mode] net config in
-  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
-  let seed=B.(S.marking model (Array.map z [|1;0;1;0;1;0|]) |||
-    S.marking model (Array.map z [|0;1;1;0;1;0|])) in
-  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 6 None)
+  let model=S.Compile.compile_prepared ~check ~backend:Config.Table plan net config in
+  let seed=B.(S.Model.marking model (Array.map z [|1;0;1;0;1;0|]) |||
+    S.Model.marking model (Array.map z [|0;1;1;0;1;0|])) in
+  let local=S.Phase.specialize_phase ~check ~fixed:[] ~known:(Array.make 6 None)
     ~restrict:Fun.id ~keep:(fun id->id="left" || id="right") ~seed model in
-  assert(S.phase_component_count local=2);
-  let expected=S.explore ~check local in
+  assert(S.Model.phase_component_count local=2);
+  let expected=S.Explore.explore ~check local in
   let proofs=ref 0 in
-  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let result=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->assert(!proofs=2);f ~check;true)
     ~renew_budget:(function `Proof->incr proofs | `Application _ | `Compaction _ | `Population _->())
     ~intersects:B.intersects ~on_round:ignore local in
@@ -676,15 +676,15 @@ let () =
   let config={config with auto_strat=true;strategy="block-delta"} in
   let sum=Marking_facts.{terms=List.init 4(fun p->p,Z.one);limit=Z.one;exact=true} in
   let plan=Symbolic.prepare ~check ~certified_sums:[sum] ~certified_bounds:["4",z 2] net config in
-  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
-  let seed=B.(S.marking model (Array.map z [|1;0;0;0;0|]) |||
-    S.marking model (Array.map z [|0;0;1;0;0|])) in
-  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make 5 None)
+  let model=S.Compile.compile_prepared ~check ~backend:Config.Table plan net config in
+  let seed=B.(S.Model.marking model (Array.map z [|1;0;0;0;0|]) |||
+    S.Model.marking model (Array.map z [|0;0;1;0;0|])) in
+  let local=S.Phase.specialize_phase ~check ~fixed:[] ~known:(Array.make 5 None)
     ~restrict:Fun.id ~keep:(fun id->id<>"cross") ~seed model in
-  assert(S.phase_component_count local=2);
-  let expected=S.explore ~check local in
+  assert(S.Model.phase_component_count local=2);
+  let expected=S.Explore.explore ~check local in
   let proofs=ref 0 in
-  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let result=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~application_budget:(fun f->assert(!proofs=1);f ~check;true)
     ~renew_budget:(function `Proof->incr proofs | `Application _ | `Compaction _ | `Population _->())
     ~intersects:B.intersects ~on_round:ignore local in
@@ -695,7 +695,7 @@ let () =
   assert(B.equals expected (result.restore ()));
   assert(B.count_exact result.compact_vars result.compact_root="6");
   let attempts=ref 0 in
-  let split=S.explore_phase_auxiliary ~check
+  let split=S.Phase.explore_phase_auxiliary ~check
     ~budget:(fun f->incr attempts;if !attempts=1 then false else (f ~check;true))
     ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_proved" split.auxiliary_details=`Int 2);
@@ -721,9 +721,9 @@ let () =
   let net=Petri.{places;transitions;metadata=[]} in
   let config={config with auto_strat=true;strategy="block-delta";order="pnml"} in
   let plan=Symbolic.prepare ~check ~certified_bounds:[string_of_int counter,z size] net config in
-  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let model=S.Compile.compile_prepared ~check ~backend:Config.Table plan net config in
   let marking finished count=
-    S.marking model (Array.init(counter+1)(fun p->
+    S.Model.marking model (Array.init(counter+1)(fun p->
       if p=counter then z count else
       z(if (p=finish(p/2))=List.mem (p/2) finished then 1 else 0))) in
   let permutation=Array.init(counter+1)(fun p->
@@ -731,15 +731,15 @@ let () =
     let next=(p/2+1) mod size in
     if p=start(p/2) then start next else finish next) in
   let run ?(model=model) ?population_budget seed =
-    let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(counter+1)None)
+    let local=S.Phase.specialize_phase ~check ~fixed:[] ~known:(Array.make(counter+1)None)
       ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
-    assert(S.phase_component_count local=size);
-    let expected=S.explore ~check local in
-    let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+    assert(S.Model.phase_component_count local=size);
+    let expected=S.Explore.explore ~check local in
+    let result=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
       ?population_budget ~phase_symmetries:[permutation] ~and_exists_many:B.and_exists_many
       ~intersects:B.intersects ~on_round:ignore local in
     assert(B.equals expected (result.restore ()));
-    assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
+    assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.Model.vars local)expected);
     result.auxiliary_details in
   let product=run(marking [] 0) in
   assert(List.assoc "phase_auxiliary_permutation_hits" product=`Int 2);
@@ -775,7 +775,7 @@ let () =
   assert(List.assoc "phase_auxiliary_compact_fallback_closed" interrupted=`Int 0);
   (* Memory pressure aborts the optional quotient but leaves the exact
      transitive certificates available for the same graph. *)
-  let limited=S.compile_prepared ~check ~backend:Config.Table plan net {config with memory="1KiB"} in
+  let limited=S.Compile.compile_prepared ~check ~backend:Config.Table plan net {config with memory="1KiB"} in
   let under_pressure=run ~model:limited shared_seed in
   assert(List.assoc "phase_auxiliary_population_memory_stops" under_pressure=`Int 1);
   assert(List.assoc "phase_auxiliary_proved" under_pressure=`Int size)
@@ -798,21 +798,21 @@ let () =
     |>List.concat|>Array.of_list in
   let net=Petri.{places;transitions;metadata=[]} in
   let plan=Symbolic.Legacy(Symbolic.bounded_binary(Array.make(4*size)Z.one)) in
-  let model=S.compile_prepared ~check ~backend:Config.Table plan net config in
+  let model=S.Compile.compile_prepared ~check ~backend:Config.Table plan net config in
   let seed=B.disj(List.init size(fun chosen->
-    S.marking model (Array.init(4*size)(fun p->
+    S.Model.marking model (Array.init(4*size)(fun p->
       z(if p/4=chosen then (if p mod 4=1 || p mod 4=2 then 1 else 0)
         else if p mod 2=0 then 1 else 0))))) in
-  let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(4*size)None)
+  let local=S.Phase.specialize_phase ~check ~fixed:[] ~known:(Array.make(4*size)None)
     ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
-  let expected=S.explore ~check local in
+  let expected=S.Explore.explore ~check local in
   let compacted=ref 0 and probes=ref 0 and ticks=ref 0 in
-  let baseline=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let baseline=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~compaction_budget:(fun f->f ~check;true)
     ~population_budget:(fun f->f ~check:(fun()->incr ticks);true)
     ~intersects:B.intersects ~on_round:ignore local in
   assert(B.equals expected (baseline.restore ()));
-  let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  let result=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~compaction_budget:(fun f->f ~check;true)
     ~on_compaction:(fun()->incr compacted)
     ~population_budget:(fun f->assert(!compacted=size);incr probes;
@@ -827,22 +827,22 @@ let () =
   assert(List.assoc "phase_auxiliary_compact_pending" result.auxiliary_details=`Int 0);
   assert(List.length result.compact_vars=2*size);
   assert(B.equals expected (result.restore ()));
-  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
-  let quotient=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
+  assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.Model.vars local)expected);
+  let quotient=S.Phase.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~compaction_budget:(fun f->f ~check;true) ~persistent_population:true
     ~and_exists_many:B.and_exists_many ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_persistent_populations" quotient.auxiliary_details=`Int 1);
   assert(List.length quotient.compact_vars<2*size);
-  assert(Z.to_string(quotient.count_states ())=B.count_exact(S.vars local)expected);
-  let guard=B.(S.token_value local 0 Z.one &&& S.token_value local 5 Z.one) in
-  assert(Z.to_string(quotient.count_where guard)=B.count_exact(S.vars local)B.(expected &&& guard));
+  assert(Z.to_string(quotient.count_states ())=B.count_exact(S.Model.vars local)expected);
+  let guard=B.(S.Model.token_value local 0 Z.one &&& S.Model.token_value local 5 Z.one) in
+  assert(Z.to_string(quotient.count_where guard)=B.count_exact(S.Model.vars local)B.(expected &&& guard));
   assert(quotient.intersects_where guard=B.intersects expected guard);
-  let event=(S.events model).(Option.get(Array.find_index(fun e->S.event_id e="begin0")(S.events model))) in
+  let event=(S.Model.events model).(Option.get(Array.find_index(fun e->S.Model.event_id e="begin0")(S.Model.events model))) in
   let transfer=Option.get(quotient.transfer_quotient
-    ~reads:[S.event_guard event;S.event_overflow event]
-    ~writes:(B.VarsSet.from_list(S.event_write_set event))
-    (S.image model event)) in
-  assert(B.equals (transfer.expand_quotient transfer.quotient_root) (S.image model event expected));
+    ~reads:[S.Model.event_guard event;S.Model.event_overflow event]
+    ~writes:(B.VarsSet.from_list(S.Model.event_write_set event))
+    (S.Image.image model event)) in
+  assert(B.equals (transfer.expand_quotient transfer.quotient_root) (S.Image.image model event expected));
   assert(B.equals expected (quotient.restore ()))
 
 let () =

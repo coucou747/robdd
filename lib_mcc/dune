@@ -1,3 +1,12 @@
 (library
  (name lib_mcc)
+ (private_modules
+  early_common early_ctl early_global early_ltl early_ltl_witness interface_closure
+  interface_diagram interface_diagram_types interface_plan solver_adaptive solver_backend
+  solver_backend_types solver_colored solver_common solver_components solver_inspection
+  solver_pt_pipeline solver_serialization solver_symbolic solver_temporal symbolic_arithmetic
+  symbolic_compile symbolic_explore symbolic_image symbolic_layout symbolic_model symbolic_phase
+  symbolic_phase_certificate symbolic_phase_population symbolic_phase_types symbolic_prepare
+  symbolic_relations symbolic_witness
+ )
  (libraries mcc_domains robdds petri_reduction colored_pnml unix xmlm zarith yaml yojson digestif))

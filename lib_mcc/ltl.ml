@@ -370,11 +370,11 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      ?(automatic=false) ?(on_the_fly=false) ?(skip=[]) model reached properties =
   let open Yojson.Safe.Util in
   let guarded_pre=
-   if (S.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
+   if (S.Model.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
   let per_guard=guarded_pre=Some "1" and shared_guard=guarded_pre=Some "shared" in
-  let terminal_cycles=terminating ~check (S.net model) in
-  let deadlocks=lazy(S.deadlocks ~check model reached) in
-  let validate=Property.validator (S.net model) in
+  let terminal_cycles=terminating ~check (S.Model.net model) in
+  let deadlocks=lazy(S.Image.deadlocks ~check model reached) in
+  let validate=Property.validator (S.Model.net model) in
   let atom_cache=Hashtbl.create 32 in
   let predicate ~check formula =
    match Hashtbl.find_opt atom_cache formula with
@@ -394,9 +394,9 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    `Assoc["transition",(match firing with Some id->`String id | None->`Null);
           "automaton_source",`Int q;"automaton_target",`Int target] in
   let sampled_paths=lazy(
-   Explicit.sample_deadlocks ~check ~samples:256 ~steps:64 (S.net model)
+   Explicit.sample_deadlocks ~check ~samples:256 ~steps:64 (S.Model.net model)
    |> Seq.map(fun (path,marking)->
-     List.map(fun (id,m)->id,S.marking model m)path,marking,S.marking model marking)
+     List.map(fun (id,m)->id,S.Model.marking model m)path,marking,S.Model.marking model marking)
    |> Seq.memoize) in
 
   let completed=ref [] in
@@ -411,7 +411,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     ["atom_cache_roots",`Int(Hashtbl.length atom_cache);
      "checkpoint_roots",`Int(Hashtbl.fold(fun _ checkpoint n->n+checkpoint_roots checkpoint)checkpoints 0);
      "preimage_retained_roots",`Int(Hashtbl.fold(fun _ (source,_,cursor) n->
-       n+1+Bool.to_int(Option.is_some source)+S.preimage_retained_roots cursor)preimage_checkpoints 0);
+       n+1+Bool.to_int(Option.is_some source)+S.Image.preimage_retained_roots cursor)preimage_checkpoints 0);
      "preimage_checkpoints",`Int(Hashtbl.length preimage_checkpoints)] @ memory_status() in
   let recovery=ref [] and active_attempt=ref None in
   let forget id =
@@ -455,12 +455,12 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let and_exists_bounded=if resumable && bounded then and_exists_bounded else None in
        let cursor,saved=match Hashtbl.find_opt preimage_checkpoints id with
          | Some(guard,key,cursor) when may_resume && Option.equal equals guard source && equals key target->cursor,true
-         | previous->let cursor=S.start_preimage ?source ?events ?and_exists_bounded model target in
+         | previous->let cursor=S.Image.start_preimage ?source ?events ?and_exists_bounded model target in
            let saved=may_resume && Option.is_none previous in
            if saved then Hashtbl.replace preimage_checkpoints id (source,target,cursor);
            cursor,saved in
        let predecessors=with_operation_check ~check:check_run (fun()->
-         S.resume_preimage ~check:check_run cursor) in
+         S.Image.resume_preimage ~check:check_run cursor) in
        if saved then Hashtbl.remove preimage_checkpoints id;
        reached &&& (predecessors ||| restrict source (target &&& Lazy.force deadlocks)) in
    progress ((if concrete_only then "ltl_witness_probe "
@@ -474,8 +474,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let event_subset=Option.map(fun ids->
      let selected=Hashtbl.create(List.length ids) in
      List.iter(fun id->Hashtbl.replace selected id ())ids;
-     Array.to_list(S.events model)
-     |> List.filter(fun (event:S.event)->Hashtbl.mem selected(S.event_id event))
+     Array.to_list(S.Model.events model)
+     |> List.filter(fun (event:S.event)->Hashtbl.mem selected(S.Model.event_id event))
      |> Array.of_list)event_ids in
    event_subset_ref:=event_subset;
    let method_used=ref(if Option.is_some event_subset then "por_ample_witness" else "buchi_fixpoint") in
@@ -526,7 +526,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let start=member "start" query |> to_int in
    let concrete_witness () =
     method_used:="concrete_lasso";
-    let net=S.net model in
+    let net=S.Model.net model in
     let events=Array.to_list net.transitions in
     let choose random choices=List.nth choices (Random.State.int random (List.length choices)) in
     let random=Random.State.make [|1270|] in
@@ -541,7 +541,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       | previous ->
         if Option.is_none previous then Hashtbl.add visited (q,marking) depth;
         let last_accept=if accepting.(q) then depth else last_accept in
-        let point=lazy(S.marking model marking) in
+        let point=lazy(S.Model.marking model marking) in
         let choices=List.filter_map(fun (guard,target)->
           if equals guard reached || intersects (Lazy.force point) guard then Some target else None)edges.(q) in
         match choices with
@@ -558,7 +558,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     if shared_guard then begin
      let guards=Array.make (Array.length edges) [] in
      Array.iter(List.iter(fun (guard,dst)->guards.(dst)<-guard::guards.(dst)))edges;
-     Array.map S.any guards
+     Array.map S.Arithmetic.any guards
     end else [||] in
    (* An automaton edge consumes the label of the source marking. A slice
       contains the markings for one automaton state, without extra BDD bits. *)
@@ -580,7 +580,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       | None->
         let sources=Array.to_list(Array.mapi(fun dst other->
           if equals states other then incoming_guards.(dst) else f)target) in
-        let mask=S.any sources in
+        let mask=S.Arithmetic.any sources in
         let source=if equals mask reached then None else Some mask in
         guard_unions:=(states,source)::!guard_unions;
         source in
@@ -601,7 +601,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       ~predecessor:(predecessor ~check_step step) region initial in
    (* Greatest fixed point of states that can reach an accepting state
       and then take another edge inside the approximation. *)
-   let has_initial region=intersects (S.initial model) region.(start) in
+   let has_initial region=intersects (S.Model.initial model) region.(start) in
    let rec winning ~admissible ~step region initial =
     if not(admissible region) then None else
     let ()=incr fixpoints in
@@ -639,7 +639,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     let successor q point marking goal =
      let choices=List.filter(fun (guard,dst)->intersects point guard && not(equals f goal.(dst)))edges.(q) in
      let choose next =
-      let encoded=S.marking model next in
+      let encoded=S.Model.marking model next in
       if equals encoded f then fail Internal_error "Büchi witness left the encoded domain";
       List.find_map(fun (_,dst)->if intersects encoded goal.(dst) then Some(dst,encoded,next) else None)choices in
      let enabled=ref false in
@@ -650,7 +650,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let allowed=match event_ids with None->true | Some ids->List.mem tr.id ids in
        if is_enabled && allowed then
         Option.map(fun step->Some tr.id,step)(choose(Petri.fire tr marking))
-       else None)(S.net model).transitions in
+       else None)(S.Model.net model).transitions in
      match firing with
      | Some step->step
      | None when not !enabled ->
@@ -681,8 +681,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     done;
     `Assoc["loop_start",`Int(Option.get !loop);"steps",`List(List.rev !steps)] in
    let from_initial ~check_trace region approach repeat =
-    counterexample ~check_trace ~initial_state:start ~initial_point:(S.initial model)
-      ~initial_marking:(Petri.initial (S.net model)) ~prefix:[] region approach repeat in
+    counterexample ~check_trace ~initial_state:start ~initial_point:(S.Model.initial model)
+      ~initial_marking:(Petri.initial (S.Model.net model)) ~prefix:[] region approach repeat in
    let witness_on_path region (path,terminal,point) =
     (* Only keep automaton edges on this concrete path, working backwards
        from the Büchi states that accept at its terminal marking. *)
@@ -737,20 +737,20 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     if Option.is_some event_subset then buchi_proof () else
     let sinks=Array.mapi(fun q outgoing->
       accepting.(q) && equals reached
-        (S.any (List.filter_map(fun (guard,dst)->if dst=q then Some guard else None)outgoing)))edges in
+        (S.Arithmetic.any (List.filter_map(fun (guard,dst)->if dst=q then Some guard else None)outgoing)))edges in
     if terminal_cycles || not(Array.exists Fun.id sinks) || Sys.getenv_opt "MCC_LTL_ACCEPTING_SINK"=Some "0"
     then buchi_proof () else begin
       method_used:="accepting_sink";
       let complete=Array.for_all2 (fun accepts sink->not accepts || sink)accepting sinks in
       let region=Array.map(fun sink->if sink then reached else f)sinks in
-      let initial=Array.mapi(fun q _->if q=start then (S.initial model) else f)edges in
+      let initial=Array.mapi(fun q _->if q=start then (S.Model.initial model) else f)edges in
       let deadline=Unix.gettimeofday()+.5. in
       let post source =
         if equals source f then f else
         measure post_cost (fun()->
           let successors=match event_subset with
-           | None->S.post model source
-           | Some events->S.any(Array.to_list(Array.map(fun (event:S.event)->S.image model event source)events)) in
+           | None->S.Image.post model source
+           | Some events->S.Arithmetic.any(Array.to_list(Array.map(fun (event:S.event)->S.Image.image model event source)events)) in
           reached &&& (successors ||| (source &&& Lazy.force deadlocks))) in
       let rec search seen frontier history =
         if complete then save(Accepting_sink {seen;frontier});
@@ -786,7 +786,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       | _->search initial initial (Some [])
     end in
    let proof =
-    if not(List.exists(fun (guard,_)->intersects (S.initial model) guard)edges.(start)) then begin
+    if not(List.exists(fun (guard,_)->intersects (S.Model.initial model) guard)edges.(start)) then begin
       method_used:="no_initial_edge";None
     end else if concrete_only then
       Option.map(fun path ~check_trace:_->path)(measure witness_cost concrete_witness)
@@ -810,7 +810,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
 
   let por_attempts=ref 0 and por_witnesses=ref [] in
   let query_seeds query =
-   let net=S.net model in
+   let net=S.Model.net model in
    let places=Hashtbl.create 16 and transition_ids=Hashtbl.create 16 in
    let rec integer = function
     | `List[`String "tokens";`List ids]->List.iter(fun id->Hashtbl.replace places (to_string id) ())ids
@@ -862,7 +862,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         if verdict=`Bool false then Some result else probe rest
        with Por_budget->None) in
    let concrete=
-    let net=S.net model in
+    let net=S.Model.net model in
     if Array.length net.transitions>256 || Array.length net.places>256 then None else
     let concrete_deadline=Unix.gettimeofday()+.2. in
     let concrete_check ()=check();if Unix.gettimeofday()>concrete_deadline then raise Por_budget in
@@ -889,7 +889,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     clear_checkpoints ();
     reclaim ();
     emit "after_reclaim" in
-  let workers=max 1 ((S.config model).Config.workers-1) in
+  let workers=max 1 ((S.Model.config model).Config.workers-1) in
   let converter=compile_each ~skip ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
     let query=match population with
       | None->query
@@ -907,7 +907,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       | Memory->"memory" in
     progress ("ltl_deferred "^ (member "id" query |> to_string)^" "^reason) in
   let results=Property_schedule.solve ~retry_work:automatic ~check ~deadline
-    ~memory:(Config.memory_bytes (S.config model).memory) ~reclaim:reclaim_with_profile ~defer queries
+    ~memory:(Config.memory_bytes (S.Model.config model).memory) ~reclaim:reclaim_with_profile ~defer queries
     ?work_fallback:(if automatic && Option.is_some and_exists_bounded then
       Some(fun ~check query->
         let id=member "id" query |> to_string in
@@ -923,7 +923,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   let verdicts=List.map(fun (id,value,_)->id,value)results in
   let witnesses=List.filter_map(fun (id,_,witness)->Option.map(fun path->id,path)witness)results in
   verdicts,`Assoc["status",`String "SOLVED";"verdicts",`Assoc verdicts;
-    "required_variables",`Int (S.required_variables model);"converter",converter;
+    "required_variables",`Int (S.Model.required_variables model);"converter",converter;
     "product",`String "symbolic";"terminal_cycles_only",`Bool terminal_cycles;
     "guarded_pre",`Bool(per_guard || shared_guard);
     "on_the_fly",`Bool on_the_fly;

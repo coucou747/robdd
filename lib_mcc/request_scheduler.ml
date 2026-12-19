@@ -38,10 +38,3 @@ let order dag =
     output:=selected::!output
   done;
   List.rev !output
-
-let release_after dag =
-  let consumers=Hashtbl.create (size dag) in
-  List.iter (fun (Pack (_,_,dependencies)) ->
-    List.iter(fun id->Hashtbl.replace consumers id (1+Option.value ~default:0 (Hashtbl.find_opt consumers id))) dependencies)
-    (nodes dag);
-  consumers

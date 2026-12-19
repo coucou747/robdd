@@ -76,10 +76,10 @@ let () =
   let base={Config.defaults with exam="ReachabilityCardinality";workers=1} in
   List.iter(fun config->
     let plan=Symbolic.prepare ~marking_certificates:true net config in
-    let model=S.compile_prepared ~backend:Config.Table plan net config in
-    let domain=Option.get(S.token_sum_domain ~check:ignore ~conjoin:B.(&&&) model total) in
-    assert(B.equals domain (S.explore model));
-    assert(B.count_exact(S.vars model)domain="6")
+    let model=S.Compile.compile_prepared ~backend:Config.Table plan net config in
+    let domain=Option.get(S.Model.token_sum_domain ~check:ignore ~conjoin:B.(&&&) model total) in
+    assert(B.equals domain (S.Explore.explore model));
+    assert(B.count_exact(S.Model.vars model)domain="6")
   )[base;{base with reduction="none";bounds="uniform";bound=total}]
 
 let () =
@@ -115,7 +115,7 @@ let () =
   let module S=Symbolic.Make(B) in
   let module P=Property.Make(B) in
   let config={Config.defaults with bounds="uniform";bound=Z.of_int 2} in
-  let answer net formula=P.holds_initial_from_domain ~check:ignore (S.compile net config) formula in
+  let answer net formula=P.holds_initial_from_domain ~check:ignore (S.Compile.compile net config) formula in
   assert(answer net source.formula && answer quotient.net mapped.formula)
 
 let () =
@@ -253,13 +253,13 @@ let () =
   let module S=Symbolic.Make(B) in
   let profile={config with auto_strat=false} in
   let plan=Symbolic.prepare net profile in
-  let model=S.compile_prepared ~backend:Config.Table ~automatic:true plan net profile in
-  assert(List.mem_assoc "ltl_domain" (S.constraint_diagnostics model));
-  let manual=S.compile_prepared ~backend:Config.Table plan net profile in
-  assert(not(List.mem_assoc "ltl_domain" (S.constraint_diagnostics manual)));
+  let model=S.Compile.compile_prepared ~backend:Config.Table ~automatic:true plan net profile in
+  assert(List.mem_assoc "ltl_domain" (S.Diagnostics.constraint_diagnostics model));
+  let manual=S.Compile.compile_prepared ~backend:Config.Table plan net profile in
+  assert(not(List.mem_assoc "ltl_domain" (S.Diagnostics.constraint_diagnostics manual)));
   let graph=Explicit.explore ~bound:Z.one net in
   Array.iter(fun marking->
-    assert(not(B.equals B.f (S.marking model marking))))graph.states
+    assert(not(B.equals B.f (S.Model.marking model marking))))graph.states
 
 let () =
   let net=Petri.{
@@ -531,19 +531,19 @@ let () =
   let module S=Symbolic.Make(B) in
   let module P=Property.Make(B) in
   let plan=Symbolic.prepare ~check net config in
-  let compile constraints=S.compile_prepared ~check ~constraints ~backend:Config.Table plan net config in
+  let compile constraints=S.Compile.compile_prepared ~check ~constraints ~backend:Config.Table plan net config in
   let before=compile [] and after=compile constraints in
-  let diagnostics=S.constraint_diagnostics after in
-  let count model states=B.count_exact (S.vars model) states in
+  let diagnostics=S.Diagnostics.constraint_diagnostics after in
+  let count model states=B.count_exact (S.Model.vars model) states in
   assert(List.assoc "domain_factors" diagnostics=`Int 1);
   assert(List.assoc "disabled_events" diagnostics=`Int 1);
-  assert(count before (S.domain before)="4");
-  assert(count after (S.domain after)="3");
-  let states_before=S.explore ~check before and states_after=S.explore ~check after in
+  assert(count before (S.Model.domain before)="4");
+  assert(count after (S.Model.domain after)="3");
+  let states_before=S.Explore.explore ~check before and states_after=S.Explore.explore ~check after in
   assert(count before states_before="3" && B.equals states_before states_after);
   let implication=Or[Neg(Le(Constant Z.one,Tokens["q"]));Le(Constant Z.one,Tokens["p"])] in
   let implied=compile [Option.get(Property.marking_constraint ~check net implication)] in
-  assert(B.equals (S.domain implied) (S.domain after));
+  assert(B.equals (S.Model.domain implied) (S.Model.domain after));
   let formulas=[EF(Fireable["impossible"]),false;AG(Neg(Fireable["impossible"])),true;
     EX(EX(Le(Constant Z.one,Tokens["q"]))),true;AG(EF(Le(Constant Z.one,Tokens["q"]))),true] in
   List.iter(fun (f,expected)->
@@ -786,14 +786,14 @@ let () =
   let plan=Symbolic.prepare net config in
   let module B=Robdds.Table.Make(Symbolic.V) in
   let module S=Symbolic.Make(B) in
-  let model=S.compile_prepared ~backend:Config.Table ~defer_event_relations:true plan net config in
-  let event=(S.events model).(0) in
-  assert(not(Symbolic.Deferred.is_val(S.event_relation event)));
-  assert(B.equals B.f (S.image model event B.f));
-  assert(B.equals B.f (S.preimage model event B.f));
-  assert(not(Symbolic.Deferred.is_val(S.event_relation event)));
-  assert(not(B.equals B.f (S.image model event (S.initial model))));
-  assert(Symbolic.Deferred.is_val(S.event_relation event))
+  let model=S.Compile.compile_prepared ~backend:Config.Table ~defer_event_relations:true plan net config in
+  let event=(S.Model.events model).(0) in
+  assert(not(Symbolic.Deferred.is_val(S.Model.event_relation event)));
+  assert(B.equals B.f (S.Image.image model event B.f));
+  assert(B.equals B.f (S.Image.preimage model event B.f));
+  assert(not(Symbolic.Deferred.is_val(S.Model.event_relation event)));
+  assert(not(B.equals B.f (S.Image.image model event (S.Model.initial model))));
+  assert(Symbolic.Deferred.is_val(S.Model.event_relation event))
 
 let () =
   let exception Probe_expired in
@@ -809,13 +809,13 @@ let () =
     transitions=[|Arcs.transition "consume" [0,Z.one] []|];metadata=[]} in
   let config={Config.defaults with workers=1} in
   let plan=Symbolic.prepare net config in
-  let model=S.compile_prepared ~backend:Config.Table plan net config in
+  let model=S.Compile.compile_prepared ~backend:Config.Table plan net config in
   interrupted:=true;
-  (match S.domain model with
+  (match S.Model.domain model with
    | _->assert false
    | exception Probe_expired->());
   interrupted:=false;
-  assert(not(B.equals B.f (B.(&&&) (S.initial model) (S.domain model))))
+  assert(not(B.equals B.f (B.(&&&) (S.Model.initial model) (S.Model.domain model))))
 
 let () =
   let open Property in
@@ -958,12 +958,12 @@ let () =
   assert(not(packed (Reduction.analyze unsafe_net config)));
   let module B=Robdds.Table.Make(Symbolic.V) in
   let module S=Symbolic.Make(B) in
-  let m=S.compile net config in
-  let reached=S.explore m in
+  let m=S.Compile.compile net config in
+  let reached=S.Explore.explore m in
   let graph=Explicit.explore ~bound:Z.one net in
-  assert(Z.equal (Z.of_string(B.count_exact (S.vars m) reached))
+  assert(Z.equal (Z.of_string(B.count_exact (S.Model.vars m) reached))
     (Z.of_int(Array.length graph.states)));
-  Array.iter(fun marking->assert(not(B.equals B.f B.(reached &&& S.marking m marking))))graph.states
+  Array.iter(fun marking->assert(not(B.equals B.f B.(reached &&& S.Model.marking m marking))))graph.states
 
 let () =
   let count=4 and counter=16 in

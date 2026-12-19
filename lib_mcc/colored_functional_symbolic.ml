@@ -23,13 +23,7 @@ let vars width slots next =
     if next then 2*position+1 else 2*position))
 
 let is_var index (e:expression) = match e.value with Variable v->v=index | _->false
-let is_shift_var index delta (e:expression) = match e.value with
-  | Shift({value=Variable v;_},d)->v=index && d=delta
-  | _->false
 let is_const value (e:expression) = match e.value with Constant n->n=value | _->false
-let tuple2 a b (e:expression) = match e.value with
-  | Tuple [|x;y|]->a x && b y
-  | _->false
 let rec singleton_terms = function
   | Number(weight,value) when Z.equal weight Z.one->[value]
   | Add terms->List.concat_map singleton_terms terms

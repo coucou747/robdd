@@ -23,7 +23,7 @@ let () =
   |];metadata=[]} in
   let config={Config.defaults with workers=1;relation="local";encoding="binary";
       bounds="uniform";bound=z 2} in
-  let model=S.compile net config in
+  let model=S.Compile.compile net config in
   let at_least place count = Property.Le(Property.Constant(z count),Property.Tokens[place]) in
   let formulas=[
     Property.EF(at_least "goal" 1),true;
@@ -49,8 +49,8 @@ let () =
   let _,runs=evaluated first in
   assert(List.mem "EF" runs);
   let hits=P.domain_cache_hits cache in
-  let full=P.evaluate ~check model (S.domain model) second in
-  let expected=not(B.equals B.f B.(S.initial model &&& full)) in
+  let full=P.evaluate ~check model (S.Model.domain model) second in
+  let expected=not(B.equals B.f B.(S.Model.initial model &&& full)) in
   let answer,runs=evaluated second in
   assert(answer=expected && not(List.mem "EF" runs) && P.domain_cache_hits cache>hits);
   (* Next-time is intentionally outside the COI fragment: it must retain the
@@ -72,8 +72,8 @@ let () =
     Property.And[Property.AG(at_least "noise" 1);Property.EU(at_least "source" 1,at_least "goal" 1)];
   ] in
   let compare_with_full_evaluator net formulas =
-    let m=S.compile net config in
-    let domain=S.domain m and initial=S.initial m in
+    let m=S.Compile.compile net config in
+    let domain=S.Model.domain m and initial=S.Model.initial m in
     List.iter(fun formula->
       let full=P.evaluate ~check m domain formula in
       let expected=not(B.equals B.f B.(initial &&& full)) in
@@ -99,7 +99,7 @@ let () =
     Petri.Arcs.transition ("step"^string_of_int i) [i,Z.one] [i+1,Z.one]) in
   let net=Petri.{places;transitions;metadata=[]} in
   let config={Config.defaults with workers=1;relation="local";bounds="uniform";bound=Z.one} in
-  let model=S.compile net config in
+  let model=S.Compile.compile net config in
   let target=Property.Le(Property.Constant Z.one,Property.Tokens[places.(length-1).id]) in
   let query=Property.Neg(Property.EF target) in
   let cache=P.create_domain_cache model in
@@ -140,31 +140,31 @@ let () =
 let () =
   let bit_vector width index=Array.init width (fun i->B.asserttrue(index i)) in
   let width=8 in
-  let paired=S.compare_unsigned ~check
+  let paired=S.Arithmetic.compare_unsigned ~check
     (bit_vector width (fun i->2*i)) (bit_vector width (fun i->2*i+1)) in
-  let blocked=S.compare_unsigned ~check
+  let blocked=S.Arithmetic.compare_unsigned ~check
     (bit_vector width Fun.id) (bit_vector width (fun i->width+i)) in
   assert(B.count_nodes paired < B.count_nodes blocked);
   let left=bit_vector 3 (fun i->2*i) and right=bit_vector 5 (fun i->2*i+1) in
-  let predicate=S.compare_unsigned ~check left right in
+  let predicate=S.Arithmetic.compare_unsigned ~check left right in
   for x=0 to 7 do
     for y=0 to 31 do
       let value i=let n=if i mod 2=0 then x else y in n land (1 lsl (i/2))<>0 in
       assert(B.fetch value predicate=(x<=y))
     done
   done;
-  assert(B.equals B.t (S.compare_unsigned ~check [||] right));
-  assert(B.equals B.f (S.compare_unsigned ~check [|B.t|] [||]));
+  assert(B.equals B.t (S.Arithmetic.compare_unsigned ~check [||] right));
+  assert(B.equals B.f (S.Arithmetic.compare_unsigned ~check [|B.t|] [||]));
   let places=Array.map(fun id->({Petri.id;initial=Z.zero}:Petri.place))[|"left";"right"|] in
   let net=Petri.{places;transitions=[||];metadata=[]} in
   let config={Config.defaults with reduction="none";encoding="binary";bounds="uniform";bound=z 3} in
-  let model=S.compile ~check net config in
-  let reached=S.domain model in
+  let model=S.Compile.compile ~check net config in
+  let reached=S.Model.domain model in
   let formula=Property.Le(Property.Tokens["left"],Property.Tokens["right"]) in
   let predicate=P.evaluate ~check model reached formula in
   for x=0 to 3 do
     for y=0 to 3 do
-      let marking=S.marking model [|z x;z y|] in
+      let marking=S.Model.marking model [|z x;z y|] in
       assert(B.(not(equals (marking &&& predicate) f))=(x<=y))
     done
   done

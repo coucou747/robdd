@@ -648,31 +648,31 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     let default=default_possible && Z.testbit (Z.neg minimum) bit in
     let differing=List.filter_map(fun (place,weight)->
       if Z.testbit (Z.sub weight minimum) bit=default then None
-      else Some((S.token_bits model place).(0)))weights in
-    let selected=S.any differing in
+      else Some((S.Model.token_bits model place).(0)))weights in
+    let selected=S.Arithmetic.any differing in
     if default then not' selected else selected)) in
   minimum,{maximum;bits}
 
  let place_summand model place weight =
-  let bound=(S.bounds model).(place) in
+  let bound=(S.Model.bounds model).(place) in
   let coefficient=Z.abs weight and negative=Z.sign weight<0 in
   let minimum=if negative then Z.mul bound weight else Z.zero in
   let maximum=Z.mul bound coefficient in
   let bits=lazy(
-    let tokens=S.token_bits model place in
+    let tokens=S.Model.token_bits model place in
     let normalized=
       if negative then begin
         let width=Z.numbits bound in
         let complement=Array.init width (fun i->if i<Array.length tokens then not' tokens.(i) else t) in
-        S.add_bits width (S.constant_bits width bound) complement t
+        S.Arithmetic.add_bits width (S.Arithmetic.constant_bits width bound) complement t
       end else tokens in
     if Z.equal coefficient Z.one then normalized
-    else S.multiply_bits (Z.numbits maximum) normalized coefficient) in
+    else S.Arithmetic.multiply_bits (Z.numbits maximum) normalized coefficient) in
   minimum,{maximum;bits}
 
  let compile_linear model exclusive reduction (offset,terms) =
   let offset,terms=match reduction with
-    | Some reduction->Marking_facts.rewrite_linear ~bounds:(S.bounds model)
+    | Some reduction->Marking_facts.rewrite_linear ~bounds:(S.Model.bounds model)
         (Reduction.marking_sums reduction) (offset,terms)
     | None->offset,terms in
   let total=ref offset and summands=ref [] in
@@ -698,14 +698,14 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     | []->[||]
     | head::tail->
       let width=Z.numbits maximum in
-      List.fold_left(fun acc term->S.add_bits width acc (Lazy.force term.bits) f)
+      List.fold_left(fun acc term->S.Arithmetic.add_bits width acc (Lazy.force term.bits) f)
         (Lazy.force head.bits)tail) in
   !total,{maximum;bits}
 
  let sum_compiler model =
-  let reduction=S.reduction model in
+  let reduction=S.Model.reduction model in
   let exclusive=lazy(
-    let groups=Array.make (Array.length (S.net model).places) None in
+    let groups=Array.make (Array.length (S.Model.net model).places) None in
     Option.iter(fun r->Array.iteri(fun gi (g:Reduction.group)->
       if g.kind=Reduction.Exclusive then
         Array.iter(fun place->groups.(place)<-Some gi)g.places
@@ -714,7 +714,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
   compile_linear model exclusive reduction
 
  let upper_bounds ?(on_result=fun _ _->()) ~check model reached queries =
-  let lookup=place_lookup (S.net model) in
+  let lookup=place_lookup (S.Model.net model) in
   let compile=sum_compiler model in
   let empty=equals f reached in
   List.map(fun (id,places)->
@@ -758,28 +758,28 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    | Deadlock|EX _|AX _|EF _|AF _|EG _|AG _|EU _|AU _->invalid_arg "not a state predicate"
 
  let evaluate ?events ~check model reached formula =
-  let dead=lazy(S.deadlocks ~check model reached) in
+  let dead=lazy(S.Image.deadlocks ~check model reached) in
   (* EX has no successor at a deadlock; AX is vacuously true.
      Strong eventuality/until still require progress before their target. *)
   let pre_with selected states=(match selected with
-    | None->S.pre ~check model states
-    | Some events->S.any(Array.to_list(Array.map(fun event->S.preimage model event states)events))) &&& reached in
+    | None->S.Image.pre ~check model states
+    | Some events->S.Arithmetic.any(Array.to_list(Array.map(fun event->S.Image.preimage model event states)events))) &&& reached in
   let pre states=pre_with events states in
   let neg states=reached &&& not' states in
   let ax states=neg(pre(neg states)) in
   let strong_ax states=neg(Lazy.force dead) &&& ax states in
   let fix init step=let rec loop old=check();let next=step old in if equals old next then next else loop next in loop init in
-  let lookup=place_lookup (S.net model) in
+  let lookup=place_lookup (S.Model.net model) in
   let compile=sum_compiler model in
   (* For existential reachability subformulas, transitions that cannot change
      any predicate in the formula's dependency cone only add stuttering steps.
      Removing those steps preserves EF/EU truth.  The closed cone also pulls in
      every guard and update that can affect a selected transition. *)
-  let net=S.net model in
+  let net=S.Model.net model in
   let dependency_support=Array.init(Array.length net.places)(fun i->[i]) in
   let dependencies=Dependency.make ~check ~net ~place_support:dependency_support
       ~place_variables:dependency_support () in
-  let all_events=S.events model in
+  let all_events=S.Model.events model in
   let coi_cache=Hashtbl.create 16 in
   let reachability_events formula =
     if not(state_predicate formula) then None else
@@ -799,7 +799,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       let base=Option.fold ~none:all_events ~some:(fun selected->selected)events in
       let allowed=Hashtbl.create(List.length indices) in
       List.iter(fun i->Hashtbl.replace allowed (Dependency.transition dependencies i).id ())indices;
-      let selected=Array.of_list(Array.to_list base |> List.filter(fun event->Hashtbl.mem allowed(S.event_id event))) in
+      let selected=Array.of_list(Array.to_list base |> List.filter(fun event->Hashtbl.mem allowed(S.Model.event_id event))) in
       (* A nearly global cone costs more to prepare than it can save. *)
       let result=if Array.length selected*5 >= Array.length base*4 then None else Some selected in
       Hashtbl.add coi_cache key result;
@@ -811,33 +811,33 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    | True->reached | False->f | Deadlock->Lazy.force dead
    | Fireable ids->
      let guards=List.map(fun id->
-       ignore(Petri.transition (S.net model) id);
-       match Array.find_opt(fun (e:S.event)->S.event_id e=id)(S.events model) with
-       | Some e->S.event_guard e | None->Status.fail Internal_error "missing transition event")ids in
-     reached &&& S.any guards
+       ignore(Petri.transition (S.Model.net model) id);
+       match Array.find_opt(fun (e:S.event)->S.Model.event_id e=id)(S.Model.events model) with
+       | Some e->S.Model.event_guard e | None->Status.fail Internal_error "missing transition event")ids in
+     reached &&& S.Arithmetic.any guards
    | Le(left,right)->begin
      match linear ~check lookup left right with
      | Some expression->
        (match counter_pair expression with
         | Some(left,right)->
-          reached &&& S.compare_unsigned ~check (S.token_bits model left) (S.token_bits model right)
+          reached &&& S.Arithmetic.compare_unsigned ~check (S.Model.token_bits model left) (S.Model.token_bits model right)
         | None->
           let offset,sum=compile expression in
           let limit=Z.neg offset in
           if Z.sign limit<0 then f
           else if Z.geq limit sum.maximum then reached
-          else reached &&& S.bits_le (Lazy.force sum.bits) limit)
+          else reached &&& S.Arithmetic.bits_le (Lazy.force sum.bits) limit)
      | None->
        let nodes=ref [] in
-       iter(fun bindings->check();let marking=S.decode model (fun v->List.assoc v bindings) in
-         if atom (S.net model) marking formula then nodes:=S.marking model marking::!nodes) (S.vars model) reached;
-       S.any !nodes
+       iter(fun bindings->check();let marking=S.Model.decode model (fun v->List.assoc v bindings) in
+         if atom (S.Model.net model) marking formula then nodes:=S.Model.marking model marking::!nodes) (S.Model.vars model) reached;
+       S.Arithmetic.any !nodes
      end
    | _->invalid_arg "expected atomic formula" in
   let rec evaluate = function
   | (True|False|Deadlock|Fireable _|Le _) as f->atom f
-  | Neg f->neg(evaluate f) | And fs->S.all(List.map evaluate fs) &&& reached
-  | Or fs->S.any(List.map evaluate fs)
+  | Neg f->neg(evaluate f) | And fs->S.Arithmetic.all(List.map evaluate fs) &&& reached
+  | Or fs->S.Arithmetic.any(List.map evaluate fs)
   | EX f->pre(evaluate f) | AX f->ax(evaluate f)
   | EF f->let p=evaluate f in fix p (fun z->p ||| reach_pre f z)
   | AF f->let p=evaluate f in fix p (fun z->p ||| strong_ax z)
@@ -857,7 +857,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    match formula with
    | EF target->not(equals f (evaluate ~check model reached target))
    | AG condition->equals reached (evaluate ~check model reached condition)
-   | _->intersects (S.initial model) (evaluate ~check model reached formula)
+   | _->intersects (S.Model.initial model) (evaluate ~check model reached formula)
 
  (* The reachable set is transition-closed and contains the initial states.
     Evaluating CTL over the complete valid domain therefore gives the same
@@ -877,8 +877,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
  let domain_cache_hits cache = cache.hits
 
  let holds_initial_from_domain ?cache ?and_exists_bounded ?(on_fixedpoint=(fun _ _ _->())) ~check model formula =
-   let universe=S.domain model in
-   let deadlocks=lazy(S.deadlocks ~check model universe) in
+   let universe=S.Model.domain model in
+   let deadlocks=lazy(S.Image.deadlocks ~check model universe) in
    let decided demand states = equals f (demand &&& not' states) in
    let refuted demand states = equals f (demand &&& states) in
    let cache=match cache with
@@ -889,14 +889,14 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      let cursor,saved=match Hashtbl.find_opt cache.preimages key with
        | Some(guard,key,cursor) when Option.equal equals guard source && equals key states->cursor,true
        | previous->
-         let cursor=S.start_preimage ?source ?and_exists_bounded model states in
+         let cursor=S.Image.start_preimage ?source ?and_exists_bounded model states in
          let saved=Option.is_none previous in
          if saved then begin
            if Hashtbl.length cache.preimages>=4 then Hashtbl.clear cache.preimages;
            Hashtbl.replace cache.preimages key (source,states,cursor)
          end;
          cursor,saved in
-     let result=S.resume_preimage ~check cursor in
+     let result=S.Image.resume_preimage ~check cursor in
      if saved then Hashtbl.remove cache.preimages key;
      result in
    let remember formula states =
@@ -951,10 +951,10 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      | And parts->List.fold_left satisfying demand parts
      | Or parts->List.fold_left(fun found sub->
          found ||| satisfying (demand &&& not' found) sub)f parts
-     | EX sub->demand &&& pre formula ~source:demand (satisfying (S.post ~check model demand) sub)
-     | AX False->S.deadlocks ~check model demand
+     | EX sub->demand &&& pre formula ~source:demand (satisfying (S.Image.post ~check model demand) sub)
+     | AX False->S.Image.deadlocks ~check model demand
      | AX sub->
-       let successors=S.post ~check model demand in
+       let successors=S.Image.post ~check model demand in
        let failures=successors &&& not'(satisfying successors sub) in
        demand &&& not'(pre formula ~source:demand failures)
      | EF sub ->
@@ -993,16 +993,16 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
          (remember formula)
    and demand_strong_ax formula source states =
      let failures=universe &&& not' states in
-     let dead=if equals source universe then Lazy.force deadlocks else S.deadlocks ~check model source in
+     let dead=if equals source universe then Lazy.force deadlocks else S.Image.deadlocks ~check model source in
      source &&& not' dead &&& not'(pre formula ~source failures) in
-   not(equals f (satisfying (S.initial model) formula))
+   not(equals f (satisfying (S.Model.initial model) formula))
 
  (* CEGAR over an under-approximation made only of concrete transitions.
     Positive answers are therefore witnessed by real executions. A negative
     answer is returned only after the backwards dependency cone is closed. *)
  let holds_initial_coi ~check model = function
    | EF target when state_predicate target ->
-     let net=S.net model in
+     let net=S.Model.net model in
      let lookup=place_lookup net in
      let place_ids,transition_ids=atoms_in_state_formula target in
      let seed_places=List.map(fun id->check();lookup id)place_ids in
@@ -1012,16 +1012,16 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        Option.get !found)transition_ids in
      let support=Array.init(Array.length net.places)(fun i->[i]) in
      let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support () in
-     let events=S.events model in
-     let universe=S.domain model in
+     let events=S.Model.events model in
+     let universe=S.Model.domain model in
      let selected_events indices=
        let ids=Hashtbl.create(List.length indices) in
        List.iter(fun i->Hashtbl.replace ids (Dependency.transition dependencies i).id ())indices;
-       Array.of_list(Array.to_list events |> List.filter(fun (event:S.event)->Hashtbl.mem ids(S.event_id event))) in
+       Array.of_list(Array.to_list events |> List.filter(fun (event:S.event)->Hashtbl.mem ids(S.Model.event_id event))) in
      let try_indices indices=
        let selected=selected_events indices in
        let satisfying=evaluate ~events:selected ~check model universe (EF target) in
-       not(equals f (S.initial model &&& satisfying)) in
+       not(equals f (S.Model.initial model &&& satisfying)) in
      (* POR probes close a seed under static read/write conflicts. They are
         used only to discover concrete positive paths; failure always refines. *)
      let writers=Array.to_list(Array.mapi(fun i (transition:Dependency.transition)->
