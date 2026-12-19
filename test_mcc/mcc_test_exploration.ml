@@ -74,7 +74,8 @@ let case_1 () =
  assert((S.Model.required_variables model)=pair_count);
  assert(Array.for_all(fun(e:S.event)->match S.Model.event_update e with S.Simple _->true|_->false)(S.Model.events model));
  assert(B.count_exact (S.Model.vars model)(S.Explore.explore model)=Z.to_string(Z.shift_left Z.one pair_count));
- expect_status Unsupported(fun()->S.Compile.compile large {Config.defaults with representation="relation";workers=1});
+ let relational=S.Compile.compile large {Config.defaults with representation="relation";workers=1} in
+ assert(S.Model.required_variables relational>256);
  let pre=[|Z.zero|] and post=[|Z.one|] in
  let unbounded={Petri.places=[|place 0 0|];transitions=[|Petri.transition_of_arrays "grow" pre post|];metadata=[]} in
  List.iter(fun strategy->let model=S.Compile.compile unbounded {Config.defaults with strategy;workers=1} in
@@ -150,9 +151,12 @@ let case_4 () =
  assert(S.Model.required_variables (S.Compile.compile at_limit config)=256);
  let net=producers 80 in
  let layout=Layout.make net config (Reduction.analyze net config) in
+ assert(not layout.shared_temporaries && layout.required=Z.of_int 320);
+ List.iter(fun config->assert(S.Model.required_variables(S.Compile.compile net config)>256))
+   [{config with representation="relation"};{config with relation="partitioned"}];
+ let config={config with temporaries="shared"} in
+ let layout=Layout.make net config (Reduction.analyze net config) in
  assert(layout.shared_temporaries);
- expect_status Unsupported(fun()->S.Compile.compile net {config with representation="relation"});
- expect_status Unsupported(fun()->S.Compile.compile net {config with relation="partitioned"});
  List.iter(fun order->
    let model=S.Compile.compile net {config with order} in
    assert(List.length (S.Model.vars model)=160);

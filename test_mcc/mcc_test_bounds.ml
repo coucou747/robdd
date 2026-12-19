@@ -30,7 +30,9 @@ let case_1 () =
    transitions=[|Petri.transition_of_arrays "drain" [|Z.one|] [|Z.zero|]|]} in
  let planned=Reduction.analyze large Config.defaults in
  assert(Z.equal (Reduction.bounds planned).(0)huge);assert((Reduction.certified planned).(0));
- expect_status Unsupported(fun()->S.Compile.compile large Config.defaults);
+ let wide=S.Compile.compile large Config.defaults in
+ assert(S.Model.required_variables wide>256);
+ assert(B.count_exact (S.Model.vars wide)(S.Model.initial wide)="1");
  print_endline "Monotone bounds preserve initial markings, explicit caps and native capacity"
 
 let case_2 () =
@@ -283,7 +285,7 @@ let case_10 () =
    let result=Solver.run_pt model_path {Config.defaults with workers=1;timeout=5.} in
    let automatic=Solver.run_pt model_path {Config.defaults with auto_strat=true;workers=1;timeout=5.} in
    let open Yojson.Safe.Util in
-   assert(member "implementation" result=`String "table");
+   assert(member "implementation" result=`String "c68mt");
    assert(member "states" result=`String "3");
    List.iter(fun metric->assert(member metric automatic=member metric result))
      ["states";"transitions";"max_token_per_marking";"max_token_in_place"];
@@ -296,7 +298,7 @@ let case_10 () =
    match member "bound_history" result with
    | `List (retry::_)->assert(to_int(member "variables" retry)<=256)
    | _->assert false);
- print_endline "Adaptive bounds switch to Table when a retry crosses the native capacity"
+ print_endline "Adaptive bounds preserve C68MT when a retry crosses 256 variables"
 
 
 let run () =

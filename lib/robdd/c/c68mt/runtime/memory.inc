@@ -117,14 +117,44 @@ static void mt_cache_set_old(struct mt_cache *cache, struct mt_generation genera
   }
   cache->old = generation;
 }
+/* Stop-the-world pointer reversal: constant space, no allocation during GC.
+   Bit 4 records which edge temporarily holds the parent. Every edge is restored. */
 static void mt_mark(struct robdd_s *n) {
+  struct robdd_s *parent = NULL, *child;
   if (!n || mt_marked(n))
     return;
+enter:
   n->high_flags |= MT_MARK;
-  if ((n->high_flags & 1) == binary)
-    mt_mark(n->high_payload.binary);
-  if ((n->low_flags & 1) == binary)
-    mt_mark(n->low_payload.binary);
+  if ((n->high_flags & 1) == binary && !mt_marked(n->high_payload.binary)) {
+    child = n->high_payload.binary;
+    n->high_payload.binary = parent;
+    parent = n;
+    n = child;
+    goto enter;
+  }
+low:
+  if ((n->low_flags & 1) == binary && !mt_marked(n->low_payload.binary)) {
+    child = n->low_payload.binary;
+    n->low_payload.binary = parent;
+    n->high_flags |= 16;
+    parent = n;
+    n = child;
+    goto enter;
+  }
+ascend:
+  if (!parent)
+    return;
+  child = n;
+  n = parent;
+  if (n->high_flags & 16) {
+    parent = n->low_payload.binary;
+    n->low_payload.binary = child;
+    n->high_flags &= (uint8_t)~16;
+    goto ascend;
+  }
+  parent = n->high_payload.binary;
+  n->high_payload.binary = child;
+  goto low;
 }
 /* All mutators are parked. GC never allocates and never needs segment locks. */
 static void mt_collect_world(int full) {

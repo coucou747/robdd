@@ -2,7 +2,7 @@ type t = { auto_strat:bool; colored_engine:string; multispace:string; requests_a
 let defaults={auto_strat=false;colored_engine="auto";multispace="auto";requests_ast=true;seed_repeated_bounds=None;effect_fusion=true;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="transition-interleaved";comparison_order="auto";focus_property=None;group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 type backend = C68mt | Table
 let backend_name = function C68mt->"c68mt" | Table->"table"
-let variable_capacity = function C68mt->256 | Table->Sys.max_array_length
+let variable_capacity = function C68mt->65_536 | Table->Sys.max_array_length
 let fits backend variables=Z.leq variables (Z.of_int(variable_capacity backend))
 let backend variables =
   if fits C68mt variables then C68mt

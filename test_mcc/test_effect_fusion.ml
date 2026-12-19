@@ -236,7 +236,7 @@ let () =
   let reduction,layout=match plan with
     | Symbolic.Reduced(reduction,layout,_)->reduction,layout
     | Symbolic.Legacy _->assert false in
-  assert(Config.backend layout.required=Config.Table);
+  assert(Config.backend layout.required=Config.C68mt);
   assert(List.mem_assoc 0 (Reduction.equations reduction));
   let grouped=Auto_strategy.keep_exclusive_codes_together ~check:ignore net reduction layout
     |> Option.get in
@@ -262,7 +262,7 @@ let () =
   let module B=Robdds.Table.Make(Symbolic.V) in
   let module S=Symbolic.Make(B) in
   (* Wide, mostly read-only state fields exercise local composition frames
-     beyond the native backend's variable capacity. *)
+     beyond the original 8-bit variable domain. *)
   let length=10 and reserves=18 in
   let gate=length+1 in
   let places=Array.init (gate+1+reserves)(fun i->
@@ -276,7 +276,7 @@ let () =
   let net=Petri.{places;transitions=Array.concat[moves;spend;[|discard|]];metadata=[]} in
   let config=Config.{defaults with strategy="block-delta";group=length;order="interaction";workers=1} in
   let plan=Symbolic.prepare net config in
-  assert(Config.backend (Symbolic.required_variables plan)=Config.Table);
+  assert(Config.backend (Symbolic.required_variables plan)=Config.C68mt);
   let graph=Explicit.explore ~bound:(Z.of_int 32768) net in
   B.with_budget ~memory:(512*1024*1024) ~check:ignore (fun()->
     let make ()=S.Compile.compile_prepared ~and_exists_assign:B.and_exists_assign ~backend:Config.Table plan net config in

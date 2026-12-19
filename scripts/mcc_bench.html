@@ -664,10 +664,10 @@
         addDetail('Variables après réduction', entry.after);
         addDetail('Variables avant réduction', entry.before);
         if (details.childElementCount) card.append(details);
-        if (Number(entry.variables) > 256) {
+        if (Number(entry.variables) > 65536) {
           const warning = document.createElement('p');
           warning.className = 'strategy-warning';
-          warning.textContent = `${format.format(Number(entry.variables))} variables dépassent la capacité C68MT (256) ; vérifier que le backend sélectionné est bien Table.`;
+          warning.textContent = `${format.format(Number(entry.variables))} variables dépassent la capacité C68MT (65 536) ; vérifier que le backend sélectionné est bien Table.`;
           card.append(warning);
         }
 

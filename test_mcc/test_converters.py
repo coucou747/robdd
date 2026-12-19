@@ -93,7 +93,7 @@ class Converters(unittest.TestCase):
 <property><id>eventually</id><formula><all-paths><finally><deadlock/></finally></all-paths></formula></property>
 </property-set>''')
    r=self.run_model(model,'--exam','LTLFireability','--properties',str(properties),'--reduction','none')
-   self.assertEqual(r['implementation'],'table')
+   self.assertEqual(r['implementation'],'c68mt')
    self.assertGreater(r['ltl']['required_variables'],256)
    self.assertEqual(r['verdicts'],{'now':True,'next':False,'eventually':True})
    self.assertTrue(r['ltl']['terminal_cycles_only'])

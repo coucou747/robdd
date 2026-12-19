@@ -8,6 +8,11 @@ let resolve name =
   let directory=match Sys.getenv_opt "MCC_SCRIPT_DIR" with
     | Some directory->absolute directory
     | None->Filename.concat (resource_root ()) "scripts" in
-  Filename.concat directory name
+  let path=Filename.concat directory name in
+  if not(Sys.file_exists path) then
+    Status.fail Internal_error ("MCC helper script not found: "^path);
+  path
 
-let worker () = Filename.concat (resource_root ()) "bin/mcc.exe"
+let worker () = match Sys.getenv_opt "MCC_NATIVE_WORKER" with
+  | Some path -> absolute path
+  | None -> Filename.concat (resource_root ()) "bin/mcc.exe"

@@ -1,8 +1,15 @@
+#include "c68mt/wide.inc"
 #include "c68mt/walk.inc"
 #include "c68mt/exact.inc"
 
 static int mt_rename_impl(const void *root, const int *from, const int *to, size_t n, void **out,
                           int **support, size_t *support_count) {
+  int wide =
+      ((const mt_bdd *)root)->i == binary && robdd_var(((const mt_bdd *)root)->r.binary) > 255;
+  for (size_t i = 0; i < n; ++i)
+    wide |= to[i] > 255;
+  if (wide)
+    return mt_wide_rename(root, from, to, n, out, support, support_count);
   struct mt_walk_job job = {.ctx = mt_current_context, .mode = MT_WALK_SUPPORT};
   atomic_init(&job.error, 0);
   for (unsigned i = 0; i < 256; i++)
@@ -78,7 +85,11 @@ void *backend_68mt_swap_adjacent(const void *root) {
   struct mt_walk_job job = {.ctx = &ctx, .mode = MT_WALK_SWAP};
   atomic_init(&job.error, 0);
   mt_bdd result = mt_table(0);
-  if (mt_walk_cache_init(&job, MT_WALK_SWAP))
+  mt_bdd input = *(const mt_bdd *)root;
+  if (input.i == binary && robdd_var(input.r.binary) > 255) {
+    struct mt_wide_job wide = {.mode = MT_WIDE_SWAP};
+    result = mt_wide_visit(&wide, input);
+  } else if (mt_walk_cache_init(&job, MT_WALK_SWAP))
     result = mt_walk_run(&job, *(const mt_bdd *)root);
   mt_walk_cache_clear(&job.cache);
   void *out = NULL;
@@ -97,7 +108,20 @@ static void *mt_remove_native(const void *root, const int *vars, size_t n) {
   mt_context_init(&ctx, NULL, 0);
   struct mt_context *saved = mt_current_context;
   mt_current_context = &ctx;
-  void *out = mt_remove_impl(root, vars, n);
+  mt_bdd input = *(const mt_bdd *)root;
+  void *out;
+  if (input.i == binary && robdd_var(input.r.binary) > 255) {
+    struct mt_wide_job wide = {.mode = MT_WIDE_REMOVE,
+                               .transform = {.remove_indices = vars, .remove_count = n}};
+    mt_bdd result = mt_wide_visit(&wide, input);
+    if (!atomic_load(&ctx.failed))
+      out = mt_box(result);
+    else {
+      mt_unpin(result);
+      out = NULL;
+    }
+  } else
+    out = mt_remove_impl(root, vars, n);
   mt_current_context = saved;
   mt_leave();
   return out;
@@ -130,6 +154,20 @@ static enum robdd_count_status mt_count_native(const void *root, const int *vars
   mt_context_init(&ctx, NULL, 0);
   struct mt_context *saved = mt_current_context;
   mt_current_context = &ctx;
+  mt_bdd input = *(const mt_bdd *)root;
+  if (input.i == binary && robdd_var(input.r.binary) > 255) {
+    struct mt_wide_job wide = {.mode = MT_WIDE_COUNT, .domain = vars, .domain_count = nvars};
+    mt_bdd count = mt_wide_visit(&wide, input);
+    enum robdd_count_status status = wide.status;
+    if (atomic_load(&ctx.failed) && status == COUNT_OK)
+      status = COUNT_OUT_OF_MEMORY;
+    if (status == COUNT_OK)
+      *out = (uintptr_t)count_shift68(
+          count.r.table, nvars - mt_wide_level(&wide, robdd_var(input.r.binary), NULL));
+    mt_current_context = saved;
+    mt_leave();
+    return status;
+  }
   struct mt_walk_job job = {.ctx = &ctx, .mode = MT_WALK_COUNT};
   atomic_init(&job.error, 0);
   size_t remaining = nvars;
@@ -169,6 +207,17 @@ enum robdd_count_status backend_68mt_count_nodes(const void *root, uintptr_t *ou
   mt_context_init(&ctx, NULL, 0);
   struct mt_context *saved = mt_current_context;
   mt_current_context = &ctx;
+  mt_bdd input = *(const mt_bdd *)root;
+  if (input.i == binary && robdd_var(input.r.binary) > 255) {
+    struct mt_wide_job wide = {.mode = MT_WIDE_SUPPORT};
+    (void)mt_wide_visit(&wide, input);
+    enum robdd_count_status status = atomic_load(&ctx.failed) ? COUNT_OUT_OF_MEMORY : COUNT_OK;
+    if (status == COUNT_OK)
+      *out = wide.nodes;
+    mt_current_context = saved;
+    mt_leave();
+    return status;
+  }
   struct mt_walk_job job = {.ctx = &ctx, .mode = MT_WALK_NODES};
   atomic_init(&job.error, 0);
   mt_bdd value = *(const mt_bdd *)root;

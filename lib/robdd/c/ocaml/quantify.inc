@@ -4,21 +4,25 @@ CAMLprim value caml_robdd_and_exists_bounded(value va, value vb, value vvars, va
   COUNT_EXTERNAL_CALL();
   intnat work = Long_val(vwork);
   mlsize_t n = Wosize_val(vvars);
-  if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT || n > 256 ||
+  if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT || n > 65536 ||
       work < 1 || (uintnat)work > UINT_MAX)
     caml_invalid_argument("C68MT bounded AndExists");
-  int indices[256];
   for (mlsize_t i = 0; i < n; i++) {
     intnat index = Long_val(Field(vvars, i));
-    if (index < 0 || index > 255 || (i && indices[i - 1] >= index))
+    if (index < 0 || index > 65535 || (i && Long_val(Field(vvars, i - 1)) >= index))
       caml_invalid_argument("C68MT bounded AndExists indices");
-    indices[i] = (int)index;
   }
   out = empty_handle(ROBDD_C68MT);
+  int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
+  if (n && !indices)
+    caml_raise_out_of_memory();
+  for (mlsize_t i = 0; i < n; ++i)
+    indices[i] = (int)Long_val(Field(vvars, i));
   const void *a = Handle(va)->node, *b = Handle(vb)->node;
   caml_enter_blocking_section();
   void *result = backend_68mt_bounded_exists(a, b, indices, n, (unsigned)work);
   caml_leave_blocking_section();
+  free(indices);
   if (!result)
     CAMLreturn(Val_none);
   Handle(out)->node = result;
@@ -32,30 +36,49 @@ CAMLprim value caml_robdd_and_exists_flip(value va, value vb, value vvars, value
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
   mlsize_t n = Wosize_val(vvars), moves = Wosize_val(vmoves);
-  if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT || n > 256 ||
-      moves > 256)
+  if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT || n > 65536 ||
+      moves > 65536)
     caml_invalid_argument("C68MT AndExistsFlip operands");
-  int indices[256];
-  unsigned char quantified[256] = {0};
-  uint64_t flip[4] = {0};
-  for (mlsize_t i = 0; i < n; i++) {
+  for (mlsize_t i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
-    if (index < 0 || index > 255 || (i && indices[i - 1] >= index))
+    if (index < 0 || index > 65535 || (i && Long_val(Field(vvars, i - 1)) >= index))
       caml_invalid_argument("C68MT AndExistsFlip indices");
-    indices[i] = (int)index;
-    quantified[index] = 1;
   }
-  for (mlsize_t i = 0; i < moves; i++) {
+  for (mlsize_t i = 0; i < moves; ++i) {
     intnat index = Long_val(Field(vmoves, i));
-    if (index < 0 || index > 255 || !quantified[index ^ 1])
+    if (index < 0 || index > 65535)
       caml_invalid_argument("C68MT AndExistsFlip moves");
-    flip[index / 64] |= UINT64_C(1) << (index % 64);
+    mlsize_t lo = 0, hi = n;
+    while (lo < hi) {
+      mlsize_t mid = lo + (hi - lo) / 2;
+      if (Long_val(Field(vvars, mid)) < (index ^ 1))
+        lo = mid + 1;
+      else
+        hi = mid;
+    }
+    if (lo == n || Long_val(Field(vvars, lo)) != (index ^ 1))
+      caml_invalid_argument("C68MT AndExistsFlip moves");
   }
   out = empty_handle(ROBDD_C68MT);
+  int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
+  uint64_t *flip = calloc(1024, sizeof(*flip));
+  if ((n && !indices) || !flip) {
+    free(indices);
+    free(flip);
+    caml_raise_out_of_memory();
+  }
+  for (mlsize_t i = 0; i < n; ++i)
+    indices[i] = (int)Long_val(Field(vvars, i));
+  for (mlsize_t i = 0; i < moves; ++i) {
+    unsigned index = (unsigned)Long_val(Field(vmoves, i));
+    flip[index / 64] |= UINT64_C(1) << (index % 64);
+  }
   const void *a = Handle(va)->node, *b = Handle(vb)->node;
   caml_enter_blocking_section();
   void *result = backend_68mt_exists_flip(a, b, indices, n, flip);
   caml_leave_blocking_section();
+  free(indices);
+  free(flip);
   if (!result)
     caml_raise_out_of_memory();
   Handle(out)->node = result;

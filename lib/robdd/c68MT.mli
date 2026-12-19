@@ -1,11 +1,13 @@
-(** One shared native manager per process. Reapplying the functor requires
+(** 65,536 variables (indices 0 through 65,535), with 32-byte native nodes.
+    One shared native manager per process. Reapplying the functor requires
     exactly the same configuration. [workers=1] provides the sequential mode. *)
 module Make (Config : sig val workers : int val segments : int end)
     (Var : Intf.IndexedVariable) : sig
       include Intf.S with type var = Var.t
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
 
-      (** Exact assignments and physical decision nodes in one traversal. *)
+      (** Exact assignments and physical decision nodes. Uses one native traversal
+          when the variable universe fits the compact exact counter. *)
       val count_exact_with_nodes : var list -> t -> string * int
     end
 

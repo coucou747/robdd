@@ -569,7 +569,10 @@ class BenchTests(unittest.TestCase):
         self.assertTrue(all(timeout_for(exam) == 3600 for exam in set(EXAMS) - short))
 
         source = self.state / 'source'
-        source.write_text('#!/bin/sh\nif [ "$2" = hang ]; then while :; do :; done; fi\nprintf "%s" \'{"status":"TIMEOUT"}\'\n')
+        source.write_text(f'#!{sys.executable}\nimport json, os, sys, time\n'
+                          'if len(sys.argv)>2 and sys.argv[2]=="hang": time.sleep(60)\n'
+                          'print(json.dumps(dict(status="TIMEOUT",scripts=os.environ.get("MCC_SCRIPT_DIR"),'
+                          'native_worker=os.environ.get("MCC_NATIVE_WORKER"))))\n')
         source.chmod(0o700)
         binary = self.state / 'frozen'
         build = snapshot_binary(binary, source)
@@ -586,6 +589,10 @@ class BenchTests(unittest.TestCase):
         args = (group, [min(os.sched_getaffinity(0))], self.state, self.state, os.environ)
         output, stderr, events, expired, metrics = run_solver(binary, [], *args, 5, Event())
         self.assertFalse(expired)
+        launched=json.loads(output.read_text())
+        self.assertEqual(launched['scripts'], os.environ.get('MCC_SCRIPT_DIR',
+                         str(Path(__file__).resolve().parents[1] / 'scripts')))
+        self.assertEqual(launched['native_worker'], str(binary.resolve()))
         self.assertEqual(metrics['cgroup_peak_bytes'], 1234)
         self.assertEqual(collect_solver(output, stderr, metrics['exit_code'], events, expired, {})['status'], 'TIMEOUT')
         output, stderr, events, expired, metrics = run_solver(binary, ['hang'], *args, 0.25, Event())

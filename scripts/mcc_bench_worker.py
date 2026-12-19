@@ -320,5 +320,9 @@ if __name__ == '__main__':
     except OSError as error:
         print(error, file=sys.stderr)
         sys.exit(125)
+    # The frozen binary is outside its installation tree. Resolve helpers in
+    # the repository, and keep native unfolding on this exact frozen build.
+    os.environ.setdefault('MCC_SCRIPT_DIR', str(PROJECT / 'scripts'))
+    os.environ['MCC_NATIVE_WORKER'] = str(Path(binary).resolve())
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execv(binary, [binary, *args])

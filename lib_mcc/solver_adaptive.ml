@@ -3,7 +3,7 @@ open Solver_common
 open Solver_components
 
 let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_deadlock ~(config:Config.t)
-  ~cooperative_ctl ~early_enabled ~early_ltl ~generic_formula ~grid_details ~grid_group ~local ~net ~paired_model
+  ~cooperative_ctl:_ ~early_enabled ~early_ltl ~generic_formula ~grid_details ~grid_group ~local ~net ~paired_model
   ~parsed ~prefiltered_ids ~(progress:?details:(string * Yojson.Safe.t) list -> string -> string option -> unit)
   ~record_state_space_witness ~request_plan ~run_component ~start ~state_space_evidence ~state_space_metrics ~sum_cap
   properties =
@@ -375,8 +375,7 @@ let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_de
        let population=match selected with
          | Auto_strategy.Symmetric_plan(_,_,_,_,_,population)->population
          | _->None in
-       let global_backend=lazy(if cooperative_ctl then Config.Table
-         else Config.backend (Symbolic.required_variables plan)) in
+       let global_backend=lazy(Config.backend (Symbolic.required_variables plan)) in
        let global () =
            (* Interface_space currently returns only states and deadlocks, so it
               cannot provide the complete MCC StateSpace tuple.  Do not spend
@@ -439,13 +438,18 @@ let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_de
              let families=match selected with
                | Auto_strategy.Symmetric_plan(_,_,_,_,symmetry,_)->symmetry.families
                | _->[] in
-             (match Monotone_space.prepare ~check ~families ?sum_cap:!working_sum_cap net {profile with multispace=config.multispace} plan with
+             (* Automatic monotone-phase fallback previously selected Table.
+                Preserve native global solving for an admissible layout; explicit
+                --multispace force can still run the phases with C68MT. *)
+             let monotone=if config.multispace="auto" && Lazy.force global_backend=Config.C68mt then None
+               else Monotone_space.prepare ~check ~families ?sum_cap:!working_sum_cap net {profile with multispace=config.multispace} plan in
+             (match monotone with
               | None->report_multispace info;global ()
               | Some monotone->
                 let details=Monotone_space.diagnostics monotone in
                 report_multispace (`Assoc(["enabled",`Bool true;"reason",`String "certified_monotone_phases"]@details));
                 let local_progress ?(details=[]) phase step=progress ~details:(selection @ details) phase step in
-                match (try Ok(solve profile ~selection ~progress:local_progress ~population ~monotone Config.Table plan)
+                match (try Ok(solve profile ~selection ~progress:local_progress ~population ~monotone (Lazy.force global_backend) plan)
                   with Monotone_space.Reject reason->Error reason
                      | Error(Bound_exceeded,_)->Error "phase_domain_exceeded"
                      | Error(Out_of_memory,_) | Out_of_memory->Error "phase_memory_limit") with

@@ -960,7 +960,7 @@ let optimize_guards ~check ~accept ~thresholds net config reduction =
    !best
  end
 
-let to_json ?required ?(capacity=256) net r =
+let to_json ?required ?(capacity=65_536) net r =
  let required=Option.value ~default:r.after required in
  let place i=`String net.Petri.places.(i).id in
  let expression (eq:Petri_reduction.Equations.affine)=

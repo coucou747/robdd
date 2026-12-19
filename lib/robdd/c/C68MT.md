@@ -23,6 +23,25 @@ ou de création partielle du pool remonte comme `Out_of_memory`, après arrêt
 et nettoyage des threads déjà créés. Le moteur vit jusqu'à la fin du processus ;
 il n'existe pas de réinitialisation ni d'arrêt avec des racines encore détenues.
 
+Les indices sur **16 bits** couvrent **65 536 variables** (0 à 65 535),
+avec les mêmes nœuds de **32 octets**. L’[étude de disposition](c68mt/VARIABLES_16BIT.md)
+explique le choix initial. C68 et C68-noalloc conservent leurs indices sur 8 bits.
+
+Les contextes d’opération gardent des bitmaps compacts pour les 256 premiers
+indices et empruntent les listes triées pour les autres ; un minimum remplace
+le tableau des préfixes. Sur x86-64, un contexte par appel passe de 1 104 à
+120 octets. Les instantanés des trois caches de transformation
+occupent environ 48 Kio fixes, indépendamment du nombre de nœuds. Les appels
+sur les petits ensembles ne comparent que les mots utiles.
+
+Le GC marque sans allocation par inversion temporaire et restauration des
+arêtes pendant l’arrêt des mutateurs. Les opérations binaires basculent sur
+une pile explicite après un préfixe récursif borné ; les parcours des graphes
+dont l’indice maximal dépasse 255 utilisent `wide.inc`. Leurs piles et mémos
+sont alloués à la demande dans le budget natif et libérés sur succès ou erreur.
+La taille d’un nœud reste constante ; la mémoire totale dépend toujours du
+graphe, des caches et des parcours en cours.
+
 ## Base C68 et adaptations
 
 `c68mt/engine.inc` reprend les types et les fonctions de `c68/engine.inc` : feuilles,
@@ -38,8 +57,9 @@ utiles. Cela évite le padding des deux valeurs de 16 octets imbriquées dans
 les nœuds de C68, qui restent à 40 octets. Les accesseurs reconstruisent une
 valeur sans indirection supplémentaire et masquent les bits internes du GC.
 Des assertions à la compilation et `stats.node_bytes` contrôlent ce format.
-Le compteur et l’indice de variable restent réunis dans `nref_var` (24/8 bits),
-avec des accès atomiques. `uid` reste sur 32 bits, non recyclé ; l’épuisement
+Le champ `variable`, sur 16 bits à l’offset 26, utilise le padding existant.
+`nref_var` conserve les 24 bits de références atomiques ; son bit 24 indique
+un emplacement occupé, même si ce descendant n’a aucune référence explicite. `uid` reste sur 32 bits, non recyclé ; l’épuisement
 remonte comme échec contrôlé avant tout débordement.
 
 `c68mt/runtime.inc` inclut les adaptations de concurrence, séparées dans
@@ -590,6 +610,7 @@ après récupération, l’appel signale un manque de mémoire. Les racines rest
 protégées pendant les points de synchronisation avec le GC.
 
 Les univers de plus de 256 variables, ou contenant des indices supérieurs à
-255 absents du graphe, passent par le compteur générique exact. La capacité
-native du graphe reste inchangée. Voir les
+255, passent par le compteur générique exact à grands entiers Zarith. Celui-ci
+utilise des continuations explicites pour les chaînes profondes, sans élargir
+chaque entrée du mémo natif. Le graphe reste celui de C68MT. Voir les
 [mesures et tests MCC](../../../data_mcc/README.md).

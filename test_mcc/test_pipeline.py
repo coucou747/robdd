@@ -970,12 +970,12 @@ State: 1
    self.assertEqual(json.loads(rejected.stdout)['status'],'INVALID_INPUT')
    table=json.loads(subprocess.check_output(args))
    self.assertEqual(table['status'],'SOLVED')
-   self.assertEqual(table['result']['implementation'],'table')
-   self.assertEqual(table['result']['variables'],262)
+   self.assertEqual(table['result']['implementation'],'c68mt')
+   self.assertEqual(table['result']['variables'],264)
    self.assertEqual(table['result']['states'],'16')
    self.assertEqual([table['result'][key] for key in ('states','transitions','max_token_per_marking','max_token_in_place')],['16','24','390','3'])
    self.assertIsNone(table['result']['deadlocks'])
-   self.assertIsNone(table['result']['native_stats'])
+   self.assertIsNotNone(table['result']['native_stats'])
    shared=['--temporaries','shared']
    compact=json.loads(subprocess.check_output(args+shared))
    self.assertEqual(compact['result']['variables'],262)
@@ -985,7 +985,7 @@ State: 1
    self.assertTrue(checked['admissible'])
    self.assertTrue(checked['layout']['shared_temporaries'])
    self.assertEqual(checked['layout']['required_variables'],'262')
-   self.assertEqual(checked['layout']['implementation'],'table')
+   self.assertEqual(checked['layout']['implementation'],'c68mt')
    native=json.loads(subprocess.check_output([EXE,'--child',FIXTURE,'--workers','1']))
    self.assertEqual(native['result']['implementation'],'c68mt')
    borderline=pathlib.Path(directory,'borderline.pnml')
@@ -1020,6 +1020,36 @@ State: 1
    env['MCC_SCRIPT_DIR']=str(root/'scripts')
    result=json.loads(subprocess.check_output([EXE,'--child',colored,'--exam','Liveness','--workers','1'],cwd=directory,env=env))
    self.assertEqual(result['result']['verdicts'],{'Liveness':True})
+ def test_frozen_service_binary_finds_helpers(self):
+  import shutil
+  env=dict(os.environ)
+  env.pop('MCC_SCRIPT_DIR',None)
+  env.pop('MCC_NATIVE_WORKER',None)
+  scripts=pathlib.Path(data.__file__).resolve().parent
+  colored=str(pathlib.Path(FIXTURE).with_name('colored-bindings.pnml'))
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory)
+   binary=root/'mcc.exe'
+   shutil.copy2(EXE,binary)
+   properties=root/'UpperBounds.xml'
+   properties.write_text('<property-set><property><id>left</id><formula><place-bound>'
+                         '<place>left</place></place-bound></formula></property></property-set>')
+   group=root/'group';group.mkdir()
+   args=[sys.executable,'-B',str(scripts/'mcc_bench_worker.py'),str(group),
+         str(min(os.sched_getaffinity(0))),str(binary),'--child',colored,
+         '--exam','UpperBounds','--properties',str(properties),'--colored-engine','unfold','--workers','1']
+   result=json.loads(subprocess.check_output(args,cwd=root,env=env))
+   self.assertEqual(result['status'],'SOLVED')
+   self.assertEqual(result['result']['verdicts'],{'left':'1'})
+   conversion=result['result']['conversion']
+   self.assertEqual(conversion['kind'],'native_colored_pnml')
+   self.assertEqual(conversion['binary_sha256'],hashlib.sha256(binary.read_bytes()).hexdigest())
+   env['MCC_SCRIPT_DIR']=str(root/'missing')
+   failed=subprocess.run(args,cwd=root,env=env,capture_output=True,text=True)
+   diagnostic=json.loads(failed.stdout)
+   self.assertEqual(diagnostic['status'],'INTERNAL_ERROR')
+   self.assertIn('MCC helper script not found:',diagnostic['message'])
+   self.assertIn('mcc_import.py',diagnostic['message'])
  def test_supervision(self):
   root=pathlib.Path(EXE).parents[1]
   result=subprocess.run([EXE,FIXTURE,'--workers','1','--timeout','0.000001'],cwd=root,capture_output=True,text=True)

@@ -13,7 +13,7 @@ static void *mt_constant(int x) {
   return p;
 }
 static void *mt_node_native(int v, const void *t, const void *f) {
-  if (v < 0 || v > 255)
+  if (v < 0 || v > 65535)
     return NULL;
   mt_enter();
   struct mt_context ctx;

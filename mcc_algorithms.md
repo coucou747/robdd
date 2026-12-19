@@ -219,7 +219,7 @@ avec leurs gardes et calcule les puissances de deux par `AndExists` sur les bits
 intermédiaires. Les bits écrits par au moins une transition de la boucle occupent
 trois positions. Les autres occupent une seule position, partagée entre les
 relations et accessible aux gardes. Une boucle qui écrit `k` des `n` bits
-d’état utilise ainsi `n + 2k` variables, dans la limite de 256 de C68MT.
+d’état utilise ainsi `n + 2k` variables, dans la limite de 65 536 de C68MT.
 
 Le moteur conserve les puissances d’au plus 100 000 nœuds. Chaque opération
 facultative utilise aussi un budget natif d’expansions pendant le calcul. Le BFS essaie

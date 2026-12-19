@@ -153,9 +153,28 @@ static void mt_cache_insert(const struct mt_key *key, mt_bdd result) {
 static void mt_cache_context_prepare(unsigned op, const struct mt_context *ctx) {
   assert(op > MT_CACHE_AND && op < MT_CACHE_COUNT);
   struct mt_cache_context *previous = &mt.cache_context[op - 1];
+  unsigned words = 4;
+  for (size_t i = 0; i < ctx->selected_count; ++i)
+    if ((unsigned)ctx->selected[i] < 65536 && (unsigned)ctx->selected[i] / 64 + 1 > words)
+      words = (unsigned)ctx->selected[i] / 64 + 1;
+  if (op == MT_CACHE_EXISTS_FLIP && ctx->flip_words > words)
+    words = ctx->flip_words;
+  uint64_t vars[1024], flip[1024];
+  memset(vars, 0, words * sizeof(*vars));
+  memset(flip, 0, words * sizeof(*flip));
+  memcpy(vars, ctx->vars, sizeof(ctx->vars));
+  for (size_t i = 0; i < ctx->selected_count; ++i)
+    if ((unsigned)ctx->selected[i] < 65536)
+      vars[ctx->selected[i] / 64] |= UINT64_C(1) << (ctx->selected[i] % 64);
+  if (op == MT_CACHE_EXISTS_FLIP) {
+    memcpy(flip, ctx->flip, sizeof(ctx->flip));
+    if (ctx->wide_flip && ctx->flip_words > 4)
+      memcpy(flip + 4, ctx->wide_flip + 4, (ctx->flip_words - 4) * sizeof(*flip));
+  }
   ++previous->comparisons;
-  if (previous->valid && !memcmp(previous->vars, ctx->vars, sizeof(previous->vars)) &&
-      (op != MT_CACHE_EXISTS_FLIP || !memcmp(previous->flip, ctx->flip, sizeof(previous->flip))))
+  if (previous->valid && previous->words == words &&
+      !memcmp(previous->vars, vars, words * sizeof(*vars)) &&
+      (op != MT_CACHE_EXISTS_FLIP || !memcmp(previous->flip, flip, words * sizeof(*flip))))
     return;
   uint64_t started = mt_now(), cleared = 0;
   for (unsigned i = 0; i < mt.segments; i++) {
@@ -171,9 +190,10 @@ static void mt_cache_context_prepare(unsigned op, const struct mt_context *ctx) 
     mt_drop_generation(&recent);
     mt_drop_generation(&old);
   }
-  memcpy(previous->vars, ctx->vars, sizeof(previous->vars));
+  memcpy(previous->vars, vars, words * sizeof(*vars));
+  previous->words = words;
   if (op == MT_CACHE_EXISTS_FLIP)
-    memcpy(previous->flip, ctx->flip, sizeof(previous->flip));
+    memcpy(previous->flip, flip, words * sizeof(*flip));
   previous->valid = 1;
   ++previous->changes;
   previous->cleared_entries += cleared;

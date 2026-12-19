@@ -156,7 +156,9 @@ let case_1 () =
   compare {Petri.places;transitions;metadata=[]} (Z.of_int 2)
  done;
  let oversized={net with places=Array.init 129(fun i->({Petri.id=string_of_int i;initial=Z.zero}:Petri.place));transitions=[||]} in
- expect_status Unsupported(fun()->S.Compile.compile oversized {Config.defaults with reduction="none"});
+ let unreduced=S.Compile.compile oversized {Config.defaults with reduction="none"} in
+ assert(S.Model.required_variables unreduced>256);
+ assert(B.count_exact (S.Model.vars unreduced)(S.Model.initial unreduced)="1");
  let cm=S.Compile.compile oversized Config.defaults in assert((S.Model.vars cm)=[]);assert(B.count_exact (S.Model.vars cm)(S.Explore.explore cm)="1");
  let m=S.Compile.compile net {Config.defaults with workers=1} in let r=S.Explore.explore m in
  let check()=() in

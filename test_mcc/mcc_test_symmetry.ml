@@ -150,27 +150,32 @@ let case_3 () =
   let config={Config.defaults with auto_strat=true;workers=1;diagnostics=true} in
   let open Yojson.Safe.Util in
   let describe net config=Auto_strategy.select ~check:ignore net config |> Auto_strategy.describe_selection in
-  let limit=Config.variable_capacity Config.C68mt in
+  assert(Config.variable_capacity Config.C68mt=65536);
+  List.iter(fun n->assert(Config.backend(Z.of_int n)=Config.C68mt))[255;256;257;65535;65536];
+  assert(Config.backend(Z.of_int 65537)=Config.Table);
+  (* Keep solver fixtures bounded; test the actual capacity boundary above. *)
+  let limit=256 in
   let at=describe (independent_population limit) config |> member "symmetry" in
   assert(member "variables_before" at=`Int limit && member "variables_after" at=`Int limit);
   assert(member "aggregation_reason" at=`String "within_native_capacity");
   let net=independent_population (limit+1) in
   let unsupported=describe net {config with exam="UpperBounds"} |> member "symmetry" in
-  assert(member "aggregation_reason" unsupported=`String "unsupported_exam");
+  assert(member "aggregation_reason" unsupported=`String "within_native_capacity");
   assert(member "variables_before" unsupported=member "variables_after" unsupported);
   with_symmetry_pnml net (fun path->
     List.iter(fun exam->
       let result=Solver.run_pt path {config with exam} in
       let choice=member "auto_strategy" result in
       let report=member "symmetry" choice in
-      assert(member "aggregation_reason" report=`String "applied");
+      assert(member "aggregation_reason" report=`String "within_native_capacity");
       assert(to_int(member "variables_before" report)=limit+1);
-      assert(to_int(member "variables" result)<limit);
+      assert(to_int(member "variables" result)=limit+1);
       assert(member "implementation" result=`String "c68mt");
       assert(member "states" result=`String(Z.to_string(Z.shift_left Z.one (limit+1))));
       assert(member "deadlocks" result=`String "1");
       if exam="OneSafe" then assert(result |> member "verdicts" |> member "OneSafe" = `Bool true)
     )["StateSpace";"OneSafe"]);
+  let limit=5 in
   with_symmetry_pnml (philosophers_population (limit+1)) (fun path->
     let result=Solver.run_pt path {config with exam="ReachabilityDeadlock"} in
     assert(result |> member "verdicts" |> member "deadlock" = `Bool true);
@@ -189,7 +194,7 @@ let case_3 () =
       to_list m |> List.map(fun token->Z.of_string(to_string token)) |> Array.of_list) in
     assert(List.hd markings=Petri.initial net);
     check_trace(List.map to_string(to_list(member "transitions" trace)),markings));
-  print_endline "Population threshold, exact large counts, OneSafe and original deadlock traces passed"
+  print_endline "16-bit capacity threshold, exact large counts, OneSafe and original deadlock traces passed"
 
 let case_4 () =
   (* Each transition advances a train token one place and a clearance token

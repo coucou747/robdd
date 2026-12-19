@@ -8,6 +8,7 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || Handle(va)->version != version ||
       !backends[version]->remove_variables)
     caml_invalid_argument("ROBDD : suppression native non disponible");
+  out = empty_handle(version);
   if (n > SIZE_MAX / sizeof(*indices))
     caml_raise_out_of_memory();
   if (n) {
@@ -17,14 +18,13 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   }
   for (i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
-    if (index < 0 || index > INT_MAX || (is_c68_version(version) && index > UINT8_MAX) ||
+    if (index < 0 || index > INT_MAX || index > max_variable(version) ||
         (i && indices[i - 1] >= index)) {
       free(indices);
       caml_invalid_argument("ROBDD : indices de suppression invalides");
     }
     indices[i] = (int)index;
   }
-  out = empty_handle(version);
   if (version == ROBDD_C68MT) {
     const void *root = Handle(va)->node;
     void *result;
@@ -60,9 +60,24 @@ static void free_rename_support(int version, int *support) {
     free(support);
 }
 
+/* Root a temporary native buffer across OCaml allocations, including exceptions. */
+struct support_owner {
+  int version;
+  int *pointer;
+};
+static void finalize_support(value v) {
+  struct support_owner *owner = Data_custom_val(v);
+  free_rename_support(owner->version, owner->pointer);
+  owner->pointer = NULL;
+}
+static struct custom_operations support_custom = {
+    "fourinarow.robdd.support", finalize_support,           custom_compare_default,
+    custom_hash_default,        custom_serialize_default,   custom_deserialize_default,
+    custom_compare_ext_default, custom_fixed_length_default};
+
 CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, value vto) {
   CAMLparam4(vv, va, vfrom, vto);
-  CAMLlocal3(out, support_array, result);
+  CAMLlocal4(out, support_array, result, owner);
   int version = Int_val(vv), status;
   mlsize_t n = Wosize_val(vfrom), i;
   int *from = NULL, *to = NULL, *support = NULL;
@@ -72,6 +87,10 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || Handle(va)->version != version ||
       !backends[version]->rename_variables || Wosize_val(vto) != n)
     caml_invalid_argument("ROBDD : renommage natif non disponible");
+  owner = caml_alloc_custom_mem(&support_custom, sizeof(struct support_owner), 0);
+  ((struct support_owner *)Data_custom_val(owner))->version = version;
+  ((struct support_owner *)Data_custom_val(owner))->pointer = NULL;
+  out = empty_handle(version);
   if (n > SIZE_MAX / sizeof(*from))
     caml_raise_out_of_memory();
   if (n) {
@@ -87,7 +106,7 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
     intnat old_index = Long_val(Field(vfrom, i));
     intnat new_index = Long_val(Field(vto, i));
     if (old_index < 0 || old_index > INT_MAX || new_index < 0 || new_index > INT_MAX ||
-        (is_c68_version(version) && (old_index > UINT8_MAX || new_index > UINT8_MAX)) ||
+        (old_index > max_variable(version) || new_index > max_variable(version)) ||
         (i && from[i - 1] >= old_index)) {
       free(from);
       free(to);
@@ -96,7 +115,6 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
     from[i] = (int)old_index;
     to[i] = (int)new_index;
   }
-  out = empty_handle(version);
   if (version == ROBDD_C68MT) {
     const void *root = Handle(va)->node;
     caml_enter_blocking_section();
@@ -134,23 +152,12 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
     free_rename_support(version, support);
     caml_raise_out_of_memory();
   }
-  /* Preserve the at-most-256 native indices on the C stack, and release the
-     engine buffer before OCaml allocation can raise or run finalizers. */
-  int saved_support[256];
-  if (version == ROBDD_C68MT) {
-    if (support_count > 256) {
-      free_rename_support(version, support);
-      caml_raise_out_of_memory();
-    }
-    if (support_count)
-      memcpy(saved_support, support, support_count * sizeof(*support));
-    free_rename_support(version, support);
-    support = NULL;
-  }
+  ((struct support_owner *)Data_custom_val(owner))->pointer = support;
   support_array = caml_alloc(support_count, 0);
   for (i = 0; i < support_count; ++i)
-    Store_field(support_array, i, Val_long(version == ROBDD_C68MT ? saved_support[i] : support[i]));
+    Store_field(support_array, i, Val_long(support[i]));
   free_rename_support(version, support);
+  ((struct support_owner *)Data_custom_val(owner))->pointer = NULL;
   result = caml_alloc_tuple(2);
   Store_field(result, 0, out);
   Store_field(result, 1, support_array);

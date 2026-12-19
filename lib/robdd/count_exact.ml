@@ -21,24 +21,39 @@ end) = struct
       in search 0 length
     in
     let cache=Hashtbl.create 256 in
-    let rec loop node =
-      check ();
-      let key=N.key node in
-      match Hashtbl.find_opt cache key with
-      | Some n -> n
-      | None ->
-        let n=match N.view node with
-        | `Terminal false -> length,Z.zero
-        | `Terminal true -> length,Z.one
-        | `Node (v,yes,no) ->
-          let i=position v in
-          let yi,y=loop yes and ni,n=loop no in
-          if yi<=i || ni<=i then invalid_arg "count_exact: incompatible node order";
-          i,Z.add (Z.shift_left y (yi-i-1)) (Z.shift_left n (ni-i-1))
-        in
-        if Hashtbl.length cache=max_entries then Hashtbl.reset cache;
-        Hashtbl.add cache key n; n
+    let remember key value =
+      if Hashtbl.length cache=max_entries then Hashtbl.reset cache;
+      Hashtbl.replace cache key value
     in
-    let i,n=loop root in Z.to_string (Z.shift_left n i)
+    (* Continuations retain child counts even if the bounded cache is cleared.
+       Tail recursion keeps a 65,536-decision chain off the OCaml stack. *)
+    let rec loop tasks values = match tasks with
+      | [] -> (match values with [value] -> value | _ -> assert false)
+      | `Visit node :: tasks ->
+        check ();
+        let key=N.key node in
+        (match Hashtbl.find_opt cache key with
+         | Some value -> loop tasks (value::values)
+         | None -> match N.view node with
+           | `Terminal truth ->
+             let value=length,(if truth then Z.one else Z.zero) in
+             remember key value; loop tasks (value::values)
+           | `Node(v,yes,no) ->
+             let i=position v in
+             loop (`Visit yes :: `After_yes(key,i,no) :: tasks) values)
+      | `After_yes(key,i,no) :: tasks ->
+        (match values with
+         | yes::values -> loop (`Visit no :: `After_no(key,i,yes) :: tasks) values
+         | [] -> assert false)
+      | `After_no(key,i,(yi,y)) :: tasks ->
+        check ();
+        (match values with
+         | (ni,n)::values ->
+           if yi<=i || ni<=i then invalid_arg "count_exact: incompatible node order";
+           let value=i,Z.add (Z.shift_left y (yi-i-1)) (Z.shift_left n (ni-i-1)) in
+           remember key value; loop tasks (value::values)
+         | [] -> assert false)
+    in
+    let i,n=loop [`Visit root] [] in Z.to_string (Z.shift_left n i)
   let count=count_with_limits ~check:ignore ~max_entries:max_int
 end

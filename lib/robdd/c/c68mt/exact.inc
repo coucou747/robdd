@@ -79,7 +79,7 @@ static struct mt_exact_int mt_exact_visit(struct mt_exact_job *job, mt_bdd value
     return out;
   }
   unsigned var = robdd_var(value.r.binary);
-  if (!job->present[var]) {
+  if (var >= 256 || !job->present[var]) {
     job->status = COUNT_MISSING_VARIABLE;
     return out;
   }

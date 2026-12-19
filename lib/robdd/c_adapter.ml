@@ -108,8 +108,9 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     | [] -> assert false
     | [x] -> x
     | xs ->
-        let vars = List.fold_left (fun vars b -> vars_union vars b.vars)
-            (List.hd xs).vars (List.tl xs) in
+        let vars = List.fold_left (fun vars b -> IntMap.fold add_var b.vars vars)
+            IntMap.empty xs in
+        validate_order vars;
         { vars; root = C_native.multi_and version (Array.of_list (List.map (fun b -> b.root) xs)) }
   let disj = function
     | [] -> assert false
@@ -260,10 +261,10 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     if VarsMap.is_empty map then and_exists set a b
     else if version=7 && VarsMap.for_all (fun from into ->
       let source=index from in
-      source<=255 && index into = (source lxor 1) && VarsSet.mem into set) map then begin
+      source<=65535 && index into = (source lxor 1) && VarsSet.mem into set) map then begin
       (* Each destination is eliminated before renaming. Adjacent moves
          therefore preserve order and cannot merge surviving variables. *)
-      let indices=VarsSet.elements set |> List.map index |> List.filter (fun i -> i<=255)
+      let indices=VarsSet.elements set |> List.map index |> List.filter (fun i -> i<=65535)
         |> List.sort Int.compare |> Array.of_list in
       let moves=VarsMap.bindings map |> List.map (fun (from,_) -> index from) |> Array.of_list in
       let vars=vars_union a.vars b.vars in

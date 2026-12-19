@@ -3,7 +3,7 @@
 static void mt_run_tasks(struct mt_task *tasks, unsigned count) {
   for (unsigned i = 0; i < count; i++) {
     tasks[i].root = 1;
-    tasks[i].priority = 256;
+    tasks[i].priority = 65536;
     atomic_init(&tasks[i].done, 0);
   }
   for (;;) {

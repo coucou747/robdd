@@ -59,7 +59,7 @@ flowchart TD
   P -->|oui| I
   P -->|non| M{"Plan global de plus de 10 000 variables ?"}
   M -->|oui| N["Limite du plan global, statut UNSUPPORTED"]
-  M -->|non| O["C68MT jusqu’à 256 variables, Table au-delà"]
+  M -->|non| O["C68MT jusqu’à 65 536 variables, Table au-delà"]
   O --> Q["Compilation ROBDD et relations paresseuses"]
   Q -->|LTL sur domaine entièrement certifié| R["Produit de Büchi à la volée"]
   Q -->|Reachability ou CTL ciblé sur domaine certifié| S["Sondes de témoins et points fixes arrière"]
@@ -643,7 +643,7 @@ binaire, lire `layouts.binary.layout.required_variables`, qui inclut
 les temporaires du profil analysé. Ajouter `--temporaries shared` à
 l’analyse binaire pour mesurer exactement le profil de départ. Une
 fois le plan calculé, le solveur
-choisit C68MT jusqu’à **256 variables incluses**, puis Table au-delà.
+choisit C68MT jusqu’à **65 536 variables incluses**, puis Table au-delà.
 Le choix est recalculé quand les bornes changent. `--analyze` affiche
 le moteur prévu dans `implementation` et le résultat de résolution
 indique le moteur utilisé dans `result.implementation`. Table travaille
@@ -906,10 +906,10 @@ réunit ces images et retire les états déjà atteints. La frontière vide
 établit le point fixe, puis `StateSpace` compte les affectations exactement.
 [Réduction et cadres](../lib_mcc/layout.ml) · [Images et parcours](../lib_mcc/symbolic.ml)
 
-### Repli Table au-delà de 256 variables
+### Repli Table au-delà de 65 536 variables
 
 Le solveur utilise Table automatiquement si le profil requiert plus de
-256 variables après réduction et disposition des temporaires.
+65 536 variables après réduction et disposition des temporaires.
 Les deux moteurs appliquent le même réducteur structurel. Lors d’une
 image, Table calcule `∃x (S(x) ∧ R(x,y))` par une
 récursion fusionnée qui choisit entre construire le nœud courant et réunir
@@ -1860,7 +1860,7 @@ dune exec bin/mcc.exe -- data_mcc/fixtures/colored-bindings.pnml \
 limite stricte. Les états sont comptés exactement. Les statuts de fin sont
 `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`,
 `INVALID_INPUT` ou `INTERNAL_ERROR`. Table prend le relais si l’encodage
-symbolique dépasse 256 variables.
+symbolique dépasse 65 536 variables.
 
 Pour la conception détaillée des moteurs ROBDD, voir la
 [spécification algorithmique](../mcc_algorithms.md). Pour retrouver les
@@ -1893,6 +1893,10 @@ seulement, le lecteur prend aussi en compte `memory.current`. Un groupe parent
 partagé n’est pas imputé au solveur. Sous `RLIMIT_AS`, un échec du chargeur à
 mapper une bibliothèque est classé `OUT_OF_MEMORY` ; une bibliothèque absente
 reste une erreur interne.
+
+Le service `mcc-bench` transmet `MCC_SCRIPT_DIR` et `MCC_NATIVE_WORKER` à
+chaque essai : les scripts restent accessibles après copie de l’exécutable,
+et le dépliage natif utilise exactement le même binaire figé que le solveur.
 
 Les scripts internes sont résolus dans `MCC_SCRIPT_DIR` lorsqu’il est défini,
 sinon dans `../scripts` par rapport au répertoire de l’exécutable. Les ressources

@@ -33,8 +33,8 @@ CAMLprim value caml_robdd_node(value vv, value vi, value vt, value vf) {
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || index < 0 || index > INT_MAX ||
       Handle(vt)->version != version || Handle(vf)->version != version)
     caml_invalid_argument("ROBDD C : nœud invalide");
-  if (is_c68_version(version) && index > UINT8_MAX)
-    caml_invalid_argument("ROBDD C68 : indice de variable supérieur à 255");
+  if (index > max_variable(version))
+    caml_invalid_argument("ROBDD C : indice hors capacité du backend");
   out = empty_handle(version);
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, C68_NODE);

@@ -76,7 +76,7 @@ La bibliothèque Dune `robdds`, accessible par `Robdds`, expose les mêmes opér
 | `c68-noalloc` | `Robdds.C68_noalloc.Make` | Même logique que C68 avec réserves de nœuds réutilisables (`NOMALLOC`), pour mesurer l’effet de l’allocation. |
 | `c68mt` | `Robdds.C68MT.Make` | Adaptation parallèle de C68 : graphe canonique partagé, tables et caches segmentés, pool natif, réserves locales et GC global coordonné. |
 
-Les feuilles 64 bits représentent les **64 affectations de six variables**, pas une limite générale à 64 variables. Pour C68 et C68MT, l’indice de variable est codé sur 8 bits : le modèle complet doit tenir dans **256 variables**, copies d’états et auxiliaires comprises.
+Les feuilles 64 bits représentent les **64 affectations de six variables**, pas une limite générale à 64 variables. C68 conserve ses indices sur 8 bits (**256 variables**). C68MT utilise des indices sur 16 bits (**65 536 variables**, indices 0 à 65 535), avec des nœuds de 32 octets. Ces capacités incluent les copies d’états et les auxiliaires.
 
 Les versions C historiques sont dans `lib/robdd/c/<backend>/engine.inc`, dans un dossier par backend. `common/` porte l’interface et `ocaml/` les stubs ; les adaptateurs `backend_*.c` assemblent les implémentations privées. Elles conservent des différences de représentation, de cache et de durée de vie des nœuds ; ce ne sont pas seulement des réglages d’un unique moteur.
 
@@ -544,6 +544,10 @@ partagé n’est pas imputé au solveur. Sous `RLIMIT_AS`, un échec du chargeur
 mapper une bibliothèque est classé `OUT_OF_MEMORY` ; une bibliothèque absente
 reste une erreur interne.
 
+Le service `mcc-bench` transmet `MCC_SCRIPT_DIR` et `MCC_NATIVE_WORKER` à
+chaque essai : les scripts restent accessibles après copie de l’exécutable,
+et le dépliage natif utilise exactement le même binaire figé que le solveur.
+
 Les scripts internes sont résolus dans `MCC_SCRIPT_DIR` lorsqu’il est défini,
 sinon dans `../scripts` par rapport au répertoire de l’exécutable. Les ressources
 sont déclarées dans Dune ; les workers peuvent être lancés hors du dépôt avec
@@ -551,7 +555,7 @@ des chemins d’entrée absolus. Le maximum total évite une addition ROBDD glob
 si le marquage initial atteint la somme de bornes individuellement certifiées ;
 les planchers d’encodage ne sont pas des certificats.
 
-Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` réserve des temporaires fixes tant que le codage tient dans 256 variables. Au-delà, il essaie de les partager entre les transitions. Le nombre de bits temporaires partagés correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
+Avec la réduction structurelle et un encodage binaire ou one-hot, le mode `--relation local --transition-repr auto` réserve des temporaires fixes tant que le codage tient dans la capacité du backend natif (65 536 variables). Au-delà, il essaie de les partager entre les transitions. Le nombre de bits temporaires partagés correspond au plus grand ensemble de bits d’état modifiés par une transition qui nécessite une relation. L’option `--transition-repr relation` réserve une copie complète des bits d’état.
 
 Dans ce même mode local, `--temporaries shared` utilise le partage dès qu’il économise des variables.
 
@@ -587,7 +591,7 @@ Le chemin positionnel est celui du modèle ; `--properties` désigne les formule
 
 `--auto-strat` choisit le profil d’exploration d’après le modèle et l’examen. Combiner avec `--analyze` pour inspecter le choix avant de lancer la résolution. [Profils automatiques et critères de choix](data_mcc/README.md#quel-profil-lancer-)
 
-Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Le solveur calcule le nombre de variables après réduction et disposition des temporaires à chaque tentative, puis utilise C68MT jusqu’à 256 variables et Table au-delà. `--analyze` affiche le moteur prévu. Table s’exécute sur un seul thread. En LTL, chaque état de l’automate a son propre ensemble de marquages dans le moteur choisi. [Choisir un profil MCC](data_mcc/README.md#quel-profil-lancer-)
+Les statuts distinguent `SOLVED`, `UNSUPPORTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `BOUND_EXCEEDED`, `INVALID_INPUT` et `INTERNAL_ERROR`. Le solveur calcule le nombre de variables après réduction et disposition des temporaires à chaque tentative, puis utilise C68MT jusqu’à 65 536 variables incluses et Table au-delà. `--analyze` affiche le moteur prévu. La décomposition automatique en phases monotones conserve le graphe global quand C68MT convient ; `--multispace force` permet de demander cette décomposition avec le moteur sélectionné. Table s’exécute sur un seul thread. En LTL, chaque état de l’automate a son propre ensemble de marquages dans le moteur choisi. [Choisir un profil MCC](data_mcc/README.md#quel-profil-lancer-)
 
 ### Tests, références et convertisseurs
 

@@ -32,7 +32,8 @@ let case_1 () =
  let model=S.Compile.compile large {Config.defaults with workers=1} in
  assert((S.Model.required_variables model)=8);
  assert(B.count_exact (S.Model.vars model)(S.Explore.explore model)="130");
- expect_status Unsupported(fun()->S.Compile.compile large {Config.defaults with reduction="none"});
+ let unreduced=S.Compile.compile large {Config.defaults with reduction="none"} in
+ assert(S.Model.required_variables unreduced>256);
  (* A single transition changes two independent conserved pairs. The automatic
     discovery must prove exclusivity without relying on NUPN metadata. *)
  let coupled=net [|place 0 1;place 1 0;place 2 1;place 3 0|] [|
@@ -44,7 +45,9 @@ let case_1 () =
  let sources=net(Array.init 257(fun i->place i 0))
    (Array.init 257(fun i->let post=Array.make 257 0 in post.(i)<-1;transition(string_of_int i)(Array.make 257 0)post)) in
  let r=Reduction.analyze sources Config.defaults in assert(Z.equal (Reduction.after r)(Z.of_int 514));
- expect_status Unsupported(fun()->S.Compile.compile sources Config.defaults);
+ let producers=S.Compile.compile sources Config.defaults in
+ assert(S.Model.required_variables producers>256);
+ assert(B.count_exact (S.Model.vars producers)(S.Model.initial producers)="1");
  let fixed=net [|place 0 2|] [|transition "disabled" [|3|] [|3|];transition "noop" [|0|] [|0|]|] in
  compare fixed (Z.of_int 3);
  let too_high=net [|place 0 2|] [||] in

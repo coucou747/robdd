@@ -14,6 +14,9 @@ _Static_assert(sizeof(backends) / sizeof(*backends) == ROBDD_BACKEND_COUNT,
 static int is_c68_version(int version) {
   return version == ROBDD_C68 || version == ROBDD_C68_NOALLOC || version == ROBDD_C68MT;
 }
+static int max_variable(int version) {
+  return version == ROBDD_C68MT ? UINT16_MAX : is_c68_version(version) ? UINT8_MAX : INT_MAX;
+}
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic long live_handles;
 static _Atomic long node_calls;

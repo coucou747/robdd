@@ -57,6 +57,7 @@ static int findInCacheAnd(robdd *out, const struct mt_key *key, uint64_t hash) {
 static void and_insert68(const struct mt_key *key, uint64_t hash, robdd out) {
   mt_cache_insert_hashed(key, hash, out);
 }
+static mt_bdd mt_apply_iterative(mt_bdd, mt_bdd, unsigned);
 static inline robdd and_(robdd, robdd);
 static robdd and_exists_rec68(robdd, robdd, unsigned);
 static void mt_pair(robdd ta, robdd tb, robdd fa, robdd fb, unsigned var, unsigned op, robdd *t,
@@ -150,6 +151,8 @@ static inline robdd and_body68(robdd a, robdd b) {
 }
 
 static inline robdd and_(robdd a, robdd b) {
+  if (mt_current_depth >= 64)
+    return mt_apply_iterative(a, b, 0);
   ++mt_current_depth;
   robdd out = and_body68(a, b);
   --mt_current_depth;
@@ -284,7 +287,7 @@ static robdd and_exists_body68(robdd a, robdd b, unsigned op) {
   int va = a.i == table ? 5 : robdd_var(a.r.binary);
   int vb = b.i == table ? 5 : robdd_var(b.r.binary);
   int var = va > vb ? va : vb;
-  if (!ctx->below[var])
+  if (ctx->minimum_selected > (unsigned)var)
     return and_(a, b);
   int cached = mt_cache_binary_pair(a, b);
   struct mt_key key;
@@ -328,6 +331,8 @@ static robdd and_exists_body68(robdd a, robdd b, unsigned op) {
   return out;
 }
 static robdd and_exists_rec68(robdd a, robdd b, unsigned op) {
+  if (mt_current_depth >= 64)
+    return mt_apply_iterative(a, b, op);
   ++mt_current_depth;
   robdd out = and_exists_body68(a, b, op);
   --mt_current_depth;
@@ -357,7 +362,7 @@ static int mt_apply_ready(mt_bdd a, mt_bdd b, unsigned *op, struct mt_context *c
   unsigned va = a.i == binary ? robdd_var(a.r.binary) : 5,
            vb = b.i == binary ? robdd_var(b.r.binary) : 5;
   unsigned var = va > vb ? va : vb;
-  if (*op && !ctx->below[var])
+  if (*op && ctx->minimum_selected > (unsigned)var)
     *op = 0;
   if (!*op) {
     if (a.i == table && a.r.table == UINT64_MAX) {
@@ -382,6 +387,7 @@ static int mt_apply_ready(mt_bdd a, mt_bdd b, unsigned *op, struct mt_context *c
     mt_metric_add(MT_PREFLIGHT_HITS, 1);
   return found;
 }
+#include "c68mt/apply_iterative.inc"
 static mt_bdd mt_apply(mt_bdd a, mt_bdd b, unsigned op, struct mt_context *ctx, unsigned depth) {
   struct mt_context *saved = mt_current_context;
   unsigned saved_depth = mt_current_depth;
@@ -425,6 +431,12 @@ static void mt_pair(robdd ta, robdd tb, robdd fa, robdd fb, unsigned var, unsign
     *f = op ? and_exists_rec68(fa, fb, op) : and_(fa, fb);
   }
 }
+static int mt_compare_top(const void *a, const void *b) {
+  const robdd *x = a, *y = b;
+  int va = x->i == table ? 5 : robdd_var(x->r.binary);
+  int vb = y->i == table ? 5 : robdd_var(y->r.binary);
+  return (va > vb) - (va < vb);
+}
 static mt_bdd mt_multi(const void *const *values, size_t n, struct mt_context *ctx,
                        unsigned depth) {
   mt_safe();
@@ -443,7 +455,20 @@ static mt_bdd mt_multi(const void *const *values, size_t n, struct mt_context *c
   unsigned saved_depth = mt_current_depth;
   mt_current_context = ctx;
   mt_current_depth = depth;
-  robdd out = multi_and(args, (int)n);
+  int wide = 0;
+  for (size_t i = 0; i < n; ++i)
+    wide |= args[i].i == binary && robdd_var(args[i].r.binary) > 255;
+  robdd out;
+  if (wide) {
+    qsort(args, n, sizeof(*args), mt_compare_top);
+    out = true;
+    for (size_t i = 0; i < n && !atomic_load(&ctx->failed); ++i) {
+      robdd next = and_(out, args[i]);
+      release(out);
+      out = next;
+    }
+  } else
+    out = multi_and(args, (int)n);
   mt_current_context = saved;
   mt_current_depth = saved_depth;
   mt_free(args);
@@ -452,7 +477,10 @@ static mt_bdd mt_multi(const void *const *values, size_t n, struct mt_context *c
 static int polarity_flip_selected68(int var) {
   return mt_selected(mt_current_context, var);
 }
+static mt_bdd mt_wide_flip(mt_bdd);
 static robdd polarity_flip_rec68(robdd a) {
+  if (a.i == binary && robdd_var(a.r.binary) > 255)
+    return mt_wide_flip(a);
   mt_safe();
   if (allocation_failed68)
     return robdd_of_table(0);
@@ -467,7 +495,7 @@ static robdd polarity_flip_rec68(robdd a) {
     return robdd_of_table(value);
   }
   int var = robdd_var(a.r.binary);
-  if (!mt_current_context->below[var]) {
+  if (mt_current_context->minimum_selected > (unsigned)var) {
     retain(a);
     return a;
   }

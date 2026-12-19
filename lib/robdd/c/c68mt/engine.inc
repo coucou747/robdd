@@ -88,11 +88,12 @@ struct robdd_i {
 };
 
 struct robdd_s {
-  /* nref occupe les 24 bits bas, var les 8 bits hauts. */
+  /* Low 24 bits: references; bit 24: occupied, including unreferenced descendants. */
   _Atomic uint32_t nref_var;
   uint32_t uid;
   union robdd_content high_payload, low_payload;
   uint8_t high_flags, low_flags;
+  uint16_t variable;
 };
 
 /* Keep edge payloads aligned and flags together, avoiding the seven padding
@@ -113,13 +114,14 @@ static inline uint32_t robdd_refcount(const struct robdd_s *node) {
 }
 
 static inline int robdd_var(const struct robdd_s *node) {
-  return (int)(node->nref_var >> 24);
+  return node->variable;
 }
 
 static inline void robdd_set_header(struct robdd_s *node, int var, uint32_t refs) {
-  assert(var >= 0 && var <= UINT8_MAX);
+  assert(var >= 0 && var <= UINT16_MAX);
   assert(refs <= ROBDD68_MAX_NREF);
-  node->nref_var = ((uint32_t)var << 24) | refs;
+  node->variable = (uint16_t)var;
+  node->nref_var = UINT32_C(0x01000000) | refs;
 }
 
 static inline void robdd_set_refcount(struct robdd_s *node, uint32_t refs) {

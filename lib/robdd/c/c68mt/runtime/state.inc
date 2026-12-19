@@ -78,8 +78,8 @@ struct mt_cache {
 /* Compared once at the external call boundary, never in a cache entry. */
 struct mt_cache_context {
   pthread_mutex_t entry_lock;
-  uint64_t vars[4], flip[4];
-  unsigned valid;
+  uint64_t vars[1024], flip[1024];
+  unsigned valid, words;
   uint64_t comparisons, changes, cleared_entries, clear_ns;
 };
 enum { MT_CACHE_AND, MT_CACHE_EXISTS, MT_CACHE_POLARITY, MT_CACHE_EXISTS_FLIP, MT_CACHE_COUNT };
@@ -102,7 +102,10 @@ _Static_assert(offsetof(struct mt_shard, cache) % MT_CACHE_LINE == 0, "aligned c
    Legacy comparison: tasks counts all in-flight recursive tasks. */
 struct mt_context {
   uint64_t vars[4], flip[4];
-  unsigned below[256];
+  const int *selected;
+  size_t selected_count;
+  const uint64_t *wide_flip;
+  unsigned flip_words, minimum_selected, sorted;
   _Atomic unsigned tasks;
   _Atomic int failed;
   unsigned limited;

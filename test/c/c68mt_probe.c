@@ -348,7 +348,7 @@ static void test_transforms_mt(void) {
   void *renamed = NULL;
   int *support = NULL;
   size_t count = 0;
-  int invalid_to[] = {5, 8}, reverse[] = {8, 7}, out_of_range[] = {7, 256};
+  int invalid_to[] = {5, 8}, reverse[] = {8, 7}, out_of_range[] = {7, 65536};
   assert(mt_rename_native(&a, from, invalid_to, 2, &renamed, &support, &count) == 2);
   assert(mt_rename_native(&a, from, reverse, 2, &renamed, &support, &count) == 2);
   assert(mt_rename_native(&a, from, out_of_range, 2, &renamed, &support, &count) == 2);
@@ -2225,6 +2225,76 @@ static void assert_original_affinity_mt(const cpu_set_t *expected) {
   assert(!sched_getaffinity(0, sizeof(actual), &actual));
   assert(CPU_EQUAL(expected, &actual));
 }
+/* Descendants have no explicit references: occupied state must survive GC. */
+static void test_wide_domain_mt(void) {
+  _Static_assert(sizeof(struct robdd_s) == 32, "16-bit variables preserve node size");
+  _Static_assert(offsetof(struct robdd_s, variable) == 26, "variable uses padding");
+  _Static_assert(offsetof(struct robdd_s, high_payload) == 8, "aligned high edge");
+  _Static_assert(offsetof(struct robdd_s, low_payload) == 16, "aligned low edge");
+  struct mt_context ctx;
+  mt_context_init(&ctx, NULL, 0);
+  mt_enter();
+  mt_bdd root = mt_table(UINT64_C(1) << 63);
+  for (unsigned v = 6; v < 65536; ++v) {
+    mt_bdd next = mt_make(v, root, mt_table(0), &ctx);
+    assert(!atomic_load(&ctx.failed));
+    mt_unpin(root);
+    root = next;
+  }
+  assert(robdd_var(root.r.binary) == 65535 && robdd_refcount(root.r.binary) == 1);
+  struct robdd_s *descendant = robdd_high(root.r.binary).r.binary;
+  assert(robdd_var(descendant) == 65534 && !robdd_refcount(descendant) && mt_used(descendant));
+  mt_leave();
+  backend_68mt_collect();
+  assert(mt_used(descendant) && !robdd_refcount(descendant));
+  uintptr_t nodes, count;
+  assert(backend_68mt_count_nodes(&root, &nodes) == COUNT_OK && nodes == 65530);
+  int *domain = malloc(65536 * sizeof(*domain));
+  assert(domain);
+  for (unsigned i = 0; i < 65536; ++i)
+    domain[i] = 65535 - (int)i;
+  assert(mt_count_native(&root, domain, 65536, &count) == COUNT_OK && count == 1);
+  assert(mt_count_native(&root, domain, 65535, &count) == COUNT_MISSING_VARIABLE);
+  char decimal[79];
+  assert(backend_68mt_count_exact(&root, domain, 1, decimal, &nodes) == COUNT_MISSING_VARIABLE);
+  assert(!mt_node_native(65536, &root, &root));
+  /* Every failed continuation/memo growth releases temporary budget. */
+  backend_68mt_collect();
+  size_t before = mt.used;
+  for (int fault = 0; fault < 20; ++fault) {
+    mt_fail_alloc_after = fault;
+    mt_fail_alloc_persistent = 1;
+    enum robdd_count_status status = backend_68mt_count_nodes(&root, &nodes);
+    mt_fail_alloc_after = -1;
+    mt_fail_alloc_persistent = 0;
+    assert(status == COUNT_OK || status == COUNT_OUT_OF_MEMORY);
+    assert(mt.used == before);
+  }
+  assert(backend_68mt_count_nodes(&root, &nodes) == COUNT_OK && nodes == 65530);
+  const int faults[] = {0, 8, 24, 64, 128};
+  int selected[] = {0};
+  for (size_t i = 0; i < sizeof(faults) / sizeof(*faults); ++i) {
+    mt_fail_alloc_after = faults[i];
+    mt_fail_alloc_persistent = 1;
+    void *result = mt_remove_native(&root, selected, 1);
+    mt_fail_alloc_after = -1;
+    mt_fail_alloc_persistent = 0;
+    if (result)
+      mt_destroy(result);
+    backend_68mt_collect();
+    size_t live = 0;
+    for (struct mt_slab *slab = mt.slabs; slab; slab = slab->next)
+      for (unsigned j = 0; j < MT_SLAB_N; ++j)
+        live += !!mt_used(&slab->nodes[j]);
+    assert(live == 65530 && robdd_refcount(root.r.binary) == 1);
+  }
+  mt_enter();
+  mt_unpin(root);
+  mt_leave();
+  free(domain);
+  backend_68mt_collect();
+}
+
 static void test_c68mt(unsigned workers) {
   cpu_set_t incoming;
   assert(!sched_getaffinity(0, sizeof(incoming), &incoming));
@@ -2316,6 +2386,7 @@ static void test_c68mt(unsigned workers) {
   test_exact_count_mt();
   test_count_memo_purge_mt();
   test_count_concurrent_gc_mt();
+  test_wide_domain_mt();
   mt_enter();
   mt_bdd a = build_mt(19, 17), b = build_mt(19, 947);
   mt_leave();
