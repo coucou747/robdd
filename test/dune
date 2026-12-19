@@ -1,3 +1,5 @@
+(include_subdirs unqualified)
+
 (test
  (name test_robdd)
  (libraries robdds))
@@ -32,8 +34,10 @@
  (foreign_stubs
   (language c)
   (names count67_probe count68_probe)
-  (include_dirs ../lib/robdd/c)
-  (extra_deps (glob_files ../lib/robdd/c/robdd*.c) ../lib/robdd/c/khash.h)
+  (include_dirs c ../lib/robdd/c)
+  (extra_deps (glob_files_rec ../lib/robdd/c/*.inc)
+              (glob_files_rec ../lib/robdd/c/*.h)
+              (glob_files_rec ../lib/robdd/c/*.c))
   (flags (:standard -std=gnu11 -fgnu89-inline -w))))
 
 (test
@@ -46,8 +50,10 @@
  (foreign_stubs
   (language c)
   (names c65_cache_probe)
-  (include_dirs ../lib/robdd/c)
-  (extra_deps (glob_files ../lib/robdd/c/robdd*.c) ../lib/robdd/c/khash.h)
+  (include_dirs c ../lib/robdd/c)
+  (extra_deps (glob_files_rec ../lib/robdd/c/*.inc)
+              (glob_files_rec ../lib/robdd/c/*.h)
+              (glob_files_rec ../lib/robdd/c/*.c))
   (flags (:standard -std=gnu11 -w))))
 
 
@@ -56,8 +62,10 @@
  (foreign_stubs
   (language c)
   (names hash_simple_probe hash64_probe hash65_probe hash66_probe hash67_probe hash68_probe)
-  (include_dirs ../lib/robdd/c)
-  (extra_deps (glob_files ../lib/robdd/c/robdd*.c) ../lib/robdd/c/khash.h)
+  (include_dirs c ../lib/robdd/c)
+  (extra_deps (glob_files_rec ../lib/robdd/c/*.inc)
+              (glob_files_rec ../lib/robdd/c/*.h)
+              (glob_files_rec ../lib/robdd/c/*.c))
   (flags (:standard -std=gnu11 -fgnu89-inline -w))))
 
 
@@ -154,8 +162,10 @@
  (foreign_stubs
   (language c)
   (names c68_cache_probe c68_noalloc_cache_probe)
-  (include_dirs ../lib/robdd/c)
-  (extra_deps ../lib/robdd/c/robdd_68.c ../lib/robdd/c/backend_68.c ../lib/robdd/c/khash.h)
+  (include_dirs c ../lib/robdd/c)
+  (extra_deps (glob_files_rec ../lib/robdd/c/*.inc)
+              (glob_files_rec ../lib/robdd/c/*.h)
+              (glob_files_rec ../lib/robdd/c/*.c))
   (flags (:standard -std=gnu11 -w))))
 
 (test
@@ -233,9 +243,10 @@
  (foreign_stubs
   (language c)
   (names c68mt_probe)
-  (include_dirs ../lib/robdd/c)
-  (extra_deps ../lib/robdd/c/robdd_68mt.c ../lib/robdd/c/backend_68mt.c
-              ../lib/robdd/c/c68mt_runtime.h ../lib/robdd/c/c68mt_walk.h ../lib/robdd/c/c68mt_exact.h ../lib/robdd/c/khash.h)
+  (include_dirs c ../lib/robdd/c)
+  (extra_deps (glob_files_rec ../lib/robdd/c/*.inc)
+              (glob_files_rec ../lib/robdd/c/*.h)
+              (glob_files_rec ../lib/robdd/c/*.c))
   (flags (:standard -std=gnu11 -w)))
  (link_flags -cclib -lpthread))
 
@@ -247,7 +258,8 @@
 (rule
  (alias runtest)
  (deps test_c68mt_metrics.py ../bench/c68mt_metrics.py ../bench/c68mt_plot.py
-       ../bench/c68mt_benchmark.py ../bench/c68mt_cpu_sampler.h ../bench/c68mt_metrics.svg)
+       ../bench/c68mt_benchmark.py ../bench/c/c68mt_cpu_sampler.h ../bench/c68mt_metrics.svg
+       ../lib/robdd/dune ../lib/robdd/c68MT.ml (source_tree ../lib/robdd/c))
  (action (run python3 %{dep:test_c68mt_metrics.py} %{dep:../bench/c68mt_metrics.py})))
 
 (test

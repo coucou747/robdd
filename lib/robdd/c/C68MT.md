@@ -25,11 +25,11 @@ il n'existe pas de réinitialisation ni d'arrêt avec des racines encore détenu
 
 ## Base C68 et adaptations
 
-`robdd_68mt.c` reprend les types et les fonctions de `robdd_68.c` : feuilles,
+`c68mt/engine.inc` reprend les types et les fonctions de `c68/engine.inc` : feuilles,
 égalité, négation, hash des nœuds, normalisation de `make`, `and_body68`,
 `and_tab_`/`and_tab`/`multi_and`, AndExists et polarity_flip. Le comptage,
 le renommage et la collecte du support utilisent les parcours parallèles de
-`c68mt_walk.h`, avec les mêmes conventions fonctionnelles que C68.
+`c68mt/walk.inc`, avec les mêmes conventions fonctionnelles que C68.
 
 Sur la cible x86-64, une valeur `robdd_i` occupe **16 octets** et un nœud
 `robdd_s` **32 octets**. Les deux charges utiles de branche restent alignées
@@ -42,7 +42,9 @@ Le compteur et l’indice de variable restent réunis dans `nref_var` (24/8 bits
 avec des accès atomiques. `uid` reste sur 32 bits, non recyclé ; l’épuisement
 remonte comme échec contrôlé avant tout débordement.
 
-`c68mt_runtime.h` contient les adaptations de concurrence : stockage des
+`c68mt/runtime.inc` inclut les adaptations de concurrence, séparées dans
+`runtime/state.inc`, `values.inc`, `memory.inc`, `intern.inc`, `cache.inc`,
+`context.inc`, `scheduler.inc` et `config.inc` : stockage des
 segments et des caches, interning partagé après normalisation, allocation,
 récupération et pool. Les tables segmentées utilisent leur propre stockage
 à sondage ouvert ; elles remplacent la table unique khash monolithique et
@@ -113,7 +115,7 @@ recalcule lors de la reconstruction. Les nœuds occupent 32 octets.
 
 AND et AndExists ne soumettent du travail au pool que lorsque l'indice maximal
 des opérandes dépasse strictement 30 (`MT_PARALLEL_THRESHOLD`, défini une seule
-fois dans `c68mt_runtime.h`). À partir de ce seuil, leurs branches
+fois dans `c68mt/runtime/state.inc`). À partir de ce seuil, leurs branches
 peuvent se répartir entre travailleurs ; à l'indice 30 ou moins, le calcul reste
 dans le thread appelant, sans soumission même pour l'appel racine. Les cas
 élémentaires et les résultats déjà en cache sont résolus avant toute soumission,
@@ -504,7 +506,7 @@ dune exec test/test_c68mt.exe
 dune exec test/test_c68mt_internal.exe
 cc -std=gnu11 -pthread -O1 -g -fsanitize=address,undefined \
   -fno-omit-frame-pointer -DC68MT_STANDALONE -Ilib/robdd/c \
-  test/c68mt_probe.c -o /tmp/c68mt-asan
+  test/c/c68mt_probe.c -o /tmp/c68mt-asan
 /tmp/c68mt-asan 4
 # Vérification de concurrence séparée : remplacer address,undefined par thread.
 dune build @all

@@ -1,20 +1,42 @@
 # Implémentations C des ROBDD
 
-Chaque `backend_*.c` adapte une implémentation `robdd*.c` à l'interface commune
-`backend.h`. Les implémentations historiques sont incluses directement dans leur
-adaptateur : leurs fonctions et leurs variables sont privées (`static`), ce qui
-permet de lier tous les backends sans renommer leurs symboles par des macros.
+Le répertoire est organisé par responsabilité et par backend :
 
-Les tests des opérations communes sont écrits en OCaml et exécutés sur chaque
-backend. Certaines sondes incluent aussi les sources C pour vérifier des détails
-internes, comme le hachage et les caches.
+| Répertoire | Responsabilité |
+| --- | --- |
+| `common/` | Contrat `robdd_backend`, identifiants ABI, opérations de tables 64 bits, repli multi-AND et compteur générique. |
+| `ocaml/` | Racines OCaml, finalisation, verrou commun et points d’entrée FFI, regroupés par famille d’opérations. |
+| `simple/`, `c64/`…`c67/` | Un adaptateur compilé et une implémentation historique privée par backend. |
+| `c68/` | Représentation et références, mémoire, caches, opérations, comptage et transformations. C68-noalloc compile les mêmes morceaux avec `NOMALLOC`. |
+| `c68mt/` | Racines natives, dispatch, transformations, parcours, comptage exact et statistiques. Le sous-répertoire `runtime/` contient le manager, le GC, l’internement, les caches, les contextes, l’ordonnanceur et sa configuration. |
+| `vendor/` | Dépendances tierces inchangées (`khash.h`, avec sa licence). |
 
-`backend_68_noalloc.c` réutilise l'adaptateur C68 avec l'option `B68_NOALLOC`,
-qui active la réserve de nœuds `NOMALLOC` de l'implémentation C68. Cette
-variante possède ses propres données privées et son propre backend exporté.
+Chaque `backend_*.c` est une unité de compilation qui adapte son moteur à
+`common/backend.h`. Les interfaces spécifiques sont déclarées dans
+`c68/backend_68.h` et `c68mt/backend_68mt.h`, plutôt que redéclarées dans les
+stubs. Les tables de callbacks utilisent des initialisateurs nommés ; les
+identifiants numériques partagés avec OCaml sont explicités et restent stables.
 
-Dune trouve les sources directement dans ce répertoire ; aucun fichier source
-n'est copié ou renommé en en-tête généré.
+Les fichiers `.inc` sont des implémentations privées, incluses dans un ordre
+explicite par leur point d’entrée `.c`. Ils ne sont jamais compilés séparément :
+les fonctions `static`, les références, les caches et les verrous appartiennent
+à une seule unité de compilation. C68 et C68-noalloc conservent ainsi des
+managers distincts ; C68MT conserve son manager partagé et ses invariants de GC.
+Les différences de politique mémoire entre transformations C68 et C68MT sont
+maintenues, même lorsque leurs parcours se ressemblent.
+
+Les tests fonctionnels communs restent en OCaml. Leurs sondes natives sont dans
+`test/c/` et les sources C des outils de mesure dans `bench/c/`. Les sondes
+peuvent inclure un adaptateur ou un moteur privé pour vérifier hachage, caches,
+comptage et concurrence. Le seul chemin d’inclusion nécessaire est
+`-Ilib/robdd/c`, avec des inclusions qualifiées par backend.
+
+Dune déclare les fragments transitifs comme dépendances ; il ne copie ni ne
+renomme les moteurs en en-têtes générés. Les scripts de mesure suivent la même
+organisation et leurs empreintes couvrent les `.c`, `.h` et `.inc`. Les
+captures historiques conservent leurs anciens chemins et empreintes.
+Le fichier `.clang-format` fixe le style local, sans réordonner les inclusions
+ni reformater le code tiers.
 
 C68 et C68-noalloc utilisent khash 0.2.8 pour leur ensemble unique, le cache
 AND, les ensembles/mémos de transformation et le mémo de comptage local (voir
@@ -81,13 +103,13 @@ aussi être contrôlées indépendamment avec ASan/UBSan :
 
 ```sh
 cc -std=gnu11 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer \
-  -DC68_STANDALONE -Ilib/robdd/c test/c68_cache_probe.c -o /tmp/c68-asan
+  -DC68_STANDALONE -Ilib/robdd/c test/c/c68_cache_probe.c -o /tmp/c68-asan
 /tmp/c68-asan
-# Même commande avec test/c68_noalloc_cache_probe.c pour NOMALLOC.
+# Même commande avec test/c/c68_noalloc_cache_probe.c pour NOMALLOC.
 ```
 
 Le comptage public de C68/C68-noalloc utilise directement le parcours de
-`robdd_68.c`, avec son mémo khash local et le popcount des tables. Le callback
+`c68/engine.inc`, avec son mémo khash local et le popcount des tables. Le callback
 `count` du backend évite le parcours générique de `count.c` et ses boîtes
 temporaires d'enfants. Le domaine explicite gère les indices non contigus,
 les variables supplémentaires, les variables manquantes et l'arithmétique
@@ -139,7 +161,28 @@ une référence sur le résultat. Les racines complémentées partagent la même
 entrée, puisque l'inversion des entrées commute avec la négation du résultat.
 `C_stats.c68_cache_clear` vide aussi ce cache sans invalider les racines détenues.
 
-C68MT adapte le code C68 en conservant ses valeurs compactes, ses nœuds de
-40 octets et ses algorithmes natifs. Il ajoute une table unique segmentée,
+C68MT adapte le code C68 en conservant ses valeurs compactes et ses
+algorithmes natifs ; ses nœuds sont compactés à 32 octets. Il ajoute une table unique segmentée,
 des caches globaux, un pool natif et un GC coopératif.
 Voir [configuration, invariants et validation](C68MT.md).
+
+## Validation de la réorganisation
+
+Validation du 19 décembre 2026 sous le switch opam `default` :
+
+```sh
+opam exec -- dune build @all
+opam exec -- dune runtest test -j 2
+opam exec -- dune runtest test_mcc -j 1
+```
+
+Les trois commandes passent, dont les 16 tests des outils de mesure et les
+42 tests Python MCC. Les sondes C68, C68-noalloc et C68MT (quatre workers)
+passent également avec AddressSanitizer et UndefinedBehaviorSanitizer.
+
+Les huit moteurs prétraités avec `-DNDEBUG` sont identiques à ceux d’avant
+la réorganisation, à l’espacement près. Les 60 symboles natifs exportés sont
+inchangés ; les dix unités de compilation passent la vérification des types
+avec `-Werror=incompatible-pointer-types`. Le header tiers khash reste identique
+octet pour octet. Le formatage des 71 sources, headers et fragments du projet
+(hors code tiers) a été vérifié avec la configuration locale.

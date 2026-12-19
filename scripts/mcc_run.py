@@ -75,7 +75,7 @@ def run(executable,args,run_dir=None,cgroup=None):
     manifest={}
     for directory in ['colored_pnml','lib_mcc','lib/robdd','scripts']:
         for path in sorted(pathlib.Path(directory).rglob('*')):
-            if path.is_file() and not any(part.startswith('.') for part in path.parts) and path.suffix in ['.ml','.mli','.c','.h','.py','.sh']:
+            if path.is_file() and not any(part.startswith('.') for part in path.parts) and path.suffix in ['.ml','.mli','.c','.h','.inc','.py','.sh']:
                 manifest[str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
     for name in ['bin/mcc.ml','colored_pnml/dune','lib_mcc/dune','lib/robdd/dune','bin/dune','fourinarow.opam','data_mcc/converters.json']:
         path=pathlib.Path(name)

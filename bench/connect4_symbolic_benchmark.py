@@ -143,7 +143,7 @@ def main():
         'cc': subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],
         'source_sha256': {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
                           for root in ('lib', 'bin') for p in sorted(Path(root).rglob('*'))
-                          if p.suffix in ('.ml', '.mli', '.c', '.h')},
+                          if p.suffix in ('.ml', '.mli', '.c', '.h', '.inc')},
         'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest()},
         'configuration': {'methods': METHODS, 'col_tables': [False, True], 'width': 5,
             'height': 4, 'align': 4, 'gravity': True, 'encoding': 'bock-columns', 'backend': 'c68mt',

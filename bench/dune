@@ -1,7 +1,7 @@
 (rule
  (target rss_monitor.exe)
- (deps rss_monitor.c)
- (action (run cc -std=c11 -O2 -Wall -Wextra %{dep:rss_monitor.c} -o %{target})))
+ (deps c/rss_monitor.c)
+ (action (run cc -std=c11 -O2 -Wall -Wextra %{dep:c/rss_monitor.c} -o %{target})))
 
 (executable
  (name worker)
@@ -107,13 +107,13 @@
 
 (rule
  (target c68_cache_benchmark.exe)
- (deps c68_cache_benchmark.c ../lib/robdd/c/robdd_68.c ../lib/robdd/c/khash.h)
- (action (run cc -std=gnu11 -O3 -I ../lib/robdd/c %{dep:c68_cache_benchmark.c} -o %{target})))
+ (deps c/c68_cache_benchmark.c (source_tree ../lib/robdd/c))
+ (action (run cc -std=gnu11 -O3 -I ../lib/robdd/c %{dep:c/c68_cache_benchmark.c} -o %{target})))
 
 (rule
  (target c68_noalloc_cache_benchmark.exe)
- (deps c68_cache_benchmark.c ../lib/robdd/c/robdd_68.c ../lib/robdd/c/khash.h)
- (action (run cc -std=gnu11 -O3 -DNOMALLOC -I ../lib/robdd/c %{dep:c68_cache_benchmark.c} -o %{target})))
+ (deps c/c68_cache_benchmark.c (source_tree ../lib/robdd/c))
+ (action (run cc -std=gnu11 -O3 -DNOMALLOC -I ../lib/robdd/c %{dep:c/c68_cache_benchmark.c} -o %{target})))
 
 (rule
  (alias benchmark-material-orders)
@@ -172,15 +172,12 @@
 
 (rule
  (target c68mt_native.exe)
- (deps c68mt_native_benchmark.c ../lib/robdd/c/backend.h
-       ../lib/robdd/c/backend_68mt.c ../lib/robdd/c/robdd_68mt.c
-       ../lib/robdd/c/c68mt_runtime.h ../lib/robdd/c/c68mt_walk.h ../lib/robdd/c/khash.h)
+ (deps c/c68mt_native_benchmark.c (source_tree ../lib/robdd/c))
  (action (run cc -std=gnu11 -O3 -pthread -DC68MT_BENCH -I../lib/robdd/c
-              %{dep:c68mt_native_benchmark.c} -o %{target})))
+              %{dep:c/c68mt_native_benchmark.c} -o %{target})))
 
 (rule
  (target c68_native_reference.exe)
- (deps c68mt_native_benchmark.c ../lib/robdd/c/backend.h ../lib/robdd/c/khash.h
-       ../lib/robdd/c/backend_68.c ../lib/robdd/c/robdd_68.c)
+ (deps c/c68mt_native_benchmark.c (source_tree ../lib/robdd/c))
  (action (run cc -std=gnu11 -O3 -pthread -I../lib/robdd/c
-              %{dep:c68mt_native_benchmark.c} -o %{target})))
+              %{dep:c/c68mt_native_benchmark.c} -o %{target})))

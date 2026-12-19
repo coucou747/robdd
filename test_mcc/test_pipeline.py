@@ -1,4 +1,4 @@
-import io,json,pathlib,sys,tarfile,tempfile,unittest,subprocess,os
+import io,json,pathlib,sys,tarfile,tempfile,unittest,subprocess,os,hashlib
 if 'MCC_SCRIPT_DIR' in os.environ:
  os.environ['MCC_SCRIPT_DIR']=str(pathlib.Path(os.environ['MCC_SCRIPT_DIR']).resolve())
 sys.path.insert(0,str(pathlib.Path(sys.argv.pop(1)).resolve()))
@@ -147,6 +147,19 @@ class Pipeline(unittest.TestCase):
      self.assertEqual(result['status'],status)
    executable=self.controlled_worker(root,'print("Fatal error: out of memory",file=sys.stderr,flush=True)\ntime.sleep(30)\n',timeout=.2)
    self.assertEqual(worker.run(executable,[],run_dir=root/'timeout')['status'],'TIMEOUT')
+ def test_source_manifest_tracks_native_fragments(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory)
+   engine=root/'lib/robdd/c/c68/engine.inc';engine.parent.mkdir(parents=True)
+   engine.write_text('first version')
+   executable=self.controlled_worker(root,'print(json.dumps(dict(status="SOLVED",result={})))\n')
+   with contextlib.chdir(root):
+    first=worker.run(executable,[],run_dir=root/'first')
+    manifest=json.loads((root/'first/source-manifest.json').read_text())
+    self.assertEqual(manifest['lib/robdd/c/c68/engine.inc'],hashlib.sha256(engine.read_bytes()).hexdigest())
+    engine.write_text('second version')
+    second=worker.run(executable,[],run_dir=root/'second')
+   self.assertNotEqual(first['source_sha256'],second['source_sha256'])
  def test_worker_memory_environment(self):
   with tempfile.TemporaryDirectory() as directory:
    root=pathlib.Path(directory)

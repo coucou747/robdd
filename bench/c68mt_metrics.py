@@ -70,25 +70,33 @@ def host_info():
 
 
 def source_hashes():
-    names=['lib/robdd/c/robdd_68.c','lib/robdd/c/robdd_68mt.c','lib/robdd/c/c68mt_runtime.h','lib/robdd/c/c68mt_walk.h',
-           'lib/robdd/c/backend_68mt.c','lib/robdd/c/stubs.c','lib/robdd/c68MT.ml','bench/c68mt_metrics.py','bench/c68mt_cpu_sampler.h']
+    native=sorted(path for path in (ROOT/'lib/robdd/c').rglob('*')
+                  if path.suffix in {'.c','.h','.inc'})
+    names=[str(path.relative_to(ROOT)) for path in native]
+    names+=['lib/robdd/c68MT.ml','bench/c68mt_metrics.py','bench/c/c68mt_cpu_sampler.h']
     return {name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in names}
+
 
 
 def instrument(tree):
     c=tree/'lib/robdd/c'
     p=tree/'lib/robdd/dune';s=p.read_text().replace('-fgnu89-inline -w','-fgnu89-inline -g -w');p.write_text(s)
-    p=c/'robdd_68.c';s=p.read_text()
+    p=c/'c68/representation.inc';s=p.read_text()
     marker='static uint64_t global_uid = 0, live_nodes68;'
     assert marker in s;s=s.replace(marker,'static int audit_work_enabled;\nstatic uint64_t audit_work[9];\n'+marker,1)
-    for signature,index in [('static inline robdd and_body68(robdd a, robdd b) {',0),
-                            ('static robdd and_exists_rec68(robdd a, robdd b) {',1),
-                            ('static inline robdd make(int var, robdd t, robdd f){',2)]:
+    p.write_text(s)
+    for filename,signature,index in [
+        ('c68/operations.inc','static inline robdd and_body68(robdd a, robdd b) {',0),
+        ('c68/operations.inc','static robdd and_exists_rec68(robdd a, robdd b) {',1),
+        ('c68/representation.inc','static inline robdd make(int var, robdd t, robdd f) {',2)]:
+        p=c/filename;s=p.read_text()
         assert signature in s;s=s.replace(signature,signature+f'\n  if(audit_work_enabled) ++audit_work[{index}];',1)
-    for signature,index in [('static inline void retain(robdd a){',3),('static inline void release(robdd a){',4)]:
+        p.write_text(s)
+    p=c/'c68/representation.inc';s=p.read_text()
+    for signature,index in [('static inline void retain(robdd a) {',3),('static inline void release(robdd a) {',4)]:
         assert signature in s;s=s.replace(signature,signature+f'\n  if(audit_work_enabled && a.i==binary) ++audit_work[{index}];',1)
-    marker='    ++live_nodes68;';assert marker in s;s=s.replace(marker,marker+' if(audit_work_enabled) ++audit_work[8];',1);p.write_text(s)
-    for filename,mt in [('backend_68.c',False),('backend_68mt.c',True)]:
+    marker='++live_nodes68;';assert marker in s;s=s.replace(marker,marker+' if(audit_work_enabled) ++audit_work[8];',1);p.write_text(s)
+    for filename,mt in [('c68/backend_68.c',False),('c68mt/roots.inc',True)]:
         p=c/filename;s=p.read_text();declaration='''
 static int audit_registered;
 static void audit_dump(void);
@@ -153,7 +161,7 @@ int pthread_create(pthread_t *thread,const pthread_attr_t *attributes,void *(*fu
 __attribute__((constructor)) static void start_sampling_main(void) {cpu_sample_start(0);}
 ''')
     subprocess.run(['cc','-shared','-fPIC','-std=gnu11','-O2','-g','-pthread',
-        '-I'+str(ROOT/'bench'),str(source),'-ldl','-lrt','-o',str(library)],check=True)
+        '-I'+str(ROOT/'bench/c'),str(source),'-ldl','-lrt','-o',str(library)],check=True)
     return library
 
 

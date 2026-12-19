@@ -1,0 +1,14 @@
+#ifndef ROBDD_BACKEND_68MT_H
+#define ROBDD_BACKEND_68MT_H
+#include "common/backend.h"
+
+int backend_68mt_init(unsigned workers, unsigned segments);
+void backend_68mt_collect(void);
+size_t backend_68mt_stats(uint64_t *out, size_t capacity);
+void *backend_68mt_bounded_exists(const void *, const void *, const int *, size_t, unsigned);
+enum robdd_count_status backend_68mt_count_exact(const void *, const int *, size_t, char *,
+                                                 uintptr_t *);
+void *backend_68mt_swap_adjacent(const void *);
+void *backend_68mt_exists_flip(const void *, const void *, const int *, size_t, const uint64_t *);
+enum robdd_count_status backend_68mt_count_nodes(const void *, uintptr_t *);
+#endif

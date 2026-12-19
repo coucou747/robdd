@@ -78,7 +78,7 @@ La bibliothèque Dune `robdds`, accessible par `Robdds`, expose les mêmes opér
 
 Les feuilles 64 bits représentent les **64 affectations de six variables**, pas une limite générale à 64 variables. Pour C68 et C68MT, l’indice de variable est codé sur 8 bits : le modèle complet doit tenir dans **256 variables**, copies d’états et auxiliaires comprises.
 
-Les versions C historiques sont dans `lib/robdd/c/robdd*.c`, derrière des adaptateurs `backend_*.c` et les stubs OCaml. Elles conservent des différences de représentation, de cache et de durée de vie des nœuds ; ce ne sont pas seulement des réglages d’un unique moteur.
+Les versions C historiques sont dans `lib/robdd/c/<backend>/engine.inc`, dans un dossier par backend. `common/` porte l’interface et `ocaml/` les stubs ; les adaptateurs `backend_*.c` assemblent les implémentations privées. Elles conservent des différences de représentation, de cache et de durée de vie des nœuds ; ce ne sont pas seulement des réglages d’un unique moteur.
 
 Sur x86-64, les nœuds C68 occupent 40 octets ; C68MT les compacte à 32 octets. Les valeurs hybrides occupent 16 octets. Le détail du stockage, de l’internement, des références et de la concurrence figure dans les documents associés :
 

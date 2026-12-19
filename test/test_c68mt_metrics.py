@@ -22,6 +22,25 @@ def data():
 
 
 class MetricsTest(unittest.TestCase):
+    def test_source_hashes_cover_native_fragments(self):
+        sources=metrics.source_hashes()
+        for name in ['common/backend.h','c68/representation.inc',
+                     'c68mt/runtime/scheduler.inc','c68mt/exact.inc','ocaml/runtime.inc']:
+            self.assertIn('lib/robdd/c/'+name,sources)
+        self.assertIn('bench/c/c68mt_cpu_sampler.h',sources)
+
+    def test_instrumented_backends_compile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tree=Path(folder)
+            native=tree/'lib/robdd/c'
+            shutil.copytree(metrics.ROOT/'lib/robdd/c',native,copy_function=shutil.copyfile)
+            shutil.copyfile(metrics.ROOT/'lib/robdd/dune',tree/'lib/robdd/dune')
+            metrics.instrument(tree)
+            for backend in ['c68/backend_68.c','c68mt/backend_68mt.c']:
+                subprocess.run(['cc','-std=gnu11','-pthread','-O0','-I'+str(native),
+                                '-c',str(native/backend),'-o',str(tree/'probe.o')],
+                               check=True,capture_output=True,text=True)
+
     def test_local_intern_counter_schema_and_legacy_decode(self):
         for version in [1,2,3,4]:
             w,s=2,1
@@ -74,6 +93,7 @@ class MetricsTest(unittest.TestCase):
             if workload!='KBNvK':
                 self.assertEqual([r for r in merged['results'] if r['workload']==workload],
                                  [r for r in previous['results'] if r['workload']==workload])
+        # The embedded historical capture uses the former source paths.
         bad=copy.deepcopy(previous);bad['metadata']['sources']['lib/robdd/c/robdd_68mt.c']='changed'
         replacement=copy.deepcopy(previous);replacement['results']=[r for r in replacement['results'] if r['workload']=='KBNvK']
         with self.assertRaises(ValueError):metrics.merge_workloads(bad,replacement)
@@ -202,7 +222,7 @@ int main(void) {
 '''
         with tempfile.TemporaryDirectory() as folder:
             c=Path(folder)/'sample.c';binary=Path(folder)/'sample';c.write_text(source)
-            subprocess.run(['cc','-std=gnu11','-pthread','-O1','-g','-I'+str(TOOL.parent),str(c),'-ldl','-lrt','-o',str(binary)],check=True,capture_output=True)
+            subprocess.run(['cc','-std=gnu11','-pthread','-O1','-g','-I'+str(TOOL.parent/'c'),str(c),'-ldl','-lrt','-o',str(binary)],check=True,capture_output=True)
             result=subprocess.run([str(binary)],env={**os.environ,'ROBDD_C68_CPU_PROFILE':'1'},check=True,capture_output=True,text=True,timeout=10)
             profile=json.loads(result.stdout.split(' ',1)[1]);self.assertEqual(profile['error'],0)
             self.assertEqual({t['id'] for t in profile['threads']},{0,1})
