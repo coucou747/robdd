@@ -1218,6 +1218,7 @@ module type Bdd = sig
  val and_exists_assign : VarsSet.t -> t -> t -> t -> t
  val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
  val restrict_constants : (int * bool) list -> t -> t
+  val and_exists_many : VarsSet.t -> t -> t array -> t array
  val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
  val intersects : t -> t -> bool
  val save_reached : Symbolic.restart_schema -> t -> t Symbolic.block_checkpoint list -> unit
@@ -2071,6 +2072,7 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
        let intersects a b=not(equals f ((&&&) a b))
        let and_exists_assign vars a b assigned=(&&&) assigned (and_exists vars a b)
        let and_exists_assign_except vars a b assigned known=(&&&) (and_exists_assign vars a b assigned) (not' known)
+       let and_exists_many vars root sources=Array.map (and_exists vars root) sources
        let restrict_constants fixed root=
          let cube=match fixed with []->t|_->conj(List.map(fun(v,value)->assertvar v value)fixed) in
          and_exists (VarsSet.from_list(List.map fst fixed)) root cube

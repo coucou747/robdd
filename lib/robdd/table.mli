@@ -15,6 +15,10 @@ module Make (Var : Intf.IndexedVariable) : sig
       published and the active operation and memory checks remain in force. *)
   val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
 
+  (** Project several source predicates against the same root with shared
+      recursive pair memos. Each result equals the corresponding [and_exists]. *)
+  val and_exists_many : VarsSet.t -> t -> t array -> t array
+
   (** [and_exists_assign vars a b assigned] computes the conjunction,
       existential projection and fixed output assignment in one traversal
       when [assigned] is a cube over quantified variables. *)

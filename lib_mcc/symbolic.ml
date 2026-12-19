@@ -2983,7 +2983,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       ?(materialization_budget=fun run->run ~check;true)
       ?(compaction_budget=fun _->false)
       ?(population_budget=application_budget)
-      ?(persistent_population=false) ?(on_compact_closure=ignore)
+      ?(persistent_population=false)
+      ?(and_exists_many=fun mask root sources->Array.map (and_exists mask root) sources)
+      ?(on_compact_closure=ignore)
       ?(on_compaction=ignore) ?(phase_symmetries=[]) ?(phase_fixed=[])
       ?(measure_nodes=fun _->None)
       ?(variable_limit=Config.variable_capacity Config.C68mt) ~intersects ~on_round
@@ -3163,6 +3165,10 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     and symmetry_incomplete_orbits=ref 0 and symmetry_splits=ref 0
     and permutation_attempts=ref 0 and permutation_hits=ref 0
     and population_resumes=ref 0 and shared_orbits=ref 0 and post_compact_attempts=ref 0
+    and population_capacity_growths=ref 0 and population_memory_stops=ref 0
+    and population_memo_roots_peak=ref 0 and population_table_peak=ref 0
+    and population_partial_fallbacks=ref 0 and population_retry_certificates=ref 0
+    and population_partial_retained=ref 0
     and persistent_groups=ref 0 and population_saved_bits=ref 0 in
     let cache=Hashtbl.create 32 in
     let next_certificate=ref 0 in
@@ -3205,6 +3211,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "phase_auxiliary_symmetry_splits",`Int !symmetry_splits;
       "phase_auxiliary_population_resumes",`Int !population_resumes;
       "phase_auxiliary_shared_orbits",`Int !shared_orbits;
+      "phase_auxiliary_population_capacity_growths",`Int !population_capacity_growths;
+      "phase_auxiliary_population_memory_stops",`Int !population_memory_stops;
+      "phase_auxiliary_population_memo_roots_peak",`Int !population_memo_roots_peak;
+      "phase_auxiliary_population_table_peak",`Int !population_table_peak;
+      "phase_auxiliary_population_partial_fallbacks",`Int !population_partial_fallbacks;
+      "phase_auxiliary_population_retry_certificates",`Int !population_retry_certificates;
+      "phase_auxiliary_population_partial_retained",`Int !population_partial_retained;
       "phase_auxiliary_persistent_populations",`Int !persistent_groups;
       "phase_auxiliary_population_bits_removed",`Int !population_saved_bits;
       "phase_auxiliary_post_compact_attempts",`Int !post_compact_attempts;
@@ -3233,6 +3246,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       "phase_auxiliary_increment_cases",`Int !increments;
       "phase_auxiliary_fallback_components",`Int(List.length !remaining)] in
     let exception Inconclusive in
+    let exception Population_memory in
     let context ~check ~force_dependent events support =
       check();
       let counters=component_counters support in
@@ -3560,9 +3574,11 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             cube(shared@List.mapi(fun bit v->v,Z.testbit code bit)target_vars))bindings in
         let local_mask=VarsSet.from_list target_vars in
         let remap ~check mask source target root=
-          Array.fold_left(fun result (code,old)->
-            check();result ||| (and_exists mask root old &&& target.(code)))f
-            (Array.mapi(fun code old->code,old)source) in
+          check();
+          let projected=and_exists_many mask root source in
+          Array.fold_left(fun result (code,base)->
+            check();result ||| (base &&& target.(code)))f
+            (Array.mapi(fun code base->code,base)projected) in
         let recoding,encode_seed=if not compact then None,None else
           let encode_seed ~check root=remap ~check private_support old targets root in
           let encode root=if equals root (remove_variables private_support root) then root
@@ -3596,16 +3612,19 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let split ~check packed =
           let counter_vars=VarsSet.elements additive_mask in
           let projection=remove_variables (VarsSet.diff !variables additive_mask) packed in
-          let slices=ref [] in
+          let entries=ref [] in
           iter(fun bindings->
             check();
             let values=List.map(fun counter->
               List.fold_left (fun (bit,value) v->
                 bit+1,(if List.assoc v bindings then Z.logor value (Z.shift_left Z.one bit) else value))
                 (0,Z.zero)counter.bits |> snd)additive in
-            let slice=and_exists additive_mask packed (all(List.map(fun(v,value)->assertvar v value)bindings)) in
-            if not(equals slice f) then slices:=(values,slice)::!slices)counter_vars projection;
-          List.rev !slices in
+            let cube=all(List.map(fun(v,value)->assertvar v value)bindings) in
+            entries:=(values,cube)::!entries)counter_vars projection;
+          let entries=Array.of_list(List.rev !entries) in
+          let slices=and_exists_many additive_mask packed (Array.map snd entries) in
+          Array.to_list(Array.mapi(fun i slice->fst entries.(i),slice)slices)
+          |> List.filter(fun(_,slice)->not(equals slice f)) in
     let histogram_value bits value=
       all(List.mapi(fun bit v->assertvar v (Z.testbit (Z.of_int value)bit))bits) in
     let expand_member ~check block member root =
@@ -3651,11 +3670,14 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             else
               let bits=block.histogram.(index) in
               let mask=VarsSet.from_list bits in
+              let candidates=if index=Array.length block.histogram-1 then [|remaining|]
+                else Array.init (remaining+1) Fun.id in
+              let children=and_exists_many mask root (Array.map (histogram_value bits) candidates) in
               let sum=ref Z.zero and choose=ref Z.one in
               for n=0 to remaining do
                 check();
                 if index<Array.length block.histogram-1 || n=remaining then begin
-                  let child=and_exists mask root (histogram_value bits n) in
+                  let child=children.(if Array.length candidates=1 then 0 else n) in
                   sum:=Z.add !sum (Z.mul !choose (visit group (index+1) (remaining-n) child))
                 end;
                 if n<remaining then
@@ -3695,6 +3717,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       let result=Hashtbl.create (List.length inputs) in
       List.iter(fun(key,diagram)->Hashtbl.add result key diagram)inputs;
       let slices=ref inputs and source_groups=ref [] and current=ref None in
+      let pending_groups=ref None in
       let committed=ref 0 in
       let rec advance ~check =
         check();
@@ -3714,22 +3737,31 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         | Some(_,_,[])->current:=None;advance ~check
         | None->
           match !source_groups with
-          | (key,diagram,(source,targets))::rest->
-            let base=and_exists mask diagram source in
+          | (key,base,targets)::rest->
             source_groups:=rest;
             if not(equals base f) then current:=Some(key,base,targets);
             advance ~check
-          | []->match !slices with
-            | []->()
-            | (key,diagram)::rest->
-              source_groups:=List.map(fun group->key,diagram,group)groups;
-              slices:=rest;advance ~check in
+          | []->match !pending_groups with
+            | Some(_,_,[])->pending_groups:=None;advance ~check
+            | Some(key,diagram,pending)->
+              (* Retain completed groups if a later batch runs out of credit. *)
+              let length=min 16 (List.length pending) in
+              let batch=Array.of_list(List.take length pending) in
+              let bases=and_exists_many mask diagram (Array.map fst batch) in
+              source_groups:=Array.to_list(Array.mapi(fun i base->key,base,snd batch.(i))bases);
+              pending_groups:=Some(key,diagram,List.drop length pending);
+              advance ~check
+            | None->match !slices with
+              | []->()
+              | (key,diagram)::rest->
+                pending_groups:=Some(key,diagram,groups);
+                slices:=rest;advance ~check in
       let partial ()=if factored then
         Factored (Hashtbl.to_seq result |> Seq.filter_map(fun(key,diagram)->
           Option.map(fun values->values,diagram)key) |> List.of_seq |>
           List.sort(fun(a,_)(b,_)->compare a b))
         else Packed(Hashtbl.find result None) in
-      {advance;partial;finished=(fun()-> !slices=[] && !source_groups=[] && Option.is_none !current);
+      {advance;partial;finished=(fun()-> !slices=[] && !source_groups=[] && Option.is_none !pending_groups && Option.is_none !current);
        committed=(fun()-> !committed);
        increment_cases=List.fold_left(fun n (_,targets)->n+List.length targets)0 groups} in
     let roots_equal left right=match left,right with
@@ -3775,7 +3807,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         let metrics=List.map(fun counter->counter,!counter)
           [proved;codes;absorbing;excluded;removed;weighted;increments;saved_events;saved_nodes;
            compact_pending_count;symmetry_groups;symmetry_members;symmetry_orbits;
-           partial_jobs;retained_images;persistent_groups;population_saved_bits] in
+           partial_jobs;retained_images;population_partial_retained;persistent_groups;population_saved_bits] in
         rollback:=(fun()->
           root:=previous;variables:=vars;restore:=decoders;translate:=encoders;
           populations:=blocks;decoding_supports:=decoding;next_population_variable:=next_variable;
@@ -3959,24 +3991,55 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
        Rank the remaining certificates using costs measured on their peers. *)
     (* Equal normalized certificates give a certified local symmetry.
        For a population of private components, quotient each incoming
-       marking by the histogram of its local entry codes. Verify the complete
-       orbit (including its correlation with outside fields) before closing
-       it. Reconstruct labelled states by a memoized multinomial recurrence:
-       distinct permutations become disjoint BDD assignments, so subsequent
-       exact state and firing counts need no change of weighting. *)
+       marking by the histogram of its local entry codes. Extract fibres
+       through shared residual diagrams and certify their full orbits using
+       exact cardinalities before closing them. When histogram coordinates
+       are retained, the final counts use their multinomial weights. *)
+    let population_memory=lazy(Property_schedule.memory_reader ()) in
+    let population_memory_limit=Config.memory_bytes model.config.memory / 4 * 3 in
     let start_population ~check members =
-      let checking=ref check in let check ()= !checking () in
+      let checking=ref check and memory_countdown=ref 0 in
+      let stop_memory ()=incr population_memory_stops;raise Population_memory in
+      let memory_headroom ()=
+        let resident=(Lazy.force population_memory) () in
+        let heap=(Gc.quick_stat ()).heap_words*(Sys.word_size/8) in
+        let free=population_memory_limit-max resident heap in
+        if free<=0 then stop_memory ();
+        free in
+      let check ()=
+        !checking ();
+        decr memory_countdown;
+        if !memory_countdown<=0 then begin
+          ignore(memory_headroom ());memory_countdown:=1024
+        end in
+      check();
       let members=Array.of_list members in
       let _,first,certificate=members.(0) in
       let counters=first.counters in
       let size=Array.length members and kinds=Array.length certificate.patterns in
+      (* The old limits are initial capacities, not rejection thresholds.
+         Reserve room for the rest of the solver and account for the keys,
+         lists and root references as well as the process's actual memory. *)
+      let table_limit=ref 4096 and memo_limit=ref 4096 and roots_limit=ref 16384 in
+      let entry_bytes=128+16*kinds+16*List.length counters in
+      let ensure_capacity limit needed =
+        if needed> !limit then begin
+          check();
+          let extra=min (max !limit (needed- !limit)) (memory_headroom ()/entry_bytes) in
+          if extra<needed- !limit then stop_memory ();
+          limit:= !limit+extra;incr population_capacity_growths
+        end in
+      let memo_roots=ref 0 in
+      let reserve_roots count =
+        ensure_capacity roots_limit (!memo_roots+count);
+        memo_roots:= !memo_roots+count;
+        population_memo_roots_peak:=max !population_memo_roots_peak !memo_roots in
       let encodings=Array.map(fun(range,ctx,certificate)->
         match existing_encoding range with Some encoding->current_encoding encoding
         | None->make_encoding ~check ctx certificate)members in
       let supports=Array.mapi(fun i (range,ctx,_)->
         if Option.is_some(existing_encoding range) then encodings.(i).local_mask else ctx.support)members in
       let support=Array.fold_left VarsSet.union VarsSet.empty supports in
-      let vars=VarsSet.elements support in
       let width=Z.numbits(Z.of_int size) in
       let needed=width*kinds in
       let labelled=Array.fold_left(fun n encoding->n+VarsSet.cardinal encoding.local_mask)0 encodings in
@@ -3994,10 +4057,13 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       List.iter(fun(reachable,codes)->List.iter(fun code->entries.(code)<-Some reachable)codes)certificate.closures;
       let entry_codes=List.init kinds Fun.id |> List.filter(fun code->Option.is_some entries.(code)) in
       let add table key diagram =
-        let previous=Option.value ~default:f (Hashtbl.find_opt table key) in
-        let diagram=previous ||| diagram in
-        if not(Hashtbl.mem table key) && Hashtbl.length table>=4096 then raise Inconclusive;
-        Hashtbl.replace table key diagram in
+        let previous=Hashtbl.find_opt table key in
+        if Option.is_none previous then begin
+          let needed=Hashtbl.length table+1 in
+          ensure_capacity table_limit needed;
+          population_table_peak:=max !population_table_peak needed
+        end;
+        Hashtbl.replace table key (Option.value ~default:f previous ||| diagram) in
       let target_memo=Hashtbl.create 32 in
       let targets index codes =
         match Hashtbl.find_opt target_memo (index,codes) with
@@ -4008,7 +4074,9 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
             List.iter(fun(target,delta)->check();add table delta encodings.(index).local_patterns.(target))
               (Option.get entries.(code)))codes;
           let targets=Hashtbl.to_seq table |> List.of_seq in
-          if Hashtbl.length target_memo<4096 then Hashtbl.add target_memo (index,codes) targets;
+          ensure_capacity memo_limit (Hashtbl.length target_memo+1);
+          reserve_roots (List.length targets);
+          Hashtbl.add target_memo (index,codes) targets;
           targets in
       let convolve table left right =
         List.iter(fun(delta,a)->List.iter(fun(change,b)->
@@ -4027,27 +4095,53 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
           let next=shift_bits ~check block.histogram.(code) (Z.of_int size) Z.one root in
           add table sum next)options)previous in
       let increment_cases=ref 0 and orbits=ref 0 in
-      let orbit_memo=Hashtbl.create 32 and closure_memo=Hashtbl.create 32
-      and product_memo=Hashtbl.create 8 in
-      let memo_roots=ref 0 in
+      let closure_memo=Hashtbl.create 32 and product_memo=Hashtbl.create 8 in
       let bounded_memo ~weight memo key compute=
         match Hashtbl.find_opt memo key with
         | Some result->result
         | None->
-          check();if Hashtbl.length memo>=4096 then raise Inconclusive;
+          check();
           let result=compute () in
-          memo_roots:= !memo_roots+weight result;
-          if !memo_roots>16384 then raise Inconclusive;
+          ensure_capacity memo_limit (Hashtbl.length memo+1);
+          reserve_roots (weight result);
           Hashtbl.add memo key result;result in
       let choices counts=List.filter_map(fun(code,n)->if n>0 then
         Some(code,List.mapi(fun i count->if i=code then count-1 else count)counts)
         else None)(List.mapi(fun i n->i,n)counts) in
-      let rec orbit counts=bounded_memo ~weight:(fun _->1) orbit_memo counts (fun()->
-        let left=List.fold_left (+)0 counts in
-        if left=0 then t else
-        let index=size-left in
-        List.fold_left(fun result (code,rest)->
-          check();result ||| (encodings.(index).original_patterns.(code) &&& orbit rest))f (choices counts)) in
+      (* Eliminate each labelled component once per distinct residual BDD.
+         Equal histograms merge their outside fibres directly, without
+         constructing the labelled permutations of an orbit. *)
+      let module Residual=Hashtbl.Make(struct
+        type t=int * B.t
+        let equal (i,a)(j,b)=i=j && B.equals a b
+        let hash=Hashtbl.hash
+      end) in
+      let residuals=Residual.create 32 in
+      let zero_counts=List.init kinds (fun _->0) in
+      let entry_patterns=Array.map(fun encoding->
+        Array.of_list(List.map(Array.get encoding.original_patterns)entry_codes))encodings in
+      let rec histogram_fibres index diagram =
+        check();
+        if equals diagram f then [] else
+        if index=size then [zero_counts,diagram] else
+        match Residual.find_opt residuals (index,diagram) with
+        | Some fibres->fibres
+        | None->
+          let projected=and_exists_many supports.(index) diagram entry_patterns.(index) in
+          let table=Hashtbl.create 8 in
+          List.iteri(fun i code->
+            List.iter(fun(counts,outside)->
+              check();
+              let counts=List.mapi(fun k n->if k=code then n+1 else n)counts in
+              add table counts outside)(histogram_fibres (index+1) projected.(i)))entry_codes;
+          let fibres=Hashtbl.to_seq table |> List.of_seq in
+          ensure_capacity memo_limit (Residual.length residuals+1);
+          reserve_roots (1+List.length fibres);
+          Residual.add residuals (index,diagram) fibres;fibres in
+      let factorials=Array.make (size+1) Z.one in
+      for n=1 to size do factorials.(n)<-Z.mul factorials.(n-1) (Z.of_int n) done;
+      let multiplicity counts=Z.divexact factorials.(size)
+        (List.fold_left(fun product n->Z.mul product factorials.(n))Z.one counts) in
       let rec close_population counts=bounded_memo ~weight:List.length closure_memo counts (fun()->
         let left=List.fold_left (+)0 counts in
         if left=0 then [zero,histogram_zero] else
@@ -4099,23 +4193,30 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         if not(equals diagram (any(List.map(Array.get encodings.(index).original_patterns)codes))) then
           raise Inconclusive;
         codes in
-      (* All non-Cartesian slices share an orbit enumeration. Verify each
-         slice's outside fibre separately, but enumerate and close a given
-         histogram only once. Keep the current output cursor and all memoized
-         histogram subproblems across a budget interruption. *)
-      let unclassified=ref diagrams and correlated=ref [] in
-      let pending=ref None and current_orbit=ref None and outputs=ref [] in
+      (* Projection by histogram is an overapproximation only if some
+         labelled permutations are absent. The marginal checks establish
+         coverage by valid local codes. Equality of exact cardinalities then
+         certifies that every projected outside fibre contains its full orbit.
+         Neither the check nor extraction needs a labelled orbit BDD. *)
+      let unclassified=ref diagrams and pending=ref [] and outputs=ref [] in
+      let outside_vars=VarsSet.elements(VarsSet.diff !variables support) in
+      let input_vars=VarsSet.elements !variables in
+      let count root vars=check();Z.of_string(count_exact vars root) in
+      let seen_histograms=Hashtbl.create 32 in
       let rec advance () =
         check();
         match !outputs with
         | (key,outside,target)::rest->output key outside target;outputs:=rest;advance ()
         | []->
-          match !current_orbit with
-          | Some representatives->
-            pending:=Option.map(fun projection->projection &&& not' representatives)!pending;
-            current_orbit:=None;incr orbits;advance ()
-          | None->
-            match !unclassified with
+          match !pending with
+          | (key,counts,outside)::rest->
+            let targets=close_population counts in
+            if Hashtbl.mem seen_histograms counts then incr shared_orbits
+            else begin Hashtbl.add seen_histograms counts ();incr orbits end;
+            outputs:=List.map(fun target->key,outside,target)targets;
+            pending:=rest;advance ()
+          | []->match !unclassified with
+            | []->()
             | (key,diagram)::rest->
               let outside=remove_variables support diagram in
               let projection=remove_variables (VarsSet.diff !variables support) diagram in
@@ -4125,45 +4226,24 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
                  equals diagram (Array.fold_left (&&&) outside projections) then begin
                 let targets=close_product codes.(0) size in
                 outputs:=List.map(fun target->key,outside,target)targets
-              end else correlated:=(key,diagram,projection)::!correlated;
-              unclassified:=rest;advance ()
-            | []->
-              match !pending with
-              | None->pending:=Some(List.fold_left(fun root (_,_,projection)->root ||| projection)f !correlated);
-                advance ()
-              | Some projection when equals projection f->()
-              | Some projection->
-                if !orbits>=4096 then raise Inconclusive;
-                let exception Entry of (int * bool) list in
-                let binding=try iter(fun binding->raise(Entry binding))vars projection;
-                  raise Inconclusive with Entry binding->VarsMap.from_list binding in
-                let counts=Array.make kinds 0 in
-                Array.iter(fun encoding->
-                  match List.find_opt(fun code->fetch (fun v->VarsMap.find v binding) encoding.original_patterns.(code))entry_codes with
-                  | None->raise Inconclusive
-                  | Some code->counts.(code)<-counts.(code)+1)encodings;
-                let counts=Array.to_list counts in
-                let representatives=orbit counts in
-                let fibres=List.filter_map(fun(key,diagram,_)->
-                  check();
-                  let outside=and_exists support diagram representatives in
-                  if not(equals (diagram &&& representatives) (outside &&& representatives)) then begin
-                    incr symmetry_incomplete_orbits;raise Inconclusive
-                  end;
-                  if equals outside f then None else Some(key,outside))!correlated in
-                if not(equals (representatives &&& projection) representatives) then begin
+              end else begin
+                let fibres=histogram_fibres 0 diagram in
+                (* Each valid input belongs to exactly one histogram. Its
+                   reconstructed full orbit contains the input, so equal
+                   cardinalities prove equality, including outside correlations. *)
+                let labelled=List.fold_left(fun total (counts,outside)->
+                  Z.add total (Z.mul (multiplicity counts) (count outside outside_vars)))Z.zero fibres in
+                if not(Z.equal labelled (count diagram input_vars)) then begin
                   incr symmetry_incomplete_orbits;raise Inconclusive
                 end;
-                let targets=close_population counts in
-                shared_orbits:= !shared_orbits+max 0 (List.length fibres-1);
-                outputs:=List.concat_map(fun(key,outside)->List.map(fun target->key,outside,target)targets)fibres;
-                current_orbit:=Some representatives;advance () in
+                pending:=List.map(fun(counts,outside)->key,counts,outside)fibres
+              end;
+              unclassified:=rest;advance () in
       let population_result ()=if factored then Factored(Hashtbl.to_seq result |> Seq.filter_map(fun(key,diagram)->
         Option.map(fun values->values,diagram)key) |> List.of_seq |> List.sort(fun(a,_)(b,_)->compare a b))
         else Packed(Option.value ~default:f (Hashtbl.find_opt result None)) in
       {population_advance=(fun ~check:new_check->checking:=new_check;advance ());
-       population_finished=(fun()-> !unclassified=[] && !outputs=[] && Option.is_none !current_orbit &&
-         Option.fold ~none:false ~some:(equals f)!pending);
+       population_finished=(fun()-> !unclassified=[] && !outputs=[] && !pending=[]);
        population_result;population_encodings=encodings;population_block=block;
        population_partial=partial_eligible;population_cases=(fun()-> !increment_cases);
        population_orbits=(fun()-> !orbits);
@@ -4176,6 +4256,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
     let try_population members =
       let started=Unix.gettimeofday() in
       let job=ref None and attempted=ref false and invalid=ref false in
+      let memory_blocked=ref false in
       let attempt () =
         let entered=ref false in
         let finished=population_budget(fun ~check->
@@ -4185,7 +4266,12 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
               | Some current->incr population_resumes;current
               | None->let current=start_population ~check members in job:=Some current;current in
             current.population_advance ~check
-          with Inconclusive->invalid:=true) in
+          with
+          | Inconclusive->invalid:=true
+          | Population_memory->invalid:=true;memory_blocked:=true;job:=None
+          | Out_of_memory | Status.Error(Status.Out_of_memory,_)->
+            incr population_memory_stops;
+            invalid:=true;memory_blocked:=true;job:=None) in
         if !entered && not finished then incr symmetry_expired;
         finished,!entered in
       let rec resume previous first =
@@ -4232,16 +4318,30 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
         renew_budget (`Application (!gain/.max 0.001 elapsed,factored));
         on_round model.metrics.rounds;`Applied
       | Some current when current.population_partial && current.population_cases ()>0->
-        (* Valid completed images can be retained in the already compact
-           labelled coordinates. The remaining components still have their
-           full local graphs or original transitions for exact closure. *)
-        let next=current.population_result () in
-        install_checkpoint !root next;root:=next;current_nodes:=None;
-        List.iter(fun(range,_,_)->
-          (match next with Factored _->factored_ranges:=range::!factored_ranges | _->());
-          if Option.is_none(existing_encoding range) then remaining:=range::!remaining)members;
-        incr partial_jobs;retained_images:= !retained_images+current.population_cases ();
-        `Applied
+        (* The partial images are reachable and include the input, but they
+           do not certify a closed population. Prefer the smaller seed for
+           the transitive certificates, and always return every member to
+           the application pass. An enlarged labelled seed can be much more
+           expensive to close than the original one. *)
+        incr population_partial_fallbacks;
+        population_retry_certificates:= !population_retry_certificates+List.length members;
+        if finished || !invalid then incr symmetry_inconclusive;
+        let previous= !root and next=current.population_result () in
+        let measure_started=Unix.gettimeofday() in
+        let before=match !current_nodes with Some _ as n->n | None->measure_nodes (diagrams previous) in
+        let after=match before with Some _->measure_nodes (diagrams next) | None->None in
+        let sampling=Unix.gettimeofday()-.measure_started in
+        application_seconds:= !application_seconds+.sampling;seconds:= !seconds+.sampling;
+        (match before,after with
+         | Some before,Some after when after<before->
+           install_checkpoint previous next;root:=next;current_nodes:=Some after;
+           List.iter(fun(range,_,_)->
+             match next with Factored _->factored_ranges:=range::!factored_ranges | _->())members;
+           incr partial_jobs;incr population_partial_retained;
+           retained_images:= !retained_images+current.population_cases ()
+         | _->());
+        `Partial
+      | _ when !memory_blocked->incr symmetry_inconclusive;`Skipped
       | _->if !attempted then begin
           if finished || !invalid then incr symmetry_inconclusive;
           `Failed
@@ -4253,7 +4353,7 @@ module Make (B:Robdds.Intf.S with type var=int) = struct
       if size<3 then members else
       match try_population members with
       | `Applied->[]
-      | `Skipped->members
+      | `Skipped | `Partial->members
       | `Failed when size>=6->
         incr symmetry_splits;
         let half=size/2 in

@@ -218,8 +218,10 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
       the fixed encoded bits. Certificates can be transported between matching
       components by checking their entry projection and one-step images.
       [population_budget] bounds resumable population closure attempts,
-      with shared orbit extraction across counter slices. When
-      [persistent_population] is enabled, beneficial population histograms
+      with shared orbit extraction across counter slices and memory-adaptive
+      memo capacities. Incomplete populations return to the transitive
+      certificate pass; partial images are retained when their measured
+      representation is smaller. When [persistent_population] is enabled, beneficial population histograms
       retain integer count coordinates. [count_states], [count_where] and
       [intersects_where] interpret these coordinates exactly; direct counting
       of [compact_root] only counts quotient markings. [transfer_quotient]
@@ -237,6 +239,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     ?compaction_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?population_budget:((check:(unit -> unit) -> unit) -> bool) ->
     ?persistent_population:bool ->
+    ?and_exists_many:(B.VarsSet.t -> B.t -> B.t array -> B.t array) ->
     ?on_compact_closure:(float -> unit) ->
     ?on_compaction:(unit -> unit) ->
     ?phase_symmetries:int array list ->

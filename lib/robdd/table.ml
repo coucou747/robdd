@@ -69,14 +69,14 @@ module Make (Var : Intf.IndexedVariable) = struct
     mutable memory_checks:int; mutable major_collections:int;
     mutable calls:int; mutable seconds:float;
     mutable memo_growths:int; mutable suffix_reuses:int; mutable suffix_conjunctions:int;
-    mutable fallbacks:int;
+    mutable fallbacks:int; mutable batch_calls:int; mutable batch_sources:int;
   }
 
   let counters () = {
     local_hits=0;current_hits=0;previous_hits=0;misses=0;admissions=0;
     promotions=0;rotations=0;memo_rotations=0;max_memo_entries=0;
     memory_checks=0;major_collections=0;calls=0;seconds=0.;
-    memo_growths=0;suffix_reuses=0;suffix_conjunctions=0;fallbacks=0;
+    memo_growths=0;suffix_reuses=0;suffix_conjunctions=0;fallbacks=0;batch_calls=0;batch_sources=0;
   }
 
   let or_stats=counters ()
@@ -416,7 +416,7 @@ module Make (Var : Intf.IndexedVariable) = struct
        pair. Bits are reset when the generation is recycled. *)
     filter:Bytes.t;
   }
-  let filter_bits=1 lsl 18
+  let filter_bits=1 lsl 20
   let generation ()={values=Persistent.create 16;filter=Bytes.make (filter_bits/8) '\000'}
   let filter_index hash=(hash lxor (hash lsr 16)) land (filter_bits-1)
   let contains generation i =
@@ -428,15 +428,20 @@ module Make (Var : Intf.IndexedVariable) = struct
 
   type cache = {
     stats:counters;
-    limit:int;
+    base_limit:int;
+    adaptive:bool;
+    mutable limit:int;
+    mutable last_growth_hits:int;
     mutable current:generation;
     mutable previous:generation;
   }
-  let cache ?(limit=generation_limit) ()={stats=counters ();limit;current=generation ();previous=generation ()}
+  let cache ?(limit=generation_limit) ?(adaptive=false) ()=
+    {stats=counters ();base_limit=limit;adaptive;limit;last_growth_hits=0;
+     current=generation ();previous=generation ()}
   (* AND and OR use the same normalized conjunction keys, with the
      combined capacity of their former persistent generations. *)
-  let and_cache=cache ~limit:(2*generation_limit) () and exists_cache=cache () and flip_cache=cache ()
-  let assign_cache=cache ()
+  let and_cache=cache ~limit:(2*generation_limit) () and exists_cache=cache ~adaptive:true () and flip_cache=cache ~adaptive:true ()
+  let assign_cache=cache ~adaptive:true ()
 
   let weak_result value =
     match value with
@@ -451,26 +456,40 @@ module Make (Var : Intf.IndexedVariable) = struct
       match Weak.get weak 0 with None -> None | Some node -> Some (Edge (node,negated))
 
   let store cache ((_,pair) as key) weak =
-    if Persistent.length cache.current.values=cache.limit
+    if Persistent.length cache.current.values>=cache.limit
        && not (Persistent.mem cache.current.values key) then begin
-      let reusable=cache.previous in
-      Persistent.clear reusable.values;
-      Bytes.fill reusable.filter 0 (Bytes.length reusable.filter) '\000';
-      cache.previous<-cache.current;
-      cache.current<-reusable;
-      cache.stats.rotations<-cache.stats.rotations+1
+      let hits=cache.stats.current_hits+cache.stats.previous_hits in
+      let grow=match !runtime with
+        | Some budget when cache.adaptive && cache.limit<524288 &&
+            hits-cache.last_growth_hits>=cache.limit/32 &&
+            budget.resident_bytes<threshold budget 65 &&
+            budget.estimated_live_bytes<threshold budget 55 ->
+          cache.limit<-2*cache.limit;cache.last_growth_hits<-hits;true
+        | _->false in
+      if not grow then begin
+        let reusable=cache.previous in
+        (match !runtime with
+         | Some budget when cache.adaptive && budget.resident_bytes>=threshold budget 80 ->
+           cache.limit<-max cache.base_limit (cache.limit/2);
+           Persistent.reset reusable.values
+         | _->Persistent.clear reusable.values);
+        Bytes.fill reusable.filter 0 (Bytes.length reusable.filter) '\000';
+        cache.previous<-cache.current;
+        cache.current<-reusable;
+        cache.stats.rotations<-cache.stats.rotations+1
+      end
     end;
     register cache.current (filter_index pair.hash);
     Persistent.replace cache.current.values key weak
 
-  let lookup cache context (pair:pair) =
+  let lookup cache context_at level (pair:pair) =
     let i=filter_index pair.hash in
     let current=contains cache.current i and previous=contains cache.previous i in
     if not (current || previous) then begin
       cache.stats.misses<-cache.stats.misses+1;
       None
     end else
-      let key=Lazy.force context,pair in
+      let key=context_at level,pair in
       let find possible generation =
         if not possible then None else
         let table=generation.values in
@@ -505,12 +524,12 @@ module Make (Var : Intf.IndexedVariable) = struct
        "rotations",stats.rotations;"memo_rotations",stats.memo_rotations;
        "max_memo_entries",stats.max_memo_entries;"memo_growths",stats.memo_growths;
        "suffix_reuses",stats.suffix_reuses;"suffix_conjunctions",stats.suffix_conjunctions;
-       "fallbacks",stats.fallbacks;
+       "fallbacks",stats.fallbacks;"batch_calls",stats.batch_calls;"batch_sources",stats.batch_sources;
        "memory_checks",stats.memory_checks;
        "major_collections",stats.major_collections;
        "current_entries",current;"previous_entries",previous] in
     let persistent name cache =
-      name,fields cache.stats (Persistent.length cache.current.values) (Persistent.length cache.previous.values) in
+      name,("generation_capacity",cache.limit)::fields cache.stats (Persistent.length cache.current.values) (Persistent.length cache.previous.values) in
     ["or",fields or_stats 0 0;
      persistent "and" and_cache;persistent "and_exists" exists_cache;
      persistent "and_exists_flip" flip_cache; persistent "and_exists_assign" assign_cache;
@@ -575,12 +594,12 @@ module Make (Var : Intf.IndexedVariable) = struct
   type entry = { result:t; mutable reused:bool }
   type binary_memo = {
     persistent:cache;
-    context:context Lazy.t;
+    context_at:int -> context;
     local:entry Binary.t Lazy.t;
   }
 
-  let binary_memo operation persistent context capacity =
-    lazy {persistent;context;local=memo operation (fun () -> Binary.create capacity) Binary.reset}
+  let binary_memo operation persistent context_at capacity =
+    lazy {persistent;context_at;local=memo operation (fun () -> Binary.create capacity) Binary.reset}
 
   let[@inline always] memo_pair ?(admit_root=false) operation get_memo a b compute =
     tick operation;
@@ -597,21 +616,21 @@ module Make (Var : Intf.IndexedVariable) = struct
         persistent.stats.local_hits<-persistent.stats.local_hits+1;
         if not entry.reused then begin
           entry.reused<-true;
-          let key=Lazy.force memo.context,pair in
+          let key=memo.context_at (max (top a) (top b)),pair in
           admit operation (fun () ->
             persistent.stats.admissions<-persistent.stats.admissions+1;
             store persistent key (weak_result entry.result))
         end;
         entry.result
       | None ->
-        match lookup persistent memo.context pair with
+        match lookup persistent memo.context_at (max (top a) (top b)) pair with
         | Some result -> result
         | None ->
           let result=compute () in
           reserve operation;
           Binary.add table pair {result;reused=admit_root};
           if admit_root then begin
-            let key=Lazy.force memo.context,pair in
+            let key=memo.context_at (max (top a) (top b)),pair in
             admit operation (fun()->
               persistent.stats.admissions<-persistent.stats.admissions+1;
               store persistent key (weak_result result))
@@ -694,7 +713,7 @@ module Make (Var : Intf.IndexedVariable) = struct
        | _->remember (pair_key a b) result);
       result)
 
-  let boolean operation = binary_memo operation and_cache (lazy no_context) 16
+  let boolean operation = binary_memo operation and_cache (fun _->no_context) 16
 
   (* Root results are useful across independent invocations. Admit the
      normalized conjunction result once, using the same weak-node cache as
@@ -1133,24 +1152,39 @@ module Make (Var : Intf.IndexedVariable) = struct
     | [result]->result
     | _->assert false
 
-  let project operation persistent quantified mask variables a b =
+  (* A recursive suffix cannot see source axes above its highest index.
+     Intern only the remaining quantification, renaming and fixed assignment. *)
+  let suffix_context ?(fixed=[]) quantified renamed =
+    let contexts_by_top=Hashtbl.create 32 in
+    let rec suffix level index = function
+      | head::tail when index head>level->suffix level index tail
+      | rest->rest in
+    fun level->match Hashtbl.find_opt contexts_by_top level with
+      | Some parameters->parameters
+      | None->
+        let parameters=context ~fixed:(suffix level fst fixed)
+          (suffix level Fun.id quantified) (suffix level fst renamed) in
+        Hashtbl.add contexts_by_top level parameters;parameters
+
+  let prepare_project operation persistent quantified mask variables =
     let mapping=not (VarsMap.is_empty variables) in
     let last_renamed=match VarsMap.min_binding_opt variables with
       | None -> -1 | Some (v,_) -> index v in
     let first_quantified=Option.fold ~none:max_int ~some:index (VarsSet.max_elt_opt quantified) in
     let first_renamed=Option.fold ~none:max_int ~some:(fun(v,_)->index v) (VarsMap.max_binding_opt variables) in
     let first_changed=min first_quantified first_renamed in
-    let parameters=lazy (context
+    let parameters=lazy (suffix_context
       (List.map index (VarsSet.elements quantified))
       (List.map (fun (from,target) -> index from,index target) (VarsMap.bindings variables))) in
-    let cache=binary_memo operation persistent parameters 32 and boolean=boolean operation
+    let context_at level=(Lazy.force parameters) level in
+    let cache=binary_memo operation persistent context_at 32 and boolean=boolean operation
     and moves=lazy (leaf_moves mask.low variables)
     and rename_leaf=lazy (rename operation variables) in
     let remap_leaf bits =
       if not mapping then Leaf bits else
       let moves=Lazy.force moves in
       if moves>=0 then Leaf (permute_leaf moves bits) else (Lazy.force rename_leaf) (Leaf bits) in
-    let rec visit a b =
+    let rec visit ?(admit_root=false) a b =
       match a,b with
       | Leaf x,Leaf y -> remap_leaf (quantify_leaf mask.low (Int64.logand x y))
       | Leaf 0L,_ | _,Leaf 0L -> f
@@ -1167,7 +1201,7 @@ module Make (Var : Intf.IndexedVariable) = struct
            operation.stats.suffix_conjunctions<-operation.stats.suffix_conjunctions+1;
            conjunction operation boolean a b)
       | _ ->
-        memo_pair operation cache a b (fun ()->
+        memo_pair ~admit_root operation cache a b (fun ()->
           let idx=max (top a) (top b) in
           let v,ah,al,bh,bl=split idx a b in
           let high=visit ah bh in
@@ -1181,7 +1215,10 @@ module Make (Var : Intf.IndexedVariable) = struct
                 ordered_make target high low
               else make idx v high low in
           result) in
-    visit a b
+    fun a b->visit ~admit_root:true a b
+
+  let project operation persistent quantified mask variables a b =
+    prepare_project operation persistent quantified mask variables a b
 
   let project_root ?work vars a b =
     if VarsSet.is_empty vars then conjunction_root ?work a b else
@@ -1190,6 +1227,13 @@ module Make (Var : Intf.IndexedVariable) = struct
     | _ -> run_operation ?work ~adaptive_memo:true exists_cache.stats (fun operation ->
       project operation exists_cache vars (make_mask vars) VarsMap.empty a b)
   let and_exists vars a b=project_root vars a b
+  let and_exists_many vars root sources =
+    if VarsSet.is_empty vars then Array.map (fun source->root &&& source) sources
+    else run_operation ~adaptive_memo:true exists_cache.stats (fun operation->
+      exists_cache.stats.batch_calls<-exists_cache.stats.batch_calls+1;
+      exists_cache.stats.batch_sources<-exists_cache.stats.batch_sources+Array.length sources;
+      let project=prepare_project operation exists_cache vars (make_mask vars) VarsMap.empty in
+      Array.map (project root) sources)
   let and_exists_bounded ~work vars a b =
     if work<=0 then None else
     try Some(project_root ~work vars a b) with Work_limit->None
@@ -1266,12 +1310,14 @@ module Make (Var : Intf.IndexedVariable) = struct
           (if value then axes.(i) else Int64.lognot axes.(i)))(-1L)fixed in
       let high_fixed=List.filter_map(fun (v,value)->
         let i=index v in if i<6 then None else Some(i,v,value))fixed |>Array.of_list in
-      let parameters=lazy (context ~fixed:(List.map(fun(v,value)->index v,value)fixed)
+      let parameters=lazy (suffix_context
+        ~fixed:(List.map(fun(v,value)->index v,value)fixed |> List.sort (fun (a,_) (b,_)->Int.compare b a))
         (List.map index (VarsSet.elements vars)) []) in
+      let context_at level=(Lazy.force parameters) level in
       try run_operation ~adaptive_memo:true ~recoverable:true assign_cache.stats (fun operation->
-        let cache=binary_memo operation assign_cache parameters 32 and boolean=boolean operation in
+        let cache=binary_memo operation assign_cache context_at 32 and boolean=boolean operation in
         let assign (i,v,value) result=if value then make i v result f else make i v f result in
-        let rec visit remaining a b =
+        let rec visit ?(admit_root=false) remaining a b =
           if equals a f || equals b f then f else
           let highest=max (top a) (top b) in
           if remaining>0 && let i,_,_=high_fixed.(remaining-1) in i>highest then begin
@@ -1285,7 +1331,7 @@ module Make (Var : Intf.IndexedVariable) = struct
             operation.stats.suffix_conjunctions<-operation.stats.suffix_conjunctions+1;
             conjunction operation boolean a b
           | _->
-            memo_pair operation cache a b (fun()->
+            memo_pair ~admit_root operation cache a b (fun()->
               let v,ah,al,bh,bl=split highest a b in
               let fixed=remaining>0 && let i,_,_=high_fixed.(remaining-1) in i=highest in
               let next=if fixed then remaining-1 else remaining in
@@ -1294,7 +1340,7 @@ module Make (Var : Intf.IndexedVariable) = struct
                 let result=if equals high t then t else union operation boolean high (visit next al bl) in
                 if fixed then assign high_fixed.(remaining-1) result else result
               end else make highest v high (visit next al bl)) in
-        visit (Array.length high_fixed) a b)
+        visit ~admit_root:true (Array.length high_fixed) a b)
       with Projection_pressure->
         (* Retry from the original inputs after the partial result and its
            strong memos have been unwound. The separated projection can

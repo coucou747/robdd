@@ -28,36 +28,45 @@ let test_admission_and_rotation () =
   let a=a () and b=b () in
   let qa=quantify 20 in
   let result=and_exists qa a b in
-  assert (stats "admissions"=0);
+  assert (stats "admissions">0);
   assert (equals result (and_exists qa b a));
-  assert (stats "current_hits"=0);
-  let aa,bb=operands a b in
-  ignore (and_exists qa aa bb);
-  assert (stats "local_hits">0 && stats "admissions">0);
+  assert (stats "current_hits"=1);
+  (* Absent higher axes must no longer create distinct contexts. *)
   let hits=stats "current_hits" in
-  assert (equals result (and_exists qa b a));
+  assert (equals result (and_exists (quantify 21) a b));
   assert (stats "current_hits"=hits+1);
-  (* Quantifying the absent variable changes the cache context while leaving
-     the same result live. Fill a generation using distinct contexts. *)
-  for i=1 to 32768 do
-    ignore (and_exists (quantify (20+i)) aa bb)
+  let aa,bb=operands a b in
+  let combined=and_exists qa aa bb in
+  let hits=stats "current_hits" in
+  assert (equals combined (and_exists (quantify 25) aa bb));
+  assert (stats "current_hits"=hits+1);
+  (* A different higher quantification still shares the recursive suffix. *)
+  let high_a=ite 30 aa a and high_b=ite 30 bb b in
+  let first=and_exists (VarsSet.from_list [30;4]) high_a high_b in
+  let hits=stats "current_hits" in
+  let second=and_exists (VarsSet.singleton 4) high_a high_b in
+  assert (equals first (remove_variables (VarsSet.singleton 30) second));
+  assert (stats "current_hits">hits);
+  assert (not(equals result (and_exists (VarsSet.singleton 6) a b)));
+  let many=and_exists_many qa aa [|bb;a;b;t;f|] in
+  Array.iteri(fun i source->assert(equals many.(i) (and_exists qa aa source))) [|bb;a;b;t;f|];
+  (* Fill a generation using distinct actual operand pairs. *)
+  let i=ref 100 in
+  while stats "rotations"=0 && !i<33000 do
+    let axis=x !i in
+    assert(equals a (and_exists (VarsSet.singleton !i) a axis));incr i
   done;
   assert (stats "rotations"=1);
-  assert (stats "current_entries"<=32768 && stats "previous_entries"=32768);
-  let hits=stats "previous_hits" and promotions=stats "promotions" in
-  assert (equals result (and_exists qa a b));
-  assert (stats "previous_hits"=hits+1 && stats "promotions"=promotions+1);
-  let hits=stats "current_hits" in
-  assert (equals result (and_exists qa a b));
-  assert (stats "current_hits"=hits+1);
-  for i=32769 to 65535 do
-    ignore (and_exists (quantify (20+i)) aa bb)
-  done;
-  assert (stats "rotations"=2);
-  assert (stats "current_entries"<=32768 && stats "previous_entries"<=32768);
-  let misses=stats "misses" in
-  assert (equals result (and_exists (quantify 21) a b));
-  assert (stats "misses"=misses+1)
+  let hits=stats "previous_hits" in
+  assert(equals result (and_exists qa a b));
+  assert(stats "previous_hits"=hits+1);
+  with_budget ~memory:(2 lsl 30) ~check:ignore (fun()->
+    for _=1 to 2048 do assert(equals result (and_exists qa a b)) done;
+    while stats "generation_capacity"=32768 && !i<66000 do
+      let axis=x !i in
+      assert(equals a (and_exists (VarsSet.singleton !i) a axis));incr i
+    done;
+    assert(stats "generation_capacity">32768))
 
 let test_cache_contexts () =
   let module F=Fixture () in
@@ -162,8 +171,8 @@ let test_memo_limit_and_deadline () =
   assert (stats "and_exists_flip" "max_memo_entries"=500000);
   assert (stats "and_exists_flip" "memo_rotations">0);
   let adaptive=with_budget ~memory:(2 lsl 30) ~check:ignore (fun()->
-    and_exists_flip (VarsSet.from_list [0;1;2;3;4;40]) (VarsMap.singleton 5 4) left right) in
-  assert(equals adaptive result);
+    and_exists_flip (VarsSet.from_list [0;1;2;3;4]) (VarsMap.singleton 5 3) left right) in
+  assert(equals adaptive (rename_variables (VarsMap.singleton 4 3) result));
   assert(stats "and_exists_flip" "memo_growths">0);
   assert(stats "and_exists_flip" "max_memo_entries">500000);
   (* Many distinct leaf pairs, but disjoint low-bit supports. This

@@ -645,13 +645,13 @@ let () =
     if p=counter then p else
     let next=(p/2+1) mod size in
     if p=start(p/2) then start next else finish next) in
-  let run seed =
+  let run ?(model=model) ?population_budget seed =
     let local=S.specialize_phase ~check ~fixed:[] ~known:(Array.make(counter+1)None)
       ~restrict:Fun.id ~keep:(fun _->true) ~seed model in
     assert(S.phase_component_count local=size);
     let expected=S.explore ~check local in
     let result=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
-      ~phase_symmetries:[permutation]
+      ?population_budget ~phase_symmetries:[permutation] ~and_exists_many:B.and_exists_many
       ~intersects:B.intersects ~on_round:ignore local in
     assert(B.equals expected (result.restore ()));
     assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
@@ -672,7 +672,28 @@ let () =
      A symmetric quotient must not introduce the missing labelled states. *)
   let incomplete=run B.(seed ||| marking [0;1] 0) in
   assert(List.assoc "phase_auxiliary_symmetry_attempts" incomplete=`Int 1);
-  assert(List.assoc "phase_auxiliary_symmetry_members" incomplete=`Int 0)
+  assert(List.assoc "phase_auxiliary_symmetry_members" incomplete=`Int 0);
+  (* Interrupt a population after it has emitted some labelled images.
+     Every member remains eligible for the faster transitive certificate. *)
+  let ticks=ref 0 in
+  ignore(run ~population_budget:(fun f->f ~check:(fun()->incr ticks);true) shared_seed);
+  let attempts=ref 0 in
+  let interrupted=run ~population_budget:(fun f->
+    incr attempts;
+    if !attempts>1 then false else
+    let left=ref (!ticks-10) in
+    let exception Expired in
+    try f ~check:(fun()->decr left;if !left<=0 then raise Expired);true with Expired->false) shared_seed in
+  assert(List.assoc "phase_auxiliary_population_partial_fallbacks" interrupted=`Int 1);
+  assert(List.assoc "phase_auxiliary_population_retry_certificates" interrupted=`Int size);
+  assert(List.assoc "phase_auxiliary_proved" interrupted=`Int size);
+  assert(List.assoc "phase_auxiliary_compact_fallback_closed" interrupted=`Int 0);
+  (* Memory pressure aborts the optional quotient but leaves the exact
+     transitive certificates available for the same graph. *)
+  let limited=S.compile_prepared ~check ~backend:Config.Table plan net {config with memory="1KiB"} in
+  let under_pressure=run ~model:limited shared_seed in
+  assert(List.assoc "phase_auxiliary_population_memory_stops" under_pressure=`Int 1);
+  assert(List.assoc "phase_auxiliary_proved" under_pressure=`Int size)
 
 let () =
   let module B=Robdds.Table.Make(Symbolic.V) in
@@ -724,7 +745,7 @@ let () =
   assert(B.count_exact result.compact_vars result.compact_root=B.count_exact(S.vars local)expected);
   let quotient=S.explore_phase_auxiliary ~check ~budget:(fun f->f ~check;true)
     ~compaction_budget:(fun f->f ~check;true) ~persistent_population:true
-    ~intersects:B.intersects ~on_round:ignore local in
+    ~and_exists_many:B.and_exists_many ~intersects:B.intersects ~on_round:ignore local in
   assert(List.assoc "phase_auxiliary_persistent_populations" quotient.auxiliary_details=`Int 1);
   assert(List.length quotient.compact_vars<2*size);
   assert(Z.to_string(quotient.count_states ())=B.count_exact(S.vars local)expected);

@@ -311,6 +311,7 @@ let active_bits ~check ?upper reduction fields values =
 module type Bdd = sig
   include Robdds.Intf.S with type var=int
   val restrict_constants : (int * bool) list -> t -> t
+  val and_exists_many : VarsSet.t -> t -> t array -> t array
   val and_exists_assign : VarsSet.t -> t -> t -> t -> t
   val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
   val intersects : t -> t -> bool
@@ -873,7 +874,7 @@ module Make(B:Bdd) = struct
           ~application_budget:(application_budget ~retry:false)
           ~retry_application_budget:(application_budget ~retry:true) ~materialization_budget
           ~compaction_budget ~population_budget ~on_compaction ~renew_budget ~measure_nodes
-          ~persistent_population:true ~on_compact_closure
+          ~persistent_population:true ~on_compact_closure ~and_exists_many
           ~phase_symmetries:(Lazy.force stabilizers.(fst key)) ~phase_fixed:fixed
           ~variable_limit:(min (Z.to_int Config.symbolic_variable_limit) (Config.variable_capacity backend))
           ~on_round ~on_auxiliary closure in
