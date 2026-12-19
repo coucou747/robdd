@@ -189,13 +189,9 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
      (module struct
        include Native
        let with_operation_check ~check run=check();run ()
-       let intersects a b=not(equals f ((&&&) a b))
        let and_exists_assign vars a b assigned=(&&&) assigned (and_exists vars a b)
        let and_exists_assign_except vars a b assigned known=(&&&) (and_exists_assign vars a b assigned) (not' known)
        let and_exists_many vars root sources=Array.map (and_exists vars root) sources
-       let restrict_constants fixed root=
-         let cube=match fixed with []->t|_->conj(List.map(fun(v,value)->assertvar v value)fixed) in
-         and_exists (VarsSet.from_list(List.map fst fixed)) root cube
        let save_reached _ _ _=()
        let restore_reached _=None
        let restore_closed _ _ ~on_root:_=None

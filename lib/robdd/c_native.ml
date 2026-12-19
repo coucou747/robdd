@@ -39,3 +39,7 @@ external c68mt_stats : unit -> int64 array = "caml_robdd_c68mt_stats"
 external swap_adjacent : t -> t = "caml_robdd_swap_adjacent"
 
 external count_exact : int array -> t -> string * int = "caml_robdd_count_exact"
+
+external intersects : t -> t -> bool = "caml_robdd_intersects"
+
+external restrict_constants : t -> int array -> int array -> t = "caml_robdd_restrict_constants"

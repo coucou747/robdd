@@ -57,6 +57,16 @@ static mt_bdd mt_apply_iterative(mt_bdd a, mt_bdd b, unsigned op) {
       cb = f->bh;
       cop = f->op;
     } else if (f->stage == 1) {
+      /* Existential abstraction is already true: do not expand the low
+         branch or spend its work budget. This also applies before a move. */
+      if (f->op && mt_selected(ctx, f->var) && result.i == table &&
+          result.r.table == UINT64_MAX) {
+        if (f->cached)
+          mt_cache_insert(&f->key, result);
+        --n;
+        returning = 1;
+        continue;
+      }
       f->high = result;
       result = mt_table(0);
       f->stage = 2;

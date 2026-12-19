@@ -181,3 +181,35 @@ CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
     caml_raise_out_of_memory();
   CAMLreturn(out);
 }
+
+CAMLprim value caml_robdd_restrict_constants(value va, value vv, value vb) {
+  CAMLparam3(va, vv, vb);
+  CAMLlocal1(out);
+  COUNT_EXTERNAL_CALL();
+  mlsize_t n = Wosize_val(vv);
+  if (Handle(va)->version != ROBDD_C68MT || n != Wosize_val(vb) || n > 65536)
+    caml_invalid_argument("C68MT restrict_constants operands");
+  for (mlsize_t i = 0; i < n; ++i) {
+    intnat v = Long_val(Field(vv, i)), b = Long_val(Field(vb, i));
+    if (v < 0 || v > 65535 || (b != 0 && b != 1) || (i && Long_val(Field(vv, i - 1)) >= v))
+      caml_invalid_argument("C68MT restrict_constants bindings");
+  }
+  out = empty_handle(ROBDD_C68MT);
+  int *storage = n ? malloc(2 * n * sizeof(*storage)) : NULL;
+  if (n && !storage)
+    caml_raise_out_of_memory();
+  for (mlsize_t i = 0; i < n; ++i) {
+    storage[i] = Int_val(Field(vv, i));
+    storage[n + i] = Int_val(Field(vb, i));
+  }
+  const void *root = Handle(va)->node;
+  caml_enter_blocking_section();
+  void *result = backend_68mt_restrict(root, storage, n ? storage + n : NULL, n);
+  caml_leave_blocking_section();
+  free(storage);
+  if (!result)
+    caml_raise_out_of_memory();
+  Handle(out)->node = result;
+  ++live_handles;
+  CAMLreturn(out);
+}

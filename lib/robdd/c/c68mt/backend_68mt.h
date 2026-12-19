@@ -11,4 +11,6 @@ enum robdd_count_status backend_68mt_count_exact(const void *, const int *, size
 void *backend_68mt_swap_adjacent(const void *);
 void *backend_68mt_exists_flip(const void *, const void *, const int *, size_t, const uint64_t *);
 enum robdd_count_status backend_68mt_count_nodes(const void *, uintptr_t *);
+int backend_68mt_intersects(const void *, const void *, int *);
+void *backend_68mt_restrict(const void *, const int *, const int *, size_t);
 #endif

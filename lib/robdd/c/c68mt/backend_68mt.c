@@ -9,6 +9,7 @@
 #include "c68mt/dispatch.inc"
 #include "c68mt/transforms.inc"
 #include "c68mt/queries.inc"
+#include "c68mt/intersects.inc"
 #include "c68mt/stats.inc"
 
 const struct robdd_backend backend_68mt = {

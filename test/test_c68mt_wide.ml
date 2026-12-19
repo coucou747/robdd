@@ -20,6 +20,18 @@ let sparse () =
       assert(B.fetch get a=S.fetch get b)
     done
   in
+  List.iter(fun other->
+    let before=Robdds.C68MT.stats() in
+    let answer=B.intersects root other in
+    let after=Robdds.C68MT.stats() in
+    let makes s=Array.fold_left(fun n (x:Robdds.C68MT.segment_stats)->Int64.add n x.make_calls) 0L s.Robdds.C68MT.segments in
+    assert(makes before=makes after);
+    assert(answer=not(B.equals B.f B.(root &&& other)))
+  )[B.t;B.f;root;B.not' root;B.asserttrue 32767];
+  List.iter(fun fixed->
+    check (B.restrict_constants fixed root) (S.restrict_constants fixed refroot);
+    check (B.restrict_constants fixed (B.not' root)) (S.restrict_constants fixed (S.not' refroot))
+  )[[];[0,true];[0,false];[65535,true];[65279,false;32767,true];[0,false;0,true];[1,true]];
   check root refroot; check (B.not' root) (S.not' refroot);
   List.iter(fun selected->
     check (B.polarity_flip selected root) (S.polarity_flip selected refroot);
@@ -65,6 +77,8 @@ let deep () =
   let vars=List.init 65536 Fun.id in
   let root=B.conj(List.map B.asserttrue vars) in
 
+  assert(B.intersects root root);
+  assert(not(B.intersects root B.(assertfalse 65535)));
   assert(B.count_nodes root=65530);
   assert(B.count vars root=1);
   assert(B.count_exact vars root="1");
@@ -81,6 +95,11 @@ let deep () =
   assert(B.count_exact vars removed="8");
   assert(B.count vars removed=8);
   assert(B.equals (B.and_exists(B.VarsSet.from_list [0;32767;65535])root B.t) removed);
+  assert(B.equals (B.and_exists(B.VarsSet.from_list vars)root B.t) B.t);
+  assert(B.equals (B.restrict_constants(List.map(fun v->v,true)vars)root) B.t);
+  assert(B.equals (B.restrict_constants [65535,false]root) B.f);
+  assert(B.equals (B.restrict_constants [0,true]root)
+    (B.remove_variables(B.VarsSet.singleton 0)root));
   let pairs=List.map(fun v->v,v lxor 1)vars in
   assert(B.equals (B.swap_adjacent(B.VarsMap.from_list pairs)root)root);
   let with_gap=B.remove_variables(B.VarsSet.singleton 65535)root in

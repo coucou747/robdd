@@ -4,6 +4,8 @@
 module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     : sig
       include Intf.S with type var = Var.t
+      val restrict_constants : (var * bool) list -> t -> t
+      val intersects : t -> t -> bool
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
       val count_exact_with_nodes : var list -> t -> string * int
     end = struct
@@ -96,6 +98,22 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
   let (|||) a b =
     let vars = vars_union a.vars b.vars in
     { vars; root = either a.root b.root }
+  let intersects a b =
+    ignore(vars_union a.vars b.vars);
+    if version=7 then C_native.intersects a.root b.root
+    else not(C_native.equal (both a.root b.root) cfalse)
+
+  let restrict_constants bindings =
+    let bindings=VarsMap.bindings(VarsMap.from_list bindings)
+      |> List.map(fun(v,b)->index v,b)
+      |> List.sort(fun(a,_) (b,_)->Int.compare a b) in
+    if bindings=[] then Fun.id else begin
+      if version<>7 then invalid_arg "restrict_constants: C68MT required";
+      let vars=Array.of_list(List.map fst bindings) in
+      let values=Array.of_list(List.map(fun(_,b)->Bool.to_int b)bindings) in
+      fun bdd -> {bdd with root=C_native.restrict_constants bdd.root vars values}
+    end
+
   let asserttrue v =
     let i = index v in { vars = IntMap.singleton i v; root = node i ctrue cfalse }
   let assertfalse v =

@@ -1,6 +1,7 @@
 /* Sparse, budgeted traversals for the 16-bit domain. The compact parallel walks
    remain the fast path for roots entirely inside the original 8-bit domain. */
 enum mt_wide_mode {
+  MT_WIDE_RESTRICT,
   MT_WIDE_SUPPORT,
   MT_WIDE_RENAME,
   MT_WIDE_REMOVE,
@@ -18,7 +19,7 @@ struct mt_wide_job {
 };
 struct mt_wide_frame {
   mt_bdd value, children[4], results[4];
-  unsigned var, count, done, initialized;
+  unsigned var, count, done, initialized, negated;
 };
 static size_t mt_wide_level(struct mt_wide_job *job, unsigned v, int *present) {
   size_t lo = 0, hi = job->domain_count;
@@ -65,6 +66,10 @@ static mt_bdd mt_wide_visit(struct mt_wide_job *job, mt_bdd value) {
   while (n && !allocation_failed68) {
     mt_safe();
     struct mt_wide_frame *f = &stack[n - 1];
+    if (job->mode == MT_WIDE_RESTRICT && !f->initialized && f->value.i == binary) {
+      f->negated = f->value.not ;
+      f->value.not = 0;
+    }
     struct transform_key key = transform_key_of(f->value);
     if (job->mode == MT_WIDE_SUPPORT)
       key.negated = 0;
@@ -73,8 +78,21 @@ static mt_bdd mt_wide_visit(struct mt_wide_job *job, mt_bdd value) {
       result = mt_table(0);
     } else if (!f->initialized) {
       f->initialized = 1;
+      if (job->mode == MT_WIDE_RESTRICT &&
+          (!job->transform.rename_count ||
+           job->transform.from_indices[0] > (f->value.i == binary ? robdd_var(f->value.r.binary)
+                                                                  : table_top(f->value.r.table)))) {
+        result = mt_copy(f->value);
+        if (f->negated)
+          result = not(result);
+        --n;
+        returning = 1;
+        continue;
+      }
       if (memo_find(&job->transform.memo, key, &result)) {
         retain(result);
+        if (f->negated)
+          result = not(result);
         --n;
         returning = 1;
         continue;
@@ -96,7 +114,11 @@ static mt_bdd mt_wide_visit(struct mt_wide_job *job, mt_bdd value) {
           goto fail;
       } else if (f->value.i == table && job->mode != MT_WIDE_RENAME) {
         uint64_t bits = f->value.r.table;
-        if (job->mode == MT_WIDE_COUNT) {
+        if (job->mode == MT_WIDE_RESTRICT) {
+          for (unsigned v = 0; v < 6; ++v)
+            if (contains_index(job->transform.from_indices, job->transform.rename_count, v))
+              bits = table_branch(bits, v, mapped_index(&job->transform, v));
+        } else if (job->mode == MT_WIDE_COUNT) {
           uint64_t support = mt_wide_leaf_support(bits);
           for (unsigned v = 0; v < 6; ++v) {
             int present;
@@ -149,6 +171,11 @@ static mt_bdd mt_wide_visit(struct mt_wide_job *job, mt_bdd value) {
       }
       logical_children(f->value, &f->children[0], &f->children[1]);
       f->count = 2;
+      if (job->mode == MT_WIDE_RESTRICT &&
+          contains_index(job->transform.from_indices, job->transform.rename_count, f->var)) {
+        f->children[0] = f->children[mapped_index(&job->transform, f->var) ? 0 : 1];
+        f->count = 1;
+      }
       if (job->mode == MT_WIDE_SWAP && (f->var & 1)) {
         mt_bdd high = f->children[0], low = f->children[1];
         f->children[0] = f->children[1] = high;
@@ -176,6 +203,9 @@ static mt_bdd mt_wide_visit(struct mt_wide_job *job, mt_bdd value) {
     }
     mt_bdd a = f->results[0], b = f->results[1];
     switch (job->mode) {
+    case MT_WIDE_RESTRICT:
+      result = f->count == 1 ? mt_copy(a) : make(f->var, a, b);
+      break;
     case MT_WIDE_SUPPORT:
       result = mt_table(0);
       break;
@@ -211,6 +241,8 @@ static mt_bdd mt_wide_visit(struct mt_wide_job *job, mt_bdd value) {
     }
     if (!allocation_failed68 && !memo_insert(&job->transform.memo, key, result))
       goto fail;
+    if (f->negated)
+      result = not(result);
     for (unsigned i = 0; i < f->done; ++i)
       mt_unpin(f->results[i]);
     --n;

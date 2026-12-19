@@ -237,3 +237,23 @@ enum robdd_count_status backend_68mt_count_nodes(const void *root, uintptr_t *ou
   mt_leave();
   return status;
 }
+
+void *backend_68mt_restrict(const void *root, const int *vars, const int *values, size_t n) {
+  mt_enter();
+  struct mt_context ctx;
+  mt_context_init(&ctx, NULL, 0);
+  struct mt_context *saved = mt_current_context;
+  mt_current_context = &ctx;
+  struct mt_wide_job job = {
+      .mode = MT_WIDE_RESTRICT,
+      .transform = {.from_indices = vars, .to_indices = values, .rename_count = n}};
+  mt_bdd result = mt_wide_visit(&job, *(const mt_bdd *)root);
+  void *out = NULL;
+  if (!atomic_load(&ctx.failed))
+    out = mt_box(result);
+  else
+    mt_unpin(result);
+  mt_current_context = saved;
+  mt_leave();
+  return out;
+}

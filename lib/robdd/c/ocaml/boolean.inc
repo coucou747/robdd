@@ -105,3 +105,18 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
     caml_raise_out_of_memory();
   CAMLreturn(out);
 }
+
+CAMLprim value caml_robdd_intersects(value va, value vb) {
+  CAMLparam2(va, vb);
+  COUNT_EXTERNAL_CALL();
+  if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT)
+    caml_invalid_argument("C68MT intersects operands");
+  const void *a = Handle(va)->node, *b = Handle(vb)->node;
+  int result = 0, status;
+  caml_enter_blocking_section();
+  status = backend_68mt_intersects(a, b, &result);
+  caml_leave_blocking_section();
+  if (!status)
+    caml_raise_out_of_memory();
+  CAMLreturn(Val_bool(result));
+}

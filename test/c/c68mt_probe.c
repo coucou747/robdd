@@ -2288,6 +2288,26 @@ static void test_wide_domain_mt(void) {
         live += !!mt_used(&slab->nodes[j]);
     assert(live == 65530 && robdd_refcount(root.r.binary) == 1);
   }
+  int value = 0;
+  void *restricted = backend_68mt_restrict(&root, selected, &value, 1);
+  assert(restricted && mt_eq(*(mt_bdd *)restricted, mt_table(0)));
+  mt_destroy(restricted);
+  for (size_t i = 0; i < sizeof(faults) / sizeof(*faults); ++i) {
+    mt_fail_alloc_after = faults[i];
+    mt_fail_alloc_persistent = 1;
+    int value = 1;
+    void *result = backend_68mt_restrict(&root, selected, &value, 1);
+    mt_fail_alloc_after = -1;
+    mt_fail_alloc_persistent = 0;
+    if (result)
+      mt_destroy(result);
+    backend_68mt_collect();
+    size_t live = 0;
+    for (struct mt_slab *slab = mt.slabs; slab; slab = slab->next)
+      for (unsigned j = 0; j < MT_SLAB_N; ++j)
+        live += !!mt_used(&slab->nodes[j]);
+    assert(live == 65530 && robdd_refcount(root.r.binary) == 1);
+  }
   mt_enter();
   mt_unpin(root);
   mt_leave();
