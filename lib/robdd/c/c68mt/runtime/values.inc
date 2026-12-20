@@ -99,6 +99,26 @@ static struct mt_key mt_key_make(mt_bdd a, mt_bdd b, unsigned op) {
     a = b;
     b = t;
   }
-  return (struct mt_key){
-      .a = mt_identity(a), .b = mt_identity(b), .tags = mt_tag(a) + 4 * mt_tag(b), .op = op};
+  unsigned context = 0;
+  if (op) {
+    struct mt_cache_context *contexts = &mt.cache_context[op - 1];
+    context = atomic_load_explicit(&contexts->active, memory_order_relaxed);
+    if (context) {
+      unsigned top_a = a.i == binary ? robdd_var(a.r.binary) : 5;
+      unsigned top_b = b.i == binary ? robdd_var(b.r.binary) : 5;
+      unsigned top = top_a > top_b ? top_a : top_b;
+      struct mt_context_slot *slot = &contexts->slots[context - 1];
+      /* Exact prefix equality: axes above these roots cannot affect their
+         projected suffix. No bitmap comparison occurs at a cache lookup. */
+      for (unsigned i = 0; i + 1 < context; ++i)
+        if (top < atomic_load_explicit(&slot->same_below[i], memory_order_relaxed)) {
+          context = i + 1;
+          break;
+        }
+    }
+  }
+  return (struct mt_key){.a = mt_identity(a),
+                         .b = mt_identity(b),
+                         .tags = mt_tag(a) + 4 * mt_tag(b) + 16 * context,
+                         .op = op};
 }

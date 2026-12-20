@@ -7,7 +7,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
   ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~monotone ~multispace ~native ~net ~parsed
   ~(persist:string -> Yojson.Safe.t -> unit) ~plan ~population ~prepare_progress ~profile_events ~profile_phase
   ~(progress:?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) ~properties ~publish_bound
-  ~report_multispace ~sample_bdd_progress ~selection ~start ~state_space_proofs ~sum_cap ~table_checkpoint
+  ~report_multispace ~sample_bdd_progress ~selection ~start ~state_space_proofs ~sum_cap ~table_checkpoint:_
   ~table_details ~verified_fireability ~(with_history:Yojson.Safe.t -> Yojson.Safe.t) () = match monotone,multispace
   with
    | Some phases,_ ->
@@ -85,8 +85,8 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        let check_work ()=check();decr ticks;if !ticks=0 then raise Work_limit in
        try Some(B.with_operation_check ~check:check_work (fun()->B.(&&&) a b))
        with Work_limit->None in
-   let and_exists_assign=if native then None else Some B.and_exists_assign in
-   let and_exists_assign_except=if native then None else Some B.and_exists_assign_except in
+   let and_exists_assign=Some B.and_exists_assign in
+   let and_exists_assign_except=Some B.and_exists_assign_except in
    let model=S.Compile.compile_prepared ~check ~progress:prepare_progress ?profile_events
      ?and_exists_assign ?and_exists_assign_except ~automatic:early_enabled ~constraints ~probe_and
      ~defer_event_relations:(early_enabled && List.mem config.exam
@@ -466,21 +466,21 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let shortcut_budget run=optional_budget ~seconds:1. ~growth:(min (memory/16) (512*1024*1024)) run in
    let saturation_budget run=optional_budget ~seconds:3. ~growth:(min (memory/8) (1024*1024*1024)) run in
    let resume_schema=
-     if early_enabled && not native && Option.is_none population && restartable_profile config plan
+     if early_enabled && Option.is_none population && restartable_profile config plan
      then Symbolic.restart_schema config plan else None in
-   let checks_preserved=match !table_checkpoint,resume_schema with
-     | Some(old,_,_),Some schema->Symbolic.restart_checks_preserved old schema
+   let checks_preserved=match B.checkpoint_schema(),resume_schema with
+     | Some old,Some schema->Symbolic.restart_checks_preserved old schema
      | _->false in
-   let resume,resume_closed=match !table_checkpoint with
+   let resume,resume_closed=match B.checkpoint_schema() with
      | None->None,None
      | Some _->
        let started=Unix.gettimeofday() in
-       let identity=match !table_checkpoint,resume_schema with
-         | Some(old,_,_),Some schema->
+       let identity=match B.checkpoint_schema(),resume_schema with
+         | Some old,Some schema->
            Option.fold ~none:false ~some:(fun (mapping,_)->List.for_all(fun (a,b)->a=b)mapping)
              (Symbolic.restart_mapping old schema)
          | _->false in
-       let seed,closed,closure_seconds=Fun.protect ~finally:(fun()->table_checkpoint:=None) (fun()->
+       let seed,closed,closure_seconds=Fun.protect ~finally:(fun()->B.clear_checkpoint()) (fun()->
          let seed=Option.bind resume_schema (fun schema->
            optional_budget ~seconds:(min 120. (config.timeout*.0.1)) ~growth:(memory/8)
              (fun()->B.restore_reached schema)) in
@@ -515,8 +515,8 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let on_verified=Option.map(fun _ states->reached_checkpoint:=Some states)resume_schema in
    let on_block_closed=Option.map(fun _ index transition_ids epoch root->
      Hashtbl.replace closed_checkpoint index Symbolic.{transition_ids;epoch;root})resume_schema in
-   let intersects=if native then None else Some B.intersects in
-   let close_below=if not native && early_enabled && config.strategy="block-delta" then
+   let intersects=Some B.intersects in
+   let close_below=if early_enabled && config.strategy="block-delta" then
      Some B.close_below else None in
    let exact_transfer_domain=
      if not early_enabled || config.exam<>"ReachabilityCardinality" then None else
@@ -913,7 +913,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      let max_per_marking=match Hashtbl.find_opt state_space_proofs "max_token_per_marking" with
        | Some value->value
        | None->
-         let attained=Option.bind (S.Model.reduction model) (Reduction.attained_initial_total net) in
+         let attained=Option.bind (S.Model.reduction model) (Reduction.attained_initial_total ~check net) in
          (match attained with
           | Some value->metric_done "max_token_per_marking" value
           | None->match P.upper_bounds ~check model reached ["max_token_per_marking",places] with

@@ -2,6 +2,57 @@ open Status
 open Solver_common
 open Solver_backend_types
 module Make (Retry_table : module type of Robdds.Table.Make(Symbolic.V)) = struct
+let native_instance : (int * (module Bdd)) option ref=ref None
+let active_backend=ref None
+let saved_schema=ref None
+let checkpoint_schema ()= !saved_schema
+
+
+let native_backend (config:Config.t) =
+     if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
+     let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
+      | Some size->Config.memory_bytes size
+      | None->Config.memory_bytes config.memory / 4 * 3 in
+     Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int budget);
+     match !native_instance with
+       | Some(workers,packed)->
+         if workers<>config.workers then invalid_arg "C68MT workers changed during adaptive restart";
+         packed
+       | None->
+         let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
+         let packed=(module struct
+           include Native
+           let checkpoint=ref None
+           let save_reached schema root closed=checkpoint:=Some(schema,root,closed); saved_schema:=Some schema
+           let restore_reached schema=
+             Option.bind !checkpoint (fun (old,root,_)->
+               Option.bind (Symbolic.restart_mapping old schema) (fun (mapping,zeros)->
+                 try Some(rename_with_zeros ~mapping ~zeros root) with Invalid_argument _->None))
+           let restore_closed schema groups ~on_root=
+             Option.bind !checkpoint (fun (old,_,closed)->
+               Option.bind (Symbolic.restart_mapping old schema) (fun (mapping,zeros)->
+                 let matched=Symbolic.match_block_checkpoints groups closed in
+                 let by_epoch=Hashtbl.create 32 in
+                 Array.iteri(fun index->
+                   Option.iter(fun (c:t Symbolic.block_checkpoint)->
+                     let indices=match Hashtbl.find_opt by_epoch c.epoch with
+                       | None->[] | Some(_,indices)->indices in
+                     Hashtbl.replace by_epoch c.epoch (c.root,index::indices)))matched;
+                 let roots=Hashtbl.to_seq by_epoch |> List.of_seq
+                   |> List.sort(fun (a,_) (b,_)->Int.compare a b) |> Array.of_list in
+                 let publish i root=
+                   let epoch,(_,indices)=roots.(i) in
+                   List.iter(fun index->on_root index epoch root)indices in
+                 try
+                   ignore(rename_with_zeros_many ~on_root:publish ~mapping ~zeros
+                     (Array.to_list(Array.map(fun (_, (root,_))->root)roots)));
+                   Some ()
+                 with Invalid_argument _->None))
+           let checkpoint_schema ()=Option.map(fun(schema,_,_)->schema)!checkpoint
+           let clear_checkpoint ()=checkpoint:=None;saved_schema:=None
+         end : Bdd) in
+         native_instance:=Some(config.workers,packed);packed
+
 
 let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~net ~parsed
   ~(persist:string -> Yojson.Safe.t -> unit) ~profile_events ~properties ~report_multispace ~stable_witnesses ~start
@@ -178,25 +229,16 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
    if Option.is_none multispace then
      Config.check_symbolic_variables (Symbolic.required_variables plan);
    let native=backend=Config.C68mt in
+   if !active_backend<>Some backend then begin
+     let leaving_native= !active_backend=Some Config.C68mt in
+     native_instance:=None;table_checkpoint:=None;saved_schema:=None;
+     if leaving_native then begin Gc.full_major();Robdds.C68MT.collect() end;
+     active_backend:=Some backend
+   end;
    let sample_bdd_progress=ref ignore in
    let packed,table_check,with_budget,table_details=if native then begin
-     if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
-     let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
-      | Some size->Config.memory_bytes size
-      | None->Config.memory_bytes config.memory / 4 * 3 in
-     Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int budget);
-     let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
-     (module struct
-       include Native
-       let with_operation_check ~check run=check();run ()
-       let and_exists_assign vars a b assigned=(&&&) assigned (and_exists vars a b)
-       let and_exists_assign_except vars a b assigned known=(&&&) (and_exists_assign vars a b assigned) (not' known)
-       let and_exists_many vars root sources=Array.map (and_exists vars root) sources
-       let save_reached _ _ _=()
-       let restore_reached _=None
-       let restore_closed _ _ ~on_root:_=None
-       let close_below ~level:_ ~close:_ _=None
-     end : Bdd),check,(fun run -> run ()),(fun () -> [])
+     let packed=native_backend config in
+     packed,check,(fun run->let(module Native:Bdd)=packed in Native.with_operation_check ~check run),(fun()->[])
    end else begin
      let module Table=Retry_table in
      let table_details ()=Progress.table_statistics (Table.statistics ()) (Table.memory_statistics ()) in
@@ -205,7 +247,7 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
          ~memory_used:(Property_schedule.memory_reader ()) ~memory:(Config.memory_bytes config.memory) ~check run) in
      (module struct
        include Table
-       let save_reached schema root closed=table_checkpoint:=Some(schema,root,closed)
+       let save_reached schema root closed=table_checkpoint:=Some(schema,root,closed);saved_schema:=Some schema
        let restore_reached schema=
          Option.bind !table_checkpoint (fun (old,root,_)->
            Option.bind (Symbolic.restart_mapping old schema) (fun (mapping,zeros)->
@@ -230,6 +272,8 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
                  (Array.to_list(Array.map(fun (_, (root,_))->root)roots)));
                Some ()
              with Invalid_argument _->None))
+       let checkpoint_schema ()=Option.map(fun(schema,_,_)->schema)!table_checkpoint
+       let clear_checkpoint ()=table_checkpoint:=None;saved_schema:=None
      end : Bdd),Table.checkpoint,with_budget,table_details
    end in
    let (module B : Bdd)=packed in

@@ -33,12 +33,18 @@ let before reduction = reduction.before
 let after reduction = reduction.after
 let with_group_order reduction groups = { reduction with groups }
 
-let attained_initial_total (net:Petri.t) reduction =
-  if not(Array.for_all2 (||) reduction.certified reduction.invariant_bounds) then None
-  else
-    let upper=Array.fold_left Z.add Z.zero reduction.bounds in
-    let initial=Array.fold_left (fun sum (p:Petri.place)->Z.add sum p.initial) Z.zero net.places in
-    if Z.equal upper initial then Some initial else None
+let attained_initial_total ?(check=ignore) (net:Petri.t) reduction =
+  let initial=Array.fold_left (fun sum (p:Petri.place)->Z.add sum p.initial) Z.zero net.places in
+  let bounds=Array.mapi(fun p bound->
+    if reduction.certified.(p) || reduction.invariant_bounds.(p) then Some bound else None) reduction.bounds in
+  let individual=Array.fold_left(fun total bound->
+    Option.bind total(fun total->Option.map(Z.add total)bound))(Some Z.zero)bounds in
+  if individual=Some initial then Some initial else
+  (* Disjoint conservation laws can certify the total even when the sum of
+     individual bounds is loose, e.g. one token moving within each pair. *)
+  match Marking_facts.total_upper ~check ~bounds reduction.marking_sums with
+  | Some upper when Z.equal upper initial->Some initial
+  | _->None
 
 let width encoding bound =
  if Z.equal bound Z.zero then Z.zero else

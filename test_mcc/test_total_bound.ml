@@ -13,6 +13,16 @@ let () =
   let transfer={Petri.places=[|{id="p";initial=z 3};{id="q";initial=Z.zero}|];
     transitions=[|Petri.Arcs.transition "move" [0,Z.one] [1,Z.one]|];metadata=[]} in
   assert(Reduction.attained_initial_total transfer (Reduction.analyze transfer Config.defaults)=None);
+  assert(Reduction.attained_initial_total transfer
+    (Reduction.analyze ~marking_certificates:true transfer Config.defaults)=Some(z 3));
+  let pairs=257 in
+  let independent=Petri.{places=Array.init(2*pairs)(fun i->{id=string_of_int i;initial=if i<pairs then Z.one else Z.zero});
+    transitions=Array.init pairs(fun i->Arcs.transition(string_of_int i)[i,Z.one][i+pairs,Z.one]);metadata=[]} in
+  let reduction=Reduction.analyze ~marking_certificates:true independent Config.defaults in
+  assert(Reduction.attained_initial_total independent reduction=Some(z pairs));
+  let exception Cancel in
+  (match Reduction.attained_initial_total ~check:(fun()->raise Cancel) independent reduction with
+   | _->assert false | exception Cancel->());
   let grow={Petri.places=[|{id="p";initial=z 3};{id="fuel";initial=Z.one}|];
     transitions=[|Petri.Arcs.transition "grow" [1,Z.one] [0,z 2]|];metadata=[]} in
   assert(Reduction.attained_initial_total grow (Reduction.analyze grow Config.defaults)=None);

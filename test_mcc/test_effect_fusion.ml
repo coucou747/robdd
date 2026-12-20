@@ -511,3 +511,43 @@ let () =
     assert(B.equals extra2 (marking wider_model 2));
     assert(B.equals (S.Image.image wider_model (inc wider_model) (marking wider_model 15))
       (marking wider_model 16)))
+
+let () =
+  let module S=Symbolic.Make(B) in
+  let places=Array.map(fun id->Petri.{id;initial=Z.zero})[|"counter_a";"counter_b"|] in
+  let transitions=[|
+    Petri.Arcs.transition "inc_a" [] [0,Z.one];
+    Petri.Arcs.transition "inc_b" [] [1,Z.one]
+  |] in
+  let net=Petri.{places;transitions;metadata=[]} in
+  let config=Config.{defaults with workers=1;strategy="block-delta";order="interaction"} in
+  let prepare ?previous a =
+    let plan=Symbolic.prepare ~floor_bounds:[|Z.of_int a;Z.one|] net config in
+    let plan=Option.get(Symbolic.reserve_restart_plan ~check:ignore ?previous config plan) in
+    plan,Option.get(Symbolic.restart_schema config plan) in
+  let old,old_schema=prepare 1 in
+  let next,next_schema=prepare ~previous:old_schema 2 in
+  let wider,wider_schema=prepare ~previous:next_schema 16 in
+  let check_identity before after count =
+    let mapping,zeros=Option.get(Symbolic.restart_mapping before after) in
+    assert(List.for_all(fun (a,b)->a=b)mapping);
+    assert(List.length zeros=count);
+    mapping,zeros in
+  let mapping,zeros=check_identity old_schema next_schema 1 in
+  let mapping2,zeros2=check_identity next_schema wider_schema 3 in
+  B.with_operation_check ~check:ignore (fun()->
+    let old_model=S.Compile.compile_prepared ~backend:Config.C68mt old net config in
+    let next_model=S.Compile.compile_prepared ~backend:Config.C68mt next net config in
+    let wider_model=S.Compile.compile_prepared ~backend:Config.C68mt wider net config in
+    assert(List.length(S.Model.vars old_model)=2);
+    assert(S.Model.required_variables old_model>List.length(S.Model.vars old_model));
+    assert(S.Model.required_variables next_model=S.Model.required_variables old_model);
+    let marking model a=S.Model.marking model [|Z.of_int a;Z.one|] in
+    let extra=B.rename_with_zeros ~mapping ~zeros (marking old_model 1) in
+    assert(B.equals extra (marking next_model 1));
+    let inc model=Array.find_opt(fun e->S.Model.event_id e="inc_a")(S.Model.image_events model) |> Option.get in
+    assert(B.equals (S.Image.image next_model (inc next_model) extra) (marking next_model 2));
+    let extra2=B.rename_with_zeros ~mapping:mapping2 ~zeros:zeros2 (marking next_model 2) in
+    assert(B.equals extra2 (marking wider_model 2));
+    assert(B.equals (S.Image.image wider_model (inc wider_model) (marking wider_model 15))
+      (marking wider_model 16)))

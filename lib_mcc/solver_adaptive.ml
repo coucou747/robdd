@@ -311,9 +311,9 @@ let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_de
      let selected=if config.auto_strat then
        reserve_restart_selection ~check ?previous:!previous_reservation selected
        else selected in
-     let selected,preserved_order=match !table_checkpoint with
+     let selected,preserved_order=match Backend.checkpoint_schema() with
        | None->selected,false
-       | Some(schema,_,_)->align_restart_selection ~check schema selected in
+       | Some schema->align_restart_selection ~check schema selected in
      if preserved_order then begin
        (match !bound_history with
         | `Assoc fields::rest->

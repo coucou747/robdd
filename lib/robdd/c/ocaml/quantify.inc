@@ -213,3 +213,60 @@ CAMLprim value caml_robdd_restrict_constants(value va, value vv, value vb) {
   ++live_handles;
   CAMLreturn(out);
 }
+
+CAMLprim value caml_robdd_and_exists_many(value vr, value vs, value vv) {
+  CAMLparam3(vr, vs, vv);
+  CAMLlocal2(out, handle);
+  COUNT_EXTERNAL_CALL();
+  mlsize_t count = Wosize_val(vs), n = Wosize_val(vv);
+  if (Handle(vr)->version != ROBDD_C68MT)
+    caml_invalid_argument("C68MT AndExistsMany root");
+  for (mlsize_t i = 0; i < count; ++i)
+    if (Handle(Field(vs, i))->version != ROBDD_C68MT)
+      caml_invalid_argument("C68MT AndExistsMany source");
+  for (mlsize_t i = 0; i < n; ++i) {
+    intnat v = Long_val(Field(vv, i));
+    if (v < 0 || v > INT_MAX || (i && Long_val(Field(vv, i - 1)) >= v))
+      caml_invalid_argument("C68MT AndExistsMany indices");
+  }
+  if (count > SIZE_MAX / (2 * sizeof(void *)) || n > SIZE_MAX / sizeof(int))
+    caml_raise_out_of_memory();
+  out = caml_alloc(count, 0);
+  for (mlsize_t i = 0; i < count; ++i)
+    Store_field(out, i, Val_unit);
+  for (mlsize_t i = 0; i < count; ++i) {
+    handle = empty_handle(ROBDD_C68MT);
+    Store_field(out, i, handle);
+  }
+  if (!count)
+    CAMLreturn(out);
+  const void **sources = malloc(count * sizeof(*sources));
+  void **results = malloc(count * sizeof(*results));
+  int *vars = n ? malloc(n * sizeof(*vars)) : NULL;
+  if (!sources || !results || (n && !vars)) {
+    free(sources);
+    free(results);
+    free(vars);
+    caml_raise_out_of_memory();
+  }
+  for (mlsize_t i = 0; i < count; ++i)
+    sources[i] = Handle(Field(vs, i))->node;
+  for (mlsize_t i = 0; i < n; ++i)
+    vars[i] = Int_val(Field(vv, i));
+  const void *root = Handle(vr)->node;
+  caml_enter_blocking_section();
+  int success = backend_68mt_exists_many(root, sources, count, vars, n, results);
+  caml_leave_blocking_section();
+  free(vars);
+  free(sources);
+  if (!success) {
+    free(results);
+    caml_raise_out_of_memory();
+  }
+  for (mlsize_t i = 0; i < count; ++i) {
+    Handle(Field(out, i))->node = results[i];
+    ++live_handles;
+  }
+  free(results);
+  CAMLreturn(out);
+}

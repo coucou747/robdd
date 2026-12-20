@@ -40,6 +40,28 @@ let sparse () =
       S.(and_exists (VarsSet.from_list selected) refroot (assertfalse 32767));
     assert(Option.is_some B.(and_exists_bounded ~work:100000 (VarsSet.from_list selected) root (assertfalse 32767)))
   )[[];[0];[65279];[0;32767;65535]];
+  List.iter(fun selected->
+    let set=B.VarsSet.from_list selected in
+    let sources=[|B.t;B.f;root;B.not' root;B.asserttrue 32767;root|] in
+    let context_before=(Robdds.C68MT.stats()).context_stats.(0).comparisons in
+    let before=Robdds.C_stats.external_calls() in
+    let results=B.and_exists_many set root sources in
+    assert(Robdds.C_stats.external_calls()-before=1);
+    let context_after=(Robdds.C68MT.stats()).context_stats.(0).comparisons in
+    assert(Int64.sub context_after context_before=(if selected=[] then 0L else 1L));
+    Array.iteri(fun i result->assert(B.equals result (B.and_exists set root sources.(i))))results;
+    assert(B.and_exists_many set root [||]=[||])
+  )[[];[0];[32767;65535];vars];
+  let leaf=B.asserttrue 65535 in
+  let context_before=(Robdds.C68MT.stats()).context_stats.(0).comparisons in
+  let leaf_results=B.and_exists_many (B.VarsSet.singleton 65535) leaf [|B.t;B.f;leaf|] in
+  assert((Robdds.C68MT.stats()).context_stats.(0).comparisons=context_before);
+  assert(B.equals leaf_results.(0) B.t && B.equals leaf_results.(1) B.f && B.equals leaf_results.(2) B.t);
+  let small=B.(asserttrue 65527 ||| asserttrue 65528) in
+  let set=B.VarsSet.singleton 65528 in
+  let sources=[|B.t;B.f;B.not' small;B.assertfalse 65535;small|] in
+  let batch=B.and_exists_many set small sources in
+  Array.iteri(fun i result->assert(B.equals result (B.and_exists set small sources.(i))))batch;
   let map=[0,1;32767,32768;65279,65280] in
   check (B.rename_variables(B.VarsMap.from_list map)root) (S.rename_variables(S.VarsMap.from_list map)refroot);
   let pairs=List.concat_map(fun v->[v,v lxor 1;v lxor 1,v])vars in
@@ -73,15 +95,68 @@ let paired_swap () =
     done;
     assert(B.equals (B.swap_adjacent map swapped)root)
   )[root;B.not' root]
+let closures () =
+  let root=B.((asserttrue 0 &&& asserttrue 65535) ||| (assertfalse 0 &&& asserttrue 65534)) in
+  let run root= B.close_below ~level:5 ~close:(fun ~check suffix->check();suffix) root in
+  List.iter(fun root->match run root with
+    | Some(result,calls,_)->assert(B.equals result root);assert(calls>0)
+    | None->assert false)[root;B.not' root;B.t];
+  let prefix=B.((asserttrue 0 &&& asserttrue 1) ||| (assertfalse 0 &&& asserttrue 2)) in
+  let shared=B.(prefix &&& asserttrue 65535) in
+  (match B.close_below ~level:5 ~close:(fun ~check suffix->
+    check();Gc.full_major();Robdds.C68MT.collect();
+    assert(B.intersects suffix B.t);
+    B.remove_variables(B.VarsSet.singleton 65535)suffix)shared with
+   | Some(result,1,hits)->assert(hits>0 && B.equals result prefix)
+   | _->assert false);
+  assert(B.close_below ~level:5 ~close:(fun ~check:_ _->B.asserttrue 0)root=None);
+  let exception Cancel in
+  assert(try B.with_operation_check ~check:(fun()->raise Cancel)(fun()->ignore(run root));false with Cancel->true);
+  assert(Option.is_some(run root));
+  assert(try ignore(B.close_below ~level:5 ~close:(fun ~check:_ _->raise Cancel)root);false with Cancel->true);
+  (match B.close_below ~level:5 ~close:(fun ~check:_ _->assert false)B.f with
+   | Some(result,0,0)->assert(B.equals result B.f) | _->assert false)
+let transfers () =
+  let input=B.(asserttrue 3 ||| assertfalse 65535) in
+  let reference=S.(asserttrue 3 ||| assertfalse 65535) in
+  let mapping=[3,0;65535,65534] and zeros=[2;32767;65535] in
+  let published=ref [] in
+  let batch=B.rename_with_zeros_many ~on_root:(fun i _->published:=i:: !published)
+    ~mapping ~zeros [input;B.not' input;B.t;B.f;input] in
+  let expected=S.rename_with_zeros_many ~mapping ~zeros [reference;S.not' reference;S.t;S.f;reference] in
+  assert(List.rev !published=[0;1;2;3;4]);
+  List.iter2(fun a b->
+    for mask=0 to 31 do
+      let vars=[0;2;32767;65534;65535] in
+      let get v=let rec loop i=function []->false|x::xs->if v=x then mask land(1 lsl i)<>0 else loop(i+1)xs in loop 0 vars in
+      assert(B.fetch get a=S.fetch get b)
+    done)batch expected;
+  assert(invalid(fun()->ignore(B.rename_with_zeros ~mapping:[] ~zeros:[] input)));
+  assert(invalid(fun()->ignore(B.rename_with_zeros ~mapping ~zeros:[0]input)));
+  assert(invalid(fun()->ignore(B.rename_with_zeros ~mapping:[3,65535;65535,0] ~zeros:[]input)));
+  let exception Cancel in
+  assert(try ignore(B.rename_with_zeros_many ~on_root:(fun _ _->raise Cancel) ~mapping ~zeros [input]);false with Cancel->true);
+  let before=Robdds.C_stats.node_calls() in
+  ignore(B.rename_with_zeros ~mapping ~zeros input);
+  let single=Robdds.C_stats.node_calls()-before in
+  let before=Robdds.C_stats.node_calls() in
+  ignore(B.rename_with_zeros_many ~mapping ~zeros [input;input]);
+  assert(single>0 && Robdds.C_stats.node_calls()-before=single);
+  Robdds.C68MT.collect();ignore(B.rename_with_zeros ~mapping ~zeros input)
 let deep () =
   let vars=List.init 65536 Fun.id in
   let root=B.conj(List.map B.asserttrue vars) in
 
   assert(B.intersects root root);
   assert(not(B.intersects root B.(assertfalse 65535)));
+  (match B.close_below ~level:5 ~close:(fun ~check suffix->check();suffix)root with
+   | Some(result,_,_)->assert(B.equals result root) | None->assert false);
   assert(B.count_nodes root=65530);
   assert(B.count vars root=1);
   assert(B.count_exact vars root="1");
+  let zero_point=B.rename_with_zeros ~mapping:[] ~zeros:vars B.t in
+  assert(B.count_exact vars zero_point="1");
+  assert(B.fetch (fun _->false) zero_point);
   let expected=Z.to_string(Z.shift_left Z.one 65536) in
   assert(B.count_exact vars B.t=expected);
   Gc.full_major(); Robdds.C68MT.collect();
@@ -96,6 +171,15 @@ let deep () =
   assert(B.count vars removed=8);
   assert(B.equals (B.and_exists(B.VarsSet.from_list [0;32767;65535])root B.t) removed);
   assert(B.equals (B.and_exists(B.VarsSet.from_list vars)root B.t) B.t);
+  let all=B.VarsSet.from_list vars in
+  assert(B.equals (B.and_exists_assign all root B.t root) root);
+  assert(B.equals (B.and_exists_assign_except all root B.t root root) B.f);
+  let exception Cancel in
+  let ticks=ref 0 in
+  (match B.with_operation_check ~check:(fun()->incr ticks;if !ticks=64 then raise Cancel)
+     (fun()->B.and_exists_assign all root B.t root) with
+   | _->assert false | exception Cancel->());
+  assert(B.equals (B.and_exists_assign all root B.t root)root);
   assert(B.equals (B.restrict_constants(List.map(fun v->v,true)vars)root) B.t);
   assert(B.equals (B.restrict_constants [65535,false]root) B.f);
   assert(B.equals (B.restrict_constants [0,true]root)
@@ -108,4 +192,33 @@ let deep () =
   assert(B.count_exact vars renamed="2");
   assert(B.count vars (B.not' root)= -1);
   print_endline "C68MT: 65,536 variables, 32-byte nodes, sparse operations and deep traversals passed"
-let ()=sparse();paired_swap();deep()
+let fused_assignments () =
+  let random=Random.State.make [|682;65536|] in
+  let variables=[|0;32767;65279;65527;65528;65530;65534;65535|] in
+  let make_formula ()=
+    let terms=List.init 5(fun _->
+      let bindings=Array.to_list variables |> List.filter_map(fun v->
+        match Random.State.int random 3 with 0->None | n->Some(v,n=1)) in
+      let a=List.fold_left(fun root (v,b)->B.(root &&& assertvar v b))B.t bindings in
+      let b=List.fold_left(fun root (v,b)->S.(root &&& assertvar v b))S.t bindings in a,b) in
+    List.fold_left(fun(a,b)(x,y)->B.(a ||| x),S.(b ||| y))(B.f,S.f)terms in
+  for case=0 to 59 do
+    let a,sa=make_formula() and b,sb=make_formula() and known,sknown=make_formula() in
+    let selected=Array.to_list variables |> List.filter(fun _->Random.State.bool random) in
+    let bindings=List.filter_map(fun v->if case mod 3=0 && Random.State.bool random then None else Some(v,Random.State.bool random))selected in
+    let assigned=List.fold_left(fun r(v,b)->B.(r &&& assertvar v b))B.t bindings in
+    let sassigned=List.fold_left(fun r(v,b)->S.(r &&& assertvar v b))S.t bindings in
+    let set=B.VarsSet.from_list selected and sset=S.VarsSet.from_list selected in
+    let check actual expected =
+      assert(B.count_exact(Array.to_list variables)actual=S.count_exact(Array.to_list variables)expected);
+      for mask=0 to 255 do
+        let get v=let found=ref false in Array.iteri(fun i x->if x=v then found:=mask land(1 lsl i)<>0)variables;!found in
+        assert(B.fetch get actual=S.fetch get expected)
+      done in
+    check (B.and_exists_assign set a b assigned) (S.and_exists_assign sset sa sb sassigned);
+    check (B.and_exists_assign_except set a b assigned known) (S.and_exists_assign_except sset sa sb sassigned sknown);
+    check (B.and_exists_assign_except set a b B.(assigned ||| known) known)
+      (S.and_exists_assign_except sset sa sb S.(sassigned ||| sknown) sknown)
+  done
+
+let ()=sparse();paired_swap();closures();transfers();fused_assignments();deep()

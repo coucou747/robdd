@@ -75,11 +75,21 @@ struct mt_cache {
   uint64_t hits_new, hits_old, misses, promotions, rotations, evictions, wait_ns, lock_contentions,
       max_wait_ns;
 };
-/* Compared once at the external call boundary, never in a cache entry. */
-struct mt_cache_context {
-  pthread_mutex_t entry_lock;
+/* Four exact contexts share each operation cache. The four low tag bits
+   describe operands; the remaining bits identify the context slot. Reusing
+   a slot first evicts its entries, so no hash collision can alias contexts. */
+#define MT_CONTEXT_SLOTS 4
+struct mt_context_slot {
   uint64_t vars[1024], flip[1024];
   unsigned valid, words;
+  uint64_t touched;
+  _Atomic unsigned same_below[MT_CONTEXT_SLOTS];
+};
+struct mt_cache_context {
+  pthread_mutex_t entry_lock;
+  struct mt_context_slot slots[MT_CONTEXT_SLOTS];
+  _Atomic unsigned active;
+  uint64_t clock;
   uint64_t comparisons, changes, cleared_entries, clear_ns;
 };
 enum { MT_CACHE_AND, MT_CACHE_EXISTS, MT_CACHE_POLARITY, MT_CACHE_EXISTS_FLIP, MT_CACHE_COUNT };

@@ -1,18 +1,45 @@
+let operation_check=Domain.DLS.new_key(fun()->ref(fun()->()))
+
 (** One shared native manager per process. Reapplying the functor requires
     exactly the same configuration. [workers=1] provides the sequential mode. *)
 module Make (Config : sig val workers : int val segments : int end)
     (Var : Intf.IndexedVariable) : sig
       include Intf.S with type var = Var.t
 
-      (** Nonempty intersection without constructing its BDD. *)
+      (** Direct cofactor; preparing a partial application reuses the bindings. *)
       val restrict_constants : (var * bool) list -> t -> t
+
+      (** Nonempty intersection without constructing its BDD. *)
       val intersects : t -> t -> bool
+
+      (** Project a source batch against a common root using one native context. *)
+      val and_exists_many : VarsSet.t -> t -> t array -> t array
+      val and_exists_assign : VarsSet.t -> t -> t -> t -> t
+      val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
-      (* Exact assignments and physical decision nodes in one traversal. *)
+      val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
+      val close_below : level:int -> close:(check:(unit -> unit) -> t -> t) ->
+        t -> (t * int * int) option
+      val rename_with_zeros : mapping:(var * var) list -> zeros:var list -> t -> t
+      val rename_with_zeros_many : ?on_root:(int -> t -> unit) ->
+        mapping:(var * var) list -> zeros:var list -> t list -> t list
       val count_exact_with_nodes : var list -> t -> string * int
     end = struct
   let () = C_native.c68mt_init Config.workers Config.segments
   include C_adapter.Make(struct let version = 7 end)(Var)
+  let check_operation ()= !(Domain.DLS.get operation_check) ()
+  let with_operation_check ~check run =
+    let slot=Domain.DLS.get operation_check in
+    let previous= !slot in
+    Fun.protect ~finally:(fun()->slot:=previous) (fun()->slot:=check;check();run())
+  let and_exists_assign set a b assigned = and_exists_assign ~check:check_operation set a b assigned
+  let and_exists_assign_except set a b assigned known = and_exists_assign_except ~check:check_operation set a b assigned known
+  let close_below ~level ~close root = close_below ~check:check_operation ~level ~close root
+  let rename_with_zeros_many ?on_root ~mapping ~zeros roots =
+    rename_with_zeros_many ~check:check_operation ?on_root ~mapping ~zeros roots
+  let rename_with_zeros ~mapping ~zeros root =
+    match rename_with_zeros_many ~mapping ~zeros [root] with
+    | [result]->result | _->assert false
 end
 
 (** Collect dead nodes and clear computation caches, preserving held roots. *)

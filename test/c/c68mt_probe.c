@@ -3,14 +3,14 @@
 #endif
 /* Also executable without OCaml: cc -pthread -std=gnu11 -O1 -g
    -DC68MT_STANDALONE -Ilib/robdd/c test/c/c68mt_probe.c -o /tmp/c68mt */
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
+#include <errno.h>
 #include <pthread.h>
 #include <sched.h>
-#include <errno.h>
-#include <stdint.h>
 #include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 static int mt_fail_affinity_after = -1, mt_fail_getaffinity, mt_grow_affinity_mask;
 static unsigned mt_getaffinity_calls;
 static int mt_probe_setaffinity(pthread_t thread, size_t bytes, const cpu_set_t *mask) {
@@ -656,7 +656,8 @@ static void test_parallel_walks_mt(void) {
   assert(mt_count_native(renamed, shifted, 45, &count) == COUNT_OK && count == reference);
   mt_destroy(renamed);
 
-  /* Sparse domains, table variables, holes, constants and modulo-64 overflow. */
+  /* Sparse domains, table variables, holes, constants and modulo-64 overflow.
+   */
   mt_bdd leaf = mt_table(UINT64_C(0xaaaaaaaaaaaaaaaa)), truth = mt_table(UINT64_MAX);
   int sparse[] = {300, 270, 0}, missing[] = {5};
   assert(mt_count_native(&leaf, sparse, 3, &count) == COUNT_OK && count == 4);
@@ -1740,8 +1741,54 @@ static struct cache_totals_mt cache_totals_mt(unsigned op) {
   mt_leave();
   return totals;
 }
+static void test_cache_tombstones_mt(void) {
+  mt_enter();
+  struct mt_generation generation = {.cap = 16};
+  generation.slots = mt_alloc(generation.cap * sizeof(*generation.slots));
+  assert(generation.slots);
+  for (size_t i = 0; i < generation.cap; ++i)
+    generation.slots[i].used = 2;
+  struct mt_key key = mt_key_make(mt_table(3), mt_table(5), 0);
+  uint64_t hash = mt_key_hash(&key);
+  assert(mt_gen_pos(&generation, &key, hash) < generation.cap);
+  mt_gen_add(&generation, &key, hash, mt_table(7));
+  mt_gen_add(&generation, &key, hash, mt_table(7));
+  assert(generation.count == 1);
+  size_t position = mt_gen_pos(&generation, &key, hash);
+  assert(position < generation.cap && generation.slots[position].used == 1);
+  assert(mt_eq(mt_entry_result(&generation.slots[position]), mt_table(7)));
+  size_t moved = (position + 1) & (generation.cap - 1);
+  generation.slots[moved] = generation.slots[position];
+  generation.slots[position].used = 2;
+  mt_gen_add(&generation, &key, hash, mt_table(7));
+  assert(generation.count == 1 && mt_gen_pos(&generation, &key, hash) == moved);
+  for (size_t i = 0; i < generation.cap; ++i)
+    if (generation.slots[i].used == 2) {
+      generation.slots[i] =
+          (struct mt_entry){.used = 1, .result_flags = table, .a = 100 + i};
+      ++generation.count;
+    }
+  struct mt_key missing = mt_key_make(mt_table(17), mt_table(19), 0);
+  assert(mt_gen_pos(&generation, &missing, mt_key_hash(&missing)) ==
+         generation.cap);
+  mt_gen_add(&generation, &missing, mt_key_hash(&missing), mt_table(11));
+  assert(generation.count == generation.cap);
+  mt_drop_generation(&generation);
+  mt_leave();
+}
+
 static void test_cache_context_mt(void) {
   backend_68mt_collect();
+  /* Isolate the persistent-context test from earlier transform contexts. */
+  for (unsigned op = 0; op < MT_CACHE_COUNT - 1; ++op) {
+    struct mt_cache_context *contexts = &mt.cache_context[op];
+    for (unsigned i = 0; i < MT_CONTEXT_SLOTS; ++i) {
+      contexts->slots[i].valid = 0;
+      for (unsigned j = 0; j < MT_CONTEXT_SLOTS; ++j)
+        atomic_store(&contexts->slots[i].same_below[j], 0);
+    }
+    atomic_store(&contexts->active, 0);
+  }
   mt_enter();
   struct mt_context ctx;
   mt_context_init(&ctx, NULL, 0);
@@ -1755,7 +1802,7 @@ static void test_cache_context_mt(void) {
   void *result = mt_exists_native(&a, &truth, first, 2);
   assert(result && mt_eq(*(mt_bdd *)result, y));
   mt_destroy(result);
-  /* Populate old as well as recent: a context switch must drop both. */
+  /* Populate both generations: switching contexts must preserve both. */
   mt_enter();
   struct mt_key ae_key = mt_key_make(a, truth, 1);
   struct mt_cache *cache = &mt.shards[mt_key_hash(&ae_key) & (mt.segments - 1)].cache[1];
@@ -1783,11 +1830,22 @@ static void test_cache_context_mt(void) {
   struct cache_totals_mt warm = cache_totals_mt(1);
   assert(warm.entries == before.entries && warm.evictions == before.evictions &&
          warm.hits > before.hits);
+  int extended[] = {0, 6, 20};
+  result = mt_exists_native(&a, &truth, extended, 3);
+  assert(result && mt_eq(*(mt_bdd *)result, y));
+  mt_destroy(result);
+  struct cache_totals_mt suffix = cache_totals_mt(1);
+  assert(suffix.entries == warm.entries && suffix.hits > warm.hits);
   result = mt_exists_native(&a, &truth, second, 1);
   assert(result && mt_eq(*(mt_bdd *)result, x));
   mt_destroy(result);
   struct cache_totals_mt changed = cache_totals_mt(1), flip_after = cache_totals_mt(2);
-  assert(changed.evictions >= warm.evictions + warm.entries);
+  assert(changed.evictions == warm.evictions &&
+         changed.entries >= warm.entries);
+  result = mt_exists_native(&a, &truth, first, 2);
+  assert(result && mt_eq(*(mt_bdd *)result, y));
+  mt_destroy(result);
+  assert(cache_totals_mt(1).hits > changed.hits);
   assert(flip_before.entries == flip_after.entries &&
          flip_before.evictions == flip_after.evictions);
   mt_enter();
@@ -1795,12 +1853,11 @@ static void test_cache_context_mt(void) {
   assert(mt_cache_find(&and_key, &kept) && mt_eq(kept, a));
   mt_unpin(kept);
   mt_leave();
-  /* Empty quantification still changes the boundary context, even though the
-     actual computation becomes AND and never consults the AndExists cache. */
+  /* Empty quantification must preserve the other cached contexts. */
   result = mt_exists_native(&a, &truth, NULL, 0);
   assert(result && mt_eq(*(mt_bdd *)result, a));
   mt_destroy(result);
-  assert(!cache_totals_mt(1).entries);
+  assert(cache_totals_mt(1).entries >= changed.entries);
   result = mt_exists_native(&a, &truth, first, 2);
   assert(result && mt_eq(*(mt_bdd *)result, y));
   mt_destroy(result);
@@ -1816,11 +1873,24 @@ static void test_cache_context_mt(void) {
   for (uint64_t bits = 0; bits < 2048; bits++)
     assert(evaluate_mt(*(mt_bdd *)flipped_other, bits) ==
            evaluate_mt(a, bits ^ (UINT64_C(1) << 10)));
-  assert(cache_totals_mt(2).evictions >= flip_warm.evictions + flip_warm.entries);
+  assert(cache_totals_mt(2).evictions == flip_warm.evictions );
   assert(cache_totals_mt(1).entries == before.entries &&
          cache_totals_mt(1).evictions == before.evictions);
   mt_destroy(flipped_other);
   mt_destroy(flipped);
+  /* Exceed the context bound. Eviction removes both generations of the
+     selected slot, keeps all other slots, and permits tombstone reuse. */
+  uint64_t cleared_before = mt.cache_context[0].cleared_entries;
+  for (int i = 0; i < MT_CONTEXT_SLOTS + 2; ++i) {
+    int vars[] = {0, 6, 20 + i};
+    result = mt_exists_native(&a, &truth, vars, 3);
+    assert(result && mt_eq(*(mt_bdd *)result, y));
+    mt_destroy(result);
+  }
+  assert(mt.cache_context[0].cleared_entries > cleared_before);
+  result = mt_exists_native(&a, &truth, second, 1);
+  assert(result && mt_eq(*(mt_bdd *)result, x));
+  mt_destroy(result);
   /* A failed call must release its entry gate and preserve the next context. */
   mt_fail_alloc_after = -2;
   assert(!mt_exists_native(&a, &truth, second, 1));
@@ -2070,7 +2140,8 @@ static void test_local_intern_mt(void) {
     uint64_t hash = mt_node_hash(var, mt_table(UINT64_C(0x8888888888888888)),
                                  mt_table(UINT64_C(0xc0c0c0c0c0c0c0c0)));
     struct mt_shard *shard = &mt.shards[hash & (mt.segments - 1)];
-    /* Ensure the result's unique table has room without allocating in the job. */
+    /* Ensure the result's unique table has room without allocating in the job.
+     */
     uintptr_t *slots = mt_alloc(128 * sizeof(*slots));
     assert(slots);
     mt_lock(shard);
@@ -2308,6 +2379,39 @@ static void test_wide_domain_mt(void) {
         live += !!mt_used(&slab->nodes[j]);
     assert(live == 65530 && robdd_refcount(root.r.binary) == 1);
   }
+  mt_bdd truth = mt_table(UINT64_MAX), zero = mt_table(0);
+  const void *sources[] = {&truth, &zero, &root};
+  for (int fault = 0; fault <= 3; ++fault) {
+    void *outputs[3] = {0};
+    mt_fail_alloc_after = fault;
+    mt_fail_alloc_persistent = 1;
+    int success = backend_68mt_exists_many(&root, sources, 3, NULL, 0, outputs);
+    mt_fail_alloc_after = -1;
+    mt_fail_alloc_persistent = 0;
+    assert(success == (fault == 3));
+    if (success) {
+      assert(mt_eq(*(mt_bdd *)outputs[0], root));
+      assert(mt_eq(*(mt_bdd *)outputs[1], zero));
+      assert(mt_eq(*(mt_bdd *)outputs[2], root));
+      for (unsigned i = 0; i < 3; ++i)
+        mt_destroy(outputs[i]);
+    } else
+      for (unsigned i = 0; i < 3; ++i)
+        assert(!outputs[i]);
+    backend_68mt_collect();
+    assert(robdd_refcount(root.r.binary) == 1);
+  }
+  const void *failing_sources[] = {&zero, &truth};
+  void *failed_outputs[2] = {0};
+  mt_fail_alloc_after = 1;
+  mt_fail_alloc_persistent = 1;
+  int batch_success = backend_68mt_exists_many(&root, failing_sources, 2,
+                                               selected, 1, failed_outputs);
+  mt_fail_alloc_after = -1;
+  mt_fail_alloc_persistent = 0;
+  assert(!batch_success && !failed_outputs[0] && !failed_outputs[1]);
+  backend_68mt_collect();
+  assert(robdd_refcount(root.r.binary) == 1);
   mt_enter();
   mt_unpin(root);
   mt_leave();
@@ -2397,6 +2501,7 @@ static void test_c68mt(unsigned workers) {
   test_local_rotation_mt();
   test_empty_old_recovery_mt();
   test_recent_pressure_gc_mt();
+  test_cache_tombstones_mt();
   test_cache_context_mt();
   test_cache_locks_mt();
   test_transform_hash_pressure_mt();
@@ -2594,8 +2699,8 @@ int main(int argc, char **argv) {
   return 0;
 }
 #else
-#include <caml/mlvalues.h>
 #include <caml/memory.h>
+#include <caml/mlvalues.h>
 CAMLprim value caml_test_c68mt(value unit) {
   CAMLparam1(unit);
   test_c68mt(4);

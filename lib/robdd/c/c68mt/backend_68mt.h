@@ -13,4 +13,6 @@ void *backend_68mt_exists_flip(const void *, const void *, const int *, size_t, 
 enum robdd_count_status backend_68mt_count_nodes(const void *, uintptr_t *);
 int backend_68mt_intersects(const void *, const void *, int *);
 void *backend_68mt_restrict(const void *, const int *, const int *, size_t);
+int backend_68mt_exists_many(const void *, const void *const *, size_t, const int *, size_t,
+                             void **);
 #endif

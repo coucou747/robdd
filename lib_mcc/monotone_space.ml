@@ -786,7 +786,7 @@ module Make(B:Bdd) = struct
     let started=Unix.gettimeofday() in
     let known_max_tokens=match known_max_tokens with
       | Some _->known_max_tokens
-      | None->Reduction.attained_initial_total net plan.reduction in
+      | None->Reduction.attained_initial_total ~check net plan.reduction in
     let plan=match known_max_tokens with None->plan|Some cap->
       {plan with sums=add_total_sum net cap plan.sums} in
     let ordered=phase_order plan global in

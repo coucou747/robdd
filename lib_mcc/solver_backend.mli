@@ -6,6 +6,7 @@ module Make :
   (Retry_table : module type of Robdds.Table.Make(Symbolic.V))
     ->
     sig
+      val checkpoint_schema : unit -> Symbolic.restart_schema option
 
       (** Execute this module's solving stage using the supplied model, context and callbacks. *)
       val solve :

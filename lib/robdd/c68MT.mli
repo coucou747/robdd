@@ -5,13 +5,32 @@ module Make (Config : sig val workers : int val segments : int end)
     (Var : Intf.IndexedVariable) : sig
       include Intf.S with type var = Var.t
 
-      (** Nonempty intersection without constructing its BDD. *)
+      (** Direct cofactor; preparing a partial application reuses the bindings. *)
       val restrict_constants : (var * bool) list -> t -> t
+
+      (** Nonempty intersection without constructing its BDD. *)
       val intersects : t -> t -> bool
+
+      (** Project a source batch against a common root using one native context. *)
+      val and_exists_many : VarsSet.t -> t -> t array -> t array
+
+      (** Project and install a constant cube in one traversal. General
+          assignment formulas retain the conjunction fallback. *)
+      val and_exists_assign : VarsSet.t -> t -> t -> t -> t
+
+      (** Complete cubes exclude known targets during the projection. *)
+      val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
 
-      (** Exact assignments and physical decision nodes. Uses one native traversal
-          when the variable universe fits the compact exact counter. *)
+      (** Nested, domain-local checks for fused projection, suffix and transfer traversals. *)
+      val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
+      val close_below : level:int -> close:(check:(unit -> unit) -> t -> t) ->
+        t -> (t * int * int) option
+      val rename_with_zeros : mapping:(var * var) list -> zeros:var list -> t -> t
+      val rename_with_zeros_many : ?on_root:(int -> t -> unit) ->
+        mapping:(var * var) list -> zeros:var list -> t list -> t list
+
+      (** Exact assignments and physical nodes; fused native counting for compact universes. *)
       val count_exact_with_nodes : var list -> t -> string * int
     end
 

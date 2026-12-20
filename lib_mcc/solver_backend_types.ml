@@ -7,6 +7,8 @@ module type Bdd = sig
   val and_exists_many : VarsSet.t -> t -> t array -> t array
  val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
  val intersects : t -> t -> bool
+ val checkpoint_schema : unit -> Symbolic.restart_schema option
+ val clear_checkpoint : unit -> unit
  val save_reached : Symbolic.restart_schema -> t -> t Symbolic.block_checkpoint list -> unit
  val restore_reached : Symbolic.restart_schema -> t option
  val restore_closed : Symbolic.restart_schema -> string list array -> on_root:(int -> int -> t -> unit) -> unit option

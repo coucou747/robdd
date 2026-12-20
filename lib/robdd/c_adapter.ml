@@ -6,7 +6,14 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       include Intf.S with type var = Var.t
       val restrict_constants : (var * bool) list -> t -> t
       val intersects : t -> t -> bool
+      val and_exists_many : VarsSet.t -> t -> t array -> t array
+      val and_exists_assign : check:(unit -> unit) -> VarsSet.t -> t -> t -> t -> t
+      val and_exists_assign_except : check:(unit -> unit) -> VarsSet.t -> t -> t -> t -> t -> t
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
+      val close_below : check:(unit -> unit) -> level:int ->
+        close:(check:(unit -> unit) -> t -> t) -> t -> (t * int * int) option
+      val rename_with_zeros_many : check:(unit -> unit) -> ?on_root:(int -> t -> unit) ->
+        mapping:(var * var) list -> zeros:var list -> t list -> t list
       val count_exact_with_nodes : var list -> t -> string * int
     end = struct
   module VarsSet = struct
@@ -113,6 +120,111 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       let values=Array.of_list(List.map(fun(_,b)->Bool.to_int b)bindings) in
       fun bdd -> {bdd with root=C_native.restrict_constants bdd.root vars values}
     end
+
+  let rename_with_zeros_many ~check ?(on_root=fun _ _->()) ~mapping ~zeros roots =
+    let target_vars=ref IntMap.empty in
+    let bound v=let i=index v in
+      if version=7 && i>65535 then invalid_arg "C68MT widening index";i in
+    let zero_map=List.fold_left(fun m v->check();add_var (bound v) v m)IntMap.empty zeros in
+    let zeros=IntMap.bindings zero_map |> Array.of_list in
+    let mapping=List.map(fun(a,b)->index a,bound b,b)mapping
+      |> List.sort(fun(a,_,_)(b,_,_)->Int.compare a b) in
+    let targets=Hashtbl.create 32 in
+    let previous_source=ref (-1) and previous_target=ref (-1) and rank=ref 0 in
+    List.iter(fun(source,target,v)->
+      check();
+      if source<= !previous_source || target<= !previous_target || IntMap.mem target zero_map then
+        invalid_arg "C68MT invalid widening order or zero overlap";
+      while !rank<Array.length zeros && fst zeros.(!rank)<target do incr rank done;
+      Hashtbl.add targets source (target,!rank);
+      target_vars:=add_var target v !target_vars;
+      previous_source:=source;previous_target:=target)mapping;
+    target_vars:=IntMap.fold add_var zero_map !target_vars;
+    validate_order !target_vars;
+    let memo=Hashtbl.create 128 in
+    let rec visit tasks values = match tasks with
+      | []->(match values with [root]->root | _->assert false)
+      | `Visit(limit,root)::rest->
+        check();
+        if C_native.equal root cfalse then visit rest (root::values) else
+        (match Hashtbl.find_opt memo (root,limit) with
+         | Some result->visit rest (result::values)
+         | None->
+           let source=top root in
+           let target,below=if source<0 then -1,0 else
+             match Hashtbl.find_opt targets source with
+             | Some pair->pair | None->invalid_arg "C68MT missing widening variable" in
+           if limit<below then invalid_arg "C68MT invalid widening suffix";
+           if limit>below then
+             visit (`Visit(limit-1,root)::`Zero(root,limit,fst zeros.(limit-1))::rest) values
+           else if source<0 then begin
+             Hashtbl.add memo (root,limit) root;visit rest (root::values)
+           end else begin
+             let yes,no=children root in
+             visit (`Visit(below,yes)::`Visit(below,no)::`Finish(root,limit,target)::rest) values
+           end)
+      | `Zero(original,limit,variable)::rest->
+        check();
+        (match values with
+         | low::values->let result=node variable cfalse low in
+           Hashtbl.replace memo (original,limit) result;visit rest(result::values)
+         | _->assert false)
+      | `Finish(original,limit,variable)::rest->
+        check();
+        (match values with
+         | no::yes::values->let result=node variable yes no in
+           Hashtbl.replace memo (original,limit) result;visit rest(result::values)
+         | _->assert false)
+    in
+    List.mapi(fun i bdd->
+      check();
+      let root=visit [`Visit(Array.length zeros,bdd.root)] [] in
+      let result={vars= !target_vars;root} in
+      on_root i result;check();result)roots
+
+  let close_below ~check ~level ~close bdd =
+    let level=max 5 level in
+    let memo=Hashtbl.create 128 in
+    let metadata=ref bdd.vars and calls=ref 0 and hits=ref 0 in
+    let exception Abandon in
+    let remember key value =
+      if Hashtbl.length memo>=500000 then raise Abandon;
+      Hashtbl.replace memo key value
+    in
+    let rec visit tasks values = match tasks with
+      | [] -> (match values with [root]->root | _->assert false)
+      | `Visit root :: rest ->
+        check();
+        if C_native.equal root cfalse then visit rest (root::values) else
+        (match Hashtbl.find_opt memo root with
+         | Some result->incr hits;visit rest (result::values)
+         | None->
+           if Hashtbl.length memo>=500000 then raise Abandon;
+           let variable=top root in
+           if variable>level then begin
+             let yes,no=children root in
+             visit (`Visit yes :: `Visit no :: `Finish(root,variable) :: rest) values
+           end else begin
+             incr calls;
+             let result=close ~check {vars=bdd.vars;root} in
+             check();
+             if top result.root>level then raise Abandon;
+             if result.vars != !metadata then metadata:=vars_union !metadata result.vars;
+             remember root result.root;
+             visit rest (result.root::values)
+           end)
+      | `Finish(original,variable)::rest ->
+        check();
+        (match values with
+         | no::yes::values->
+           let result=node variable yes no in
+           remember original result;visit rest (result::values)
+         | _->assert false)
+    in
+    try
+      let root=visit [`Visit bdd.root] [] in
+      Some({vars= !metadata;root}, !calls, !hits)
+    with Abandon->None
 
   let asserttrue v =
     let i = index v in { vars = IntMap.singleton i v; root = node i ctrue cfalse }
@@ -274,6 +386,95 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
         |> List.sort_uniq Int.compare |> Array.of_list in
       { vars; root = C_native.and_exists version a.root b.root indices }
     end else remove_variables set (a &&& b)
+
+  (* Read source operands and the exclusion set in their respective frames.
+     Assigned axes are projected in the source frame, then reinstalled in
+     the target frame. Explicit continuations also handle 65,536-axis cubes. *)
+  let assigned_projection ~check set a b assigned known =
+    let selected=VarsSet.fold(fun v axes->IntMap.add (index v) () axes)set IntMap.empty in
+    let rec cube root fixed =
+      check();
+      if C_native.equal root ctrue then Some fixed else
+      if C_native.equal root cfalse then None else
+      let variable=top root in
+      if not(IntMap.mem variable selected) then None else
+      let high,low=children root in
+      if C_native.equal low cfalse then cube high ((variable,true)::fixed)
+      else if C_native.equal high cfalse then cube low ((variable,false)::fixed)
+      else None in
+    let fallback ()=check();let result=assigned &&& and_exists set a b &&& not' known in check();result in
+    if C_native.equal assigned.root cfalse || C_native.equal known.root ctrue then f else
+    match cube assigned.root [] with
+    | None->fallback()
+    | Some fixed when not(C_native.equal known.root cfalse) && List.length fixed<>IntMap.cardinal selected->fallback()
+    | Some fixed->
+      let vars=vars_union (vars_union a.vars b.vars) (vars_union assigned.vars known.vars) in
+      let high_fixed=Array.of_list(List.filter(fun(i,_)->i>=6)fixed) in
+      let low_cube=List.fold_left(fun root (i,value)->
+        if i>=6 then root else if value then node i root cfalse else node i cfalse root)ctrue fixed in
+      let low_selected=IntMap.bindings selected |> List.filter_map(fun(i,())->if i<6 then Some i else None) |> Array.of_list in
+      let first_selected=match IntMap.min_binding_opt selected with None->max_int | Some(i,())->i in
+      let memo=Hashtbl.create 128 in
+      let at level root=if top root=level then children root else root,root in
+      let rec visit tasks values =match tasks with
+        | []->(match values with [root]->root | _->assert false)
+        | `Visit(remaining,a,b,known)::rest->
+          check();
+          let key=remaining,a,b,known in
+          if C_native.equal a cfalse || C_native.equal b cfalse || C_native.equal known ctrue then visit rest(cfalse::values) else
+          (match Hashtbl.find_opt memo key with
+           | Some result->visit rest(result::values)
+           | None->
+             let highest=max (top known) (max(top a)(top b)) in
+             if remaining>0 && fst high_fixed.(remaining-1)>highest then
+               let i,value=high_fixed.(remaining-1) in
+               visit (`Visit(remaining-1,a,b,known)::`Wrap(key,i,value)::rest) values
+             else if highest<=5 then begin
+               let projected=C_native.and_exists version a b low_selected in
+               let result=both low_cube (both projected (neg known)) in
+               Hashtbl.add memo key result;visit rest(result::values)
+             end else if remaining=0 && highest<first_selected then begin
+               let result=both (both a b) (neg known) in
+               Hashtbl.add memo key result;visit rest(result::values)
+             end else begin
+               let ah,al=at highest a and bh,bl=at highest b and kh,kl=at highest known in
+               let fixed=if remaining>0 && fst high_fixed.(remaining-1)=highest then Some(snd high_fixed.(remaining-1)) else None in
+               let next=if Option.is_some fixed then remaining-1 else remaining in
+               let quantified=IntMap.mem highest selected in
+               let kh,kl=match fixed with
+                 | Some value->let target=if value then kh else kl in target,target
+                 | None->kh,kl in
+               visit (`Visit(next,ah,bh,kh)::`Visit(next,al,bl,kl)::`Finish(key,highest,quantified,fixed)::rest) values
+             end)
+        | `Wrap(key,i,value)::rest->
+          check();
+          (match values with root::values->
+             let result=if value then node i root cfalse else node i cfalse root in
+             Hashtbl.replace memo key result;visit rest(result::values)
+           | _->assert false)
+        | `Finish(key,i,quantified,fixed)::rest->
+          check();
+          (match values with low::high::values->
+             let result=if quantified then either high low else node i high low in
+             let result=match fixed with
+               | None->result
+               | Some true->node i result cfalse
+               | Some false->node i cfalse result in
+             Hashtbl.replace memo key result;visit rest(result::values)
+           | _->assert false)
+      in
+      {vars;root=visit [`Visit(Array.length high_fixed,a.root,b.root,known.root)] []}
+
+  let and_exists_assign ~check set a b assigned = assigned_projection ~check set a b assigned f
+  let and_exists_assign_except ~check set a b assigned known = assigned_projection ~check set a b assigned known
+
+  let and_exists_many set root sources =
+    if version<>7 then Array.map(and_exists set root)sources else
+    let metadata=Array.map(fun source->vars_union root.vars source.vars)sources in
+    let indices=VarsSet.elements set |> List.map index
+      |> List.sort_uniq Int.compare |> Array.of_list in
+    let values=C_native.and_exists_many root.root (Array.map(fun b->b.root)sources)indices in
+    Array.mapi(fun i root->{vars=metadata.(i);root})values
 
   let and_exists_flip set map a b =
     if VarsMap.is_empty map then and_exists set a b

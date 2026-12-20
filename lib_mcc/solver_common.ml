@@ -44,10 +44,10 @@ let initial_floors net (config:Config.t) =
  Array.map(fun (place:Petri.place)->Z.max config.bound place.initial)net.Petri.places
 
 let restartable_profile (profile:Config.t) plan =
+ profile.bounds="certified" && not profile.diagnostics &&
  profile.exam="StateSpace" && profile.strategy="block-delta" &&
  Config.local_relation profile &&
- Z.leq (Symbolic.required_variables plan) Config.symbolic_variable_limit &&
- Config.backend (Symbolic.required_variables plan)=Config.Table
+ Z.leq (Symbolic.required_variables plan) Config.symbolic_variable_limit
 
 let selection_restart_schema = function
  | Auto_strategy.Symbolic_plan(profile,plan,_)

@@ -1,7 +1,7 @@
 static void mt_gen_add(struct mt_generation *g, const struct mt_key *key, uint64_t h,
                        mt_bdd result) {
   size_t k = mt_gen_pos(g, key, h);
-  if (!g->slots[k].used) {
+  if (k < g->cap && g->slots[k].used != 1) {
     mt_bdd retained = mt_copy(result);
     g->slots[k] = (struct mt_entry){.a = key->a,
                                     .b = key->b,
@@ -19,7 +19,7 @@ static void mt_gen_move(struct mt_generation *g, const struct mt_entry *source) 
   /* Rehash and promotion both prove that this key is absent. Transfer the
      entry and its reference using its saved hash, without recomputing a key. */
   size_t k = (source->hash >> mt.segment_shift) & (g->cap - 1);
-  while (g->slots[k].used)
+  while (g->slots[k].used == 1)
     k = (k + 1) & (g->cap - 1);
   g->slots[k] = *source;
   ++g->count;
@@ -30,7 +30,7 @@ static int mt_cache_find_hashed(const struct mt_key *key, uint64_t h, mt_bdd *ou
   mt_cache_lock(c);
   if (c->recent.cap) {
     size_t k = mt_gen_pos(&c->recent, key, h);
-    if (c->recent.slots[k].used == 1) {
+    if (k < c->recent.cap && c->recent.slots[k].used == 1) {
       *out = mt_copy(mt_entry_result(&c->recent.slots[k]));
       ++c->hits_new;
       pthread_mutex_unlock(&c->lock);
@@ -39,7 +39,7 @@ static int mt_cache_find_hashed(const struct mt_key *key, uint64_t h, mt_bdd *ou
   }
   if (c->old.cap) {
     size_t k = mt_gen_pos(&c->old, key, h);
-    if (c->old.slots[k].used == 1) {
+    if (k < c->old.cap && c->old.slots[k].used == 1) {
       *out = mt_copy(mt_entry_result(&c->old.slots[k]));
       ++c->hits_old;
       /* Tombstones preserve old probing chains after a promotion. */
@@ -172,29 +172,70 @@ static void mt_cache_context_prepare(unsigned op, const struct mt_context *ctx) 
       memcpy(flip + 4, ctx->wide_flip + 4, (ctx->flip_words - 4) * sizeof(*flip));
   }
   ++previous->comparisons;
-  if (previous->valid && previous->words == words &&
-      !memcmp(previous->vars, vars, words * sizeof(*vars)) &&
-      (op != MT_CACHE_EXISTS_FLIP || !memcmp(previous->flip, flip, words * sizeof(*flip))))
-    return;
-  uint64_t started = mt_now(), cleared = 0;
-  for (unsigned i = 0; i < mt.segments; i++) {
-    mt_safe();
-    struct mt_cache *cache = &mt.shards[i].cache[op];
-    mt_cache_lock(cache);
-    struct mt_generation recent = cache->recent, old = cache->old;
-    cache->recent = (struct mt_generation){0};
-    mt_cache_set_old(cache, (struct mt_generation){0});
-    cache->evictions += recent.count + old.count;
-    cleared += recent.count + old.count;
-    pthread_mutex_unlock(&cache->lock);
-    mt_drop_generation(&recent);
-    mt_drop_generation(&old);
+  unsigned victim = 0;
+  for (unsigned i = 0; i < MT_CONTEXT_SLOTS; ++i) {
+    struct mt_context_slot *slot = &previous->slots[i];
+    if (slot->valid && slot->words == words && !memcmp(slot->vars, vars, words * sizeof(*vars)) &&
+        (op != MT_CACHE_EXISTS_FLIP || !memcmp(slot->flip, flip, words * sizeof(*flip)))) {
+      slot->touched = ++previous->clock;
+      atomic_store_explicit(&previous->active, i + 1, memory_order_relaxed);
+      return;
+    }
+    if (previous->slots[victim].valid &&
+        (!slot->valid || slot->touched < previous->slots[victim].touched))
+      victim = i;
   }
-  memcpy(previous->vars, vars, words * sizeof(*vars));
-  previous->words = words;
+  struct mt_context_slot *slot = &previous->slots[victim];
+  uint64_t started = mt_now(), cleared = 0;
+  if (slot->valid) {
+    for (unsigned i = 0; i < mt.segments; i++) {
+      mt_safe();
+      struct mt_cache *cache = &mt.shards[i].cache[op];
+      mt_cache_lock(cache);
+      struct mt_generation *generations[] = {&cache->recent, &cache->old};
+      for (unsigned j = 0; j < 2; ++j) {
+        struct mt_generation *generation = generations[j];
+        for (size_t k = 0; k < generation->cap; ++k) {
+          struct mt_entry *entry = &generation->slots[k];
+          if (entry->used == 1 && (entry->tags >> 4) == victim + 1) {
+            mt_unpin(mt_entry_result(entry));
+            entry->used = 2;
+            --generation->count;
+            ++cache->evictions;
+            ++cleared;
+          }
+        }
+      }
+      pthread_mutex_unlock(&cache->lock);
+    }
+  }
+  memcpy(slot->vars, vars, words * sizeof(*vars));
+  slot->words = words;
   if (op == MT_CACHE_EXISTS_FLIP)
-    memcpy(previous->flip, flip, words * sizeof(*flip));
-  previous->valid = 1;
+    memcpy(slot->flip, flip, words * sizeof(*flip));
+  slot->valid = 1;
+  for (unsigned i = 0; i < MT_CONTEXT_SLOTS; ++i) {
+    struct mt_context_slot *other = &previous->slots[i];
+    unsigned difference = other->valid ? 65536 : 0;
+    if (other->valid && i != victim) {
+      unsigned max_words = words > other->words ? words : other->words;
+      for (unsigned word = 0; word < max_words; ++word) {
+        uint64_t delta =
+            (word < words ? slot->vars[word] : 0) ^ (word < other->words ? other->vars[word] : 0);
+        if (op == MT_CACHE_EXISTS_FLIP)
+          delta |=
+              (word < words ? slot->flip[word] : 0) ^ (word < other->words ? other->flip[word] : 0);
+        if (delta) {
+          difference = word * 64 + (unsigned)__builtin_ctzll(delta);
+          break;
+        }
+      }
+    }
+    atomic_store_explicit(&slot->same_below[i], difference, memory_order_relaxed);
+    atomic_store_explicit(&other->same_below[victim], difference, memory_order_relaxed);
+  }
+  slot->touched = ++previous->clock;
+  atomic_store_explicit(&previous->active, victim + 1, memory_order_relaxed);
   ++previous->changes;
   previous->cleared_entries += cleared;
   previous->clear_ns += mt_now() - started;

@@ -68,9 +68,10 @@ remonte comme échec contrôlé avant tout débordement.
 segments et des caches, interning partagé après normalisation, allocation,
 récupération et pool. Les tables segmentées utilisent leur propre stockage
 à sondage ouvert ; elles remplacent la table unique khash monolithique et
-les générations monolithiques de C68. Comme C68, les caches AndExists et
-polarity_flip conservent chacun le contexte du dernier appel : un changement
-d’ensemble de variables invalide uniquement le cache de cette opération.
+les générations monolithiques de C68. Les caches AndExists, polarity_flip et
+AndExistsFlip conservent chacun quatre contextes exacts. Un changement
+d’ensemble de variables réutilise un contexte présent ou évince uniquement
+les entrées du contexte le moins récemment utilisé.
 
 Le comptage de références immédiat de C68 devient une protection des racines
 et intermédiaires : les enfants sont tracés par le GC global. La libération
@@ -286,13 +287,14 @@ Les backends historiques conservent leur verrou et leur comportement.
 
 ## Caches
 
-Trois caches distincts AND, AndExists et polarity_flip possèdent chacun deux
+Quatre caches distincts AND, AndExists, polarity_flip et AndExistsFlip possèdent chacun deux
 générations par segment. La clé temporaire de requête fait **24 octets** :
 identités non recyclées des opérandes, polarités et opération. L’entrée
 persistante fait **40 octets**, avec le hash complet, l’état, les
 polarités, les deux identités et le résultat. L’opération est implicite dans
-le cache choisi et n’est plus dupliquée dans les entrées. Aucun bitmap ni
-identifiant de contexte n’est stocké ou comparé dans les entrées. Les deux
+le cache choisi et n’est plus dupliquée dans les entrées. Les tags de clé
+contiennent aussi le numéro du contexte, sans agrandir les entrées. Les bitmaps
+sont comparés exactement à la frontière de l’appel. Les deux
 bits de tags du résultat partagent le mot de contrôle avec l’état du slot ;
 seule sa charge utile de 8 octets est stockée après les identités. Les tags
 de clé gardent leurs 32 bits. Les transferts et tombstones préservent les
@@ -307,18 +309,39 @@ hash mémorisé ; ils n’ont plus à le recalculer.
 Les conteneurs de caches et de segments sont alignés sur 64 octets par défaut.
 L’allocation du tableau des segments réserve aussi le padding nécessaire et
 conserve son pointeur d’origine pour la libération et la comptabilité. Les
-caches passent de 160 à 192 octets et les segments de 608 à 704 sur la cible
-x86-64 ; le surcoût fixe est d’environ 24 Kio pour 256 segments. Les entrées
-occupent 40 octets et les nœuds 32. Une simple déclaration d’alignement sans
-allocation compatible ne suffirait pas.
+entrées occupent 40 octets et les nœuds 32. Les quatre contextes ajoutent un
+stockage fixe de bitmaps par opération, distinct des entrées de cache. Une
+simple déclaration d’alignement sans allocation compatible ne suffirait pas.
 
-À l’entrée d’AndExists, l’ensemble de variables est normalisé et comparé une
-seule fois au dernier ensemble utilisé par cette opération. S’il est identique,
-les générations sont conservées ; sinon, `new` et `old` du seul cache AndExists
-sont vidées avant le calcul. Les workers réutilisent ensuite ce cache sans
-comparer de variables à chaque recherche. Polarity_flip suit la même politique
-avec son propre contexte et son propre cache. AND reste indépendant de ces
-changements.
+À l’entrée d’AndExists, l’ensemble de variables est normalisé et comparé aux
+quatre contextes conservés pour cette opération. Un contexte présent conserve
+ses générations ; un nouveau contexte utilise un emplacement libre ou évince
+les seules entrées du contexte le moins récemment utilisé dans `new` et `old`.
+La suppression laisse des tombstones et libère chaque référence exactement une
+fois. Le sondage est borné même lorsque tous les slots sont des tombstones.
+Deux contextes qui ne diffèrent qu’au-dessus des racines réutilisent aussi le
+même cache de suffixe. Leur premier bit différent est calculé à la préparation ;
+les recherches comparent ensuite seulement ce seuil à l’indice maximal des
+opérandes, sans parcourir les bitmaps. Polarity_flip et AndExistsFlip suivent
+la même politique, avec leurs caches et verrous propres. AND reste indépendant
+de ces changements.
+
+`and_exists_many` prépare un contexte une seule fois pour le lot et partage ses
+caches entre les racines. Les affectations fusionnées lisent les sources avant
+projection et l’exclusion dans le repère cible ; les cubes complets permettent
+d’écarter les états déjà connus pendant le parcours. Les transferts de plusieurs
+racines partagent un mémo de renommage et d’insertion des axes fixés à zéro.
+`close_below` mémorise chaque suffixe signé et reconstruit seulement les préfixes.
+Ces trois parcours sont actuellement coordonnés en OCaml sur les graphes natifs,
+avec des piles explicites et des contrôles d’interruption locaux au domaine ;
+ils n’utilisent aucune conversion vers Table. Les mémos OCaml relèvent du budget
+RSS de MCC, et non du compteur des allocations C. Les opérations C appelées par
+ces parcours restent atomiques vis-à-vis du contrôle OCaml.
+
+MCC conserve une instance native typée entre les tentatives adaptatives. Les
+checkpoints atteints et les blocs fermés sont transférés dans le nouvel encodage
+avec insertion des nouveaux bits à zéro. Un changement de backend abandonne le
+checkpoint ; aucune coercition de type n’est nécessaire.
 
 L’usage OCaml monothread ne lance qu’une opération externe à la fois ; son
 calcul C reste parallèle. Un verrou d’entrée par opération à contexte protège
@@ -462,7 +485,7 @@ temporaires du comptage, du support et du renommage.
 `Robdds.C68MT.stats ()` produit un instantané cohérent, avec une brève pause
 sans purge. Il contient mémoire engagée et pic, refus de réservation, GC,
 octets récupérés, tâches, créations dupliquées et statistiques par segment.
-`segment.caches.(0/1/2)` correspond à AND/AndExists/polarity_flip. Les compteurs
+`segment.caches.(0/1/2/3)` correspond à AND/AndExists/polarity_flip/AndExistsFlip. Les compteurs
 incluent hits, misses, promotions, rotations, évictions, entrées et octets.
 Les segments exposent également interning, sondages et attente des mutex.
 `worker_stats` donne tâches et CPU par travailleur ; les slabs et emplacements
@@ -495,8 +518,8 @@ zone par worker n’est pas allouée. Le CPU par worker reste disponible.
 emplacement et un UID déjà réservés : elles évitent la seconde recherche et
 la seconde acquisition du mutex de la table unique. Ce compteur réutilise le
 padding des métriques et reste nul sans cette option.
-`context_stats.(0/1)` décrit les comparaisons, changements et nettoyages des
-contextes AndExists/polarity_flip, même sans compteurs détaillés.
+`context_stats.(0/1/2)` décrit les comparaisons, changements et nettoyages des
+contextes AndExists/polarity_flip/AndExistsFlip, même sans compteurs détaillés.
 
 Le suivi des performances est centralisé dans
 [le document de métriques](../../../bench/c68mt_metrics.md) et

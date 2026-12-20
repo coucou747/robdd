@@ -213,9 +213,19 @@ static mt_bdd mt_intern(unsigned var, mt_bdd high, mt_bdd low, unsigned neg,
   atomic_store(&ctx->failed, 1);
   return mt_table(0);
 }
+/* A deleted slot preserves probing chains, but can be reused after checking
+   the rest of the chain for an existing key. Always bound the probe: context
+   eviction can leave a generation containing only tombstones. */
 static size_t mt_gen_pos(struct mt_generation *g, const struct mt_key *key, uint64_t h) {
-  size_t k = (h >> mt.segment_shift) & (g->cap - 1);
-  while (g->slots[k].used && (g->slots[k].used != 1 || !mt_entry_matches(&g->slots[k], key, h)))
-    k = (k + 1) & (g->cap - 1);
-  return k;
+  size_t k = (h >> mt.segment_shift) & (g->cap - 1), deleted = g->cap;
+  for (size_t probes = 0; probes < g->cap; ++probes, k = (k + 1) & (g->cap - 1)) {
+    struct mt_entry *entry = &g->slots[k];
+    if (!entry->used)
+      return deleted < g->cap ? deleted : k;
+    if (entry->used == 1 && mt_entry_matches(entry, key, h))
+      return k;
+    if (entry->used == 2 && deleted == g->cap)
+      deleted = k;
+  }
+  return deleted;
 }
