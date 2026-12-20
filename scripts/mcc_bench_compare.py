@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 import json
+from math import fsum
 from mcc_reference import allows_partial, completed_answers, fields
 
 
@@ -160,6 +161,21 @@ def regressions(history, campaign, *, scope='latest'):
             if change['regressions']:
                 result.append(change)
     return sorted(result, key=lambda change: change['after']['finished_at'], reverse=True)
+
+
+def regression_summary(changes):
+    """Sum losses over the complete result set, independently of pagination.
+
+    Improvements in other cases or score groups do not cancel regressions.
+    Potential points stay distinct from points checked against references.
+    """
+    def lost(change, group, metric):
+        delta = ((change.get('score') or {}).get(group, {}).get(metric) or {}).get('delta')
+        return max(0, -delta) if delta is not None else 0
+    verified = fsum(lost(change, 'verified', 'points') for change in changes)
+    potential = fsum(lost(change, 'unverified', 'potential_points') for change in changes)
+    return {'tests': len(changes), 'points_lost': verified + potential,
+            'verified_points_lost': verified, 'potential_points_lost': potential}
 
 
 def compare_campaigns(before, after):

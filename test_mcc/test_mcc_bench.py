@@ -206,6 +206,42 @@ class BenchTests(unittest.TestCase):
             self.assertEqual(change['score']['verified']['points']['delta'], -16.)
             self.assertEqual(http(port, 'GET', '/api/v1/regressions')[1]['total'], 1)
 
+    def test_regression_summary_covers_all_pages_and_separates_potential_points(self):
+        import mcc_bench_compare as comparison
+        cases = [dict(instance=name, exam='StateSpace', model_sha256=name, properties_sha256=None)
+                 for name in 'AB']
+        reference = dict(cases[0], result={'states': '10', 'transitions': '20'}, source={})
+        (self.state / 'references.json').write_text(json.dumps({'references': [reference]}))
+        store = Store(self.db, cases, Scorecard(cases, self.state))
+        self.record(store, 'A', 'success', reference['result'])
+        self.record(store, 'A', 'success', {'states': '9'})
+        self.record(store, 'B', 'success', {'states': '8'})
+        self.record(store, 'B', 'timeout')
+        with running_http(store, Event()) as port:
+            with patch('mcc_bench.comparison.regressions', wraps=comparison.regressions) as compute:
+                first = http(port, 'GET', '/api/v1/regressions?limit=1')[1]
+                second = http(port, 'GET', '/api/v1/regressions?limit=1&offset=1')[1]
+                self.assertEqual(compute.call_count, 1)
+            self.assertEqual(first['total'], 2)
+            self.assertEqual(len(first['regressions']), 1)
+            self.assertEqual(first['summary'], second['summary'])
+            changes = first['regressions'] + second['regressions']
+            verified = sum(max(0, -c['score']['verified']['points']['delta']) for c in changes)
+            potential = sum(max(0, -c['score']['unverified']['potential_points']['delta']) for c in changes)
+            self.assertGreater(verified, 0)
+            self.assertGreater(potential, 0)
+            self.assertEqual(first['summary'], dict(tests=2, verified_points_lost=verified,
+                                                  potential_points_lost=potential, points_lost=verified+potential))
+            self.record(store, 'A', 'success', reference['result'])
+            recovered = http(port, 'GET', '/api/v1/regressions?limit=1')[1]
+            self.assertEqual(recovered['summary']['tests'], 1)
+            self.assertEqual(recovered['summary']['verified_points_lost'], 0)
+            self.assertEqual(recovered['summary']['potential_points_lost'], potential)
+        mixed = {'score': {'verified': {'points': {'delta': -8}},
+                           'unverified': {'potential_points': {'delta': 4}}}}
+        self.assertEqual(comparison.regression_summary([mixed])['points_lost'], 8)
+        self.assertEqual(comparison.regression_summary([])['points_lost'], 0)
+
     def test_comparison_across_archived_campaigns(self):
         first = self.record(self.store, 'A', 'success', {'states': '10'})
         self.record(self.store, 'B', 'success', {'states': '20'})

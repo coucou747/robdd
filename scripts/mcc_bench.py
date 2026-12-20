@@ -147,6 +147,8 @@ class HttpServer(ThreadingHTTPServer):
         self.cases = cases
         self.wakeup = wakeup
         self.preempt_background = preempt_background or threading.Event()
+        self.regression_lock = threading.Lock()
+        self.regression_cache = None
         self.maintenance = threading.Lock()
         super().__init__(('127.0.0.1', port), Handler)
         self.allowed_hosts = {
@@ -230,9 +232,28 @@ class Handler(BaseHTTPRequestHandler):
                 yield from self.comparison_snapshots(store, campaign, query)
                 if campaign == target:
                     break
-        found = comparison.regressions(history(), target, scope=scope)
+        if target == 'active' and scope == 'latest':
+            # Reuse the full list for the score badge and every paginated page.
+            # Queued/running attempts do not change the last finished result.
+            with self.server.regression_lock:
+                with self.server.store.connect() as db:
+                    version = tuple(db.execute(
+                        "SELECT count(*), max(seq) FROM jobs WHERE state = 'finished'").fetchone())
+                key = tuple(stores), version
+                cached = self.server.regression_cache
+                if cached is None or cached[0] != key:
+                    all_history = (entry for campaign, (store, _, _) in stores.items()
+                                   for entry in self.comparison_snapshots(store, campaign, {}))
+                    cached = key, comparison.regressions(all_history, target, scope=scope)
+                    self.server.regression_cache = cached
+                found = [change for change in cached[1]
+                         if all(not query.get(field) or change['after'][field] == query[field]
+                                for field in ('instance', 'exam'))]
+        else:
+            found = comparison.regressions(history(), target, scope=scope)
         self.respond(200, {'campaign': target, 'scope': scope, 'total': len(found),
-                           'limit': limit, 'offset': offset, 'regressions': found[offset:offset + limit]})
+                           'limit': limit, 'offset': offset, 'summary': comparison.regression_summary(found),
+                           'regressions': found[offset:offset + limit]})
 
     def get_test_comparison(self):
         query = self.comparison_query({'before', 'after'}, ('before', 'after'))

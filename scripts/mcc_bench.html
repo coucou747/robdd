@@ -27,6 +27,9 @@
     #total { color: var(--muted); margin: 0; font-size: .9rem; }
     #catalogue-score { margin: .65rem 0 .15rem; }
     #score-details { color: var(--muted); margin: 0; font-size: .82rem; }
+    #score-regressions { margin: .65rem 0 0; }
+    .regression-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0 .6rem; }
+    .regression-loss { color: #ffaba5; font-size: .82rem; }
     #bar {
       display: flex; height: 1.75rem; overflow: hidden; margin: 1.5rem 0;
       border-radius: .35rem; background: #12161b;
@@ -138,6 +141,9 @@
         <span id="score-verified-points"></span></div>
       <div><strong id="score-unverified">– / –</strong> calculés / loupés sans référence
         <span id="score-unverified-points"></span></div>
+      <p id="score-regressions"><button id="show-regressions" class="count-button" type="button">Régressions : chargement…</button>
+        <span id="score-regression-points"></span></p>
+      <p id="regression-error" class="empty" role="status" hidden>Régressions indisponibles pour le moment.</p>
       <div id="bar" aria-hidden="true">
         <div class="segment success" role="button" tabindex="0" data-outcome="success" aria-label="Afficher les essais réussis"></div>
         <div class="segment timeout" role="button" tabindex="0" data-outcome="timeout" aria-label="Afficher les timeouts"></div>
@@ -214,6 +220,14 @@
     let listVersion = 0;
     let loadingCases = false;
     let showingRecentTests = true;
+    let showingRegressions = false;
+    let viewVersion = 0;
+    const submittedReruns = new Map();
+    const percentage = new Intl.NumberFormat('fr-FR', {style: 'percent', maximumFractionDigits: 1});
+    const percent = (value, total) => total > 0 ? percentage.format(value / total) : '–';
+    const scoreRatio = (value, total) => `${format.format(value)} / ${format.format(total)} (${percent(value, total)})`;
+    const answerRatio = (good, missed) => `${format.format(good)} / ${format.format(missed)} (${percent(good, good + missed)} / ${percent(missed, good + missed)})`;
+    const regressionLoss = summary => `${format.format(summary.points_lost)} points perdus, dont ${format.format(summary.potential_points_lost)} potentiels sans référence`;
     const restart = document.querySelector('#restart');
     restart.addEventListener('click', async () => {
       restart.disabled = true;
@@ -288,13 +302,15 @@
       viewer.hidden = true;
     }
 
-    function closePanel() { panel.hidden = true; }
+    function closePanel() { viewVersion += 1; panel.hidden = true; }
     document.querySelector('#close-panel').addEventListener('click', closePanel);
     document.querySelector('#close-view').addEventListener('click', closePanel);
     document.querySelector('#back-to-list').addEventListener('click', () => {
+      viewVersion += 1;
       browser.hidden = false;
       viewer.hidden = true;
-      if (!showingRecentTests && activeOutcome) void loadCases(true);
+      if (showingRegressions) void loadRegressions(true);
+      else if (!showingRecentTests && activeOutcome) void loadCases(true);
     });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') closePanel(); });
 
@@ -302,6 +318,8 @@
       listVersion += 1;
       loadingCases = false;
       showingRecentTests = false;
+      showingRegressions = false;
+      viewVersion += 1;
       caseList.classList.remove('recent-tests');
       activeOutcome = outcome;
       caseOffset = 0;
@@ -367,7 +385,218 @@
         if (version === listVersion) loadingCases = false;
       }
     }
-    document.querySelector('#load-more').addEventListener('click', () => loadCases());
+    document.querySelector('#load-more').addEventListener('click', () => showingRegressions ? loadRegressions() : loadCases());
+
+    const regressionLabels = {
+      'success-lost': 'Succès perdu', 'answers-lost': 'Réponses perdues',
+      'answers-changed': 'Réponses modifiées', 'reference-disagreement': 'Désaccord avec la référence',
+      'verified-points-lost': 'Points avec référence perdus',
+      'unverified-points-lost': 'Points potentiels sans référence perdus'
+    };
+    function changeLoss(change) {
+      const verified = Math.max(0, -(change.score?.verified?.points?.delta ?? 0));
+      const potential = Math.max(0, -(change.score?.unverified?.potential_points?.delta ?? 0));
+      return {points_lost: verified + potential, potential_points_lost: potential};
+    }
+    async function refreshRegressions() {
+      try {
+        const response = await fetch('/api/v1/regressions?limit=100', {signal: AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error(response.status);
+        const page = await response.json();
+        let summary = page.summary;
+        if (!summary) {
+          // Older running services can serve the updated page without an
+          // interruption of their current tests. Aggregate every page.
+          const entries = [...page.regressions];
+          while (entries.length < page.total) {
+            const next = await fetch(`/api/v1/regressions?limit=100&offset=${entries.length}`, {signal: AbortSignal.timeout(10000)});
+            if (!next.ok) throw new Error(next.status);
+            const more = await next.json();
+            if (!more.regressions.length) throw new Error('Liste incomplète');
+            entries.push(...more.regressions);
+          }
+          summary = entries.reduce((total, change) => {
+            const loss = changeLoss(change);
+            total.points_lost += loss.points_lost;
+            total.potential_points_lost += loss.potential_points_lost;
+            return total;
+          }, {tests: page.total, points_lost: 0, potential_points_lost: 0});
+        }
+        document.querySelector('#show-regressions').textContent = `Régressions : ${format.format(summary.tests)} tests · afficher la liste`;
+        document.querySelector('#score-regression-points').textContent = ` · ${regressionLoss(summary)}`;
+        document.querySelector('#regression-error').hidden = true;
+      } catch {
+        document.querySelector('#regression-error').hidden = false;
+      }
+    }
+    async function openRegressions() {
+      listVersion += 1;
+      viewVersion += 1;
+      loadingCases = false;
+      showingRecentTests = false;
+      showingRegressions = true;
+      activeOutcome = null;
+      caseOffset = caseTotal = 0;
+      listedCases = [];
+      caseList.classList.remove('recent-tests');
+      caseList.replaceChildren();
+      document.querySelector('#case-list-title').textContent = 'Régressions';
+      document.querySelector('#case-list-status').textContent = 'Comparaison au meilleur essai antérieur compatible…';
+      document.querySelector('#load-more').hidden = true;
+      showPanel();
+      await loadRegressions();
+    }
+    document.querySelector('#show-regressions').addEventListener('click', openRegressions);
+
+    function regressionItem(change) {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'case-button';
+      const name = document.createElement('strong');
+      name.textContent = `${change.after.instance} · ${change.after.exam}`;
+      const reason = document.createElement('span');
+      reason.textContent = change.regressions.map(key => regressionLabels[key] || key).join(' · ');
+      button.append(name, reason);
+      button.addEventListener('click', () => openComparison(change));
+      const loss = document.createElement('p');
+      loss.className = 'regression-loss';
+      loss.textContent = regressionLoss(changeLoss(change));
+      const actions = document.createElement('div');
+      actions.className = 'regression-actions';
+      const compare = document.createElement('button');
+      compare.type = 'button';
+      compare.textContent = 'Comparer';
+      compare.addEventListener('click', () => openComparison(change));
+      const rerun = document.createElement('button');
+      rerun.type = 'button';
+      rerun.textContent = submittedReruns.has(change.after.id) ? 'Essai en attente' : 'Relancer';
+      rerun.disabled = submittedReruns.has(change.after.id);
+      const status = document.createElement('p');
+      status.className = 'empty';
+      status.setAttribute('role', 'status');
+      status.hidden = true;
+      const target = {...change.after, active: false};
+      rerun.addEventListener('click', () => enqueueCase(target, rerun, status));
+      actions.append(compare, rerun);
+      item.append(button, loss, actions, status);
+      return item;
+    }
+    async function loadRegressions(reload = false) {
+      if (loadingCases) return;
+      loadingCases = true;
+      const version = listVersion;
+      const entries = reload ? [] : [...listedCases];
+      const requested = reload ? Math.max(100, caseOffset) : caseOffset + 100;
+      try {
+        let total;
+        do {
+          const params = new URLSearchParams({limit: String(Math.min(100, requested - entries.length)), offset: String(entries.length)});
+          const response = await fetch(`/api/v1/regressions?${params}`, {signal: AbortSignal.timeout(10000)});
+          if (!response.ok) throw new Error(response.status);
+          const page = await response.json();
+          if (version !== listVersion) return;
+          total = page.total;
+          entries.push(...page.regressions);
+          if (!page.regressions.length) break;
+        } while (entries.length < requested && entries.length < total);
+        caseTotal = total;
+        if (JSON.stringify(entries) !== JSON.stringify(listedCases)) {
+          caseList.replaceChildren(...entries.map(regressionItem));
+          listedCases = entries;
+        }
+        caseOffset = entries.length;
+        document.querySelector('#case-list-status').textContent = total
+          ? `${format.format(caseOffset)} sur ${format.format(total)} tests · meilleur essai antérieur compatible, archives incluses`
+          : 'Aucune régression par rapport aux essais antérieurs compatibles.';
+        document.querySelector('#load-more').hidden = caseOffset >= caseTotal;
+      } catch {
+        if (version === listVersion) document.querySelector('#case-list-status').textContent = 'Impossible de charger les régressions. Réessayez en cliquant sur le bouton Régressions.';
+      } finally {
+        if (version === listVersion) loadingCases = false;
+      }
+    }
+    function comparisonTable(title, headings, rows) {
+      if (!rows.length) return;
+      const section = document.createElement('details');
+      section.className = 'analysis-details';
+      section.open = true;
+      const summary = document.createElement('summary');
+      summary.textContent = title;
+      const wrap = document.createElement('div');
+      wrap.className = 'analysis-table-wrap';
+      const table = document.createElement('table');
+      table.className = 'analysis-table';
+      const head = document.createElement('thead');
+      const header = document.createElement('tr');
+      for (const label of headings) {
+        const cell = document.createElement('th');
+        cell.textContent = label;
+        header.append(cell);
+      }
+      head.append(header);
+      const body = document.createElement('tbody');
+      for (const row of rows) {
+        const tr = document.createElement('tr');
+        for (const value of row) {
+          const cell = document.createElement('td');
+          cell.textContent = value === null || value === undefined ? '–' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+          tr.append(cell);
+        }
+        body.append(tr);
+      }
+      table.append(head, body);
+      wrap.append(table);
+      section.append(summary, wrap);
+      document.querySelector('#case-json').append(section);
+    }
+    async function openComparison(change) {
+      const version = ++viewVersion;
+      panel.hidden = false;
+      browser.hidden = true;
+      viewer.hidden = false;
+      rerunCase = {...change.after, active: submittedReruns.has(change.after.id)};
+      rerunCaseButton.hidden = false;
+      rerunCaseButton.disabled = false;
+      rerunCaseButton.disabled = rerunCase.active;
+      rerunCaseButton.textContent = rerunCase.active ? 'Essai en attente' : 'Relancer';
+      document.querySelector('#rerun-case-status').hidden = true;
+      document.querySelector('#case-title').textContent = `${change.after.instance} · ${change.after.exam}`;
+      document.querySelector('#case-summary').replaceChildren();
+      document.querySelector('#case-json').replaceChildren();
+      addSummary('Comparaison', 'Chargement…');
+      try {
+        const params = new URLSearchParams({before: change.before.id, after: change.after.id});
+        const response = await fetch(`/api/v1/tests/compare?${params}`, {signal: AbortSignal.timeout(10000)});
+        if (!response.ok) throw new Error(response.status);
+        const result = await response.json();
+        if (version !== viewVersion) return;
+        document.querySelector('#case-summary').replaceChildren();
+        addSummary('Régressions', result.regressions.map(key => regressionLabels[key] || key).join(' · '));
+        addSummary('Points perdus', regressionLoss(changeLoss(result)));
+        addSummary('Avant', `${result.before.finished_at} · ${result.before.campaign}`);
+        addSummary('Après', `${result.after.finished_at} · ${result.after.campaign}`);
+        if (result.same_input === null) addSummary('Entrées', 'Compatibilité non confirmée : empreinte absente pour un essai.');
+        const metric = (label, value) => [label, value?.before, value?.after, value?.delta];
+        comparisonTable('Comparaison des résultats', ['Mesure', 'Avant', 'Après', 'Écart'], [
+          ['Résultat', outcomeLabels[result.before.outcome] || result.before.outcome, outcomeLabels[result.after.outcome] || result.after.outcome, ''],
+          ['Réponses calculées', result.answers?.before, result.answers?.after, result.answers ? result.answers.after - result.answers.before : null],
+          metric('Points avec référence', result.score?.verified?.points),
+          metric('Points potentiels sans référence', result.score?.unverified?.potential_points),
+          metric('Durée (s)', result.elapsed_seconds), metric('Mémoire maximale (octets)', result.cgroup_peak_bytes)
+        ]);
+        comparisonTable('Réponses perdues', ['Réponse', 'Avant'], (result.answers?.lost || []).map(row => [row.path.join(' / '), row.value]));
+        comparisonTable('Réponses modifiées', ['Réponse', 'Avant', 'Après'], (result.answers?.changed || []).map(row => [row.path.join(' / '), row.before, row.after]));
+        comparisonTable('Réponses gagnées', ['Réponse', 'Après'], (result.answers?.gained || []).map(row => [row.path.join(' / '), row.value]));
+        addJsonSection('Options modifiées', result.options_changed);
+        addJsonSection('Diagnostics comparés', result.diagnostics);
+        addJsonSection('Comparaison complète', result);
+      } catch {
+        if (version !== viewVersion) return;
+        document.querySelector('#case-summary').replaceChildren();
+        addSummary('Comparaison', 'Impossible de charger la comparaison.');
+      }
+    }
 
     const jobStatus = job => {
       if (job.state === 'running') return {key: 'not-tested', label: 'En cours'};
@@ -377,7 +606,7 @@
     };
 
     async function loadRecentTests(open = false) {
-      if (open) listVersion += 1;
+      if (open) { listVersion += 1; showingRegressions = false; viewVersion += 1; }
       const version = listVersion;
       showingRecentTests = true;
       activeOutcome = null;
@@ -745,9 +974,10 @@
     }
 
     async function openCase(entry) {
+      const version = ++viewVersion;
       browser.hidden = true;
       viewer.hidden = false;
-      rerunCase = {instance: entry.instance, exam: entry.exam, options: {}, active: false};
+      rerunCase = {id: entry.latest_job_id, instance: entry.instance, exam: entry.exam, options: {}, active: false};
       rerunCaseButton.hidden = false;
       rerunCaseButton.disabled = false;
       rerunCaseButton.textContent = 'Relancer ce test';
@@ -766,8 +996,9 @@
         const response = await fetch(`/api/v1/tests/${encodeURIComponent(entry.latest_job_id)}`, {signal: AbortSignal.timeout(10000)});
         if (!response.ok) throw new Error(response.status);
         const job = await response.json();
+        if (version !== viewVersion) return;
         rerunCase.options = job.options || {};
-        rerunCase.active = job.state === 'queued' || job.state === 'running';
+        rerunCase.active = job.state === 'queued' || job.state === 'running' || submittedReruns.has(job.id);
         rerunCaseButton.disabled = rerunCase.active;
         if (rerunCase.active) {
           rerunCaseButton.textContent = 'Déjà en attente ou en cours';
@@ -779,6 +1010,7 @@
             if (progressResponse.ok) liveProgress = await progressResponse.json();
           } catch { /* The progress file may not exist during early setup. */ }
         }
+        if (version !== viewVersion) return;
         document.querySelector('#case-summary').replaceChildren();
         addSummary('Examen', job.exam);
         addSummary('État', job.state);
@@ -816,6 +1048,7 @@
         addJsonSection('Résultat', job.result, true);
         addJsonSection('Enregistrement complet', job);
       } catch {
+        if (version !== viewVersion) return;
         document.querySelector('#case-summary').replaceChildren();
         addSummary('Examen', entry.exam);
         addSummary('Essai', 'Impossible de charger le test.');
@@ -823,30 +1056,33 @@
       }
     }
 
-    rerunCaseButton.addEventListener('click', async () => {
-      if (!rerunCase || rerunCase.active) return;
-      const status = document.querySelector('#rerun-case-status');
-      rerunCaseButton.disabled = true;
+    async function enqueueCase(entry, button, status) {
+      if (!entry || entry.active || (entry.id && submittedReruns.has(entry.id))) return;
+      if (entry.id) submittedReruns.set(entry.id, null);
+      button.disabled = true;
       status.hidden = false;
       status.textContent = 'Mise en file…';
       try {
         const response = await fetch('/api/v1/tests', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({instance: rerunCase.instance, exam: rerunCase.exam, options: rerunCase.options}),
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({instance: entry.instance, exam: entry.exam, options: entry.options || {}}),
           signal: AbortSignal.timeout(10000)
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || response.status);
         status.textContent = `Nouvel essai mis en attente · ${result.id}`;
-        rerunCase.active = true;
-        rerunCaseButton.textContent = 'Essai en attente';
-        await refresh();
+        entry.active = true;
+        if (entry.id) submittedReruns.set(entry.id, result.id);
+        button.textContent = 'Essai en attente';
+        await refresh(false);
       } catch (error) {
+        if (entry.id) submittedReruns.delete(entry.id);
         status.textContent = `Impossible de relancer ce test${error?.message ? ` : ${error.message}` : '.'}`;
-        rerunCaseButton.disabled = false;
+        button.disabled = false;
       }
-    });
+    }
+    rerunCaseButton.addEventListener('click', () =>
+      enqueueCase(rerunCase, rerunCaseButton, document.querySelector('#rerun-case-status')));
 
     document.querySelectorAll('.coverage-item .count-button').forEach(button => {
       button.addEventListener('click', () => openCases(button.dataset.outcome));
@@ -868,7 +1104,7 @@
           if (!response.ok) throw new Error(response.status);
           const {queued, already_active: active} = await response.json();
           status.textContent = `${outcomeLabels[outcome]} · essais ajoutés : ${format.format(queued)} · déjà en attente ou en cours : ${format.format(active)}`;
-          await refresh();
+          await refresh(false);
         } catch {
           status.textContent = `${outcomeLabels[outcome]} · mise en file indisponible.`;
         } finally {
@@ -908,22 +1144,21 @@
       document.getElementById(`${listId}-empty`).hidden = items.length !== 0;
     }
 
-    async function refresh() {
+    async function refresh(schedule = true) {
       try {
         const response = await fetch('/api/v1/summary', {signal: AbortSignal.timeout(5000)});
         if (!response.ok) throw new Error(response.status);
         const {total, counts, running, queued, score} = await response.json();
         totalButton.textContent = `${format.format(total)} couples modèle–examen`;
         if (score) {
-          const ratio = (x, y) => `${format.format(x)} / ${format.format(y)}`;
           document.querySelector('#score-verified').textContent =
-            ratio(score.verified.correct, score.verified.missed);
+            answerRatio(score.verified.correct, score.verified.missed);
           document.querySelector('#score-unverified').textContent =
-            ratio(score.unverified.computed, score.unverified.missed);
+            answerRatio(score.unverified.computed, score.unverified.missed);
           document.querySelector('#score-verified-points').textContent =
-            ` · ${ratio(score.verified.points, score.verified.possible)} points`;
+            ` · ${scoreRatio(score.verified.points, score.verified.possible)} points`;
           document.querySelector('#score-unverified-points').textContent =
-            ` · ${ratio(score.unverified.potential_points, score.unverified.possible)} points si les réponses calculées sont justes`;
+            ` · ${scoreRatio(score.unverified.potential_points, score.unverified.possible)} points si les réponses calculées sont justes`;
         }
         for (const key of statuses) {
           document.querySelector(`.coverage-item.${key} .count-value`).textContent = format.format(counts[key]);
@@ -932,15 +1167,17 @@
         }
         await renderJobs('running', running);
         await renderJobs('queued', queued);
+        await refreshRegressions();
         if (!panel.hidden && viewer.hidden) {
-          if (showingRecentTests) await loadRecentTests();
+          if (showingRegressions) await loadRegressions(true);
+          else if (showingRecentTests) await loadRecentTests();
           else if (activeOutcome) await loadCases(true);
         }
         error.hidden = true;
       } catch {
         error.hidden = false;
       } finally {
-        setTimeout(refresh, 5000);
+        if (schedule) setTimeout(refresh, 5000);
       }
     }
     loadRecentTests(true);

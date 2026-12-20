@@ -249,6 +249,16 @@ accorde les points d'une réponse juste et déduit deux fois ces points pour
 une réponse fausse. Une réponse manquante vaut zéro. Sans référence, les
 points affichés supposent que toutes les réponses calculées sont justes.
 
+Le tableau affiche aussi les pourcentages de réponses réussies ou manquantes
+et de points obtenus. Le bouton **Régressions** ouvre la liste latérale des
+couples dont le dernier essai terminé a régressé par rapport au meilleur essai
+antérieur compatible, archives incluses. Le total des points perdus additionne
+les pertes sans les compenser par des améliorations ailleurs ; les points
+potentiels sans référence sont indiqués séparément. Chaque ligne propose
+**Comparer** (résultats, réponses et diagnostics avant/après) et **Relancer**
+(avec les options du dernier essai). Les essais en attente ne masquent pas une
+régression tant qu'un nouveau résultat n'est pas terminé.
+
 Le solveur publie les réponses définitives au fil du calcul dans
 `partial-result.json`. Le collecteur récupère ce fichier après un timeout,
 un arrêt mémoire ou un rejet dû à la limite du nombre de variables.
