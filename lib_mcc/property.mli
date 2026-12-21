@@ -208,7 +208,14 @@ module Make :
       (** CEGAR over an under-approximation made only of concrete transitions. Positive answers
           are therefore witnessed by real executions. A negative answer is returned only
           after the backwards dependency cone is closed. *)
+      type coi_cache
+      val create_coi_cache : Symbolic.Make(B).model -> coi_cache
+      val clear_coi_cache : coi_cache -> unit
+
+      (** Retain completed fixed-point iterations and an interrupted preimage
+          in [cache]. A cache belongs to one symbolic model. *)
       val holds_initial_coi :
+        ?cache:coi_cache ->
         check:(unit -> unit) ->
         Symbolic.Make(B).model ->
         formula ->

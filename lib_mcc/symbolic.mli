@@ -204,6 +204,9 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     (** Return the configuration retained by this model. *)
     val config : model -> Config.t
 
+    (** Same encoding and groups, with resumable block exploration selected. *)
+    val with_block_delta : model -> model
+
     (** Return the model's encoded fields; arrays remain owned by the model. *)
     val fields : model -> field array
 

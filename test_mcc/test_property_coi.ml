@@ -8,6 +8,35 @@ let z = Z.of_int
 let check () = ()
 
 let () =
+  let net=Petri.{places=[|{id="counter";initial=Z.zero}|];
+    transitions=[|Arcs.transition "increment" [] [0,z 2]|];metadata=[]} in
+  let config={Config.defaults with workers=1;reduction="none";relation="local";
+    encoding="binary";bounds="uniform";bound=z 96} in
+  let model=S.Compile.compile net config in
+  let cache=P.create_coi_cache model in
+  let exception Suspended in
+  let solve target expected =
+    let formula=Property.EF(Property.And[
+      Property.Le(Property.Constant(z target),Property.Tokens["counter"]);
+      Property.Le(Property.Tokens["counter"],Property.Constant(z target))]) in
+    let rec attempt count =
+      assert(count<200);
+      let ticks=ref 0 in
+      let check ()=incr ticks;if !ticks=64 then raise Suspended in
+      match P.holds_initial_coi ~cache ~check model formula with
+      | Some(answer,_)->assert(answer=expected);count
+      | None->assert false
+      | exception Suspended->attempt(count+1) in
+    assert(attempt 0>0) in
+  solve 96 true;
+  solve 95 false;
+  let another=S.Compile.compile net config in
+  (match P.holds_initial_coi ~cache ~check another (Property.EF Property.True) with
+   | _->assert false | exception Invalid_argument _->());
+  P.clear_coi_cache cache;
+  print_endline "COI fixed points and preimages resume across slices, including closed-cone refutations"
+
+let () =
   let places = [|
     {Petri.id="source"; initial=z 1};
     {Petri.id="goal"; initial=z 0};

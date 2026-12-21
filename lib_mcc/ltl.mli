@@ -74,6 +74,7 @@ module Make :
 
       (** Execute this module's solving stage using the supplied model, context and callbacks. *)
       val solve :
+        ?on_counterexample:(string -> Yojson.Safe.t -> unit) ->
         check:(unit -> unit) ->
         progress:(string -> unit) ->
         deadline:float ->

@@ -9,6 +9,9 @@ exception Slice of failure
     slices have unwound, so certified feedback can request a new preparation. *)
 val with_pass_observer : (unit -> unit) -> (unit -> 'a) -> 'a
 
+(** Run the enclosing observer first, then the additional observer. *)
+val with_additional_pass_observer : (unit -> unit) -> (unit -> 'a) -> 'a
+
 (** Read the process's resident memory usage in bytes. *)
 val resident_bytes : unit -> int
 

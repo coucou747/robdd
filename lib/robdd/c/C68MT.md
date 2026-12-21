@@ -317,8 +317,11 @@ simple déclaration d’alignement sans allocation compatible ne suffirait pas.
 quatre contextes conservés pour cette opération. Un contexte présent conserve
 ses générations ; un nouveau contexte utilise un emplacement libre ou évince
 les seules entrées du contexte le moins récemment utilisé dans `new` et `old`.
-La suppression laisse des tombstones et libère chaque référence exactement une
-fois. Le sondage est borné même lorsque tous les slots sont des tombstones.
+La suppression dans la génération récente referme les chaînes de sondage par
+déplacement des entrées, sans allocation, et libère chaque référence exactement
+une fois. Son taux d’occupation reste ainsi celui des entrées vivantes. La
+génération ancienne, qui ne reçoit aucune insertion, conserve des tombstones ;
+une génération vide est remise à zéro.
 Deux contextes qui ne diffèrent qu’au-dessus des racines réutilisent aussi le
 même cache de suffixe. Leur premier bit différent est calculé à la préparation ;
 les recherches comparent ensuite seulement ce seuil à l’indice maximal des

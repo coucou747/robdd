@@ -24,6 +24,24 @@ static void mt_gen_move(struct mt_generation *g, const struct mt_entry *source) 
   g->slots[k] = *source;
   ++g->count;
 }
+/* Recent generations accept insertions after context eviction. Close the
+   probing chain instead of accumulating tombstones which the live-entry load
+   factor cannot see. Move references, without acquiring or releasing them. */
+static void mt_gen_erase_recent(struct mt_generation *g, size_t hole) {
+  assert(g->slots[hole].used == 1 && g->count < g->cap);
+  mt_unpin(mt_entry_result(&g->slots[hole]));
+  --g->count;
+  size_t mask = g->cap - 1;
+  for (size_t next = (hole + 1) & mask; g->slots[next].used; next = (next + 1) & mask) {
+    assert(g->slots[next].used == 1);
+    size_t home = (g->slots[next].hash >> mt.segment_shift) & mask;
+    if (((hole - home) & mask) < ((next - home) & mask)) {
+      g->slots[hole] = g->slots[next];
+      hole = next;
+    }
+  }
+  memset(&g->slots[hole], 0, sizeof(g->slots[hole]));
+}
 static int mt_cache_find_hashed(const struct mt_key *key, uint64_t h, mt_bdd *out) {
   struct mt_shard *s = &mt.shards[h & (mt.segments - 1)];
   struct mt_cache *c = &s->cache[key->op];
@@ -195,16 +213,27 @@ static void mt_cache_context_prepare(unsigned op, const struct mt_context *ctx) 
       struct mt_generation *generations[] = {&cache->recent, &cache->old};
       for (unsigned j = 0; j < 2; ++j) {
         struct mt_generation *generation = generations[j];
-        for (size_t k = 0; k < generation->cap; ++k) {
+        for (size_t k = 0; k < generation->cap;) {
           struct mt_entry *entry = &generation->slots[k];
           if (entry->used == 1 && (entry->tags >> 4) == victim + 1) {
-            mt_unpin(mt_entry_result(entry));
-            entry->used = 2;
-            --generation->count;
+            if (j == 0)
+              mt_gen_erase_recent(generation, k);
+            else {
+              /* Old generations receive no insertions: promotion and
+                 eviction cannot increase their occupied load. */
+              mt_unpin(mt_entry_result(entry));
+              entry->used = 2;
+              --generation->count;
+            }
             ++cache->evictions;
             ++cleared;
+            if (j == 0)
+              continue; /* A shifted entry may belong to the same victim. */
           }
+          ++k;
         }
+        if (generation->count == 0 && generation->cap)
+          memset(generation->slots, 0, generation->cap * sizeof(*generation->slots));
       }
       pthread_mutex_unlock(&cache->lock);
     }

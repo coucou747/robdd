@@ -77,6 +77,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   let required_variables model = model.required_variables
   let net model = model.net
   let config model = model.config
+  let with_block_delta model = {model with config={model.config with strategy="block-delta"}}
   let fields model = model.fields
   let reduction model = model.reduction
   let bounds model = model.bounds

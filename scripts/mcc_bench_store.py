@@ -14,6 +14,17 @@ from mcc_reference import check_references
 
 OUTCOMES = ('success', 'timeout', 'memory', 'internal-fail', 'not-tested')
 REPLAY_OUTCOMES = ('timeout', 'memory', 'internal-fail')
+CATEGORIES = ('StateSpace', 'GlobalProperties', 'UpperBounds', 'Reachability', 'CTL', 'LTL')
+
+
+def mcc_category(exam):
+    if exam == 'StateSpace': return 'StateSpace'
+    if exam in {'OneSafe', 'StableMarking', 'QuasiLiveness', 'Liveness'}: return 'GlobalProperties'
+    if exam == 'UpperBounds': return 'UpperBounds'
+    if exam.startswith('Reachability'): return 'Reachability'
+    if exam.startswith('CTL'): return 'CTL'
+    if exam.startswith('LTL'): return 'LTL'
+    return None
 
 
 def utcnow():
@@ -322,6 +333,13 @@ class Store:
                 return self.score_cache[1]
             verified = Counter(correct=0, missed=0, points=0, possible=0)
             unverified = Counter(computed=0, missed=0, potential_points=0, possible=0)
+            categories = {name: Counter(tested=0, total=0, points=0, possible=0,
+                                        verified_points=0, verified_possible=0,
+                                        potential_points=0, unverified_possible=0)
+                          for name in CATEGORIES}
+            for case in self.scorecard.catalogue.values():
+                category = mcc_category(case['exam'])
+                if category: categories[category]['total'] += 1
             for row in db.execute("""
                 WITH latest AS (
                     SELECT (SELECT id FROM jobs
@@ -337,10 +355,25 @@ class Store:
                     row['instance'], row['exam'], json.loads(row['solver'] or '{}'))
                 verified.update(verified_case)
                 unverified.update(unverified_case)
+                category = mcc_category(row['exam'])
+                if category:
+                    item = categories[category]
+                    item['tested'] += 1
+                    item['verified_points'] += verified_case['points']
+                    item['verified_possible'] += verified_case['possible']
+                    item['potential_points'] += unverified_case['potential_points']
+                    item['unverified_possible'] += unverified_case['possible']
+                    item['points'] += verified_case['points'] + unverified_case['potential_points']
+                    item['possible'] += verified_case['possible'] + unverified_case['possible']
             score = {
                 group: {key: float(value) if isinstance(value, Fraction) else value
                         for key, value in totals.items()}
                 for group, totals in (('verified', verified), ('unverified', unverified))
+            }
+            score['categories'] = {
+                name: {key: float(value) if isinstance(value, Fraction) else value
+                       for key, value in values.items()}
+                for name, values in categories.items()
             }
             self.score_cache = version, score
             return score

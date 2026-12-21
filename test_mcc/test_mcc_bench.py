@@ -395,18 +395,21 @@ class BenchTests(unittest.TestCase):
         finish(ltl_case, 'TIMEOUT', {'verdicts': {'yes': True}}, partial=True)
         with running_http(store, Event()) as port:
             score = http(port, 'GET', '/api/v1/summary')[1]['score']
-        self.assertEqual(score, {
+        self.assertEqual({key: score[key] for key in ('verified', 'unverified')}, {
             'verified': {'correct': 2, 'missed': 1, 'points': 12., 'possible': 20.},
             'unverified': {'computed': 0, 'missed': 3, 'potential_points': 0., 'possible': 12.},
         })
+        self.assertEqual(score['categories']['StateSpace']['tested'], 1)
+        self.assertEqual(score['categories']['LTL']['tested'], 1)
         finish(state_case, 'INTERNAL_ERROR', {'states': '9', 'deadlocks': '3'},
                reference_disagreement=True, solver_status='SOLVED')
         finish(global_case, 'SOLVED', {'verdicts': {'OneSafe': True}})
         score = store.summary()['score']
-        self.assertEqual(score, {
+        self.assertEqual({key: score[key] for key in ('verified', 'unverified')}, {
             'verified': {'correct': 1, 'missed': 2, 'points': 0., 'possible': 20.},
             'unverified': {'computed': 1, 'missed': 3, 'potential_points': 3.2, 'possible': 15.2},
         })
+        self.assertEqual(score['categories']['GlobalProperties']['tested'], 1)
 
     def test_background_prioritizes_references_each_pass(self):
         cases = [dict(CASES[key], model_sha256=key[0]) for key in CASES]

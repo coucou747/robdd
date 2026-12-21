@@ -1,0 +1,12 @@
+# on-the-fly: [3911979139ae5c960ae4702b255df901eefe1bb1] tosquash
+# forward-reachable: [fba79a88c1e96984ab3b67b507d4f72a98b6ebc6] optimisations autour de CANInsert StateSpace
+git bisect start '--term-new=on-the-fly' '--term-old=forward-reachable' '3911979' 'fba79a8'
+# on-the-fly: [5c52ec5de062ae89f7d2f1613a4d35315f61972b] mise à jours de l'API du site pour aider à comprendre les régressions
+git bisect on-the-fly 5c52ec5de062ae89f7d2f1613a4d35315f61972b
+# on-the-fly: [3fea72698a71fe7f669517b005ebd6298a978bd8] Plafond de phase extensible selon les progrès réalisés. Compactage prioritaire, avant l'application des fermetures. Réutilisation des permutations certifiées, avec subdivision des groupes symétriques si nécessaire.
+git bisect on-the-fly 3fea72698a71fe7f669517b005ebd6298a978bd8
+# on-the-fly: [c22ec306be620dcd8e76a471eb7db8afa2b8a740] optimisations pour CANInsertWithFailure trois optimisations sont intégrées.
+git bisect on-the-fly c22ec306be620dcd8e76a471eb7db8afa2b8a740
+# on-the-fly: [feeb9aedc8824d27fa6c6391e8bb138b8453834f] on continue le travail d'optimisation sur CANInsert
+git bisect on-the-fly feeb9aedc8824d27fa6c6391e8bb138b8453834f
+# first on-the-fly commit: [feeb9aedc8824d27fa6c6391e8bb138b8453834f] on continue le travail d'optimisation sur CANInsert

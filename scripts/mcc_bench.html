@@ -27,6 +27,12 @@
     #total { color: var(--muted); margin: 0; font-size: .9rem; }
     #catalogue-score { margin: .65rem 0 .15rem; }
     #score-details { color: var(--muted); margin: 0; font-size: .82rem; }
+    .category-table-wrap { overflow-x: auto; margin-top: 1rem; }
+    .category-table { width: 100%; min-width: 42rem; border-collapse: collapse; font-size: .88rem; }
+    .category-table th, .category-table td { padding: .55rem .65rem; border-bottom: 1px solid #34404b; text-align: right; font-variant-numeric: tabular-nums; }
+    .category-table th { color: var(--muted); font-weight: 500; }
+    .category-table th:first-child, .category-table td:first-child { text-align: left; }
+    .mcc-current-level { background-color: #dcfce7; color: #14532d; font-weight: 600; }
     #score-regressions { margin: .65rem 0 0; }
     .regression-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin: .35rem 0 .6rem; }
     .regression-loss { color: #ffaba5; font-size: .82rem; }
@@ -137,6 +143,13 @@
       <p id="total"><button id="all-cases" class="count-button" type="button">Chargement…</button></p>
       <p id="catalogue-score">Score temporaire</p>
       <p id="score-details">Dernier essai terminé par couple · barème brut MCC</p>
+      <div class="category-table-wrap">
+        <table class="category-table">
+          <thead><tr><th>Catégorie</th><th>Score testé</th><th>Points obtenus / max.</th><th>Couverture</th><th>Sous le seuil</th><th>Intéressant</th><th>Compétitif</th><th>Candidat à l’or</th></tr></thead>
+          <tbody id="category-scores"></tbody>
+        </table>
+      </div>
+      <p class="empty">Score calculé sur les couples terminés. Les résultats sans référence contribuent à titre provisoire ; les couples non testés ne sont pas comptés comme des échecs.</p>
       <div><strong id="score-verified">– / –</strong> réussis / loupés avec référence
         <span id="score-verified-points"></span></div>
       <div><strong id="score-unverified">– / –</strong> calculés / loupés sans référence
@@ -224,6 +237,57 @@
     let viewVersion = 0;
     const submittedReruns = new Map();
     const percentage = new Intl.NumberFormat('fr-FR', {style: 'percent', maximumFractionDigits: 1});
+    const categoryPercent = new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2});
+    const dateTime = value => {
+      if (!value) return '—';
+      const date = new Date(value);
+      return Number.isNaN(date.valueOf()) ? value : date.toLocaleString(undefined, {dateStyle: 'short', timeStyle: 'medium'});
+    };
+    const duration = seconds => {
+      if (seconds === null || seconds === undefined || seconds === '') return '—';
+      if (!Number.isFinite(Number(seconds))) return '—';
+      const total = Math.max(0, Math.floor(Number(seconds)));
+      return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    };
+    const categoryThresholds = {
+      StateSpace: {interesting: 60, competitive: 85, gold: 99},
+      GlobalProperties: {interesting: 70, competitive: 85, gold: 97},
+      UpperBounds: {interesting: 70, competitive: 90, gold: 99.5},
+      Reachability: {interesting: 75, competitive: 90, gold: 98.5},
+      CTL: {interesting: 50, competitive: 75, gold: 87},
+      LTL: {interesting: 65, competitive: 90, gold: 97}
+    };
+    const currentLevel = (score, thresholds) => {
+      if (!Number.isFinite(score)) return null;
+      if (score >= thresholds.gold) return 'gold';
+      if (score >= thresholds.competitive) return 'competitive';
+      if (score >= thresholds.interesting) return 'interesting';
+      return 'below';
+    };
+    function renderCategoryScores(categories = {}) {
+      const labels = {StateSpace: 'StateSpace', GlobalProperties: 'GlobalProperties', UpperBounds: 'UpperBounds', Reachability: 'Reachability', CTL: 'CTL', LTL: 'LTL'};
+      const columns = ['below', 'interesting', 'competitive', 'gold'];
+      const tbody = document.querySelector('#category-scores');
+      tbody.replaceChildren(...Object.entries(categoryThresholds).map(([name, thresholds]) => {
+        const stats = categories[name] || {};
+        const available = Number(stats.possible) > 0 && Number(stats.total) > 0;
+        const score = available ? 100 * Number(stats.points) / Number(stats.possible) : NaN;
+        const active = currentLevel(score, thresholds);
+        const row = document.createElement('tr');
+        const cell = (value, className = '') => {
+          const td = document.createElement('td'); td.textContent = value; if (className) td.className = className; return td;
+        };
+        row.append(cell(labels[name]));
+        row.append(cell(Number.isFinite(score) ? `${categoryPercent.format(score)} %${Number(stats.unverified_possible) > 0 ? ' *' : ''}` : '—'));
+        row.append(cell(available ? `${categoryPercent.format(stats.points)} / ${categoryPercent.format(stats.possible)}` : '—'));
+        row.append(cell(`${format.format(stats.tested || 0)} / ${format.format(stats.total || 0)}`));
+        for (const column of columns) {
+          const threshold = column === 'below' ? `< ${thresholds.interesting} %` : `${categoryPercent.format(thresholds[column])} %`;
+          row.append(cell(active === column ? `${threshold} · Niveau actuel` : threshold, active === column ? 'mcc-current-level' : ''));
+        }
+        return row;
+      }));
+    }
     const percent = (value, total) => total > 0 ? percentage.format(value / total) : '–';
     const scoreRatio = (value, total) => `${format.format(value)} / ${format.format(total)} (${percent(value, total)})`;
     const answerRatio = (good, missed) => `${format.format(good)} / ${format.format(missed)} (${percent(good, good + missed)} / ${percent(missed, good + missed)})`;
@@ -574,8 +638,8 @@
         document.querySelector('#case-summary').replaceChildren();
         addSummary('Régressions', result.regressions.map(key => regressionLabels[key] || key).join(' · '));
         addSummary('Points perdus', regressionLoss(changeLoss(result)));
-        addSummary('Avant', `${result.before.finished_at} · ${result.before.campaign}`);
-        addSummary('Après', `${result.after.finished_at} · ${result.after.campaign}`);
+        addSummary('Avant', `${dateTime(result.before.finished_at)} · ${result.before.campaign}`);
+        addSummary('Après', `${dateTime(result.after.finished_at)} · ${result.after.campaign}`);
         if (result.same_input === null) addSummary('Entrées', 'Compatibilité non confirmée : empreinte absente pour un essai.');
         const metric = (label, value) => [label, value?.before, value?.after, value?.delta];
         comparisonTable('Comparaison des résultats', ['Mesure', 'Avant', 'Après', 'Écart'], [
@@ -583,7 +647,7 @@
           ['Réponses calculées', result.answers?.before, result.answers?.after, result.answers ? result.answers.after - result.answers.before : null],
           metric('Points avec référence', result.score?.verified?.points),
           metric('Points potentiels sans référence', result.score?.unverified?.potential_points),
-          metric('Durée (s)', result.elapsed_seconds), metric('Mémoire maximale (octets)', result.cgroup_peak_bytes)
+          ['Durée', duration(result.elapsed_seconds?.before), duration(result.elapsed_seconds?.after), duration(result.elapsed_seconds?.delta)], metric('Mémoire maximale (octets)', result.cgroup_peak_bytes)
         ]);
         comparisonTable('Réponses perdues', ['Réponse', 'Avant'], (result.answers?.lost || []).map(row => [row.path.join(' / '), row.value]));
         comparisonTable('Réponses modifiées', ['Réponse', 'Avant', 'Après'], (result.answers?.changed || []).map(row => [row.path.join(' / '), row.before, row.after]));
@@ -632,7 +696,7 @@
           const name = document.createElement('strong');
           name.textContent = `${job.instance} · ${job.exam}`;
           const details = document.createElement('span');
-          const launched = job.queued_at ? new Date(job.queued_at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}) : 'heure inconnue';
+          const launched = job.queued_at ? dateTime(job.queued_at) : 'heure inconnue';
           details.className = 'recent-test-status';
           details.textContent = `${status.label} · lancé le ${launched}`;
           button.append(name, details);
@@ -1017,19 +1081,19 @@
         addSummary('Résultat', job.result?.outcome || 'En attente');
         addSummary('Source', job.source === 'api' ? 'Essai forcé' : 'Campagne de fond');
         addSummary('Tentatives', job.attempts);
-        addSummary('Début', job.started_at);
+          addSummary('Début', dateTime(job.started_at));
         if (job.state === 'running' && job.started_at) {
           const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(job.started_at)) / 1000));
-          addSummary('Calcul en cours depuis', `${format.format(elapsed)} s`);
+          addSummary('Calcul en cours depuis', duration(elapsed));
         }
-        addSummary('Fin', job.finished_at);
+        addSummary('Fin', dateTime(job.finished_at));
         addSummary('Variables nécessaires', job.result?.variables ?? liveProgress?.variables ?? job.result?.last_progress?.variables);
         if (liveProgress) {
           addSummary('Étape actuelle', [liveProgress.phase, liveProgress.step].filter(Boolean).join(' · '));
           addJsonSection('Progression en direct', liveProgress, true);
         }
         if (job.result) {
-          addSummary('Durée (s)', job.result.elapsed_seconds);
+          addSummary('Durée', duration(job.result.elapsed_seconds));
           addSummary('Mémoire maximale', job.result.cgroup_peak_bytes === undefined ? null : `${format.format(Math.round(job.result.cgroup_peak_bytes / 1048576))} Mio`);
           addSummary('Solveur', job.result.solver?.status);
           addSummary('Message', job.result.solver?.message);
@@ -1133,7 +1197,7 @@
         item.append(button);
         if (listId === 'running') {
           const source = document.createElement('span');
-          const launched = job.started_at ? new Date(job.started_at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'medium'}) : 'heure inconnue';
+          const launched = job.started_at ? dateTime(job.started_at) : 'heure inconnue';
           source.textContent = `${job.source === 'api' ? ' · Forcé' : ' · Campagne de fond'} · lancé le ${launched}`;
           item.append(source);
         }
@@ -1151,6 +1215,7 @@
         const {total, counts, running, queued, score} = await response.json();
         totalButton.textContent = `${format.format(total)} couples modèle–examen`;
         if (score) {
+          renderCategoryScores(score.categories);
           document.querySelector('#score-verified').textContent =
             answerRatio(score.verified.correct, score.verified.missed);
           document.querySelector('#score-unverified').textContent =

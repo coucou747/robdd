@@ -1777,6 +1777,36 @@ static void test_cache_tombstones_mt(void) {
   mt_leave();
 }
 
+static void test_cache_compaction_mt(void) {
+  mt_enter();
+  struct mt_generation generation = {.cap = 16};
+  generation.slots = mt_alloc(generation.cap * sizeof(*generation.slots));
+  assert(generation.slots);
+  struct mt_key keys[11];
+  unsigned erased[11] = {0};
+  /* A single collision chain wraps through slot zero. Every removal must
+     preserve all remaining keys and transfer their references exactly once. */
+  uint64_t hash = UINT64_C(14) << mt.segment_shift;
+  for (unsigned i = 0; i < 11; ++i) {
+    keys[i] = mt_key_make(mt_table(i + 1), mt_table(i + 17), 0);
+    mt_gen_add(&generation, &keys[i], hash, mt_table(i + 33));
+  }
+  for (unsigned step = 0; step < 11; ++step) {
+    unsigned victim = (step * 3) % 11;
+    mt_gen_erase_recent(&generation, mt_gen_pos(&generation, &keys[victim], hash));
+    erased[victim] = 1;
+    assert(generation.count == 10 - step);
+    for (unsigned i = 0; i < 11; ++i) {
+      size_t slot = mt_gen_pos(&generation, &keys[i], hash);
+      assert(slot < generation.cap);
+      assert((generation.slots[slot].used == 1) == !erased[i]);
+      if (!erased[i])
+        assert(mt_eq(mt_entry_result(&generation.slots[slot]), mt_table(i + 33)));
+    }
+  }
+  mt_drop_generation(&generation);
+  mt_leave();
+}
 static void test_deadlines_mt(void) {
   mt_enter();
   mt_bdd a = build_mt(36, 44), b = build_mt(36, 67);
@@ -1924,11 +1954,20 @@ static void test_cache_context_mt(void) {
   /* Exceed the context bound. Eviction removes both generations of the
      selected slot, keeps all other slots, and permits tombstone reuse. */
   uint64_t cleared_before = mt.cache_context[0].cleared_entries;
-  for (int i = 0; i < MT_CONTEXT_SLOTS + 2; ++i) {
+  for (int i = 0; i < 16 * MT_CONTEXT_SLOTS; ++i) {
     int vars[] = {0, 6, 20 + i};
     result = mt_exists_native(&a, &truth, vars, 3);
     assert(result && mt_eq(*(mt_bdd *)result, y));
     mt_destroy(result);
+    for (unsigned shard = 0; shard < mt.segments; ++shard) {
+      struct mt_generation *recent = &mt.shards[shard].cache[MT_CACHE_EXISTS].recent;
+      size_t occupied = 0;
+      for (size_t slot = 0; slot < recent->cap; ++slot)
+        occupied += recent->slots[slot].used != 0;
+      /* Retained live entries determine the load factor. Repeated context
+         eviction must not turn every empty slot into a deleted probe slot. */
+      assert(occupied == recent->count);
+    }
   }
   assert(mt.cache_context[0].cleared_entries > cleared_before);
   result = mt_exists_native(&a, &truth, second, 1);
@@ -2545,6 +2584,7 @@ static void test_c68mt(unsigned workers) {
   test_empty_old_recovery_mt();
   test_recent_pressure_gc_mt();
   test_cache_tombstones_mt();
+  test_cache_compaction_mt();
   test_deadlines_mt();
   test_cache_context_mt();
   test_cache_locks_mt();

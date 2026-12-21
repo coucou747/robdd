@@ -366,7 +366,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    save initial;
    loop initial
 
- let solve ~check ~progress ~deadline ~reclaim ?profile ?population ?(memory_status=fun ()->[])
+ let solve ?(on_counterexample=(fun _ _->())) ~check ~progress ~deadline ~reclaim ?profile ?population ?(memory_status=fun ()->[])
      ?(with_operation_check=fun ~check run->check();run ())
      ?and_exists_bounded
      ?(automatic=false) ?(on_the_fly=false) ?(skip=[]) model reached properties =
@@ -804,6 +804,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      let check_trace ()=check();if Unix.gettimeofday()>=deadline then raise Trace_budget in
      try Some(measure witness_cost (fun()->build ~check_trace))
      with Trace_budget->None) in
+   if final then Option.iter (on_counterexample id) witness;
    if final then Option.iter(fun emit->
      completed:=`Assoc(["verdict",verdict;"trace_available",`Bool(Option.is_some witness)]@
        stats (Unix.gettimeofday()))::!completed;

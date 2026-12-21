@@ -154,3 +154,21 @@
  (libraries lib_mcc robdds unix yojson)
  (deps (glob_files ../scripts/*.py))
  (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test}))))
+
+(executable
+ (name test_filesystem_ltl_regression)
+ (modules test_filesystem_ltl_regression)
+ (libraries lib_mcc robdds unix yojson))
+
+(test
+ (name test_ltl_reachability)
+ (modules test_ltl_reachability)
+ (libraries lib_mcc robdds zarith unix))
+
+(rule
+ (alias runtest-filesystem-ltl12)
+ (deps (:test test_filesystem_ltl_regression.exe)
+       (glob_files ../scripts/*.py)
+       (source_tree fixtures/filesystem_ltl12))
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts
+          (run %{test} %{workspace_root}/test_mcc/fixtures/filesystem_ltl12))))

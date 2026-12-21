@@ -7,6 +7,9 @@ let with_pass_observer observe run =
   let previous= !slot in
   Fun.protect ~finally:(fun()->slot:=previous) (fun()->slot:=observe;run())
 let completed_pass () = !(Domain.DLS.get pass_observer) ()
+let with_additional_pass_observer observe run =
+  let previous= !(Domain.DLS.get pass_observer) in
+  with_pass_observer (fun()->previous();observe()) run
 
 
 let resident_bytes () =

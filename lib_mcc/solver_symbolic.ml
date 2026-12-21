@@ -2,6 +2,7 @@ open Status
 open Solver_common
 open Solver_backend_types
 module Make (B : Bdd) = struct
+module Forward = Ltl_reachability.Make(B)
 
 let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(config:Config.t)
   ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~monotone ~multispace ~native ~net ~parsed
@@ -616,6 +617,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
            "fixedpoint_iteration",`Int iteration;"fixedpoint_resolution",`String resolution]
            "properties" (Some id) in
        let domain_cache=P.create_domain_cache model in
+       let coi_cache=P.create_coi_cache model in
        let exception Probe_expired in
        let probe (property:Property.t) =
          let remaining=max 0. (config.timeout-.(Unix.gettimeofday()-.start)) in
@@ -634,6 +636,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
          with Probe_expired | Robdds.C68MT.Deadline_exceeded | Property_schedule.Slice (Property_schedule.Time | Work)->None
             | Out_of_memory | Error(Out_of_memory,_)->
               P.clear_domain_cache domain_cache;
+              P.clear_coi_cache coi_cache;
               Gc.full_major();
               if native then Robdds.C68MT.collect();
               None in
@@ -659,7 +662,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
                 "strategy",`String "bounded_forward_counterexample";
                 "depth",`Int(List.length transitions)]::!strategies;
               Property_result.publish (property.id,`Bool false)
-            | None->match P.holds_initial_coi ~check model formula with
+            | None->match P.holds_initial_coi ~cache:coi_cache ~check model formula with
               | Some(answer,details)->strategies:=`Assoc["property",`String property.id;"coi",details]::!strategies;
                 Property_result.publish (property.id,`Bool answer)
               | None->strategies:=`Assoc["property",`String property.id;
@@ -672,7 +675,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        let defer (p:Property.t) round why =
          let reason=match why with Property_schedule.Time->"time"
            | Work->"work"
-           | Memory->P.clear_domain_cache domain_cache;"memory" in
+           | Memory->P.clear_domain_cache domain_cache;P.clear_coi_cache coi_cache;"memory" in
          progress ~details:["pass",`Int round;"reason",`String reason;
            "fixedpoint_resumes",`Int !fixedpoint_resumes]
            "properties" (Some ("deferred "^p.id)) in
@@ -731,18 +734,51 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
          preparation:=sample::!preparation;
          emit ["current",sample;"completed",`List []]
        with Out_of_memory | Sys_error _ | Unix.Unix_error _->())ltl_profile in
+   let ltl_forward_details : (string * Yojson.Safe.t) list ref=ref [] in
+   let ltl_on_the_fly=ref ltl_on_the_fly in
+   let ltl_forward_state=ref None in
+   let ltl_final_root=ref None in
    let reached,early=match exact_transfer_domain with
    | Some(domain,_)->Some domain,None
-   | None when ltl_on_the_fly->
-     progress "solve" (Some "ltl_product_on_the_fly");
-     snapshot_domain "before_domain";
-     let domain=match S.Model.domain model with
-       | value->snapshot_domain "after_domain";value
-       | exception exn->
-         let backtrace=Printexc.get_raw_backtrace () in
-         snapshot_domain "domain_interrupted";
-         Printexc.raise_with_backtrace exn backtrace in
-     Some domain,None
+   | None when !ltl_on_the_fly->
+     (* Try concrete reachability first, as the historical LTL path did. *)
+     let forward_model=S.Model.with_block_delta model in
+     let state=Forward.create ~initial:(S.Model.initial model)
+       ~blocks:(Array.length(S.Model.event_groups model))
+       ~run:(fun ~check ~checkpoint ~on_reached ~on_closed->
+         B.with_operation_check ~check (fun()->
+           S.Explore.explore ~check ~on_round ~on_states
+             ~resume:checkpoint.Forward.reached ~resume_verified:true
+             ~resume_closed:checkpoint.closed ~on_reached
+             ~on_block_closed:(fun index _ epoch root->on_closed index epoch root)
+             ~and_exists_bounded:B.and_exists_bounded ?intersects
+             ~close_below:B.close_below ~shortcut_budget ~saturation_budget
+             ~shortcut_variable_limit ?profile forward_model)) in
+     ltl_forward_state:=Some state;
+     let budget=min 900. (max 0. (config.timeout*.0.35)) in
+     let started=Unix.gettimeofday() in
+     let slice_started=Unix.gettimeofday() in
+     let rec initial_slices () =
+       match Forward.slice ~check ~seconds:(min 60. (max 0. (budget-.(Unix.gettimeofday()-.slice_started))))
+         ~memory:(max 1 (memory/2)) ~reclaim state with
+       | Forward.Pending when Unix.gettimeofday()-.slice_started<budget -> initial_slices ()
+       | outcome->outcome in
+     let outcome=initial_slices () in
+     let counters=Forward.counters state in
+     ltl_forward_details:=["seconds",`Float counters.seconds;"slices",`Int counters.slices;
+       "resumes",`Int counters.resumes;"budget_seconds",`Float budget;
+       "elapsed_seconds",`Float(Unix.gettimeofday()-.started);
+       "complete",`Bool(match outcome with Forward.Complete _->true|_->false)];
+     progress ~details:["forward_reachability",`Assoc !ltl_forward_details]
+       "solve" (Some "ltl_forward_initial");
+     (match outcome with
+      | Forward.Complete root->ltl_on_the_fly:=false;ltl_final_root:=Some root;Some root,None
+      | Forward.Pending | Forward.Disabled->
+        progress "solve" (Some "ltl_product_on_the_fly");
+        snapshot_domain "before_domain";
+        let domain=S.Model.domain model in
+        snapshot_domain "after_domain";
+        Some domain,None)
    | None->match backward_verdicts with
    | Some (verdicts,strategies,cache_hits)->None,Some (`Verdicts(verdicts,Some(`Assoc[
        "kind",`String "property-directed-backward-fixpoints";
@@ -836,12 +872,69 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
      let ltl_progress step=progress "properties" (Some step) in
-     let verdicts,diagnostics=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile:ltl_profile ?population
-       ~automatic:early_enabled
-       ~deadline:(start+.config.timeout) ~reclaim ~with_operation_check:B.with_operation_check
-       ?and_exists_bounded
-       ~memory_status:(fun ()->sample_memory ~force:true ();memory_status ())
-       ~on_the_fly:ltl_on_the_fly ~skip:(List.map fst !early_ltl) model reached path in
+     let queries=Property.load_ltl path in
+     let ids=List.map(fun(p:Property.t)->p.id)queries in
+     let initial_skip=List.map fst !early_ltl in
+     let answers=Hashtbl.create (List.length ids) and traces=Hashtbl.create 4 in
+     let observe (id,value)=match value with
+       | `Bool _ when List.mem id ids && not(List.mem id initial_skip)->Hashtbl.replace answers id value
+       | _->() in
+     let pending ()=List.exists(fun id->not(List.mem id initial_skip || Hashtbl.mem answers id))ids in
+     (* Keep the prepared encoding and its roots together across local slices.
+        A feedback-driven preparation unwinds this context before resuming. *)
+     let forward= !ltl_forward_state in
+     let exception Forward_complete of B.t in
+     let disabled=ref false in
+     let report outcome state=
+       let counters=Forward.counters state in
+       ltl_forward_details:=["slices",`Int counters.slices;"resumes",`Int counters.resumes;
+         "seconds",`Float counters.seconds;"complete",`Bool(outcome="complete");
+         "disabled",`Bool !disabled;"retained_verdicts",`Int(Hashtbl.length answers)];
+       progress ~details:["forward_reachability",`Assoc !ltl_forward_details]
+         "properties" (Some("ltl_forward_"^outcome)) in
+     let release_forward ()=
+       Option.iter(fun state->Forward.disable state;disabled:=true;report "memory_release" state)forward;
+       reclaim() in
+     let after_pass ()=match forward with
+       | Some state when not !disabled && pending()->
+         check_ltl();
+         let round=(Forward.counters state).slices in
+         let remaining=max 0. (start+.config.timeout-.Unix.gettimeofday()) in
+         let seconds=min (remaining/.2.) (min 300. (5. *. (3. ** float_of_int(min 8 round)))) in
+         if seconds>0.001 then begin
+           report "slice" state;
+           match Forward.slice ~check:check_ltl ~seconds ~memory ~reclaim state with
+           | Forward.Pending->report "deferred" state
+           | Forward.Disabled->disabled:=true;report "memory_release" state
+           | Forward.Complete root->
+             (* A partial reached set cannot replace the temporal universe. *)
+             ltl_on_the_fly:=false;ltl_final_root:=Some root;report "complete" state;
+             raise(Forward_complete root)
+         end
+       | _->() in
+     let solve ~on_the_fly domain=
+       Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile:ltl_profile ?population
+         ~on_counterexample:(fun id witness->Hashtbl.replace traces id witness)
+         ~automatic:early_enabled ~deadline:(start+.config.timeout)
+         ~reclaim:release_forward ~with_operation_check:B.with_operation_check
+         ?and_exists_bounded ~memory_status:(fun ()->sample_memory ~force:true ();memory_status ())
+         ~on_the_fly ~skip:(initial_skip @ List.of_seq(Hashtbl.to_seq_keys answers)) model domain path in
+     let verdicts,diagnostics=Progress.with_additional_verdict_observer observe (fun()->
+       try Property_schedule.with_additional_pass_observer after_pass (fun()->
+         solve ~on_the_fly:!ltl_on_the_fly reached)
+       with Forward_complete root->solve ~on_the_fly:false root) in
+     List.iter(fun(id,value)->Hashtbl.replace answers id value)verdicts;
+     let verdicts=List.filter_map(fun id->Option.map(fun value->id,value)(Hashtbl.find_opt answers id))ids in
+     let diagnostics=match diagnostics with
+       | `Assoc fields->
+         (match List.assoc_opt "counterexamples" fields with
+          | Some(`Assoc witnesses)->List.iter(fun(id,witness)->Hashtbl.replace traces id witness)witnesses
+          | _->());
+         `Assoc(["verdicts",`Assoc verdicts;
+           "counterexamples",`Assoc(List.of_seq(Hashtbl.to_seq traces));
+           "forward_reachability",`Assoc !ltl_forward_details] @
+           List.filter(fun(key,_)->not(List.mem key ["verdicts";"counterexamples"]))fields)
+       | value->value in
      ltl_diagnostics:=diagnostics;List.rev_append !early_ltl verdicts
    | "UpperBounds" ->
      let queries=Lazy.force bound_queries in
@@ -863,6 +956,9 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      | exam->fail Unsupported ("exam "^exam^"; verified conversion/product unavailable") in
    let verdicts=verdicts |> List.map Property_result.of_verdict |> Property_result.to_verdicts in
    List.iter Progress.verdict verdicts;
+   let reached=match !ltl_final_root with Some root->Some root|None->reached in
+   let ltl_on_the_fly= !ltl_on_the_fly in
+   let exploration=if !ltl_forward_details=[] then exploration else S.Diagnostics.metrics_json model in
    let count_start=Unix.gettimeofday() in
    let weighted_count=if config.exam<>"StateSpace" && not config.diagnostics then None else Option.bind population (fun quotient->
      if not quotient.Population.countable then None else Some(

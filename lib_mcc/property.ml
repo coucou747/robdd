@@ -1000,8 +1000,23 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
  (* CEGAR over an under-approximation made only of concrete transitions.
     Positive answers are therefore witnessed by real executions. A negative
     answer is returned only after the backwards dependency cone is closed. *)
- let holds_initial_coi ~check model = function
+ type coi_progress = {
+   mutable region : B.t;
+   mutable predecessor : S.preimage_progress option;
+   mutable stable : bool;
+ }
+ type coi_cache = {
+   coi_model : S.model;
+   attempts : (formula * int list,coi_progress) Hashtbl.t;
+ }
+ let create_coi_cache model = {coi_model=model;attempts=Hashtbl.create 4}
+ let clear_coi_cache cache = Hashtbl.clear cache.attempts
+ let holds_initial_coi ?cache ~check model = function
    | EF target when state_predicate target ->
+     let cache=match cache with
+       | None->create_coi_cache model
+       | Some cache when cache.coi_model==model->cache
+       | Some _->invalid_arg "COI cache belongs to another symbolic model" in
      let net=S.Model.net model in
      let lookup=place_lookup net in
      let place_ids,transition_ids=atoms_in_state_formula target in
@@ -1011,7 +1026,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let found=ref None in Array.iteri(fun i (tr:Petri.transition)->if tr.id=id then found:=Some i)net.transitions;
        Option.get !found)transition_ids in
      let support=Array.init(Array.length net.places)(fun i->[i]) in
-     let dependencies=Dependency.make ~net ~place_support:support ~place_variables:support () in
+     let dependencies=Dependency.make ~check ~net ~place_support:support ~place_variables:support () in
      let events=S.Model.events model in
      let universe=S.Model.domain model in
      let selected_events indices=
@@ -1019,9 +1034,36 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        List.iter(fun i->Hashtbl.replace ids (Dependency.transition dependencies i).id ())indices;
        Array.of_list(Array.to_list events |> List.filter(fun (event:S.event)->Hashtbl.mem ids(S.Model.event_id event))) in
      let try_indices indices=
+       let indices=List.sort_uniq Int.compare indices in
        let selected=selected_events indices in
-       let satisfying=evaluate ~events:selected ~check model universe (EF target) in
-       not(equals f (S.Model.initial model &&& satisfying)) in
+       let key=target,indices in
+       let state=match Hashtbl.find_opt cache.attempts key with
+         | Some state->state
+         | None->
+           let region=evaluate ~check model universe target in
+           let state={region;predecessor=None;stable=false} in
+           if Hashtbl.length cache.attempts>=16 then Hashtbl.clear cache.attempts;
+           Hashtbl.add cache.attempts key state;state in
+       let rec close ()=
+         check();
+         if not(equals f (S.Model.initial model &&& state.region)) then true
+         else if state.stable then false
+         else begin
+           let cursor=match state.predecessor with
+             | Some cursor->cursor
+             | None->
+               let cursor=S.Image.start_preimage ~events:selected model state.region in
+               state.predecessor<-Some cursor;cursor in
+           let predecessors=S.Image.resume_preimage ~check cursor in
+           let next=state.region ||| predecessors in
+           (* Publish only a full iteration. Until then the cursor and region
+              describe the same source, including after native cancellation. *)
+           state.stable<-equals next state.region;
+           state.region<-next;
+           state.predecessor<-None;
+           close ()
+         end in
+       close () in
      (* POR probes close a seed under static read/write conflicts. They are
         used only to discover concrete positive paths; failure always refines. *)
      let writers=Array.to_list(Array.mapi(fun i (transition:Dependency.transition)->

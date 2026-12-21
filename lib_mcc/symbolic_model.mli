@@ -242,6 +242,9 @@ module Make :
       (** Return the configuration retained by this model. *)
       val config : model -> Config.t
 
+      (** Keep the encoding and event groups, selecting resumable block exploration. *)
+      val with_block_delta : model -> model
+
       (** Return the model's encoded fields; arrays remain owned by the model. *)
       val fields : model -> field array
 
