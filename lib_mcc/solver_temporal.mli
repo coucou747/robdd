@@ -1,4 +1,4 @@
-(** Isolated CTL/LTL workers and certified feedback between attempts. Timeouts are durations in
+(** Cooperative CTL/LTL contexts, legacy worker jobs and certified feedback. Timeouts are durations in
     seconds; deadlines are absolute wall-clock times. A supplied [check] remains the
     caller's cancellation hook. *)
 
@@ -28,9 +28,12 @@ val run_temporal_worker :
   Property.t list ->
   (Unix.process_status, Ltl_isolation.failure) Result.t
 
-(** Schedule isolated temporal workers and reuse only checked facts between generations. *)
-val isolated_ltl :
-  executable:string ->
+(** Probe every property with a short budget, retain shared in-process contexts
+    between slices and refresh certified facts between model generations. *)
+val cooperative_temporal :
+  run_context:(check:(unit -> unit) -> until:float -> cooperative_ctl:bool ->
+    invariants:Property.formula list -> bounds:(string * Z.t) list ->
+    Petri.t -> Property.t list -> Yojson.Safe.t) ->
   check:(unit -> unit) ->
   start:float ->
   progress:(details:(string *

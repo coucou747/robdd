@@ -140,3 +140,27 @@ static value empty_handle(int version) {
   Handle(v)->version = version;
   return v;
 }
+
+static void check_robdd_deadline(void) {
+  if (backend_68mt_deadline_expired()) {
+    const value *exception = caml_named_value("robdd.deadline_exceeded");
+    if (!exception)
+      caml_failwith("unregistered ROBDD deadline exception");
+    caml_raise_constant(*exception);
+  }
+}
+static void raise_robdd_failure(void) {
+  check_robdd_deadline();
+  caml_raise_out_of_memory();
+}
+CAMLprim value caml_robdd_deadline_begin(value seconds) {
+  CAMLparam1(seconds);
+  if (!backend_68mt_deadline_begin(Double_val(seconds)))
+    caml_raise_out_of_memory();
+  CAMLreturn(Val_unit);
+}
+CAMLprim value caml_robdd_deadline_end(value unit) {
+  CAMLparam1(unit);
+  backend_68mt_deadline_end();
+  CAMLreturn(Val_unit);
+}

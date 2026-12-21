@@ -29,6 +29,8 @@ static void mt_context_init_below(struct mt_context *c, const int *vars, size_t 
   atomic_init(&c->tasks, 0);
   atomic_init(&c->failed, 0);
   atomic_init(&c->remaining, 0);
+  c->deadline = mt_deadline_scope;
+  mt_deadline_poll(c, 1);
   c->minimum_selected = 65536;
   c->selected = vars;
   c->selected_count = n;

@@ -67,6 +67,10 @@ static struct mt_exact_int mt_exact_visit(struct mt_exact_job *job, mt_bdd value
   if (job->status != COUNT_OK)
     return out;
   mt_safe();
+  if (backend_68mt_deadline_expired()) {
+    job->status = COUNT_OUT_OF_MEMORY;
+    return out;
+  }
   if (value.i == table) {
     unsigned support = mt_walk_leaf_support(value.r.table), allowed = 0;
     for (unsigned i = 0; i < 6; i++)

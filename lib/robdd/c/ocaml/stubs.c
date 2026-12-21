@@ -3,6 +3,7 @@
 #include <caml/custom.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
+#include <caml/callback.h>
 #include <caml/threads.h>
 #include <string.h>
 #include <pthread.h>

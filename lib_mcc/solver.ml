@@ -23,6 +23,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
  check();
  let parsed=Unix.gettimeofday() in
  let early_enabled=config.auto_strat && config.bounds="certified" && not config.diagnostics in
+ let run_temporal_context ~check ~until ~cooperative_ctl ~invariants ~bounds selected queries =
+   check();
+   let now=Unix.gettimeofday() in
+   let profile={config with Config.timeout=max 0.001 (until-.now);focus_property=None} in
+   with_request_properties queries(fun properties->
+     run_pt_with_fallback ~start:now ~ltl_worker:true ~cooperative_ctl
+       ~ltl_invariants:invariants ~ltl_bounds:bounds ~net_override:selected
+       ~properties path profile) in
  let deadlock_prefix=
    if early_enabled && allow_deadlock_prefix && generic_formula=None &&
       config.exam="ReachabilityDeadlock" && config.reduction="structural"
@@ -419,14 +427,13 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
    let certified_predicates=Reachability_feedback.invariants facts rewrite in
    let remaining=List.map(fun (p:Property.t)->
      {p with formula=rewrite (Reachability_feedback.simplify facts p.formula)})(pending ()) in
-   let ctl_plan=match ltl_executable with
-     | Some _ when early_enabled && is_ctl && remaining<>[]->
+   let ctl_plan=if not ltl_worker && early_enabled && is_ctl && remaining<>[] then
        let exception Limit in
        let until=Unix.gettimeofday()+.min 3. (config.timeout*.0.02) in
        let check_local ()=check();if Unix.gettimeofday()>=until then raise Limit in
        (try Population.ctl_plan ~check:check_local ~cardinality:(config.exam="CTLCardinality")
          reduced_net remaining with Limit->[])
-     | _->[] in
+     else [] in
    let rec temporal_depth = function
      | Property.EX f | AX f | EF f | AF f | EG f | AG f->1+temporal_depth f
      | EU(a,b) | AU(a,b)->1+max (temporal_depth a) (temporal_depth b)
@@ -434,12 +441,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | And fs | Or fs->List.fold_left(fun depth f->max depth (temporal_depth f))0 fs
      | True | False | Deadlock | Fireable _ | Le _->0 in
    let nested=List.exists(fun (p:Property.t)->temporal_depth p.formula>=3)remaining in
-   let isolated=
-     if ctl_plan<>[] || (is_ctl && early_enabled && List.length remaining>1 &&
+   let cooperative=
+     not ltl_worker && (ctl_plan<>[] || (is_ctl && early_enabled && List.length remaining>1 &&
         Option.is_none(Petri.connected_unit_transfers ~check reduced_net) &&
-        (nested || not(Property_cone.share_context ~check reduced_net remaining)))
-     then ltl_executable else None in
-   if Option.is_none isolated && Hashtbl.length answers=0 && reduced_net==net then
+        (nested || not(Property_cone.share_context ~check reduced_net remaining))))
+     in
+   if not cooperative && Hashtbl.length answers=0 && reduced_net==net then
      solve ?sum_cap ~certified_predicates net (Reachability_feedback.certified_bounds facts) properties None else
    let witnesses=List.filter_map(fun (p:Property.t)->
      match Hashtbl.find_opt answers p.id with
@@ -472,12 +479,12 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      | _->
        let ids=List.map(fun (p:Property.t)->p.id)remaining in
        let bounds=Reachability_feedback.certified_bounds facts in
-       let result=match isolated with
-         | Some executable->
-           isolated_ltl ~executable ~check ~start ~guard_seeds:[]
+       let result=match cooperative with
+         | true->
+           cooperative_temporal ~run_context:run_temporal_context ~check ~start ~guard_seeds:[]
              ~progress:(fun ~details phase step->progress ~details phase step)
              ~certified_predicates ~certified_bounds:bounds ?variable_fallback ~ctl_plan config reduced_net remaining []
-         | None->
+         | false->
            with_request_properties remaining(fun path->
              solve ?sum_cap ~certified_predicates reduced_net bounds (Some path) (Some ids)) in
        let open Yojson.Safe.Util in
@@ -555,20 +562,14 @@ let rec run_pt_with_fallback ?properties ?generic_formula ?parse_step
      `Assoc["implementation",`String "early_ltl_proofs";
        "states",`Null;"deadlocks",`Null;"nodes",`Null;"trace",`Null;"variables",`Int 0;
        "reachability_complete",`Bool false;"verdicts",`Assoc(List.rev !early_ltl)]
-   else (match ltl_executable with
-     | Some executable->
-       let guard_seeds=Array.fold_left(fun acc (tr:Petri.transition)->
-         if Hashtbl.mem witness_events tr.id then
-           List.fold_left(fun acc (p,_)->p::acc)acc tr.delta else acc)[] net.transitions
-         |>List.sort_uniq Int.compare in
-       isolated_ltl ~executable ~check ~start ~guard_seeds
-         ~progress:(fun ~details phase step->progress ~details phase step) config net input !early_ltl
-     | None->
-       let certified_predicates=List.filter_map(fun (p:Property.t)->
-         match p.formula,List.assoc_opt p.id !early_ltl with
-         | Property.AG condition,Some(`Bool true) when Property.marking_predicate condition->Some condition
-         | _->None)input in
-       solve ~certified_predicates net [] properties None)
+   else
+     let guard_seeds=Array.fold_left(fun acc (tr:Petri.transition)->
+       if Hashtbl.mem witness_events tr.id then
+         List.fold_left(fun acc (p,_)->p::acc)acc tr.delta else acc)[] net.transitions
+       |>List.sort_uniq Int.compare in
+     cooperative_temporal ~run_context:run_temporal_context ~check ~start ~guard_seeds
+       ~progress:(fun ~details phase step->progress ~details phase step) config net input !early_ltl
+
  | _ when ltl_worker->solve ~certified_predicates:ltl_invariants net ltl_bounds properties None
  | _ when early_enabled && List.mem config.exam ["Liveness";"QuasiLiveness"] ->
    let result=ref None in

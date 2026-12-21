@@ -452,12 +452,12 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        end in
      try
        check_shortcut();
-       let result=B.with_operation_check ~check:check_shortcut run in
+       let result=Robdds.C68MT.with_deadline ~seconds (fun()->B.with_operation_check ~check:check_shortcut run) in
        check_shortcut();
        if shortcut_memory ()>=limit then raise Shortcut_memory;
        result
      with
-     | Shortcut_time->incr shortcut_time_skips;None
+     | Shortcut_time | Robdds.C68MT.Deadline_exceeded->incr shortcut_time_skips;None
      | Shortcut_memory | Out_of_memory->
        incr shortcut_memory_skips;
        Gc.full_major();
@@ -624,13 +624,14 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
          try
            check_probe();
            let formula=simplify property.formula in
-           let answer=B.with_operation_check ~check:check_probe (fun()->
-             P.holds_initial_from_domain ~cache:domain_cache ?and_exists_bounded ~check:check_probe
-               ~on_fixedpoint:(report_fixedpoint property.id) model formula) in
+           let answer=Robdds.C68MT.with_deadline ~seconds:(max 0. (deadline-.Unix.gettimeofday())) (fun()->
+             B.with_operation_check ~check:check_probe (fun()->
+               P.holds_initial_from_domain ~cache:domain_cache ?and_exists_bounded ~check:check_probe
+                 ~on_fixedpoint:(report_fixedpoint property.id) model formula)) in
            strategies:=`Assoc["property",`String property.id;
              "strategy",`String "bounded-demand-directed-fixedpoint"]::!strategies;
            Some(Property_result.publish (property.id,`Bool answer))
-         with Probe_expired | Property_schedule.Slice (Property_schedule.Time | Work)->None
+         with Probe_expired | Robdds.C68MT.Deadline_exceeded | Property_schedule.Slice (Property_schedule.Time | Work)->None
             | Out_of_memory | Error(Out_of_memory,_)->
               P.clear_domain_cache domain_cache;
               Gc.full_major();

@@ -5,16 +5,17 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   mlsize_t n = Wosize_val(vvars), i;
   int *indices = NULL;
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || Handle(va)->version != version ||
       !backends[version]->remove_variables)
     caml_invalid_argument("ROBDD : suppression native non disponible");
   out = empty_handle(version);
   if (n > SIZE_MAX / sizeof(*indices))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   if (n) {
     indices = malloc(n * sizeof(*indices));
     if (!indices)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
   }
   for (i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
@@ -34,7 +35,7 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
     free(indices);
     Handle(out)->node = result;
     if (!result)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     ++live_handles;
     CAMLreturn(out);
   }
@@ -47,7 +48,7 @@ CAMLprim value caml_robdd_remove_variables(value vv, value va, value vvars) {
   pthread_mutex_unlock(&mutex);
   free(indices);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 
@@ -84,6 +85,7 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
   size_t support_count = 0;
   void *node = NULL;
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || Handle(va)->version != version ||
       !backends[version]->rename_variables || Wosize_val(vto) != n)
     caml_invalid_argument("ROBDD : renommage natif non disponible");
@@ -92,14 +94,14 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
   ((struct support_owner *)Data_custom_val(owner))->pointer = NULL;
   out = empty_handle(version);
   if (n > SIZE_MAX / sizeof(*from))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   if (n) {
     from = malloc(n * sizeof(*from));
     to = malloc(n * sizeof(*to));
     if (!from || !to) {
       free(from);
       free(to);
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     }
   }
   for (i = 0; i < n; ++i) {
@@ -146,11 +148,11 @@ CAMLprim value caml_robdd_rename_variables(value vv, value va, value vfrom, valu
   }
   if (status != 0 || !node) {
     free_rename_support(version, support);
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   }
   if (support_count > Max_wosize) {
     free_rename_support(version, support);
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   }
   ((struct support_owner *)Data_custom_val(owner))->pointer = support;
   support_array = caml_alloc(support_count, 0);

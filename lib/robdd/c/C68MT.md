@@ -335,8 +335,17 @@ racines partagent un mémo de renommage et d’insertion des axes fixés à zér
 Ces trois parcours sont actuellement coordonnés en OCaml sur les graphes natifs,
 avec des piles explicites et des contrôles d’interruption locaux au domaine ;
 ils n’utilisent aucune conversion vers Table. Les mémos OCaml relèvent du budget
-RSS de MCC, et non du compteur des allocations C. Les opérations C appelées par
-ces parcours restent atomiques vis-à-vis du contrôle OCaml.
+RSS de MCC, et non du compteur des allocations C.
+
+`C68MT.with_deadline ~seconds` installe une échéance monotone locale à l’appelant.
+Les contextes d’opération la partagent avec leurs workers ; une portée imbriquée
+ne peut pas prolonger la portée englobante. Les parcours C vérifient l’échéance
+aux points sûrs et marquent leur contexte en échec avant de dérouler leur
+nettoyage. Les tâches sont rejointes avant de remonter `Deadline_exceeded` à
+OCaml. Les références temporaires sont libérées et les résultats incomplets ne
+sont pas insérés en cache ; les résultats complets déjà mémorisés restent
+réutilisables. L’exception est distincte d’`Out_of_memory`. Les sections de
+maintenance et de collecte en cours terminent leur travail avant le retour.
 
 MCC conserve une instance native typée entre les tentatives adaptatives. Les
 checkpoints atteints et les blocs fermés sont transférés dans le nouvel encodage

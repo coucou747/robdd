@@ -37,6 +37,8 @@ int backend_68mt_intersects(const void *left, const void *right, int *out) {
   stack[0] = (struct pair){*(const mt_bdd *)left, *(const mt_bdd *)right};
   while (n) {
     mt_safe();
+    if (backend_68mt_deadline_expired())
+      goto done;
     struct pair p = stack[--n];
     mt_bdd a = p.a, b = p.b;
     if (a.i == table && b.i == table) {

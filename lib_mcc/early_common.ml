@@ -10,8 +10,8 @@ let within ~check ~start (config:Config.t) run =
   let check_probe () =
     check();
     if Unix.gettimeofday()>=deadline then raise Budget in
-  try check_probe();run check_probe deadline
-  with Budget | Finished | Planner_budget.Exhausted -> ()
+  try Robdds.C68MT.with_deadline ~seconds (fun()->check_probe();run check_probe deadline)
+  with Budget | Finished | Planner_budget.Exhausted | Robdds.C68MT.Deadline_exceeded -> ()
 
 (* Sample real firings. Track the enabled set incrementally, and keep only
    the current walk. The endpoint must be checked before declaring a lasso. *)

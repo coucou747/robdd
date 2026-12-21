@@ -2,6 +2,7 @@ CAMLprim value caml_robdd_and_exists_bounded(value va, value vb, value vvars, va
   CAMLparam4(va, vb, vvars, vwork);
   CAMLlocal2(out, some);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   intnat work = Long_val(vwork);
   mlsize_t n = Wosize_val(vvars);
   if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT || n > 65536 ||
@@ -15,7 +16,7 @@ CAMLprim value caml_robdd_and_exists_bounded(value va, value vb, value vvars, va
   out = empty_handle(ROBDD_C68MT);
   int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
   if (n && !indices)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   for (mlsize_t i = 0; i < n; ++i)
     indices[i] = (int)Long_val(Field(vvars, i));
   const void *a = Handle(va)->node, *b = Handle(vb)->node;
@@ -23,8 +24,10 @@ CAMLprim value caml_robdd_and_exists_bounded(value va, value vb, value vvars, va
   void *result = backend_68mt_bounded_exists(a, b, indices, n, (unsigned)work);
   caml_leave_blocking_section();
   free(indices);
-  if (!result)
+  if (!result) {
+    check_robdd_deadline();
     CAMLreturn(Val_none);
+  }
   Handle(out)->node = result;
   ++live_handles;
   some = caml_alloc_some(out);
@@ -35,6 +38,7 @@ CAMLprim value caml_robdd_and_exists_flip(value va, value vb, value vvars, value
   CAMLparam4(va, vb, vvars, vmoves);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   mlsize_t n = Wosize_val(vvars), moves = Wosize_val(vmoves);
   if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT || n > 65536 ||
       moves > 65536)
@@ -65,7 +69,7 @@ CAMLprim value caml_robdd_and_exists_flip(value va, value vb, value vvars, value
   if ((n && !indices) || !flip) {
     free(indices);
     free(flip);
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   }
   for (mlsize_t i = 0; i < n; ++i)
     indices[i] = (int)Long_val(Field(vvars, i));
@@ -80,7 +84,7 @@ CAMLprim value caml_robdd_and_exists_flip(value va, value vb, value vvars, value
   free(indices);
   free(flip);
   if (!result)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   Handle(out)->node = result;
   ++live_handles;
   CAMLreturn(out);
@@ -90,17 +94,18 @@ CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) 
   CAMLparam4(vv, va, vb, vvars);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Int_val(vv);
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || Handle(va)->version != version ||
       Handle(vb)->version != version || !backends[version]->and_exists)
     caml_invalid_argument("ROBDD : AndExists natif indisponible ou opérandes incompatibles");
   mlsize_t n = Wosize_val(vvars);
   if (n > SIZE_MAX / sizeof(int))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   out = empty_handle(version);
   int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
   if (n && !indices)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   for (mlsize_t i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
     if (index < 0 || index > INT_MAX || (i && indices[i - 1] >= index)) {
@@ -118,7 +123,7 @@ CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) 
     free(indices);
     Handle(out)->node = result;
     if (!result)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     ++live_handles;
     CAMLreturn(out);
   }
@@ -131,7 +136,7 @@ CAMLprim value caml_robdd_and_exists(value vv, value va, value vb, value vvars) 
   pthread_mutex_unlock(&mutex);
   free(indices);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 
@@ -139,17 +144,18 @@ CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
   CAMLparam3(vv, va, vvars);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Int_val(vv);
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || Handle(va)->version != version ||
       !backends[version]->polarity_flip)
     caml_invalid_argument("ROBDD : polarity_flip natif indisponible");
   mlsize_t n = Wosize_val(vvars);
   if (n > SIZE_MAX / sizeof(int))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   out = empty_handle(version);
   int *indices = n ? malloc(n * sizeof(*indices)) : NULL;
   if (n && !indices)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   for (mlsize_t i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
     if (index < 0 || index > INT_MAX || (i && indices[i - 1] >= index)) {
@@ -167,7 +173,7 @@ CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
     free(indices);
     Handle(out)->node = result;
     if (!result)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     ++live_handles;
     CAMLreturn(out);
   }
@@ -178,7 +184,7 @@ CAMLprim value caml_robdd_polarity_flip(value vv, value va, value vvars) {
   pthread_mutex_unlock(&mutex);
   free(indices);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 
@@ -186,6 +192,7 @@ CAMLprim value caml_robdd_restrict_constants(value va, value vv, value vb) {
   CAMLparam3(va, vv, vb);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   mlsize_t n = Wosize_val(vv);
   if (Handle(va)->version != ROBDD_C68MT || n != Wosize_val(vb) || n > 65536)
     caml_invalid_argument("C68MT restrict_constants operands");
@@ -197,7 +204,7 @@ CAMLprim value caml_robdd_restrict_constants(value va, value vv, value vb) {
   out = empty_handle(ROBDD_C68MT);
   int *storage = n ? malloc(2 * n * sizeof(*storage)) : NULL;
   if (n && !storage)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   for (mlsize_t i = 0; i < n; ++i) {
     storage[i] = Int_val(Field(vv, i));
     storage[n + i] = Int_val(Field(vb, i));
@@ -208,7 +215,7 @@ CAMLprim value caml_robdd_restrict_constants(value va, value vv, value vb) {
   caml_leave_blocking_section();
   free(storage);
   if (!result)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   Handle(out)->node = result;
   ++live_handles;
   CAMLreturn(out);
@@ -218,6 +225,7 @@ CAMLprim value caml_robdd_and_exists_many(value vr, value vs, value vv) {
   CAMLparam3(vr, vs, vv);
   CAMLlocal2(out, handle);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   mlsize_t count = Wosize_val(vs), n = Wosize_val(vv);
   if (Handle(vr)->version != ROBDD_C68MT)
     caml_invalid_argument("C68MT AndExistsMany root");
@@ -230,7 +238,7 @@ CAMLprim value caml_robdd_and_exists_many(value vr, value vs, value vv) {
       caml_invalid_argument("C68MT AndExistsMany indices");
   }
   if (count > SIZE_MAX / (2 * sizeof(void *)) || n > SIZE_MAX / sizeof(int))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   out = caml_alloc(count, 0);
   for (mlsize_t i = 0; i < count; ++i)
     Store_field(out, i, Val_unit);
@@ -247,7 +255,7 @@ CAMLprim value caml_robdd_and_exists_many(value vr, value vs, value vv) {
     free(sources);
     free(results);
     free(vars);
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   }
   for (mlsize_t i = 0; i < count; ++i)
     sources[i] = Handle(Field(vs, i))->node;
@@ -261,7 +269,7 @@ CAMLprim value caml_robdd_and_exists_many(value vr, value vs, value vv) {
   free(sources);
   if (!success) {
     free(results);
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   }
   for (mlsize_t i = 0; i < count; ++i) {
     Handle(Field(out, i))->node = results[i];

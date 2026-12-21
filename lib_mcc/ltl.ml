@@ -1,8 +1,8 @@
 open Status
 
 let compile_each ?(skip=[]) ?(timed=false) ~workers ~check ~before_read properties on_automaton =
- let input=Unix.open_process_args_in "python3"
-   (Array.of_list(["python3";(Script_path.resolve "mcc_ltl.py");properties;"--stream";string_of_int workers] @ skip)) in
+ let input=Unix.open_process_args_in "setsid"
+   (Array.of_list(["setsid";"--";"python3";(Script_path.resolve "mcc_ltl.py");properties;"--stream";string_of_int workers] @ skip)) in
  let read_line=
    if not timed then fun ()->input_line input else
    let fd=Unix.descr_of_in_channel input in
@@ -30,7 +30,9 @@ let compile_each ?(skip=[]) ?(timed=false) ~workers ~check ~before_read properti
  let completed=ref false in
  Fun.protect ~finally:(fun()->
    if not !completed then begin
-     (try Unix.kill (Unix.process_in_pid input) Sys.sigterm with Unix.Unix_error(Unix.ESRCH,_,_)->());
+     let pid=Unix.process_in_pid input in
+     (try Unix.kill (-pid) Sys.sigkill with Unix.Unix_error(Unix.ESRCH,_,_)->());
+     (try Unix.kill pid Sys.sigkill with Unix.Unix_error(Unix.ESRCH,_,_)->());
      ignore(Unix.close_process_in input)
    end) (fun()->
    let open Yojson.Safe.Util in
@@ -890,7 +892,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     reclaim ();
     emit "after_reclaim" in
   let workers=max 1 ((S.Model.config model).Config.workers-1) in
-  let converter=compile_each ~skip ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
+  let converter=compile_each ~timed:true ~skip ~workers ~check ~before_read:(fun()->progress "ltl_automata") properties (fun index query->
     let query=match population with
       | None->query
       | Some quotient->

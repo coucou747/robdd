@@ -221,4 +221,30 @@ let fused_assignments () =
       (S.and_exists_assign_except sset sa sb S.(sassigned ||| sknown) sknown)
   done
 
-let ()=sparse();paired_swap();closures();transfers();fused_assignments();deep()
+let deadlines () =
+  let root=B.((asserttrue 0 &&& assertfalse 65279) ||| (asserttrue 32767 &&& asserttrue 65535)) in
+  let expect_timeout run = match Robdds.C68MT.with_deadline ~seconds:0. run with
+    | _->assert false | exception Robdds.C68MT.Deadline_exceeded->() in
+  List.iter expect_timeout [
+    (fun()->ignore B.(root &&& root));
+    (fun()->ignore(B.and_exists(B.VarsSet.singleton 0)root B.t));
+    (fun()->ignore(B.and_exists_bounded ~work:100 (B.VarsSet.singleton 0)root B.t));
+    (fun()->ignore(B.and_exists_many(B.VarsSet.singleton 0)root[|B.t;root|]));
+    (fun()->ignore(B.restrict_constants [0,true]root));
+    (fun()->ignore(B.intersects root root));
+    (fun()->ignore(B.count_nodes root));
+    (fun()->ignore(B.count_exact [0;32767;65279;65535]root));
+    (fun()->ignore(B.remove_variables(B.VarsSet.singleton 0)root));
+    (fun()->ignore(B.polarity_flip [0]root))];
+  Robdds.C68MT.with_deadline ~seconds:10. (fun()->
+    expect_timeout(fun()->ignore B.(root &&& root));
+    assert(B.equals B.(root &&& root)root));
+  expect_timeout(fun()->Robdds.C68MT.with_deadline ~seconds:10. (fun()->ignore B.(root &&& root)));
+  expect_timeout(fun()->
+    let independent=Domain.spawn(fun()->assert(B.intersects root root)) in
+    Domain.join independent;
+    ignore B.(root &&& root));
+  Robdds.C68MT.collect();
+  assert(B.equals B.(root &&& root)root)
+
+let ()=deadlines();sparse();paired_swap();closures();transfers();fused_assignments();deep()

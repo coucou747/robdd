@@ -110,7 +110,9 @@ _Static_assert(offsetof(struct mt_shard, cache) % MT_CACHE_LINE == 0, "aligned c
 /* Adaptive: tasks counts queued recursive tasks; executing tasks return their
    slot on claim. Suspended parent frames live on the separately bounded stack.
    Legacy comparison: tasks counts all in-flight recursive tasks. */
+struct mt_deadline_scope;
 struct mt_context {
+  struct mt_deadline_scope *deadline;
   uint64_t vars[4], flip[4];
   const int *selected;
   size_t selected_count;

@@ -147,3 +147,10 @@
  (modules test_liveness_semantics)
  (libraries colored_pnml lib_mcc zarith unix)
  (deps (glob_files ../scripts/*.py)))
+
+(test
+ (name test_cooperative)
+ (modules test_cooperative)
+ (libraries lib_mcc robdds unix yojson)
+ (deps (glob_files ../scripts/*.py))
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts (run %{test}))))

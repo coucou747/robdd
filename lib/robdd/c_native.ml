@@ -1,3 +1,12 @@
+exception Deadline_exceeded
+let () = Callback.register_exception "robdd.deadline_exceeded" Deadline_exceeded
+external deadline_begin : float -> unit = "caml_robdd_deadline_begin"
+external deadline_end : unit -> unit = "caml_robdd_deadline_end"
+let with_deadline ~seconds run =
+  if not(Float.is_finite seconds) || seconds<0. then invalid_arg "ROBDD deadline duration";
+  deadline_begin seconds;
+  Fun.protect ~finally:deadline_end run
+
 type t
 external constant : int -> bool -> t = "caml_robdd_constant"
 external node : int -> int -> t -> t -> t = "caml_robdd_node"

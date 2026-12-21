@@ -1777,6 +1777,49 @@ static void test_cache_tombstones_mt(void) {
   mt_leave();
 }
 
+static void test_deadlines_mt(void) {
+  mt_enter();
+  mt_bdd a = build_mt(36, 44), b = build_mt(36, 67);
+  mt_leave();
+  backend_68mt_collect();
+  assert(backend_68mt_deadline_begin(0));
+  void *cancelled = mt_and_native(&a, &b);
+  assert(!cancelled && backend_68mt_deadline_expired());
+  backend_68mt_deadline_end();
+  assert(backend_68mt_deadline_begin(60));
+  mt_enter();
+  struct mt_context ctx;
+  mt_context_init(&ctx, NULL, 0);
+  assert(ctx.deadline == mt_deadline_scope);
+  /* Expire after context creation, then dispatch to the real worker pool. */
+  atomic_store(&mt_deadline_scope->expired, 1);
+  struct mt_task task = {.a = a, .b = b, .ctx = &ctx};
+  mt_bdd result = mt_run(&task);
+  assert(atomic_load(&ctx.failed));
+  mt_unpin(result);
+  mt_leave();
+  backend_68mt_deadline_end();
+  void *retry = mt_and_native(&a, &b);
+  assert(retry);
+  for (uint64_t bits = 0; bits < 256; ++bits)
+    assert(evaluate_mt(*(mt_bdd *)retry, bits) == (evaluate_mt(a, bits) && evaluate_mt(b, bits)));
+  mt_destroy(retry);
+  assert(backend_68mt_deadline_begin(60));
+  assert(backend_68mt_deadline_begin(0));
+  assert(!mt_and_native(&a, &b));
+  backend_68mt_deadline_end();
+  assert(!backend_68mt_deadline_expired());
+  retry = mt_and_native(&a, &b);
+  assert(retry);
+  mt_destroy(retry);
+  backend_68mt_deadline_end();
+  mt_enter();
+  mt_unpin(a);
+  mt_unpin(b);
+  mt_leave();
+  backend_68mt_collect();
+}
+
 static void test_cache_context_mt(void) {
   backend_68mt_collect();
   /* Isolate the persistent-context test from earlier transform contexts. */
@@ -2502,6 +2545,7 @@ static void test_c68mt(unsigned workers) {
   test_empty_old_recovery_mt();
   test_recent_pressure_gc_mt();
   test_cache_tombstones_mt();
+  test_deadlines_mt();
   test_cache_context_mt();
   test_cache_locks_mt();
   test_transform_hash_pressure_mt();

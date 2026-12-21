@@ -286,5 +286,8 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
    let module Symbolic_run = Solver_symbolic.Make(B) in
    let run = Symbolic_run.run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~config ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~monotone ~multispace ~native ~net ~parsed ~persist ~plan ~population ~prepare_progress ~profile_events ~profile_phase ~progress ~properties ~publish_bound ~report_multispace ~sample_bdd_progress ~selection ~start ~state_space_proofs ~sum_cap ~table_checkpoint ~table_details ~verified_fireability ~with_history
    in
-   with_budget run
+   try Robdds.C68MT.with_deadline
+     ~seconds:(max 0. (start+.config.timeout-.Unix.gettimeofday()))
+     (fun()->with_budget run)
+   with Robdds.C68MT.Deadline_exceeded->Status.fail Status.Timeout "native operation deadline exceeded"
 end

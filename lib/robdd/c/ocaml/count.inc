@@ -1,16 +1,17 @@
 CAMLprim value caml_robdd_count(value vvars, value vv) {
   CAMLparam2(vvars, vv);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   mlsize_t n = Wosize_val(vvars), i;
   int *vars = NULL;
   uintptr_t result = 0;
   enum robdd_count_status status;
   if (n > SIZE_MAX / sizeof(*vars))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   if (n) {
     vars = malloc(n * sizeof(*vars));
     if (!vars)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
   }
   for (i = 0; i < n; ++i) {
     intnat index = Long_val(Field(vvars, i));
@@ -29,7 +30,7 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {
     if (status == COUNT_MISSING_VARIABLE)
       caml_invalid_argument("count : variable manquante");
     if (status == COUNT_OUT_OF_MEMORY)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     CAMLreturn(Val_long((intnat)(result & (UINTPTR_MAX >> 1))));
   }
   /* Le verrou protège également les compteurs de références pendant le
@@ -45,7 +46,7 @@ CAMLprim value caml_robdd_count(value vvars, value vv) {
   if (status == COUNT_MISSING_VARIABLE)
     caml_invalid_argument("count : variable manquante");
   if (status == COUNT_OUT_OF_MEMORY)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(Val_long((intnat)(result & (UINTPTR_MAX >> 1))));
 }
 
@@ -53,6 +54,7 @@ CAMLprim value caml_robdd_count_exact(value vvars, value vv) {
   CAMLparam2(vvars, vv);
   CAMLlocal2(out, decimal);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   if (Handle(vv)->version != ROBDD_C68MT)
     caml_invalid_argument("count_exact: C68MT required");
   mlsize_t n = Wosize_val(vvars);
@@ -74,7 +76,7 @@ CAMLprim value caml_robdd_count_exact(value vvars, value vv) {
   if (status == COUNT_MISSING_VARIABLE)
     caml_invalid_argument("count_exact: missing variable");
   if (status != COUNT_OK || nodes > (UINTPTR_MAX >> 1))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   decimal = caml_copy_string(buffer);
   out = caml_alloc_tuple(2);
   Store_field(out, 0, decimal);
@@ -85,6 +87,7 @@ CAMLprim value caml_robdd_count_exact(value vvars, value vv) {
 CAMLprim value caml_robdd_node_id(value vv) {
   CAMLparam1(vv);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   struct handle *h = Handle(vv);
   pthread_mutex_lock(&mutex);
   struct robdd_key key = h->backend->key(h->node);
@@ -94,6 +97,7 @@ CAMLprim value caml_robdd_node_id(value vv) {
 CAMLprim value caml_robdd_count_nodes(value vv) {
   CAMLparam1(vv);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   if (Handle(vv)->version != ROBDD_C68MT)
     caml_invalid_argument("count_nodes : backend C68MT attendu");
   const void *root = Handle(vv)->node;
@@ -102,6 +106,6 @@ CAMLprim value caml_robdd_count_nodes(value vv) {
   enum robdd_count_status status = backend_68mt_count_nodes(root, &result);
   caml_leave_blocking_section();
   if (status != COUNT_OK || result > (UINTPTR_MAX >> 1))
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(Val_long((intnat)result));
 }

@@ -1,6 +1,14 @@
 type failure = Time | Work | Memory
 exception Slice of failure
 
+let pass_observer=Domain.DLS.new_key(fun()->ref ignore)
+let with_pass_observer observe run =
+  let slot=Domain.DLS.get pass_observer in
+  let previous= !slot in
+  Fun.protect ~finally:(fun()->slot:=previous) (fun()->slot:=observe;run())
+let completed_pass () = !(Domain.DLS.get pass_observer) ()
+
+
 let resident_bytes () =
   try In_channel.with_open_text "/proc/self/status" (fun input->
     let rec read ()=match In_channel.input_line input with
@@ -51,10 +59,11 @@ let solve ?(retry_work=false) ?(wide_slices=false) ?work_fallback
     try
       sample:=0.;
       check_run();
-      answers.(i)<-Some(run ~check:check_run query);
+      answers.(i)<-Some(Robdds.C68MT.with_deadline
+        ~seconds:(max 0. (until-.Unix.gettimeofday())) (fun()->run ~check:check_run query));
       None
-    with (Slice _ | Out_of_memory | Status.Error(Status.Out_of_memory,_)) as exn->
-      let why=match exn with Slice why->why | _->Memory in
+    with (Slice _ | Robdds.C68MT.Deadline_exceeded | Out_of_memory | Status.Error(Status.Out_of_memory,_)) as exn->
+      let why=match exn with Slice why->why | Robdds.C68MT.Deadline_exceeded->Time | _->Memory in
       defer query round why;
       if why=Memory then reclaim ();
       Some(i,why) in
@@ -64,17 +73,21 @@ let solve ?(retry_work=false) ?(wide_slices=false) ?work_fallback
       let now=Unix.gettimeofday() in
       let remaining=max 0. (deadline-.now) in
       let share=remaining/.float_of_int count in
-      let seconds=if round=1 then min 120. (share/.2.)
-        else if retry_work && not wide_slices && count>1 then min 300. share else share in
+      (* Every pending property gets a short turn before a difficult one
+         can consume the remaining deadline. Later passes grow gradually. *)
+      let cap=if round=1 then 5. else min (if wide_slices then 600. else 300.)
+          (5. *. (3. ** float_of_int(min 8 (round-1)))) in
+      let seconds=min cap (if round=1 then share/.2. else share) in
       let deferred=attempt run round (min deadline (now+.seconds)) i in
       let later=sweep round (count-1) rest in
       Option.to_list deferred @ later in
-  let pending=if List.length pending<=1 then pending else
-    List.map fst (sweep 1 (List.length pending) pending) in
+  let pending=List.map fst (sweep 1 (List.length pending) pending) in
+  completed_pass();
   let work_retries=Array.make (Array.length queries) 0
   and memory_retries=Array.make (Array.length queries) 0 in
   let rec finish round pending =
     let missed=sweep round (List.length pending) pending in
+    completed_pass();
     let retry,blocked=List.partition(fun (i,why)->
       retry_work && Unix.gettimeofday()<deadline &&
       match why with

@@ -20,6 +20,7 @@ static void mt_leave(void) {
   pthread_mutex_unlock(&mt.world_lock);
 }
 static void mt_safe(void) {
+  mt_deadline_poll(mt_current_context, 0);
   assert(mt_entered);
   if (!atomic_load_explicit(&mt.collecting, memory_order_acquire))
     return;

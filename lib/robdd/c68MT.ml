@@ -1,3 +1,6 @@
+exception Deadline_exceeded = C_native.Deadline_exceeded
+let with_deadline = C_native.with_deadline
+
 let operation_check=Domain.DLS.new_key(fun()->ref(fun()->()))
 
 (** One shared native manager per process. Reapplying the functor requires

@@ -29,6 +29,10 @@ let with_verdict_observer observe run =
   verdict_observer:=observe;
   Fun.protect ~finally:(fun()->verdict_observer:=previous) run
 
+let with_additional_verdict_observer observe run =
+  let previous= !verdict_observer in
+  with_verdict_observer (fun verdict->previous verdict;observe verdict) run
+
 let without_answers run =
   let saved= !answers in
   answers:=None;

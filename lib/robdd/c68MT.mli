@@ -1,3 +1,9 @@
+(** Cooperative native deadlines, scoped to the caller and inherited by its
+    workers. Nested scopes cannot extend an enclosing deadline. Cleanup and
+    worker joins finish before [Deadline_exceeded] reaches OCaml. *)
+exception Deadline_exceeded
+val with_deadline : seconds:float -> (unit -> 'a) -> 'a
+
 (** 65,536 variables (indices 0 through 65,535), with 32-byte native nodes.
     One shared native manager per process. Reapplying the functor requires
     exactly the same configuration. [workers=1] provides the sequential mode. *)

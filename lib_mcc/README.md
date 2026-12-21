@@ -6,7 +6,7 @@ follows this dependency direction:
 - `Solver_common` and `Solver_serialization`: restart utilities, direct initial
   proofs, PNML and property XML writers.
 - `Solver_components`, `Solver_temporal`, `Solver_inspection`: independent
-  component results, isolated temporal workers and strategy inspection.
+  component results, cooperative temporal contexts and strategy inspection.
 - `Solver_symbolic` and `Solver_backend`: model compilation, exploration,
   property evaluation and backend setup.
 - `Solver_adaptive`, `Solver_pt_pipeline`, `Solver_colored`: adaptive retries,
@@ -117,3 +117,27 @@ sont déclarées dans Dune ; les workers peuvent être lancés hors du dépôt a
 des chemins d’entrée absolus. Le maximum total évite une addition ROBDD globale
 si le marquage initial atteint la somme de bornes individuellement certifiées ;
 les planchers d’encodage ne sont pas des certificats.
+
+### Tranches temporelles coopératives
+
+Les calculs CTL/LTL utilisent des contextes dans le processus du solveur.
+Chaque propriété restante reçoit d’abord un essai d’au plus cinq secondes,
+dans une enveloppe limitée à 15 % du temps restant. Les preuves obtenues
+alimentent immédiatement la simplification certifiée. Les propriétés compatibles
+partagent ensuite une préparation ROBDD et leurs points fixes reprenables ;
+les tranches internes commencent à cinq secondes puis augmentent progressivement.
+La phase partagée conserve une réserve pour les replis individuels. Un timeout
+court reste indécidé et ne bloque pas les nouvelles tentatives, notamment après
+une nouvelle génération de preuves.
+
+La simplification du modèle intervient aux frontières de passes, après le
+nettoyage des opérations interrompues. Les verdicts et contraintes certifiées
+survivent aux changements de génération. Les checkpoints ROBDD restent locaux
+au contexte et respectent les limites de rétention existantes ; une nouvelle
+préparation n’importe pas de racines d’un encodage incompatible.
+
+Le backend natif reçoit une échéance par tranche, partagée par ses workers,
+et remonte un timeout distinct d’un échec mémoire. Le convertisseur d’automates
+LTL conserve son processus auxiliaire, avec une lecture interruptible et un
+nettoyage de son groupe de processus. Les anciens jobs `--ltl-worker` restent
+lisibles pour l’interopérabilité ; l’ordonnanceur normal ne les lance plus.

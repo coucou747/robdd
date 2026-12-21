@@ -2,6 +2,7 @@ CAMLprim value caml_robdd_constant(value vv, value vb) {
   CAMLparam2(vv, vb);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Int_val(vv);
   if (version < 0 || version >= ROBDD_BACKEND_COUNT)
     caml_invalid_argument("ROBDD C : version inconnue");
@@ -21,13 +22,14 @@ CAMLprim value caml_robdd_constant(value vv, value vb) {
     ++live_handles;
   pthread_mutex_unlock(&mutex);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 CAMLprim value caml_robdd_node(value vv, value vi, value vt, value vf) {
   CAMLparam4(vv, vi, vt, vf);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Int_val(vv);
   intnat index = Long_val(vi);
   if (version < 0 || version >= ROBDD_BACKEND_COUNT || index < 0 || index > INT_MAX ||
@@ -45,12 +47,13 @@ CAMLprim value caml_robdd_node(value vv, value vi, value vt, value vf) {
     ++live_handles;
   pthread_mutex_unlock(&mutex);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 CAMLprim value caml_robdd_equal(value va, value vb) {
   CAMLparam2(va, vb);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   struct handle *a = Handle(va), *b = Handle(vb);
   int result;
   if (a->version != b->version)
@@ -64,6 +67,7 @@ CAMLprim value caml_robdd_equal(value va, value vb) {
 CAMLprim value caml_robdd_top(value vv) {
   CAMLparam1(vv);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int result, version = Handle(vv)->version;
   pthread_mutex_lock(&mutex);
   uint64_t started = profile_start(version, C68_TOP);
@@ -75,6 +79,7 @@ CAMLprim value caml_robdd_top(value vv) {
 CAMLprim value caml_robdd_truth(value vv) {
   CAMLparam1(vv);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Handle(vv)->version;
   struct robdd_key k;
   pthread_mutex_lock(&mutex);
@@ -88,6 +93,7 @@ CAMLprim value caml_robdd_children(value vv) {
   CAMLparam1(vv);
   CAMLlocal3(out, yes, no);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   struct handle *h = Handle(vv);
   int ok, version = h->version;
   yes = empty_handle(version);
@@ -104,7 +110,7 @@ CAMLprim value caml_robdd_children(value vv) {
     ++live_handles;
   pthread_mutex_unlock(&mutex);
   if (!ok)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   Store_field(out, 0, yes);
   Store_field(out, 1, no);
   CAMLreturn(out);

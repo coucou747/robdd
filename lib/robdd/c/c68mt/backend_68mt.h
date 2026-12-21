@@ -3,6 +3,9 @@
 #include "common/backend.h"
 
 int backend_68mt_init(unsigned workers, unsigned segments);
+int backend_68mt_deadline_begin(double);
+void backend_68mt_deadline_end(void);
+int backend_68mt_deadline_expired(void);
 void backend_68mt_collect(void);
 size_t backend_68mt_stats(uint64_t *out, size_t capacity);
 void *backend_68mt_bounded_exists(const void *, const void *, const int *, size_t, unsigned);

@@ -5,6 +5,10 @@
 type failure = Time | Work | Memory
 exception Slice of failure
 
+(** Observe completed scheduling passes. The callback runs after all property
+    slices have unwound, so certified feedback can request a new preparation. *)
+val with_pass_observer : (unit -> unit) -> (unit -> 'a) -> 'a
+
 (** Read the process's resident memory usage in bytes. *)
 val resident_bytes : unit -> int
 

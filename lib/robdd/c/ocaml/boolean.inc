@@ -13,6 +13,7 @@ CAMLprim value caml_robdd_not(value va) {
   CAMLparam1(va);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Handle(va)->version;
   out = empty_handle(version);
   pthread_mutex_lock(&mutex);
@@ -23,7 +24,7 @@ CAMLprim value caml_robdd_not(value va) {
     ++live_handles;
   pthread_mutex_unlock(&mutex);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 
@@ -31,6 +32,7 @@ CAMLprim value caml_robdd_boolean(value vop, value va, value vb) {
   CAMLparam3(vop, va, vb);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Handle(va)->version, op = Int_val(vop);
   if (Handle(vb)->version != version || (op != 0 && op != 1))
     caml_invalid_argument("ROBDD C : opérandes incompatibles");
@@ -43,7 +45,7 @@ CAMLprim value caml_robdd_boolean(value vop, value va, value vb) {
     caml_leave_blocking_section();
     Handle(out)->node = result;
     if (!result)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     ++live_handles;
     CAMLreturn(out);
   }
@@ -56,7 +58,7 @@ CAMLprim value caml_robdd_boolean(value vop, value va, value vb) {
     ++live_handles;
   pthread_mutex_unlock(&mutex);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 
@@ -64,6 +66,7 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
   CAMLparam2(vv, varray);
   CAMLlocal1(out);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   int version = Int_val(vv);
   mlsize_t n = Wosize_val(varray), i;
   const void **values;
@@ -71,7 +74,7 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
     caml_invalid_argument("ROBDD C : conjonction multiple invalide");
   values = malloc(n * sizeof(*values));
   if (!values)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   for (i = 0; i < n; ++i) {
     struct handle *h = Handle(Field(varray, i));
     if (h->version != version) {
@@ -89,7 +92,7 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
     free(values);
     Handle(out)->node = result;
     if (!result)
-      caml_raise_out_of_memory();
+      raise_robdd_failure();
     ++live_handles;
     CAMLreturn(out);
   }
@@ -102,13 +105,14 @@ CAMLprim value caml_robdd_multi_and(value vv, value varray) {
   pthread_mutex_unlock(&mutex);
   free(values);
   if (!Handle(out)->node)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(out);
 }
 
 CAMLprim value caml_robdd_intersects(value va, value vb) {
   CAMLparam2(va, vb);
   COUNT_EXTERNAL_CALL();
+  check_robdd_deadline();
   if (Handle(va)->version != ROBDD_C68MT || Handle(vb)->version != ROBDD_C68MT)
     caml_invalid_argument("C68MT intersects operands");
   const void *a = Handle(va)->node, *b = Handle(vb)->node;
@@ -117,6 +121,6 @@ CAMLprim value caml_robdd_intersects(value va, value vb) {
   status = backend_68mt_intersects(a, b, &result);
   caml_leave_blocking_section();
   if (!status)
-    caml_raise_out_of_memory();
+    raise_robdd_failure();
   CAMLreturn(Val_bool(result));
 }

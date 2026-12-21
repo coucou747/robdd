@@ -148,7 +148,8 @@ void *backend_68mt_bounded_exists(const void *a, const void *b, const int *vars,
     return mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS, work, NULL);
   /* One external AndExists at a time; its workers never take this lock.
      Waiting outside mt_enter also keeps blocked callers out of the GC world. */
-  pthread_mutex_lock(&mt.cache_context[0].entry_lock);
+  if (!mt_deadline_lock(&mt.cache_context[0].entry_lock))
+    return NULL;
   void *out = mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS, work, NULL);
   pthread_mutex_unlock(&mt.cache_context[0].entry_lock);
   return out;
@@ -160,7 +161,8 @@ void *backend_68mt_exists_flip(const void *a, const void *b, const int *vars, si
   if (!mt_cache_binary_pair(*(const mt_bdd *)a, *(const mt_bdd *)b))
     return mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS_FLIP, 0, flip);
   struct mt_cache_context *context = &mt.cache_context[MT_CACHE_EXISTS_FLIP - 1];
-  pthread_mutex_lock(&context->entry_lock);
+  if (!mt_deadline_lock(&context->entry_lock))
+    return NULL;
   void *out = mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS_FLIP, 0, flip);
   pthread_mutex_unlock(&context->entry_lock);
   return out;
@@ -272,7 +274,8 @@ static mt_bdd mt_flip_rec(mt_bdd a, struct mt_context *ctx) {
   return out;
 }
 static void *mt_flip_native(const void *a, const int *vars, size_t n) {
-  pthread_mutex_lock(&mt.cache_context[1].entry_lock);
+  if (!mt_deadline_lock(&mt.cache_context[1].entry_lock))
+    return NULL;
   mt_enter();
   struct mt_context ctx;
   mt_context_init(&ctx, vars, n);
@@ -302,7 +305,8 @@ int backend_68mt_exists_many(const void *root, const void *const *sources, size_
     for (size_t i = 0; i < count && !contextual; ++i)
       contextual = mt_cache_binary_pair(*(const mt_bdd *)root, *(const mt_bdd *)sources[i]);
   if (contextual)
-    pthread_mutex_lock(&mt.cache_context[MT_CACHE_EXISTS - 1].entry_lock);
+    if (!mt_deadline_lock(&mt.cache_context[MT_CACHE_EXISTS - 1].entry_lock))
+      return 0;
   mt_enter();
   struct mt_context ctx;
   mt_context_init(&ctx, vars, nvars);

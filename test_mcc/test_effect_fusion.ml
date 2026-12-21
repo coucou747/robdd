@@ -551,3 +551,31 @@ let () =
     assert(B.equals extra2 (marking wider_model 2));
     assert(B.equals (S.Image.image wider_model (inc wider_model) (marking wider_model 15))
       (marking wider_model 16)))
+
+let () =
+  (* A native operation loop does not call the OCaml cancellation hook.
+     Its scope must still expire, leaving the fast property a fair turn. *)
+  let point=B.asserttrue 0 in
+  let attempts=ref 0 and fast=ref false and passes=ref 0 in
+  let defer _ _ = function Property_schedule.Time->() | _->assert false in
+  let result=Property_schedule.with_pass_observer (fun()->incr passes) (fun()->
+    Property_schedule.solve ~retry_work:true ~check:ignore
+      ~deadline:(Unix.gettimeofday()+.0.4) ~memory:max_int ~reclaim:ignore ~defer
+      ["slow",None;"fast",None]
+      (fun ~check:_ id->
+        if id="fast" then begin fast:=true;2 end else begin
+          incr attempts;
+          if !attempts=1 then begin while true do ignore B.(point &&& point) done end;
+          assert(!fast);1
+        end)) in
+  assert(result=[1;2] && !attempts=2 && !passes>=2);
+  let outside=ref 0 in
+  Property_schedule.with_pass_observer(fun()->incr outside)(fun()->
+    let exception Stop in
+    (try Property_schedule.with_pass_observer(fun()->raise Stop)(fun()->
+       Property_schedule.solve ~check:ignore ~deadline:(Unix.gettimeofday()+.1.)
+         ~memory:max_int ~reclaim:ignore ~defer: (fun _ _ _->()) [] (fun ~check:_ _->())) |> ignore
+     with Stop->());
+    ignore(Property_schedule.solve ~check:ignore ~deadline:(Unix.gettimeofday()+.1.)
+      ~memory:max_int ~reclaim:ignore ~defer:(fun _ _ _->()) [] (fun ~check:_ _->())));
+  assert(!outside>=1)

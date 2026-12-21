@@ -22,6 +22,10 @@ val start_answers : (string * Yojson.Safe.t) list -> unit
 val with_verdict_observer :
   (string * Yojson.Safe.t -> unit) -> (unit -> 'a) -> 'a
 
+(** Add an observer without hiding the caller's certified-result collector. *)
+val with_additional_verdict_observer :
+  (string * Yojson.Safe.t -> unit) -> (unit -> 'a) -> 'a
+
 (** Apply without answers while retaining the surrounding solver context. *)
 val without_answers : (unit -> 'a) -> 'a
 
