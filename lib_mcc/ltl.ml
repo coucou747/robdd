@@ -760,19 +760,19 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       let region=Array.map(fun sink->if sink then reached else f)sinks in
       let initial=Array.mapi(fun q _->if q=start then (S.Model.initial model) else f)edges in
       let deadline=Unix.gettimeofday()+.5. in
-      let post source =
+      let post ~known source =
         if equals source f then f else
         measure post_cost (fun()->
           let successors=measure post_image_cost (fun()->match event_subset with
-           | None->S.Image.post model source
-           | Some events->S.Arithmetic.any(Array.to_list(Array.map(fun (event:S.event)->S.Image.image model event source)events))) in
+           | None->S.Image.post ~exclude:known model source
+           | Some events->S.Arithmetic.any(Array.to_list(Array.map(fun (event:S.event)->S.Image.image ~exclude:known model event source)events))) in
           (* For a product starting at the actual initial state, only the
              current frontier needs deadlock stuttering. Constructing the
              deadlock set of the relaxed universe can be far more expensive. *)
           let stuttering=measure post_deadlock_cost (fun()->
             if on_the_fly && not(Lazy.is_val deadlocks) then S.Image.deadlocks ~check:check_run model source
             else source &&& Lazy.force deadlocks) in
-          reached &&& (successors ||| stuttering)) in
+          reached &&& (successors ||| stuttering) &&& not' known) in
       let rec search seen frontier history =
         if complete then save(Accepting_sink {seen;frontier});
         check_run();
@@ -796,7 +796,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
           let next=Array.map(fun _->f)edges in
           Array.iteri(fun q sources->
             if not(equals sources f) then
-              List.iter(fun (label,dst)->next.(dst)<-next.(dst) ||| post(sources &&& label))edges.(q))frontier;
+              List.iter(fun (label,dst)->next.(dst)<-next.(dst) ||| post ~known:seen.(dst) (sources &&& label))edges.(q))frontier;
           Array.iteri(fun q set->next.(q)<-set &&& not' seen.(q))next;
           let history=if !forward_rounds>=4096 then None
             else Option.map(fun layers->frontier::layers)history in

@@ -75,24 +75,31 @@ struct mt_cache {
   uint64_t hits_new, hits_old, misses, promotions, rotations, evictions, wait_ns, lock_contentions,
       max_wait_ns;
 };
-/* Four exact contexts share each operation cache. The four low tag bits
-   describe operands; the remaining bits identify the context slot. Reusing
-   a slot first evicts its entries, so no hash collision can alias contexts. */
-#define MT_CONTEXT_SLOTS 4
+/* Contexts share the existing segmented result tables. Only the exact
+   parameter masks are allocated per context, within a separate soft budget. */
+#define MT_CONTEXT_INITIAL 4u
+#define MT_CONTEXT_SLOTS 256u
+#define MT_CONTEXT_DISABLED ((1u << 28) - 1)
 struct mt_context_slot {
-  uint64_t vars[1024], flip[1024];
-  unsigned valid, words;
+  uint64_t *bits;
+  unsigned words, capacity;
   uint64_t touched;
-  _Atomic unsigned same_below[MT_CONTEXT_SLOTS];
 };
 struct mt_cache_context {
   pthread_mutex_t entry_lock;
   struct mt_context_slot slots[MT_CONTEXT_SLOTS];
   _Atomic unsigned active;
+  unsigned capacity, count, prefix_count;
+  /* Small roots use one array access. Larger roots use a short sorted
+     sequence of first differing axes, never a scan of all contexts. */
+  uint16_t low_context[256], prefix_slot[MT_CONTEXT_SLOTS];
+  unsigned prefix_end[MT_CONTEXT_SLOTS];
+  size_t bytes;
   uint64_t clock;
   uint64_t comparisons, changes, cleared_entries, clear_ns;
+  uint64_t replacements, refused;
 };
-enum { MT_CACHE_AND, MT_CACHE_EXISTS, MT_CACHE_POLARITY, MT_CACHE_EXISTS_FLIP, MT_CACHE_COUNT };
+enum { MT_CACHE_AND, MT_CACHE_EXISTS, MT_CACHE_POLARITY, MT_CACHE_EXISTS_FLIP, MT_CACHE_ASSIGN, MT_CACHE_COUNT };
 struct mt_shard {
   pthread_mutex_t lock;
   struct mt_unique unique;
@@ -117,6 +124,8 @@ struct mt_context {
   const int *selected;
   size_t selected_count;
   const uint64_t *wide_flip;
+  const uint64_t *fixed_mask, *fixed_values;
+  unsigned fixed_words;
   unsigned flip_words, minimum_selected, sorted;
   _Atomic unsigned tasks;
   _Atomic int failed;
@@ -198,6 +207,7 @@ static struct {
   uint64_t refused, collections, purges_old, purges_new, gc_ns, reclaimed;
   uint64_t recovery_pause_ns, recovery_wait_ns;
   _Atomic uint64_t tasks, helped, duplicate, operations;
+  _Atomic uint64_t batch_calls, batch_sources, assign_calls, assign_except_calls, rename_calls, bounded_flip_calls;
   /* Allocated old generations, including empty tables with tombstones.
      Updated only when attaching/detaching a generation, never on cache hits. */
   _Atomic size_t old_generations;
@@ -205,6 +215,7 @@ static struct {
      mandatory allocations or net cache growth, not on every cache miss. */
   _Atomic uint64_t recovery_progress_bytes, cache_gc_retry_after;
 } mt = {.cache_context = {{.entry_lock = PTHREAD_MUTEX_INITIALIZER},
+                          {.entry_lock = PTHREAD_MUTEX_INITIALIZER},
                           {.entry_lock = PTHREAD_MUTEX_INITIALIZER},
                           {.entry_lock = PTHREAD_MUTEX_INITIALIZER}},
         .init_lock = PTHREAD_MUTEX_INITIALIZER,

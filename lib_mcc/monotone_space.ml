@@ -795,7 +795,7 @@ module Make(B:Bdd) = struct
     progress "phase_compile" [];
     let model=S.Compile.compile_prepared ~check ~progress:(fun step->progress "phase_compile" ["compile_step",`String step])
       ~backend ~automatic:true ~defer_event_relations:true
-      ~and_exists_assign:B.and_exists_assign ~and_exists_assign_except:B.and_exists_assign_except global net config in
+      ~and_exists_many:B.and_exists_many ~and_exists_assign:B.and_exists_assign ~and_exists_assign_except:B.and_exists_assign_except global net config in
     let fields=Array.map(fun (group:Reduction.group)->S.Model.current_bits (S.Model.fields model).(group.places.(0)))
       (Reduction.groups plan.reduction) in
     let frame key =

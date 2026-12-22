@@ -238,7 +238,7 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
    let sample_bdd_progress=ref ignore in
    let packed,table_check,with_budget,table_details=if native then begin
      let packed=native_backend config in
-     packed,check,(fun run->let(module Native:Bdd)=packed in Native.with_operation_check ~check run),(fun()->[])
+     packed,check,(fun run->let(module Native:Bdd)=packed in Native.with_native_operation_check ~check run),(fun()->[])
    end else begin
      let module Table=Retry_table in
      let table_details ()=Progress.table_statistics (Table.statistics ()) (Table.memory_statistics ()) in
@@ -247,6 +247,7 @@ let solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~ea
          ~memory_used:(Property_schedule.memory_reader ()) ~memory:(Config.memory_bytes config.memory) ~check run) in
      (module struct
        include Table
+       let with_native_operation_check=with_operation_check
        let save_reached schema root closed=table_checkpoint:=Some(schema,root,closed);saved_schema:=Some schema
        let restore_reached schema=
          Option.bind !table_checkpoint (fun (old,root,_)->

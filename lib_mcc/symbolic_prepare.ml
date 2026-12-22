@@ -8,7 +8,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   open Symbolic_image.Make(B)
   open Symbolic_relations.Make(B)
   let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?(constraints=[]) ?(probe_and=fun a b->Some(a &&& b))
-      ?automatic ?and_exists_assign ?and_exists_assign_except ?(defer_event_relations=false) ~backend plan net config =
+      ?automatic ?and_exists_many_bounded ?and_exists_many ?and_exists_flip_bounded ?and_exists_assign ?and_exists_assign_except ?(defer_event_relations=false) ~backend plan net config =
     let automatic=Option.value ~default:config.Config.auto_strat automatic in
     let planned_variables=match plan with
       | Legacy layout->layout.legacy_required
@@ -33,7 +33,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     let union_width,stable_indices=match plan with Legacy _->0,false
       | Reduced(_,layout,_)->layout.union_width,Option.is_some layout.reservation in
     let configured=configure_events ~check ~union_width ~stable_indices model in
-    {configured with filter_frontier;and_exists_assign;and_exists_assign_except;
+    {configured with filter_frontier;and_exists_many_bounded;and_exists_many;and_exists_flip_bounded;and_exists_assign;and_exists_assign_except;
       preparation_timings=model.preparation_timings @ ["grouping",Unix.gettimeofday()-.start]}
   (* Internal edges of a certified phase preserve its fixed bit values.
      Local relations are cofactors of both their source and target frames;

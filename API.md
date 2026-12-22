@@ -109,7 +109,11 @@ forced-deadlock-prefix.json
 L’option JSON `profile-robdd-ops: true` active les compteurs détaillés C68MT
 sans activer le mode `diagnostics` ni ses changements de stratégie. Le profil
 `ltl-run-profile.json` cumule chaque tranche du forward symbolique, ses deltas
-ROBDD et la fenêtre temporelle LTL.
+ROBDD et la fenêtre temporelle LTL. Les deltas natifs exposent
+`projection_variants` (lots, affectations et renommages fusionnés) et
+`cache_contexts` (capacité, occupation, octets, remplacements et refus).
+Le champ `cleared_entries` distingue les évictions dues au remplacement
+d’un contexte des autres évictions du cache.
 
 Pour comparer les stratégies LTL, conserver `auto-strat: true` et
 `profile-robdd-ops: true`. La valeur `order: "transition-contiguous"` conserve

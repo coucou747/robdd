@@ -154,18 +154,23 @@ void *backend_68mt_bounded_exists(const void *a, const void *b, const int *vars,
   pthread_mutex_unlock(&mt.cache_context[0].entry_lock);
   return out;
 }
-void *backend_68mt_exists_flip(const void *a, const void *b, const int *vars, size_t n,
-                               const uint64_t *flip) {
+void *backend_68mt_bounded_exists_flip(const void *a, const void *b, const int *vars, size_t n,
+                               const uint64_t *flip, unsigned work) {
+  if (work) atomic_fetch_add(&mt.bounded_flip_calls, 1);
   if (mt_table_operands(a, b))
     return mt_binary_tables(a, b, mt_low_mask(vars, n), flip ? (unsigned)flip[0] : 0, 0);
   if (!mt_cache_binary_pair(*(const mt_bdd *)a, *(const mt_bdd *)b))
-    return mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS_FLIP, 0, flip);
+    return mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS_FLIP, work, flip);
   struct mt_cache_context *context = &mt.cache_context[MT_CACHE_EXISTS_FLIP - 1];
   if (!mt_deadline_lock(&context->entry_lock))
     return NULL;
-  void *out = mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS_FLIP, 0, flip);
+  void *out = mt_binary_native(a, b, vars, n, MT_CACHE_EXISTS_FLIP, work, flip);
   pthread_mutex_unlock(&context->entry_lock);
   return out;
+}
+void *backend_68mt_exists_flip(const void *a, const void *b, const int *vars, size_t n,
+                               const uint64_t *flip) {
+  return backend_68mt_bounded_exists_flip(a, b, vars, n, flip, 0);
 }
 static void *mt_exists_native(const void *a, const void *b, const int *vars, size_t n) {
   return backend_68mt_bounded_exists(a, b, vars, n, 0);
@@ -294,10 +299,12 @@ static void *mt_flip_native(const void *a, const int *vars, size_t n) {
    safepoints and allocation wrappers differ for the shared manager. */
 
 /* One prepared context and cache generation for the entire source batch. */
-int backend_68mt_exists_many(const void *root, const void *const *sources, size_t count,
-                             const int *vars, size_t nvars, void **results) {
+size_t backend_68mt_exists_many_bounded(const void *root, const void *const *sources, size_t count,
+                             const int *vars, size_t nvars, void **results, unsigned work) {
   if (!count)
-    return 1;
+    return 0;
+  atomic_fetch_add(&mt.batch_calls, 1);
+  atomic_fetch_add(&mt.batch_sources, count);
   for (size_t i = 0; i < count; ++i)
     results[i] = NULL;
   int contextual = 0;
@@ -315,6 +322,9 @@ int backend_68mt_exists_many(const void *root, const void *const *sources, size_
   size_t completed = 0;
   for (; completed < count; ++completed) {
     mt_safe();
+    if (mt_deadline_expired(ctx.deadline, 1)) break;
+    ctx.limited = work != 0;
+    atomic_store(&ctx.remaining, work);
     mt_bdd a = *(const mt_bdd *)root, b = *(const mt_bdd *)sources[completed], value;
     unsigned op = nvars ? MT_CACHE_EXISTS : MT_CACHE_AND;
     struct mt_key key;
@@ -338,14 +348,19 @@ int backend_68mt_exists_many(const void *root, const void *const *sources, size_
     if (!results[completed])
       break;
   }
-  int success = completed == count;
-  if (!success)
-    for (size_t i = 0; i < completed; ++i) {
-      mt_destroy(results[i]);
-      results[i] = NULL;
-    }
   mt_leave();
   if (contextual)
     pthread_mutex_unlock(&mt.cache_context[MT_CACHE_EXISTS - 1].entry_lock);
-  return success;
+  return completed;
+}
+int backend_68mt_exists_many(const void *root, const void *const *sources, size_t count,
+                             const int *vars, size_t nvars, void **results) {
+  size_t completed=backend_68mt_exists_many_bounded(root, sources, count, vars, nvars, results, 0);
+  if (completed==count)
+    return 1;
+  for (size_t i=0; i<completed; ++i) {
+    mt_destroy(results[i]);
+    results[i]=NULL;
+  }
+  return 0;
 }

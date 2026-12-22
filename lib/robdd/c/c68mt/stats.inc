@@ -14,7 +14,7 @@ size_t backend_68mt_stats(uint64_t *out, size_t capacity) {
              (size_t)mt.segments * MT_CACHE_COUNT * 9 + 6 + 2 +
              (size_t)mt.segments * (1 + MT_CACHE_COUNT) * 3 +
              ((size_t)mt.workers + 1) * (MT_METRIC_COUNT + 2) + 4 * (MT_CACHE_COUNT - 1) + 3 +
-             2 * mt.workers;
+             2 * mt.workers + 5 * (MT_CACHE_COUNT - 1) + 6;
   if (!out || capacity < n) {
     pthread_mutex_unlock(&mt.init_lock);
     return n;
@@ -109,7 +109,7 @@ size_t backend_68mt_stats(uint64_t *out, size_t capacity) {
   out[base + 4] = mt.recovery_pause_ns;
   out[base + 5] = mt.recovery_wait_ns;
   base += 6;
-  out[base++] = 4;
+  out[base++] = 5;
   out[base++] = mt.metrics_enabled;
   for (unsigned i = 0; i < mt.segments; i++) {
     struct mt_shard *shard = &mt.shards[i];
@@ -154,6 +154,20 @@ size_t backend_68mt_stats(uint64_t *out, size_t capacity) {
     out[base++] = (uint64_t)mt.worker_cpus[w];
   for (unsigned w = 0; w < mt.workers; w++)
     out[base++] = mt.worker_metrics ? mt.worker_metrics[w].local_interned : 0;
+  for (unsigned op = 0; op < MT_CACHE_COUNT - 1; ++op) {
+    struct mt_cache_context *context = &mt.cache_context[op];
+    out[base++] = context->capacity;
+    out[base++] = context->count;
+    out[base++] = context->bytes;
+    out[base++] = context->replacements;
+    out[base++] = context->refused;
+  }
+  out[base++] = atomic_load(&mt.batch_calls);
+  out[base++] = atomic_load(&mt.batch_sources);
+  out[base++] = atomic_load(&mt.assign_calls);
+  out[base++] = atomic_load(&mt.assign_except_calls);
+  out[base++] = atomic_load(&mt.rename_calls);
+  out[base++] = atomic_load(&mt.bounded_flip_calls);
   assert(base == n);
   ++mt.active;
   mt.collecting = 0;

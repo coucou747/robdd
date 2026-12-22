@@ -1237,8 +1237,15 @@ module Make (Var : Intf.IndexedVariable) = struct
   let and_exists_bounded ~work vars a b =
     if work<=0 then None else
     try Some(project_root ~work vars a b) with Work_limit->None
-  let and_exists_flip vars map a b =
-    if VarsMap.is_empty map then and_exists vars a b
+  let and_exists_many_bounded ~work vars root sources =
+    let rec loop i acc =
+      if i=Array.length sources then Array.of_list(List.rev acc)
+      else match and_exists_bounded ~work vars root sources.(i) with
+      | None->Array.of_list(List.rev acc)
+      | Some result->loop(i+1)(result::acc) in
+    loop 0 []
+  let project_flip ?work vars map a b =
+    if VarsMap.is_empty map then project_root ?work vars a b
     else match a,b with
     | Leaf x,Leaf y ->
       let mask=low_mask vars in
@@ -1246,11 +1253,15 @@ module Make (Var : Intf.IndexedVariable) = struct
       let moves=leaf_moves mask map in
       if moves>=0 then Leaf (permute_leaf moves bits) else rename_variables map (Leaf bits)
     | _ ->
-      run_operation ~adaptive_memo:true flip_cache.stats (fun operation ->
+      run_operation ?work ~adaptive_memo:true flip_cache.stats (fun operation ->
         let mask=make_mask vars in
         try project operation flip_cache vars mask map a b with Rename_order ->
           release operation;
           rename_checked operation map (project operation exists_cache vars mask VarsMap.empty a b))
+  let and_exists_flip vars map a b=project_flip vars map a b
+  let and_exists_flip_bounded ~work vars map a b=
+    if work<=0 then None else
+    try Some(project_flip ~work vars map a b) with Work_limit->None
   let insert_fixed_cube high_fixed low_cube root =
     run_operation ~adaptive_memo:true fixed_insert_stats (fun operation->
       let caches=Array.init (Array.length high_fixed+1)(fun _->

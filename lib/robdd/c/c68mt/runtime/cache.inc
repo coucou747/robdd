@@ -43,6 +43,8 @@ static void mt_gen_erase_recent(struct mt_generation *g, size_t hole) {
   memset(&g->slots[hole], 0, sizeof(g->slots[hole]));
 }
 static int mt_cache_find_hashed(const struct mt_key *key, uint64_t h, mt_bdd *out) {
+  if (key->op && (key->tags >> 4) == MT_CONTEXT_DISABLED)
+    return 0;
   struct mt_shard *s = &mt.shards[h & (mt.segments - 1)];
   struct mt_cache *c = &s->cache[key->op];
   mt_cache_lock(c);
@@ -79,6 +81,8 @@ static void mt_cache_insert_hashed(const struct mt_key *key, uint64_t h, mt_bdd 
   /* As in C68's result_cache_insert68: a failed computation may have returned
      a placeholder false value. It must never become a persistent cache hit. */
   if (mt_current_context && atomic_load(&mt_current_context->failed))
+    return;
+  if (key->op && (key->tags >> 4) == MT_CONTEXT_DISABLED)
     return;
   struct mt_shard *s = &mt.shards[h & (mt.segments - 1)];
   struct mt_cache *c = &s->cache[key->op];
@@ -166,106 +170,179 @@ static int mt_cache_find(const struct mt_key *key, mt_bdd *out) {
 static void mt_cache_insert(const struct mt_key *key, mt_bdd result) {
   mt_cache_insert_hashed(key, mt_key_hash(key), result);
 }
-/* The external caller holds this operation's entry_lock until all its
-   native tasks have joined. Other caches and the unique table keep running. */
+/* Compare the complete masks, including zero extension. The first
+   differing axis is the exclusive upper bound of a reusable suffix. */
+static unsigned mt_context_difference(const struct mt_context_slot *a,
+                                      const struct mt_context_slot *b, unsigned masks) {
+  unsigned words = a->words > b->words ? a->words : b->words;
+  for (unsigned w = 0; w < words; ++w) {
+    uint64_t delta = 0;
+    for (unsigned m = 0; m < masks; ++m)
+      delta |= (w < a->words ? a->bits[m * a->capacity + w] : 0) ^
+               (w < b->words ? b->bits[m * b->capacity + w] : 0);
+    if (delta)
+      return w * 64 + (unsigned)__builtin_ctzll(delta);
+  }
+  return 65536;
+}
+static void mt_context_activate(struct mt_cache_context *cache, unsigned index, unsigned masks) {
+  unsigned extent = 0;
+  cache->prefix_count = 0;
+  for (unsigned i = 0; i < index; ++i) {
+    if (!cache->slots[i].bits)
+      continue;
+    unsigned end = mt_context_difference(&cache->slots[index], &cache->slots[i], masks);
+    if (end > extent) {
+      unsigned p = cache->prefix_count++;
+      cache->prefix_end[p] = end;
+      cache->prefix_slot[p] = i + 1;
+      extent = end;
+    }
+  }
+  unsigned p = 0;
+  for (unsigned top = 0; top < 256; ++top) {
+    while (p < cache->prefix_count && cache->prefix_end[p] <= top)
+      ++p;
+    cache->low_context[top] = p < cache->prefix_count ? cache->prefix_slot[p] : index + 1;
+  }
+  atomic_store_explicit(&cache->active, index + 1, memory_order_relaxed);
+}
+static uint64_t mt_context_evict(unsigned op, unsigned victim) {
+  uint64_t cleared = 0;
+  for (unsigned i = 0; i < mt.segments; i++) {
+    mt_safe();
+    struct mt_cache *cache = &mt.shards[i].cache[op];
+    mt_cache_lock(cache);
+    struct mt_generation *generations[] = {&cache->recent, &cache->old};
+    for (unsigned j = 0; j < 2; j++) {
+      struct mt_generation *generation = generations[j];
+      for (size_t k = 0; k < generation->cap;) {
+        struct mt_entry *entry = &generation->slots[k];
+        if (entry->used == 1 && (entry->tags >> 4) == victim + 1) {
+          if (!j)
+            mt_gen_erase_recent(generation, k);
+          else {
+            mt_unpin(mt_entry_result(entry));
+            entry->used = 2;
+            --generation->count;
+          }
+          ++cache->evictions;
+          ++cleared;
+          if (!j)
+            continue;
+        }
+        ++k;
+      }
+      if (!generation->count && generation->cap)
+        memset(generation->slots, 0, generation->cap * sizeof(*generation->slots));
+    }
+    pthread_mutex_unlock(&cache->lock);
+  }
+  return cleared;
+}
+/* The entry gate protects descriptors and the prefix map until every worker
+   has joined. Allocation failure disables only contextual cache admissions. */
 static void mt_cache_context_prepare(unsigned op, const struct mt_context *ctx) {
   assert(op > MT_CACHE_AND && op < MT_CACHE_COUNT);
-  struct mt_cache_context *previous = &mt.cache_context[op - 1];
+  struct mt_cache_context *cache = &mt.cache_context[op - 1];
+  unsigned masks = op == MT_CACHE_ASSIGN ? 3 : op == MT_CACHE_EXISTS_FLIP ? 2 : 1;
   unsigned words = 4;
   for (size_t i = 0; i < ctx->selected_count; ++i)
     if ((unsigned)ctx->selected[i] < 65536 && (unsigned)ctx->selected[i] / 64 + 1 > words)
       words = (unsigned)ctx->selected[i] / 64 + 1;
-  if (op == MT_CACHE_EXISTS_FLIP && ctx->flip_words > words)
+  if (masks == 2 && ctx->flip_words > words)
     words = ctx->flip_words;
-  uint64_t vars[1024], flip[1024];
-  memset(vars, 0, words * sizeof(*vars));
-  memset(flip, 0, words * sizeof(*flip));
-  memcpy(vars, ctx->vars, sizeof(ctx->vars));
+  if (masks == 3 && ctx->fixed_words > words)
+    words = ctx->fixed_words;
+  uint64_t bits[3072];
+  memset(bits, 0, masks * words * sizeof(*bits));
+  memcpy(bits, ctx->vars, sizeof(ctx->vars));
   for (size_t i = 0; i < ctx->selected_count; ++i)
     if ((unsigned)ctx->selected[i] < 65536)
-      vars[ctx->selected[i] / 64] |= UINT64_C(1) << (ctx->selected[i] % 64);
-  if (op == MT_CACHE_EXISTS_FLIP) {
-    memcpy(flip, ctx->flip, sizeof(ctx->flip));
+      bits[ctx->selected[i] / 64] |= UINT64_C(1) << (ctx->selected[i] % 64);
+  if (masks == 2) {
+    memcpy(bits + words, ctx->flip, sizeof(ctx->flip));
     if (ctx->wide_flip && ctx->flip_words > 4)
-      memcpy(flip + 4, ctx->wide_flip + 4, (ctx->flip_words - 4) * sizeof(*flip));
+      memcpy(bits + words + 4, ctx->wide_flip + 4, (ctx->flip_words - 4) * sizeof(*bits));
   }
-  ++previous->comparisons;
-  unsigned victim = 0;
-  for (unsigned i = 0; i < MT_CONTEXT_SLOTS; ++i) {
-    struct mt_context_slot *slot = &previous->slots[i];
-    if (slot->valid && slot->words == words && !memcmp(slot->vars, vars, words * sizeof(*vars)) &&
-        (op != MT_CACHE_EXISTS_FLIP || !memcmp(slot->flip, flip, words * sizeof(*flip)))) {
-      slot->touched = ++previous->clock;
-      atomic_store_explicit(&previous->active, i + 1, memory_order_relaxed);
+  if (masks == 3) {
+    memcpy(bits + words, ctx->fixed_mask, ctx->fixed_words * sizeof(*bits));
+    memcpy(bits + 2 * words, ctx->fixed_values, ctx->fixed_words * sizeof(*bits));
+  }
+  /* Trim the mask to the last nonzero word, including for sparse wide axes. */
+  unsigned used = words;
+  while (used > 1 && !bits[used - 1] && (masks == 1 || !bits[words + used - 1]) &&
+         (masks < 3 || !bits[2 * words + used - 1]))
+    --used;
+  struct mt_context_slot candidate = {.bits = bits, .words = used, .capacity = words};
+  ++cache->comparisons;
+  if (!cache->capacity)
+    cache->capacity = MT_CONTEXT_INITIAL;
+  unsigned victim = 0, empty = MT_CONTEXT_SLOTS;
+  for (unsigned i = 0; i < cache->capacity; ++i) {
+    struct mt_context_slot *slot = &cache->slots[i];
+    if (!slot->bits) {
+      if (empty == MT_CONTEXT_SLOTS)
+        empty = i;
+      continue;
+    }
+    if (mt_context_difference(slot, &candidate, masks) == 65536) {
+      slot->touched = ++cache->clock;
+      if (atomic_load_explicit(&cache->active, memory_order_relaxed) != i + 1)
+        mt_context_activate(cache, i, masks);
       return;
     }
-    if (previous->slots[victim].valid &&
-        (!slot->valid || slot->touched < previous->slots[victim].touched))
+    if (!cache->slots[victim].bits || slot->touched < cache->slots[victim].touched)
       victim = i;
   }
-  struct mt_context_slot *slot = &previous->slots[victim];
-  uint64_t started = mt_now(), cleared = 0;
-  if (slot->valid) {
-    for (unsigned i = 0; i < mt.segments; i++) {
-      mt_safe();
-      struct mt_cache *cache = &mt.shards[i].cache[op];
-      mt_cache_lock(cache);
-      struct mt_generation *generations[] = {&cache->recent, &cache->old};
-      for (unsigned j = 0; j < 2; ++j) {
-        struct mt_generation *generation = generations[j];
-        for (size_t k = 0; k < generation->cap;) {
-          struct mt_entry *entry = &generation->slots[k];
-          if (entry->used == 1 && (entry->tags >> 4) == victim + 1) {
-            if (j == 0)
-              mt_gen_erase_recent(generation, k);
-            else {
-              /* Old generations receive no insertions: promotion and
-                 eviction cannot increase their occupied load. */
-              mt_unpin(mt_entry_result(entry));
-              entry->used = 2;
-              --generation->count;
-            }
-            ++cache->evictions;
-            ++cleared;
-            if (j == 0)
-              continue; /* A shifted entry may belong to the same victim. */
-          }
-          ++k;
-        }
-        if (generation->count == 0 && generation->cap)
-          memset(generation->slots, 0, generation->cap * sizeof(*generation->slots));
-      }
-      pthread_mutex_unlock(&cache->lock);
-    }
+  size_t budget = mt.limit / 100;
+  if (budget > 16u * 1024 * 1024)
+    budget = 16u * 1024 * 1024;
+  budget /= MT_CACHE_COUNT - 1;
+  size_t bytes = masks * used * sizeof(*bits) + sizeof(union mt_header);
+  if (empty == MT_CONTEXT_SLOTS && cache->capacity < MT_CONTEXT_SLOTS &&
+      cache->bytes <= budget && bytes <= budget - cache->bytes) {
+    empty = cache->capacity;
+    cache->capacity *= 2;
   }
-  memcpy(slot->vars, vars, words * sizeof(*vars));
-  slot->words = words;
-  if (op == MT_CACHE_EXISTS_FLIP)
-    memcpy(slot->flip, flip, words * sizeof(*flip));
-  slot->valid = 1;
-  for (unsigned i = 0; i < MT_CONTEXT_SLOTS; ++i) {
-    struct mt_context_slot *other = &previous->slots[i];
-    unsigned difference = other->valid ? 65536 : 0;
-    if (other->valid && i != victim) {
-      unsigned max_words = words > other->words ? words : other->words;
-      for (unsigned word = 0; word < max_words; ++word) {
-        uint64_t delta =
-            (word < words ? slot->vars[word] : 0) ^ (word < other->words ? other->vars[word] : 0);
-        if (op == MT_CACHE_EXISTS_FLIP)
-          delta |=
-              (word < words ? slot->flip[word] : 0) ^ (word < other->words ? other->flip[word] : 0);
-        if (delta) {
-          difference = word * 64 + (unsigned)__builtin_ctzll(delta);
-          break;
-        }
+  unsigned index = empty != MT_CONTEXT_SLOTS ? empty : victim;
+  struct mt_context_slot *slot = &cache->slots[index];
+  uint64_t *storage = slot->bits;
+  if (!storage || slot->capacity < used) {
+    if (cache->bytes > budget || bytes > budget - cache->bytes ||
+        !(storage = mt_try_alloc(masks * used * sizeof(*bits), 1))) {
+      /* When growth is refused, try reusing the least-recent descriptor
+         without allocating another bitmap. */
+      index = victim;
+      slot = &cache->slots[index];
+      storage = slot->bits;
+      if (!storage || slot->capacity < used) {
+        ++cache->refused;
+        atomic_store_explicit(&cache->active, MT_CONTEXT_DISABLED, memory_order_relaxed);
+        return;
       }
     }
-    atomic_store_explicit(&slot->same_below[i], difference, memory_order_relaxed);
-    atomic_store_explicit(&other->same_below[victim], difference, memory_order_relaxed);
   }
-  slot->touched = ++previous->clock;
-  atomic_store_explicit(&previous->active, victim + 1, memory_order_relaxed);
-  ++previous->changes;
-  previous->cleared_entries += cleared;
-  previous->clear_ns += mt_now() - started;
+  uint64_t started = mt_now();
+  if (slot->bits) {
+    cache->cleared_entries += mt_context_evict(op, index);
+    ++cache->replacements;
+  } else
+    ++cache->count;
+  if (storage != slot->bits) {
+    if (slot->bits) {
+      cache->bytes -= masks * slot->capacity * sizeof(*bits) + sizeof(union mt_header);
+      mt_free(slot->bits);
+    }
+    slot->bits = storage;
+    slot->capacity = used;
+    cache->bytes += bytes;
+  }
+  for (unsigned m = 0; m < masks; ++m)
+    memcpy(storage + m * slot->capacity, bits + m * words, used * sizeof(*bits));
+  slot->words = used;
+  slot->touched = ++cache->clock;
+  ++cache->changes;
+  cache->clear_ns += mt_now() - started;
+  mt_context_activate(cache, index, masks);
 }

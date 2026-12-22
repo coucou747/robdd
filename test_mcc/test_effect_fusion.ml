@@ -579,3 +579,30 @@ let () =
     ignore(Property_schedule.solve ~check:ignore ~deadline:(Unix.gettimeofday()+.1.)
       ~memory:max_int ~reclaim:ignore ~defer:(fun _ _ _->()) [] (fun ~check:_ _->())));
   assert(!outside>=1)
+
+let () =
+  let net=Petri.{places=[|{id="left";initial=Z.one};{id="right";initial=Z.zero}|];
+    transitions=[|Arcs.transition "forward" [0,Z.one] [1,Z.one];
+                  Arcs.transition "return" [1,Z.one] [0,Z.one]|];metadata=[]} in
+  let config=Config.{defaults with workers=1;bounds="uniform";bound=Z.one;
+    group=8;effect_fusion=false;relation="local"} in
+  let plan=Symbolic.prepare net config in
+  let model=S.Compile.compile_prepared ~backend:Config.C68mt
+    ~and_exists_many:B.and_exists_many ~and_exists_many_bounded:B.and_exists_many_bounded
+    ~and_exists_assign:B.and_exists_assign ~and_exists_assign_except:B.and_exists_assign_except
+    ~and_exists_flip_bounded:B.and_exists_flip_bounded plan net config in
+  let events=S.Model.events model in
+  assert(Array.for_all(fun e->match S.Model.event_update e with S.Simple _->true|_->false)events);
+  let target=S.Model.domain model in
+  let expected=Array.to_list(Array.map(fun e->S.Image.preimage model e target)events) |> S.Arithmetic.any in
+  let before=Robdds.C68MT.stats() in
+  assert(B.equals expected (S.Image.pre model target));
+  assert(B.equals expected (S.Image.pre ~and_exists_bounded:B.and_exists_bounded model target));
+  let after=Robdds.C68MT.stats() in
+  assert(after.batch_calls>before.batch_calls && after.batch_sources>before.batch_sources);
+  let known=S.Model.initial model in
+  let image=S.Image.post model target in
+  let filtered=S.Image.post ~exclude:known model target in
+  assert(B.equals filtered B.(image &&& not' known));
+  assert((Robdds.C68MT.stats()).assign_except_calls>after.assign_except_calls);
+  print_endline "MCC selects native projection batches and fused exclusion"

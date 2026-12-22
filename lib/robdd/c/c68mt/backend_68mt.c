@@ -8,6 +8,7 @@
 #include "c68mt/roots.inc"
 #include "c68mt/dispatch.inc"
 #include "c68mt/transforms.inc"
+#include "c68mt/assigned.inc"
 #include "c68mt/queries.inc"
 #include "c68mt/intersects.inc"
 #include "c68mt/stats.inc"

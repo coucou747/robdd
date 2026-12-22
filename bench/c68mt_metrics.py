@@ -171,14 +171,22 @@ def decode_metrics(raw):
                     memory_bytes=raw['memory_bytes'],memory_limit=raw['memory_limit'],resident_nodes=raw['resident_nodes'],
                     context_changes=raw['context_changes'],caches=raw['caches'])
     a=raw['raw'];w,s=a[13:15]
-    legacy_length=16+s*43+w*2+6+2+s*12+(w+1)*13+8+3+2*w
-    cache_count=4 if len(a)>legacy_length else 3
-    table_names=TABLES+(['and_exists_flip'] if cache_count==4 else [])
-    lock_width=3*(cache_count+1)
-    tail=16+s*(16+9*cache_count)+w*2;details=tail+6
-    version=a[details];assert version==4 if cache_count==4 else version in (1,2,3)
-    context_width=4*(cache_count-1)
-    assert len(a)==details+2+s*lock_width+(w+1)*13+context_width+(3+w if version>=2 else 0)+(w if version>=3 else 0)
+    # Identify the format from both the version marker and the exact length.
+    for cache_count in (5,4,3):
+        lock_width=3*(cache_count+1)
+        tail=16+s*(16+9*cache_count)+w*2;details=tail+6
+        if details>=len(a):
+            continue
+        version=a[details]
+        if version not in ({5} if cache_count==5 else {4} if cache_count==4 else {1,2,3}):
+            continue
+        context_width=4*(cache_count-1)
+        extra=5*(cache_count-1)+6 if version==5 else 0
+        if len(a)==details+2+s*lock_width+(w+1)*13+context_width+(3+w if version>=2 else 0)+(w if version>=3 else 0)+extra:
+            break
+    else:
+        raise AssertionError('Unknown C68MT statistics layout')
+    table_names=TABLES+(['and_exists_flip'] if cache_count>=4 else [])+(['and_exists_assign'] if cache_count>=5 else [])
     m=dict(engine='c68mt',enabled=bool(a[details+1]),memory_bytes=a[0],peak_bytes=a[1],memory_limit=a[2],
            refused=a[3],collections=a[4],old_purges=a[5],gc_seconds=a[7]*1e-9,reclaimed_bytes=a[8],
            tasks=a[9],helped=a[10],duplicate_creations=a[11],operations=a[12],resident_nodes=a[15],
@@ -212,6 +220,11 @@ def decode_metrics(raw):
         m['local_interned']=sum(worker['local_interned'] for worker in m['workers'])
         assert m['local_interned']<=m['insertions']
         if not m['enabled']:assert m['local_interned']==0
+    if version==5:
+        extra=p+3+2*w
+        for i,context in enumerate(m['contexts']):
+            context.update(zip(['capacity','count','bytes','replacements','refused'],a[extra+5*i:extra+5*i+5]))
+        m['projection_variants']=dict(zip(['batch_calls','batch_sources','assign_calls','assign_except_calls','rename_calls','bounded_flip_calls'],a[extra+5*(cache_count-1):]))
     if raw.get('layout'):m['layout']=raw['layout']
     return m
 

@@ -24,7 +24,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     let framed=remap update.movement.enter_source states in
     update.fixed_values &&& and_exists_flip update.project_source update.movement.leave_target
       framed (Deferred.force relation)
-  let image ?(guarded=false) model event states =
+  let image_unfiltered ?(guarded=false) model event states =
     model.metrics.images<-model.metrics.images+1;
     let without_overflow ()=
       (if guarded then states else states &&& event.guard) &&& not' event.overflow in
@@ -44,6 +44,15 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       | None->states
       | Some _->without_overflow () in
     post_relation movement event.relation states
+  let image ?guarded ?exclude model event states =
+    match exclude,event.update,model.and_exists_assign_except with
+    | Some known,Simple update,Some project->
+      model.metrics.images<-model.metrics.images+1;
+      project (VarsSet.from_list update.overwritten) states update.condition update.assigned known
+    | _->
+      let result=image_unfiltered ?guarded model event states in
+      match exclude with None->result | Some known->result &&& not' known
+
   let preimage_with ~quantify ~quantify_flip ?source model event states =
     model.metrics.preimages<-model.metrics.preimages+1;
     if equals states f then f else match source,event.update with
@@ -212,15 +221,17 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       active:=quantify (VarsSet.from_list(Symbolic_plan.Int_set.elements schedule.quantify_after.(step))) !active (Deferred.force factor)
     )schedule.order;
     quantify (VarsSet.from_list(Symbolic_plan.Int_set.elements schedule.final_quantify)) !active t
-  let post_valid ?profile ?group_guards ?(check=ignore) ?(on_image=fun _ _->()) model states=
+  let post_valid ?exclude ?profile ?group_guards ?(check=ignore) ?(on_image=fun _ _->()) model states=
     let combine relations=check();measure_bfs profile (fun p->p.unions) (fun()->any relations) in
     let skip count=
       model.metrics.skipped_images<-model.metrics.skipped_images+count;
       f in
     let local_image event source guarded=
       check();
+      let early_exclude=match event.update,model.and_exists_assign_except with
+        | Simple _,Some _->exclude | _->None in
       let out=measure_bfs profile (fun p->p.local_images)
-          (fun()->image ~guarded model event source) in
+          (fun()->image ~guarded ?exclude:early_exclude model event source) in
       on_image event out;
       observe model out;out in
     let guard f=check();measure_bfs profile (fun p->p.guards) f in
@@ -254,10 +265,11 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       measure_bfs profile (fun p->p.global_images) (fun()->full_image model (Deferred.force model.global) states)
     end
     | None->combine(Array.to_list(Array.mapi local_group model.event_groups)) in
+    let result=match exclude with None->result | Some known->result &&& not' known in
     observe model result;result
-  let post ?profile ?group_guards ?check model states=
+  let post ?exclude ?profile ?group_guards ?check model states=
     let filter states=measure_bfs profile (fun p->p.domain_filter) (fun()->states &&& domain model) in
-    filter(post_valid ?profile ?group_guards ?check model (filter states))
+    filter(post_valid ?exclude ?profile ?group_guards ?check model (filter states))
   type preimage_progress = {
     mutable groups : (((unit -> unit) -> B.t) * (unit -> int)) list;
     mutable partial : B.t;
@@ -270,28 +282,41 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   let start_preimage ?source ?events ?and_exists_bounded model states =
     let universe=domain model in
     let states=states &&& universe in
+    let many variables root sources =
+      match model.and_exists_many with
+      | Some project when Array.length sources>1->project variables root sources
+      | _->Array.map(and_exists variables root)sources in
     let quantify_for_group run =
       let work=ref 1_000_000 and depth=ref 5 and alternative=ref false in
       let completed=ref [] in
+      let retained=if List.mem model.config.exam ["CTLCardinality";"CTLFireability"] then 8 else 32 in
+      let lookup rename variables left right =
+        List.find_map(fun(mapping,mask,a,b,value)->
+          if VarsMap.equal Int.equal mapping rename && VarsSet.equal mask variables &&
+             ((equals left a && equals right b)||(equals left b && equals right a))
+          then Some value else None) !completed in
+      let retain rename variables left right result =
+        if List.length !completed<retained then completed:=(rename,variables,left,right,result)::!completed in
       let execute check =
         match and_exists_bounded with
-        | None->run check and_exists and_exists_flip
+        | None->run check and_exists and_exists_flip many
         | Some bounded->
-          let quantify variables left right =
+          let quantify_mapped rename variables left right =
+            let bounded ~work vars a b =
+              if VarsMap.is_empty rename then bounded ~work vars a b else
+              match model.and_exists_flip_bounded with
+              | Some project->project ~work vars rename a b
+              | None->Option.map (rename_variables rename) (bounded ~work vars a b) in
             let left,right=if !alternative then right,left else left,right in
             let rec split remaining piece bits =
               check();
               if equals piece f then f else
-              match List.find_map(fun (mask,a,b,value)->
-                if VarsSet.equal mask variables && equals left a && equals piece b then Some value else None)
-                !completed with
+              match lookup rename variables left piece with
               | Some result->result
               | None->
                 match bounded ~work:100_000 variables left piece with
                 | Some result->
-                  let retained=if List.mem model.config.exam ["CTLCardinality";"CTLFireability"] then 8 else 32 in
-                  if remaining< !depth && List.length !completed<retained then
-                    completed:=(variables,left,piece,result)::!completed;
+                  if remaining< !depth then retain rename variables left piece result;
                   result
                 | None->
                 (match remaining,bits with
@@ -310,24 +335,65 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
             let bits=List.rev_append (VarsSet.elements variables) (List.rev model.vars) in
             split !depth right bits in
           let quantify_flip variables rename left right =
-            rename_variables rename (quantify variables left right) in
-          run check quantify quantify_flip in
+            quantify_mapped rename variables left right in
+          let quantify_many variables root sources =
+            let pending=Array.to_list sources |> List.filter(fun source->
+              Option.is_none(lookup VarsMap.empty variables root source)) |> Array.of_list in
+            (match model.and_exists_many_bounded with
+             | Some project when Array.length pending>1 && List.length !completed<retained->
+               check();
+               let count=min (Array.length pending) (retained-List.length !completed) in
+               let partial=project ~work:100_000 variables root (Array.sub pending 0 count) in
+               Array.iteri(fun i result->retain VarsMap.empty variables root pending.(i) result)partial
+             | _->());
+            Array.map(quantify_mapped VarsMap.empty variables root)sources in
+          run check (quantify_mapped VarsMap.empty) quantify_flip quantify_many in
       execute,(fun ()->3*List.length !completed) in
     let group_events events =
       let size=max 1 model.config.group and length=Array.length events in
-      List.init ((length+size-1)/size)(fun group->quantify_for_group (fun check quantify quantify_flip->
+      List.init ((length+size-1)/size)(fun group->quantify_for_group (fun check quantify quantify_flip quantify_many->
         let start=group*size in
-        any(List.init (min size (length-start))(fun offset->
-          check();
-          preimage_with ~quantify ~quantify_flip ?source model events.(start+offset) states)))) in
+        let group=List.init (min size (length-start))(fun offset->events.(start+offset)) in
+        let projection (event:event) =match event.update with
+          | Simple update->Some(VarsSet.from_list update.overwritten,update.assigned,update.condition)
+          | Mixed update->Some(update.project_target,update.fixed_values,event.guard &&& not' event.overflow)
+          | Local_relation _->None in
+        let restrict guard=match source with None->guard | Some s->s &&& guard in
+        let rec visit events =match events with
+          | []->[]
+          | (event:event)::rest->
+            check();
+            match model.and_exists_many with
+            | None->preimage_with ~quantify ~quantify_flip ?source model event states :: visit rest
+            | Some _->match projection event with
+            | Some(vars,predicate,guard)->
+              if equals (restrict guard) f then begin
+                model.metrics.preimages<-model.metrics.preimages+1;visit rest
+              end else begin
+                let compatible,remaining=List.partition(fun event->match projection event with
+                  | Some(mask,_,_)->VarsSet.equal vars mask | None->false)rest in
+                let entries=List.filter_map(fun event->match projection event with
+                  | Some(_,predicate,guard) when not(equals (restrict guard) f)->Some(event,predicate)
+                  | _->model.metrics.preimages<-model.metrics.preimages+1;None)compatible in
+                let entries=(event,predicate)::entries in
+                let projections=quantify_many vars states (Array.of_list(List.map snd entries)) in
+                let values=List.mapi(fun i (event,predicate)->
+                  let prepared mask a b =
+                    if VarsSet.equal mask vars && equals a states && equals b predicate
+                    then projections.(i) else quantify mask a b in
+                  preimage_with ~quantify:prepared ~quantify_flip ?source model event states)entries in
+                values @ visit remaining
+              end
+            | _->preimage_with ~quantify ~quantify_flip ?source model event states :: visit rest in
+        any(visit group))) in
     let groups=match events,model.relation_partitions with
     | Some events,_->group_events events
-    | None,Some partitions->List.map(fun partition->quantify_for_group (fun check quantify _->
+    | None,Some partitions->List.map(fun partition->quantify_for_group (fun check quantify _ _->
         check();
         model.metrics.preimages<-model.metrics.preimages+1;
         let target=remap partition.movement.enter_target states in
         backward_partition ~check ~quantify target partition))partitions
-    | None,None when model.config.relation="global"->[quantify_for_group (fun check quantify _->
+    | None,None when model.config.relation="global"->[quantify_for_group (fun check quantify _ _->
       check();
       model.metrics.preimages<-model.metrics.preimages+1;
       full_preimage ~quantify model (Deferred.force model.global) states)]

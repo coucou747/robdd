@@ -4,11 +4,14 @@
 
 module type Bdd = sig
  include Robdds.Intf.S with type var=int
+ val and_exists_flip_bounded : work:int -> VarsSet.t -> var VarsMap.t -> t -> t -> t option
  val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
  val and_exists_assign : VarsSet.t -> t -> t -> t -> t
  val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
  val restrict_constants : (int * bool) list -> t -> t
+  val and_exists_many_bounded : work:int -> VarsSet.t -> t -> t array -> t array
   val and_exists_many : VarsSet.t -> t -> t array -> t array
+ val with_native_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
  val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
  val intersects : t -> t -> bool
  val checkpoint_schema : unit -> Symbolic.restart_schema option

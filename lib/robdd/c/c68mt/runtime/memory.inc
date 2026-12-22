@@ -181,6 +181,22 @@ static void mt_collect_world(int full) {
   if (full)
     ++mt.purges_new;
   if (full) {
+    /* An operation may resume using keys made before this GC. Keep its
+       descriptors until its entry gate is released. Idle descriptors have
+       no result entries left after a full purge and can be freed outright. */
+    for (unsigned op = 0; op < MT_CACHE_COUNT - 1; ++op) {
+      struct mt_cache_context *cache = &mt.cache_context[op];
+      if (!pthread_mutex_trylock(&cache->entry_lock)) {
+        for (unsigned i = 0; i < cache->capacity; ++i) {
+          mt_free(cache->slots[i].bits);
+          cache->slots[i] = (struct mt_context_slot){0};
+        }
+        cache->bytes = 0;
+        cache->capacity = cache->count = cache->prefix_count = 0;
+        atomic_store_explicit(&cache->active, 0, memory_order_relaxed);
+        pthread_mutex_unlock(&cache->entry_lock);
+      }
+    }
     for (struct mt_reclaimable *memo = mt.reclaimables; memo; memo = memo->next)
       memo->purge(memo);
     for (struct mt_slab *s = mt.slabs; s; s = s->next)

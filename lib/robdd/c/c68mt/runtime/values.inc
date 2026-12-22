@@ -103,18 +103,24 @@ static struct mt_key mt_key_make(mt_bdd a, mt_bdd b, unsigned op) {
   if (op) {
     struct mt_cache_context *contexts = &mt.cache_context[op - 1];
     context = atomic_load_explicit(&contexts->active, memory_order_relaxed);
-    if (context) {
+    if (context && context != MT_CONTEXT_DISABLED) {
       unsigned top_a = a.i == binary ? robdd_var(a.r.binary) : 5;
       unsigned top_b = b.i == binary ? robdd_var(b.r.binary) : 5;
       unsigned top = top_a > top_b ? top_a : top_b;
-      struct mt_context_slot *slot = &contexts->slots[context - 1];
-      /* Exact prefix equality: axes above these roots cannot affect their
-         projected suffix. No bitmap comparison occurs at a cache lookup. */
-      for (unsigned i = 0; i + 1 < context; ++i)
-        if (top < atomic_load_explicit(&slot->same_below[i], memory_order_relaxed)) {
-          context = i + 1;
-          break;
+      if (top < 256)
+        context = contexts->low_context[top];
+      else {
+        unsigned lo = 0, hi = contexts->prefix_count;
+        while (lo < hi) {
+          unsigned mid = lo + (hi - lo) / 2;
+          if (contexts->prefix_end[mid] <= top)
+            lo = mid + 1;
+          else
+            hi = mid;
         }
+        if (lo < contexts->prefix_count)
+          context = contexts->prefix_slot[lo];
+      }
     }
   }
   return (struct mt_key){.a = mt_identity(a),

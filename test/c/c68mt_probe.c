@@ -1852,16 +1852,6 @@ static void test_deadlines_mt(void) {
 
 static void test_cache_context_mt(void) {
   backend_68mt_collect();
-  /* Isolate the persistent-context test from earlier transform contexts. */
-  for (unsigned op = 0; op < MT_CACHE_COUNT - 1; ++op) {
-    struct mt_cache_context *contexts = &mt.cache_context[op];
-    for (unsigned i = 0; i < MT_CONTEXT_SLOTS; ++i) {
-      contexts->slots[i].valid = 0;
-      for (unsigned j = 0; j < MT_CONTEXT_SLOTS; ++j)
-        atomic_store(&contexts->slots[i].same_below[j], 0);
-    }
-    atomic_store(&contexts->active, 0);
-  }
   mt_enter();
   struct mt_context ctx;
   mt_context_init(&ctx, NULL, 0);
@@ -1954,7 +1944,7 @@ static void test_cache_context_mt(void) {
   /* Exceed the context bound. Eviction removes both generations of the
      selected slot, keeps all other slots, and permits tombstone reuse. */
   uint64_t cleared_before = mt.cache_context[0].cleared_entries;
-  for (int i = 0; i < 16 * MT_CONTEXT_SLOTS; ++i) {
+  for (int i = 0; i < 2 * MT_CONTEXT_SLOTS; ++i) {
     int vars[] = {0, 6, 20 + i};
     result = mt_exists_native(&a, &truth, vars, 3);
     assert(result && mt_eq(*(mt_bdd *)result, y));
@@ -2501,6 +2491,45 @@ static void test_wide_domain_mt(void) {
   backend_68mt_collect();
 }
 
+static void test_fused_projection_failures_mt(void) {
+  backend_68mt_collect();
+  mt_enter();
+  struct mt_context ctx;
+  mt_context_init(&ctx, NULL, 0);
+  mt_bdd truth=mt_table(UINT64_MAX), zero=mt_table(0);
+  mt_bdd x=mt_make(10,truth,zero,&ctx), y=mt_make(12,truth,zero,&ctx);
+  mt_bdd a=mt_make(14,x,zero,&ctx), assigned=mt_make(14,zero,truth,&ctx);
+  mt_leave();
+  int vars[]={14};
+  void *expected=backend_68mt_project_assign(&a,&truth,&assigned,&zero,vars,1,&(int){0});
+  assert(expected);
+  for (int fault=0;fault<8;++fault) {
+    for (unsigned except=0;except<2;++except) {
+      int unsupported=0;
+      mt_fail_alloc_after=fault;
+      mt_fail_alloc_persistent=1;
+      void *result=backend_68mt_project_assign(&a,&truth,&assigned,except?&y:&zero,
+                                                 vars,1,&unsupported);
+      mt_fail_alloc_after=-1;
+      mt_fail_alloc_persistent=0;
+      assert(!unsupported);
+      if (result) {
+        for (unsigned bits=0;bits<32768;bits+=17)
+          assert(evaluate_mt(*(mt_bdd *)result,bits)==
+                 (evaluate_mt(*(mt_bdd *)expected,bits) && (!except || !evaluate_mt(y,bits))));
+        mt_destroy(result);
+      }
+      backend_68mt_collect();
+      assert(mt.used<=mt.limit);
+    }
+  }
+  mt_destroy(expected);
+  mt_enter();
+  mt_unpin(a);mt_unpin(assigned);mt_unpin(x);mt_unpin(y);
+  mt_leave();
+  backend_68mt_collect();
+}
+
 static void test_c68mt(unsigned workers) {
   cpu_set_t incoming;
   assert(!sched_getaffinity(0, sizeof(incoming), &incoming));
@@ -2596,6 +2625,7 @@ static void test_c68mt(unsigned workers) {
   test_count_memo_purge_mt();
   test_count_concurrent_gc_mt();
   test_wide_domain_mt();
+  test_fused_projection_failures_mt();
   mt_enter();
   mt_bdd a = build_mt(19, 17), b = build_mt(19, 947);
   mt_leave();
@@ -2680,7 +2710,7 @@ static void test_c68mt(unsigned workers) {
   assert(stats[tail + 4] >= stats[7] && stats[tail + 5] <= stats[tail + 4]);
   assert(stats[0] <= stats[2] && stats[1] <= stats[2] && stats[4] > 0 && stats[9] > 0);
   size_t details = tail + 6, locks = details + 2, activities = locks + mt.segments * lock_width;
-  assert(stats[details] == 4 && stats[details + 1] == mt.metrics_enabled);
+  assert(stats[details] == 5 && stats[details + 1] == mt.metrics_enabled);
   for (unsigned i = 0; i < mt.segments; i++) {
     uint64_t total = 0;
     for (unsigned table = 0; table <= MT_CACHE_COUNT; table++) {

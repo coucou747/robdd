@@ -221,6 +221,72 @@ let fused_assignments () =
       (S.and_exists_assign_except sset sa sb S.(sassigned ||| sknown) sknown)
   done
 
+let adaptive_contexts () =
+  Robdds.C68MT.collect();
+  let open B in
+  let root=conj(List.init 256 asserttrue) in
+  let context ()=(Robdds.C68MT.stats()).context_stats.(0) in
+  let results=Array.init 256(fun i->and_exists (VarsSet.singleton i) root t) in
+  let warm=context() in
+  assert(warm.capacity=256L && warm.count=256L);
+  Array.iteri(fun i expected->
+    assert(equals expected (and_exists (VarsSet.singleton i) root t));
+    assert(equals root (expected &&& asserttrue i)))results;
+  let reused=context() in
+  assert(reused.replacements=warm.replacements && reused.cleared_entries=warm.cleared_entries);
+  assert(equals (and_exists (VarsSet.from_list [0;1])root t)
+    (remove_variables (VarsSet.singleton 1) results.(0)));
+  assert((context()).replacements>reused.replacements);
+  Robdds.C68MT.collect();
+  assert((context()).count=0L);
+  assert(equals (and_exists(VarsSet.singleton 200)root t)results.(200))
+
+let fused_transfers () =
+  let open B in
+  let root=(asserttrue 0 &&& assertfalse 32767) ||| (asserttrue 2 &&& asserttrue 65535) in
+  let quant=VarsSet.singleton 32767 in
+  let map=VarsMap.from_list [0,1;2,31;65535,65534] in
+  let expected=rename_variables map (and_exists quant root t) in
+  let before=(Robdds.C68MT.stats()).rename_calls in
+  assert(equals expected (and_exists_flip quant map root t));
+  assert(equals expected (Option.get(and_exists_flip_bounded ~work:10000 quant map root t)));
+  assert((Robdds.C68MT.stats()).rename_calls>=Int64.add before 2L);
+  let sources=[|f;t;root;not' root|] in
+  let cold=conj(List.init 20 asserttrue) in
+  let all=VarsSet.from_list(List.init 20 Fun.id) in
+  Robdds.C68MT.collect();
+  let short=and_exists_many_bounded ~work:1 all cold [|f;t;cold|] in
+  assert(Array.length short=1 && equals short.(0) f);
+  let full=and_exists_many_bounded ~work:10000 quant root sources in
+  assert(Array.length full=Array.length sources);
+  Array.iteri(fun i value->assert(equals value (and_exists quant root sources.(i))))full;
+  let assigned=assertfalse 32767 in
+  let known=asserttrue 0 in
+  let expected=assigned &&& and_exists quant root t in
+  let before=Robdds.C68MT.stats() in
+  assert(equals expected (and_exists_assign quant root t assigned));
+  assert(equals (expected &&& not' known) (and_exists_assign_except quant root t assigned known));
+  let after=Robdds.C68MT.stats() in
+  assert(after.assign_calls>before.assign_calls && after.assign_except_calls>before.assign_except_calls)
+
+let concurrent_projections () =
+  let open B in
+  let root=conj(List.init 24 asserttrue) in
+  let workers=List.init 3(fun lane->Domain.spawn(fun()->
+    for i=0 to 31 do
+      let variable=(i+lane) mod 24 in
+      let mask=VarsSet.singleton variable and cube=assertfalse variable in
+      let expected=conj(List.init 24(fun j->assertvar j (j<>variable))) in
+      assert(equals expected (and_exists_assign mask root t cube));
+      assert(equals expected (and_exists_assign_except mask root t cube root));
+      let shifted=VarsMap.singleton variable (variable+100) in
+      assert(equals (and_exists_flip mask shifted root t) (and_exists mask root t))
+    done)) in
+  let collector=Domain.spawn(fun()->for _=1 to 12 do Robdds.C68MT.collect() done) in
+  List.iter Domain.join workers;
+  Domain.join collector;
+  assert(equals root (conj(List.init 24 asserttrue)))
+
 let deadlines () =
   let root=B.((asserttrue 0 &&& assertfalse 65279) ||| (asserttrue 32767 &&& asserttrue 65535)) in
   let expect_timeout run = match Robdds.C68MT.with_deadline ~seconds:0. run with
@@ -247,4 +313,4 @@ let deadlines () =
   Robdds.C68MT.collect();
   assert(B.equals B.(root &&& root)root)
 
-let ()=deadlines();sparse();paired_swap();closures();transfers();fused_assignments();deep()
+let ()=deadlines();sparse();paired_swap();closures();transfers();fused_assignments();fused_transfers();adaptive_contexts();concurrent_projections();deep()

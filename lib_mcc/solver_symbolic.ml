@@ -89,6 +89,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let and_exists_assign=Some B.and_exists_assign in
    let and_exists_assign_except=Some B.and_exists_assign_except in
    let model=S.Compile.compile_prepared ~check ~progress:prepare_progress ?profile_events
+     ~and_exists_many_bounded:B.and_exists_many_bounded ~and_exists_many:B.and_exists_many ~and_exists_flip_bounded:B.and_exists_flip_bounded
      ?and_exists_assign ?and_exists_assign_except ~automatic:early_enabled ~constraints ~probe_and
      ~defer_event_relations:(early_enabled && List.mem config.exam
        ["CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability";
@@ -682,7 +683,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        let verdicts=Property_schedule.solve ~retry_work:early_enabled ~wide_slices:true
          ~check ~deadline:(start+.config.timeout)
          ~memory:(Config.memory_bytes config.memory) ~reclaim ~defer probes (fun ~check property->
-           B.with_operation_check ~check (fun()->solve_property ~check property)) in
+           B.with_native_operation_check ~check (fun()->solve_property ~check property)) in
        Some (verdicts,`List(List.rev !strategies),P.domain_cache_hits domain_cache)
      | _->None in
    let preparation=ref [] in
@@ -798,7 +799,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      let state=Forward.create ~initial:(S.Model.initial model)
        ~blocks:(Array.length(S.Model.event_groups model))
        ~run:(fun ~check ~checkpoint ~on_reached ~on_closed->
-         B.with_operation_check ~check (fun()->
+         B.with_native_operation_check ~check (fun()->
            S.Explore.explore ~check ~on_round ~on_states
              ~resume:checkpoint.Forward.reached ~resume_verified:true
              ~resume_closed:checkpoint.closed ~on_reached
@@ -1013,7 +1014,7 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
            let result=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile:ltl_profile ?population
              ~on_counterexample:(fun id witness->Hashtbl.replace traces id witness)
              ~automatic:early_enabled ~deadline:(start+.config.timeout)
-             ~reclaim:release_forward ~with_operation_check:B.with_operation_check
+             ~reclaim:release_forward ~with_operation_check:B.with_native_operation_check
              ?and_exists_bounded ~memory_status:(fun ()->sample_memory ~force:true ();memory_status ())
              ~on_the_fly ~skip:(initial_skip @ List.of_seq(Hashtbl.to_seq_keys answers)) model domain path in
            status:="returned";result

@@ -141,6 +141,9 @@ module Make :
       type model = {
         phase_components : (int * int) list option;
         phase_image : (event -> B.t -> B.t) option;
+        and_exists_many_bounded : (work:int -> B.VarsSet.t -> B.t -> B.t array -> B.t array) option;
+        and_exists_many : (B.VarsSet.t -> B.t -> B.t array -> B.t array) option;
+        and_exists_flip_bounded : (work:int -> B.VarsSet.t -> int B.VarsMap.t -> B.t -> B.t -> B.t option) option;
         and_exists_assign_except :
           (B.VarsSet.t -> B.t -> B.t -> B.t -> B.t -> B.t) option;
         and_exists_assign : (B.VarsSet.t -> B.t -> B.t -> B.t -> B.t) option;

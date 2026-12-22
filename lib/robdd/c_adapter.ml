@@ -6,9 +6,11 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       include Intf.S with type var = Var.t
       val restrict_constants : (var * bool) list -> t -> t
       val intersects : t -> t -> bool
+      val and_exists_many_bounded : work:int -> VarsSet.t -> t -> t array -> t array
       val and_exists_many : VarsSet.t -> t -> t array -> t array
-      val and_exists_assign : check:(unit -> unit) -> VarsSet.t -> t -> t -> t -> t
-      val and_exists_assign_except : check:(unit -> unit) -> VarsSet.t -> t -> t -> t -> t -> t
+      val and_exists_assign : native:bool -> check:(unit -> unit) -> VarsSet.t -> t -> t -> t -> t
+      val and_exists_assign_except : native:bool -> check:(unit -> unit) -> VarsSet.t -> t -> t -> t -> t -> t
+      val and_exists_flip_bounded : work:int -> VarsSet.t -> var VarsMap.t -> t -> t -> t option
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
       val close_below : check:(unit -> unit) -> level:int ->
         close:(check:(unit -> unit) -> t -> t) -> t -> (t * int * int) option
@@ -465,8 +467,22 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
       in
       {vars;root=visit [`Visit(Array.length high_fixed,a.root,b.root,known.root)] []}
 
-  let and_exists_assign ~check set a b assigned = assigned_projection ~check set a b assigned f
-  let and_exists_assign_except ~check set a b assigned known = assigned_projection ~check set a b assigned known
+  let project_assign ~native ~check set a b assigned known =
+    if version<>7 || not native then assigned_projection ~check set a b assigned known
+    else begin
+      check();
+      let indices=VarsSet.elements set |> List.map index
+        |> List.sort_uniq Int.compare |> Array.of_list in
+      let vars=vars_union (vars_union a.vars b.vars) (vars_union assigned.vars known.vars) in
+      let fallback ()=assigned &&& and_exists set a b &&& not' known in
+      let projected=
+        try C_native.project_assign a.root b.root assigned.root known.root indices
+        with Out_of_memory->check();C_native.c68mt_collect();None in
+      let result=match projected with Some root->{vars;root}|None->fallback() in
+      check();result
+    end
+  let and_exists_assign ~native ~check set a b assigned = project_assign ~native ~check set a b assigned f
+  let and_exists_assign_except ~native ~check set a b assigned known = project_assign ~native ~check set a b assigned known
 
   let and_exists_many set root sources =
     if version<>7 then Array.map(and_exists set root)sources else
@@ -476,11 +492,18 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
     let values=C_native.and_exists_many root.root (Array.map(fun b->b.root)sources)indices in
     Array.mapi(fun i root->{vars=metadata.(i);root})values
 
-  let and_exists_flip set map a b =
-    if VarsMap.is_empty map then and_exists set a b
-    else if version=7 && VarsMap.for_all (fun from into ->
+  let and_exists_many_bounded ~work set root sources =
+    let indices=VarsSet.elements set |> List.map index
+      |> List.sort_uniq Int.compare |> Array.of_list in
+    let values=C_native.and_exists_many_bounded root.root (Array.map(fun b->b.root)sources)indices work in
+    Array.mapi(fun i value->{vars=vars_union root.vars sources.(i).vars;root=value})values
+
+  let adjacent_projection set map =
+    version=7 && VarsMap.for_all (fun from into ->
       let source=index from in
-      source<=65535 && index into = (source lxor 1) && VarsSet.mem into set) map then begin
+      source<=65535 && index into = (source lxor 1) && VarsSet.mem into set) map
+
+  let flip_arguments set map a b =
       (* Each destination is eliminated before renaming. Adjacent moves
          therefore preserve order and cannot merge surviving variables. *)
       let indices=VarsSet.elements set |> List.map index |> List.filter (fun i -> i<=65535)
@@ -492,14 +515,56 @@ module Make (Config : sig val version : int end) (Var : Intf.IndexedVariable)
         let source=index from in
         if IntMap.mem source vars then add_var (index into) into (IntMap.remove source vars)
         else vars) map vars in
+      vars,indices,moves
+
+  let project_rename ~work set map a b =
+    let indices=VarsSet.elements set |> List.map index
+      |> List.sort_uniq Int.compare |> Array.of_list in
+    let mappings=VarsMap.bindings map |> List.map(fun(from,into)->index from,index into)
+      |> List.sort (fun (a,_) (b,_)->Int.compare a b) in
+    let from=Array.of_list(List.map fst mappings) and into=Array.of_list(List.map snd mappings) in
+    let vars=vars_union a.vars b.vars |> IntMap.filter(fun _ v->not(VarsSet.mem v set)) in
+    (* A conservative metadata collision may correspond to an absent axis.
+       Let the original rename path validate these ambiguous mappings. *)
+    let metadata =
+      try Some(IntMap.fold(fun _ v acc->
+        let v=Option.value ~default:v (VarsMap.find_opt v map) in
+        if IntMap.mem (index v) acc then raise Exit;
+        add_var (index v) v acc)vars IntMap.empty)
+      with Exit->None in
+    match metadata with
+    | None->None
+    | Some vars->C_native.project_rename a.root b.root indices (from,into) work
+      |> Option.map(Option.map(fun root->{vars;root}))
+
+  let and_exists_flip set map a b =
+    if VarsMap.is_empty map then and_exists set a b
+    else if adjacent_projection set map then
+      let vars,indices,moves=flip_arguments set map a b in
       {vars;root=C_native.and_exists_flip a.root b.root indices moves}
-    end else rename_variables map (and_exists set a b)
+    else if version=7 then
+      (match project_rename ~work:0 set map a b with
+       | Some(Some root)->root
+       | _->rename_variables map (and_exists set a b))
+    else rename_variables map (and_exists set a b)
 
   let and_exists_bounded ~work set a b =
     let indices = VarsSet.elements set |> List.map index
       |> List.sort_uniq Int.compare |> Array.of_list in
     C_native.and_exists_bounded a.root b.root indices work
     |> Option.map (fun root -> {vars = vars_union a.vars b.vars; root})
+
+  let and_exists_flip_bounded ~work set map a b =
+    if VarsMap.is_empty map then and_exists_bounded ~work set a b
+    else if adjacent_projection set map then
+      let vars,indices,moves=flip_arguments set map a b in
+      C_native.and_exists_flip_bounded a.root b.root indices moves work
+      |> Option.map(fun root->{vars;root})
+    else if version=7 && work>0 then
+      (match project_rename ~work set map a b with
+       | Some result->result
+       | None->Option.map (rename_variables map) (and_exists_bounded ~work set a b))
+    else Option.map (rename_variables map) (and_exists_bounded ~work set a b)
 
   let count vars bdd =
     let sorted = List.sort Var.compare vars in

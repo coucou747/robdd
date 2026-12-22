@@ -45,6 +45,7 @@ module Make :
       (** Compute successors using the supplied event or interface representation. *)
       val image :
         ?guarded:bool ->
+        ?exclude:B.t ->
         Symbolic_model.Make(B).model ->
         Symbolic_model.Make(B).event -> B.t -> B.t
 
@@ -146,6 +147,7 @@ module Make :
 
       (** Compute successors within the valid state representation. *)
       val post_valid :
+        ?exclude:B.t ->
         ?profile:bfs_profile ->
         ?group_guards:B.t Symbolic_layout.Deferred.state ref array ->
         ?check:(unit -> unit) ->
@@ -154,6 +156,7 @@ module Make :
 
       (** Compute the union of event successors. *)
       val post :
+        ?exclude:B.t ->
         ?profile:bfs_profile ->
         ?group_guards:B.t Symbolic_layout.Deferred.state ref array ->
         ?check:(unit -> unit) ->

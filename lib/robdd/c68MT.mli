@@ -20,15 +20,23 @@ module Make (Config : sig val workers : int val segments : int end)
       (** Project a source batch against a common root using one native context. *)
       val and_exists_many : VarsSet.t -> t -> t array -> t array
 
+      (** A work budget per source. Return the completed prefix, in input order. *)
+      val and_exists_many_bounded : work:int -> VarsSet.t -> t -> t array -> t array
+
       (** Project and install a constant cube in one traversal. General
           assignment formulas retain the conjunction fallback. *)
       val and_exists_assign : VarsSet.t -> t -> t -> t -> t
 
       (** Complete cubes exclude known targets during the projection. *)
       val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
+      val and_exists_flip_bounded : work:int -> VarsSet.t -> var VarsMap.t -> t -> t -> t option
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
 
-      (** Nested, domain-local checks for fused projection, suffix and transfer traversals. *)
+      (** For callers using a native deadline, check around native projections
+          while the C traversal polls its deadline and native memory budget. *)
+      val with_native_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
+
+      (** Nested, domain-local callbacks for traversals with custom checks. *)
       val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
       val close_below : level:int -> close:(check:(unit -> unit) -> t -> t) ->
         t -> (t * int * int) option
@@ -69,6 +77,7 @@ type activity_stats = private {
 type worker_stats = private { executed_tasks : int64; cpu_ns : int64; activity : activity_stats; cpu_id : int; local_interned : int64 }
 type context_stats = private {
   comparisons : int64; changes : int64; cleared_entries : int64; clear_ns : int64;
+  capacity : int64; count : int64; bytes : int64; replacements : int64; refused : int64;
 }
 type statistics = private {
   memory_bytes : int64; peak_bytes : int64; memory_limit : int64;
@@ -81,5 +90,7 @@ type statistics = private {
   recovery_pause_ns : int64; recovery_wait_ns : int64;
   metrics_enabled : bool; caller_activity : activity_stats; context_stats : context_stats array;
   socket_id : int; socket_physical_cores : int; socket_logical_cpus : int;
+  batch_calls : int64; batch_sources : int64; assign_calls : int64; assign_except_calls : int64;
+  rename_calls : int64; bounded_flip_calls : int64;
 }
 val stats : unit -> statistics

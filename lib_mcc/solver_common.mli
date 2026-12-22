@@ -149,18 +149,7 @@ val initial_unsafe_result :
        list ]
 
 (** Compute native backend statistics for the interval between two snapshots. *)
-val native_phase :
-  Robdds.C68MT.statistics ->
-  Robdds.C68MT.statistics ->
-  [> `Assoc of
-       (string *
-        [> `Assoc of
-             (string * [> `Assoc of (string * [> `Intlit of string ]) list ])
-             list
-         | `Bool of bool
-         | `Intlit of string
-         | `Null ])
-       list ]
+val native_phase : Robdds.C68MT.statistics -> Robdds.C68MT.statistics -> Yojson.Safe.t
 
 (** Publish reachability answers witnessed by initial or short concrete paths. *)
 val initial_reachability_witnesses :

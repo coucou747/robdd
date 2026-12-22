@@ -13,11 +13,15 @@ module Make (Var : Intf.IndexedVariable) : sig
 
   (** Abort a conjunction/projection at its work budget. No partial result is
       published and the active operation and memory checks remain in force. *)
+  val and_exists_flip_bounded : work:int -> VarsSet.t -> var VarsMap.t -> t -> t -> t option
   val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
 
   (** Project several source predicates against the same root with shared
       recursive pair memos. Each result equals the corresponding [and_exists]. *)
   val and_exists_many : VarsSet.t -> t -> t array -> t array
+
+  (** A work budget per source. Return the completed prefix, in input order. *)
+  val and_exists_many_bounded : work:int -> VarsSet.t -> t -> t array -> t array
 
   (** [and_exists_assign vars a b assigned] computes the conjunction,
       existential projection and fixed output assignment in one traversal

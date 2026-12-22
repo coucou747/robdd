@@ -42,21 +42,23 @@ class MetricsTest(unittest.TestCase):
                                check=True,capture_output=True,text=True)
 
     def test_local_intern_counter_schema_and_legacy_decode(self):
-        for version in [1,2,3,4]:
+        for version in [1,2,3,4,5]:
             w,s=2,1
-            caches=4 if version==4 else 3
+            caches=5 if version==5 else 4 if version==4 else 3
             details=16+s*(16+9*caches)+w*2+6
-            length=details+2+s*3*(1+caches)+(w+1)*13+4*(caches-1)+(3+w if version>=2 else 0)+(w if version>=3 else 0)
+            length=details+2+s*3*(1+caches)+(w+1)*13+4*(caches-1)+(3+w if version>=2 else 0)+(w if version>=3 else 0)+(5*(caches-1)+6 if version==5 else 0)
             raw=[0]*length;raw[13:15]=[w,s];raw[details:details+2]=[version,1]
             raw[18]=7 # total insertions
-            if version>=3:raw[-w:]=[2,3]
+            if version>=3:
+                intern=length-(5*(caches-1)+6 if version==5 else 0)-w
+                raw[intern:intern+w]=[2,3]
             decoded=metrics.decode_metrics(dict(engine='c68mt',raw=raw))
             self.assertEqual(len(decoded['caches']),caches)
-            self.assertEqual('and_exists_flip' in decoded['tables'],version==4)
+            self.assertEqual('and_exists_flip' in decoded['tables'],version>=4)
             if version>=3:
                 self.assertEqual(decoded['local_interned'],5)
                 self.assertEqual([x['local_interned'] for x in decoded['workers']],[2,3])
-                raw[-1]=6
+                raw[intern+w-1]=6
                 with self.assertRaises(AssertionError):metrics.decode_metrics(dict(engine='c68mt',raw=raw))
             else:self.assertNotIn('local_interned',decoded)
 

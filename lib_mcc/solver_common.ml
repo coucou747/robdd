@@ -188,7 +188,7 @@ let initial_unsafe_result ~start ~parsed ~check
    "timings",`Assoc["parse",`Float(parsed-.start);"prepare",`Float 0.;"solve",`Float 0.;
      "properties",`Float(finished-.parsed);"count_exact",`Float 0.]])
 
-let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) =
+let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics) : Yojson.Safe.t =
  let i64 n=`Intlit(Int64.to_string n) in
  let segments get stats=Array.fold_left(fun n segment->Int64.add n(get segment))0L stats.Robdds.C68MT.segments in
  let difference get=Int64.sub(get after)(get before) |> i64 in
@@ -196,18 +196,28 @@ let native_phase (before:Robdds.C68MT.statistics) (after:Robdds.C68MT.statistics
    let sum get stats=segments(fun (segment:Robdds.C68MT.segment_stats)->get segment.caches.(index))stats in
    name,`Assoc["hits",difference(sum(fun(c:Robdds.C68MT.cache_stats)->Int64.add c.hits_new c.hits_old));
     "misses",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.misses));
-    "evictions",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.evictions))]) [|"and";"and_exists";"polarity_flip";"and_exists_flip"|]) in
+    "evictions",difference(sum(fun(c:Robdds.C68MT.cache_stats)->c.evictions))]) [|"and";"and_exists";"polarity_flip";"and_exists_flip";"and_exists_assign"|]) in
  let contexts=Array.to_list(Array.mapi(fun i name->
    let context stats=stats.Robdds.C68MT.context_stats.(i) in
    let measure get=difference(fun stats->get (context stats)) in
    name,`Assoc["comparisons",measure(fun c->c.comparisons);
     "changes",measure(fun c->c.changes);"cleared_entries",measure(fun c->c.cleared_entries);
-    "clear_ns",measure(fun c->c.clear_ns)]) [|"and_exists";"polarity_flip";"and_exists_flip"|]) in
+    "clear_ns",measure(fun c->c.clear_ns);
+    "capacity",i64 (context after).capacity;"count",i64 (context after).count;
+    "bytes",i64 (context after).bytes;"replacements",measure(fun c->c.replacements);
+    "refused",measure(fun c->c.refused)]) [|"and_exists";"polarity_flip";"and_exists_flip";"and_exists_assign"|]) in
  let work get stats=Array.fold_left(fun n (w:Robdds.C68MT.worker_stats)->Int64.add n(get w.activity.work))(get stats.Robdds.C68MT.caller_activity.work)stats.worker_stats in
  `Assoc["operations",difference(fun s->s.Robdds.C68MT.operations);
   "nodes_created",difference(segments(fun(s:Robdds.C68MT.segment_stats)->s.insertions));
   "live_nodes_start",i64 before.live_nodes;"live_nodes_end",i64 after.live_nodes;
   "collections",difference(fun s->s.Robdds.C68MT.collections);"gc_ns",difference(fun s->s.Robdds.C68MT.gc_ns);
+  "projection_variants",`Assoc[
+    "batch_calls",difference(fun s->s.Robdds.C68MT.batch_calls);
+    "batch_sources",difference(fun s->s.Robdds.C68MT.batch_sources);
+    "assign_calls",difference(fun s->s.Robdds.C68MT.assign_calls);
+    "assign_except_calls",difference(fun s->s.Robdds.C68MT.assign_except_calls);
+    "rename_calls",difference(fun s->s.Robdds.C68MT.rename_calls);
+    "bounded_flip_calls",difference(fun s->s.Robdds.C68MT.bounded_flip_calls)];
   "caches",`Assoc caches;"cache_contexts",`Assoc contexts;"detailed_metrics_enabled",`Bool after.metrics_enabled;
   "internal_and_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_calls)) else `Null);
   "internal_and_exists_calls",(if after.metrics_enabled then difference(work(fun(w:Robdds.C68MT.work_stats)->w.and_exists_calls)) else `Null)]

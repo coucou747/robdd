@@ -41,7 +41,7 @@ let test () =
   assert(count [2;3;250;255] renamed = count vars root);
   let before=Robdds.C68MT.stats () in
   assert(before.node_bytes=32L);
-  assert(Array.for_all (fun (s:Robdds.C68MT.segment_stats) -> Array.length s.caches=4) before.segments);
+  assert(Array.for_all (fun (s:Robdds.C68MT.segment_stats) -> Array.length s.caches=5) before.segments);
   Robdds.C68MT.collect(); check root reference;
   for i=0 to 29 do
     let selected=if i mod 2=0 then [0;250] else [1;255] in

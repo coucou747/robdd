@@ -265,7 +265,10 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
         ?check:(unit -> unit) -> ?progress:(string -> unit) ->
         ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
         ?constraints:marking_constraint list -> ?probe_and:(B.t -> B.t -> B.t option) ->
-        ?automatic:bool -> ?and_exists_assign:(B.VarsSet.t -> B.t -> B.t -> B.t -> B.t) ->
+        ?automatic:bool -> ?and_exists_many_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t array -> B.t array) ->
+        ?and_exists_many:(B.VarsSet.t -> B.t -> B.t array -> B.t array) ->
+        ?and_exists_flip_bounded:(work:int -> B.VarsSet.t -> int B.VarsMap.t -> B.t -> B.t -> B.t option) ->
+        ?and_exists_assign:(B.VarsSet.t -> B.t -> B.t -> B.t -> B.t) ->
         ?and_exists_assign_except:(B.VarsSet.t -> B.t -> B.t -> B.t -> B.t -> B.t) ->
         ?defer_event_relations:bool ->
         backend:Config.backend -> plan -> Petri.t -> Config.t -> model
@@ -293,13 +296,13 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
     val pre_simple : B.t -> simple_update -> B.t
 
     (** Compute successors using the supplied event or interface representation. *)
-    val image : ?guarded:bool -> model -> event -> B.t -> B.t
+    val image : ?guarded:bool -> ?exclude:B.t -> model -> event -> B.t -> B.t
 
     (** Compute predecessors for one event, optionally restricted to [source]. *)
     val preimage : ?source:B.t -> model -> event -> B.t -> B.t
 
     (** Compute the union of event successors. *)
-    val post : ?profile:bfs_profile -> ?group_guards:B.t Deferred.t array -> ?check:(unit -> unit) -> model -> B.t -> B.t
+    val post : ?exclude:B.t -> ?profile:bfs_profile -> ?group_guards:B.t Deferred.t array -> ?check:(unit -> unit) -> model -> B.t -> B.t
 
     (** Number of roots currently retained by a resumable predecessor computation. *)
     val preimage_retained_roots : preimage_progress -> int

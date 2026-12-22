@@ -1,7 +1,7 @@
 exception Deadline_exceeded = C_native.Deadline_exceeded
 let with_deadline = C_native.with_deadline
 
-let operation_check=Domain.DLS.new_key(fun()->ref(fun()->()))
+let operation_check=Domain.DLS.new_key(fun()->ref((fun()->()),true))
 
 (** One shared native manager per process. Reapplying the functor requires
     exactly the same configuration. [workers=1] provides the sequential mode. *)
@@ -16,10 +16,13 @@ module Make (Config : sig val workers : int val segments : int end)
       val intersects : t -> t -> bool
 
       (** Project a source batch against a common root using one native context. *)
+      val and_exists_many_bounded : work:int -> VarsSet.t -> t -> t array -> t array
       val and_exists_many : VarsSet.t -> t -> t array -> t array
       val and_exists_assign : VarsSet.t -> t -> t -> t -> t
       val and_exists_assign_except : VarsSet.t -> t -> t -> t -> t -> t
+      val and_exists_flip_bounded : work:int -> VarsSet.t -> var VarsMap.t -> t -> t -> t option
       val and_exists_bounded : work:int -> VarsSet.t -> t -> t -> t option
+      val with_native_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
       val with_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
       val close_below : level:int -> close:(check:(unit -> unit) -> t -> t) ->
         t -> (t * int * int) option
@@ -30,13 +33,18 @@ module Make (Config : sig val workers : int val segments : int end)
     end = struct
   let () = C_native.c68mt_init Config.workers Config.segments
   include C_adapter.Make(struct let version = 7 end)(Var)
-  let check_operation ()= !(Domain.DLS.get operation_check) ()
-  let with_operation_check ~check run =
+  let check_operation ()= fst !(Domain.DLS.get operation_check) ()
+  let use_native ()= snd !(Domain.DLS.get operation_check)
+  let scoped_operation_check ~native ~check run =
     let slot=Domain.DLS.get operation_check in
     let previous= !slot in
-    Fun.protect ~finally:(fun()->slot:=previous) (fun()->slot:=check;check();run())
-  let and_exists_assign set a b assigned = and_exists_assign ~check:check_operation set a b assigned
-  let and_exists_assign_except set a b assigned known = and_exists_assign_except ~check:check_operation set a b assigned known
+    Fun.protect ~finally:(fun()->slot:=previous) (fun()->slot:=(check,native);check();run())
+  let with_operation_check ~check run = scoped_operation_check ~native:false ~check run
+  let with_native_operation_check ~check run = scoped_operation_check ~native:true ~check run
+  let and_exists_assign set a b assigned =
+    and_exists_assign ~native:(use_native()) ~check:check_operation set a b assigned
+  let and_exists_assign_except set a b assigned known =
+    and_exists_assign_except ~native:(use_native()) ~check:check_operation set a b assigned known
   let close_below ~level ~close root = close_below ~check:check_operation ~level ~close root
   let rename_with_zeros_many ?on_root ~mapping ~zeros roots =
     rename_with_zeros_many ~check:check_operation ?on_root ~mapping ~zeros roots
@@ -74,6 +82,7 @@ type activity_stats = {
 type worker_stats = { executed_tasks : int64; cpu_ns : int64; activity : activity_stats; cpu_id : int; local_interned : int64 }
 type context_stats = {
   comparisons : int64; changes : int64; cleared_entries : int64; clear_ns : int64;
+  capacity : int64; count : int64; bytes : int64; replacements : int64; refused : int64;
 }
 type statistics = {
   memory_bytes : int64; peak_bytes : int64; memory_limit : int64;
@@ -86,19 +95,23 @@ type statistics = {
   recovery_pause_ns : int64; recovery_wait_ns : int64;
   metrics_enabled : bool; caller_activity : activity_stats; context_stats : context_stats array;
   socket_id : int; socket_physical_cores : int; socket_logical_cpus : int;
+  batch_calls : int64; batch_sources : int64; assign_calls : int64; assign_except_calls : int64;
+  rename_calls : int64; bounded_flip_calls : int64;
 }
 let stats () =
   let a = C_native.c68mt_stats () in
   let segment_count=Int64.to_int a.(14) and worker_count=Int64.to_int a.(13) in
-  let cache_count=4 in
+  let cache_count=5 in
   let segment_width=16+cache_count*9 and lock_width=(cache_count+1)*3 in
   let tail=16+segment_count*segment_width+worker_count*2 in
   let details=tail+6 in
-  assert(a.(details)=4L);
+  assert(a.(details)=5L);
   let locks=details+2 in
   let activities=locks+segment_count*lock_width in
   let contexts=activities+(worker_count+1)*13 in
   let placement=contexts+(cache_count-1)*4 in
+  let context_extra=placement+3+2*worker_count in
+  let variants=context_extra+5*(cache_count-1) in
   let activity lane =
     let p=activities+lane*13 in
     { work={and_calls=a.(p); and_exists_calls=a.(p+1); make_calls=a.(p+2);
@@ -121,11 +134,15 @@ let stats () =
         { lock_wait_ns=a.(lock); lock_contentions=a.(lock+1); max_lock_wait_ns=a.(lock+2);
           hits_new=a.(p); hits_old=a.(p+1); misses=a.(p+2); promotions=a.(p+3);
           rotations=a.(p+4); evictions=a.(p+5); new_entries=a.(p+6); old_entries=a.(p+7); bytes=a.(p+8) }) }) in
-  { socket_id=Int64.to_int a.(placement); socket_physical_cores=Int64.to_int a.(placement+1);
+  { batch_calls=a.(variants);batch_sources=a.(variants+1);assign_calls=a.(variants+2);
+    assign_except_calls=a.(variants+3);rename_calls=a.(variants+4);bounded_flip_calls=a.(variants+5);
+    socket_id=Int64.to_int a.(placement); socket_physical_cores=Int64.to_int a.(placement+1);
     socket_logical_cpus=Int64.to_int a.(placement+2);
     metrics_enabled=a.(details+1)<>0L; caller_activity=activity 0;
     context_stats=Array.init (cache_count-1) (fun i -> let p=contexts+i*4 in
-      { comparisons=a.(p); changes=a.(p+1); cleared_entries=a.(p+2); clear_ns=a.(p+3) });
+      { comparisons=a.(p); changes=a.(p+1); cleared_entries=a.(p+2); clear_ns=a.(p+3);
+        capacity=a.(context_extra+5*i);count=a.(context_extra+5*i+1);bytes=a.(context_extra+5*i+2);
+        replacements=a.(context_extra+5*i+3);refused=a.(context_extra+5*i+4) });
     slabs=a.(tail); free_slots=a.(tail+1); free_slot_bytes=a.(tail+2); node_bytes=a.(tail+3);
     recovery_pause_ns=a.(tail+4); recovery_wait_ns=a.(tail+5);
     memory_bytes=a.(0); peak_bytes=a.(1); memory_limit=a.(2);

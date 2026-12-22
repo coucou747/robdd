@@ -37,6 +37,7 @@ external and_exists_bounded : t -> t -> int array -> int -> t option = "caml_rob
 
 external and_exists : int -> t -> t -> int array -> t = "caml_robdd_and_exists"
 external and_exists_flip : t -> t -> int array -> int array -> t = "caml_robdd_and_exists_flip"
+external and_exists_flip_bounded : t -> t -> int array -> int array -> int -> t option = "caml_robdd_and_exists_flip_bounded"
 external c68_and_exists_cache_stats : bool -> int64 array = "caml_robdd_c68_and_exists_cache_stats"
 
 external polarity_flip : int -> t -> int array -> t = "caml_robdd_polarity_flip"
@@ -54,3 +55,8 @@ external intersects : t -> t -> bool = "caml_robdd_intersects"
 external restrict_constants : t -> int array -> int array -> t = "caml_robdd_restrict_constants"
 
 external and_exists_many : t -> t array -> int array -> t array = "caml_robdd_and_exists_many"
+
+external project_assign : t -> t -> t -> t -> int array -> t option = "caml_robdd_project_assign"
+external project_rename : t -> t -> int array -> (int array * int array) -> int -> t option option = "caml_robdd_project_rename"
+
+external and_exists_many_bounded : t -> t array -> int array -> int -> t array = "caml_robdd_and_exists_many_bounded"
