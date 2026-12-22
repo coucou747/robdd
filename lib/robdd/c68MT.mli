@@ -4,6 +4,31 @@
 exception Deadline_exceeded
 val with_deadline : seconds:float -> (unit -> 'a) -> 'a
 
+(** Details for the most recently closed native deadline scope on this domain.
+    Times are monotonic nanoseconds. [requested_until_ns] is the requested
+    expiry; [until_ns] is clamped by any enclosing scope. [expired] means a C
+    poll observed the deadline before the scope closed. [valid] is false until
+    a scope has closed. *)
+type deadline_snapshot = {
+  scope_id : int64;
+  started_ns : int64;
+  requested_until_ns : int64;
+  until_ns : int64;
+  ended_ns : int64;
+  expired_at_ns : int64;
+  raised_scope_id : int64;
+  raised_at_ns : int64;
+  raised_scope_started_ns : int64;
+  raised_scope_requested_until_ns : int64;
+  raised_scope_until_ns : int64;
+  expired_by_worker : int;
+  expired : bool;
+  raised_scope_expired : bool;
+  valid : bool;
+}
+val deadline_snapshot : unit -> deadline_snapshot
+val clear_deadline_snapshot : unit -> unit
+
 (** 65,536 variables (indices 0 through 65,535), with 32-byte native nodes.
     One shared native manager per process. Reapplying the functor requires
     exactly the same configuration. [workers=1] provides the sequential mode. *)

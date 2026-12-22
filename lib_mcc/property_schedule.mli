@@ -5,6 +5,19 @@
 type failure = Time | Work | Memory
 exception Slice of failure
 
+type attempt = {
+  pass : int;
+  budget_seconds : float;
+  elapsed_seconds : float;
+  outcome : string;
+  termination_source : string;
+  deferred_attempts : int;
+  exception_message : string option;
+  native_deadline : Robdds.C68MT.deadline_snapshot;
+}
+
+val max_deferred_attempts : int
+
 (** Observe completed scheduling passes. The callback runs after all property
     slices have unwound, so certified feedback can request a new preparation. *)
 val with_pass_observer : (unit -> unit) -> (unit -> 'a) -> 'a
@@ -28,6 +41,8 @@ val solve :
   ?retry_work:bool ->
   ?wide_slices:bool ->
   ?work_fallback:(check:(unit -> unit) -> 'a -> 'b) ->
+  ?max_deferred_attempts:int ->
+  ?on_attempt:(query:'a -> attempt -> unit) ->
   check:(unit -> unit) ->
   deadline:float ->
   memory:int ->

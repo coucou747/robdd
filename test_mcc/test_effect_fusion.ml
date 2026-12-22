@@ -569,6 +569,67 @@ let () =
           assert(!fast);1
         end)) in
   assert(result=[1;2] && !attempts=2 && !passes>=2);
+  let deadline_point=B.asserttrue 0 in
+  let journalled=ref 0 and final_attempt=ref None in
+  (try
+     ignore(Property_schedule.solve ~retry_work:true ~max_deferred_attempts:3 ~check:ignore
+       ~deadline:(Unix.gettimeofday()+.5.)
+       ~memory:max_int ~reclaim:ignore
+       ~on_attempt:(fun ~query attempt->
+         assert(query="stuck");
+         incr journalled;
+         final_attempt:=Some attempt)
+       ~defer:(fun _ _ why->assert(why=Property_schedule.Time))
+       ["stuck",None]
+       (fun ~check:_ _->
+         Robdds.C68MT.with_deadline ~seconds:0. (fun()->
+           ignore B.(deadline_point &&& deadline_point))))
+   with Failure message->
+     assert(String.starts_with ~prefix:"property scheduler exceeded 3 deferred attempts" message));
+  assert(!journalled=4);
+  (match !final_attempt with
+   | Some attempt->
+     assert(attempt.deferred_attempts=4);
+     assert(attempt.outcome="deferred_time");
+     assert(attempt.termination_source="native_deadline");
+     assert(attempt.native_deadline.valid && attempt.native_deadline.expired);
+     assert(attempt.native_deadline.raised_scope_expired);
+     assert(attempt.native_deadline.raised_at_ns>=attempt.native_deadline.raised_scope_until_ns)
+   | None->assert false);
+  let probe_evaluations=ref 0 and probe_forces=ref 0 in
+  let timed_out_probe=lazy(
+    incr probe_evaluations;
+    try
+      Robdds.C68MT.with_deadline ~seconds:0. (fun()->
+        ignore B.(deadline_point &&& deadline_point);
+        Some true)
+    with Robdds.C68MT.Deadline_exceeded->None) in
+  let after_timeout=Property_schedule.solve ~check:ignore
+    ~deadline:(Unix.gettimeofday()+.1.) ~memory:max_int ~reclaim:ignore
+    ~defer:(fun _ _ _->assert false) ["first",None;"second",None]
+    (fun ~check:_ _->incr probe_forces;Option.is_none(Lazy.force timed_out_probe)) in
+  assert(after_timeout=[true;true] && !probe_forces=2 && !probe_evaluations=1);
+  let directory=Filename.temp_file "ctl-deadline-journal-" "" in
+  Sys.remove directory;
+  Unix.mkdir directory 0o700;
+  let previous=Sys.getenv_opt "MCC_RUN_DIR" in
+  Fun.protect ~finally:(fun()->
+    Unix.putenv "MCC_RUN_DIR" (Option.value ~default:"" previous);
+    Sys.remove(Filename.concat directory "ctl-deadline-journal.jsonl");
+    Unix.rmdir directory) (fun()->
+    Unix.putenv "MCC_RUN_DIR" directory;
+    Progress.append_jsonl "ctl-deadline-journal.jsonl" (`Assoc["event",`String "attempt"]);
+    Progress.journal_failure "INTERNAL_ERROR" "synthetic failure";
+    let entries=In_channel.with_open_text
+      (Filename.concat directory "ctl-deadline-journal.jsonl") (fun input->
+        In_channel.input_all input |> String.split_on_char '\n'
+        |> List.filter_map(fun line->if line="" then None else Some(Yojson.Safe.from_string line))) in
+    match entries with
+    | [`Assoc attempt;`Assoc terminal]->
+      assert(List.assoc "event" attempt=`String "attempt");
+      assert(List.assoc "status" terminal=`String "INTERNAL_ERROR");
+      assert(List.assoc "message" terminal=`String "synthetic failure")
+    | _->assert false);
   let outside=ref 0 in
   Property_schedule.with_pass_observer(fun()->incr outside)(fun()->
     let exception Stop in

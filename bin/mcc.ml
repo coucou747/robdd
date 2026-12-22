@@ -49,6 +49,10 @@ let child () =
  emit(`Assoc(["status",`String "SOLVED";"result",result] @ input))
 
 let failure status fields =
+ let message=match List.assoc_opt "message" fields with
+   | Some(`String message)->message
+   | _->Status.to_string status in
+ Progress.journal_failure (Status.to_string status) message;
  let partial=match status with
    | Status.Timeout | Status.Out_of_memory->Progress.table_failure_fields () @ Progress.answer_snapshot ()
    | Status.Variable_limit->
@@ -115,5 +119,9 @@ let () =
  | Status.Error(status,message)->failure status ["message",`String message]
  | Out_of_memory->failure Status.Out_of_memory []
  | Sys_error message ->
+   Progress.journal_failure "INVALID_INPUT" message;
    emit(`Assoc["status",`String "INVALID_INPUT";"message",`String message]);exit 2
- | exn->emit(`Assoc["status",`String "INTERNAL_ERROR";"message",`String(Printexc.to_string exn)]);exit 2
+ | exn->
+   let message=Printexc.to_string exn in
+   Progress.journal_failure "INTERNAL_ERROR" message;
+   emit(`Assoc["status",`String "INTERNAL_ERROR";"message",`String message]);exit 2

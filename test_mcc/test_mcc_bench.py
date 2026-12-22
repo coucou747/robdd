@@ -73,6 +73,7 @@ class BenchTests(unittest.TestCase):
         artifact = self.state / 'runs' / job['id'] / 'attempt-001' / 'stdout.log'
         artifact.parent.mkdir(parents=True)
         artifact.write_text('old attempt\n')
+        (artifact.parent / 'ctl-deadline-journal.jsonl').write_text('{"event":"solver_failure"}\n')
         original.finish(job, {'outcome': 'success', 'solver': {
             'status': 'SOLVED', 'model_sha256': 'a', 'properties_sha256': None,
             'config': {'exam': 'StateSpace'}, 'result': reference['result'],
@@ -101,6 +102,9 @@ class BenchTests(unittest.TestCase):
             self.assertEqual(http(port, 'GET', f"{prefix}/tests/{job['id']}")[1], original.get(job['id']))
             self.assertEqual(http(port, 'GET', f"{prefix}/tests/{job['id']}/artifacts/stdout.log?tail=8"),
                              (200, b'attempt\n'))
+            self.assertEqual(http(port, 'GET',
+                f"{prefix}/tests/{job['id']}/artifacts/ctl-deadline-journal.jsonl?tail=128"),
+                (200, b'{"event":"solver_failure"}\n'))
             self.assertEqual(http(port, 'POST', f'{prefix}/tests', {})[0], 404)
         # A second archive preserves both the legacy and the first new campaign.
         current_job = store.submit('A', 'StateSpace', {})

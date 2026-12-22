@@ -143,6 +143,7 @@ static value empty_handle(int version) {
 
 static void check_robdd_deadline(void) {
   if (backend_68mt_deadline_expired()) {
+    backend_68mt_deadline_note_exception();
     const value *exception = caml_named_value("robdd.deadline_exceeded");
     if (!exception)
       caml_failwith("unregistered ROBDD deadline exception");
@@ -162,5 +163,44 @@ CAMLprim value caml_robdd_deadline_begin(value seconds) {
 CAMLprim value caml_robdd_deadline_end(value unit) {
   CAMLparam1(unit);
   backend_68mt_deadline_end();
+  CAMLreturn(Val_unit);
+}
+CAMLprim value caml_robdd_deadline_last_snapshot(value unit) {
+  CAMLparam1(unit);
+  CAMLlocal2(result, item);
+  struct backend_68mt_deadline_snapshot snapshot;
+  backend_68mt_deadline_last_snapshot(&snapshot);
+  result = caml_alloc_tuple(15);
+  item = caml_copy_int64((int64_t)snapshot.scope_id);
+  Store_field(result, 0, item);
+  item = caml_copy_int64((int64_t)snapshot.started_ns);
+  Store_field(result, 1, item);
+  item = caml_copy_int64((int64_t)snapshot.requested_until_ns);
+  Store_field(result, 2, item);
+  item = caml_copy_int64((int64_t)snapshot.until_ns);
+  Store_field(result, 3, item);
+  item = caml_copy_int64((int64_t)snapshot.ended_ns);
+  Store_field(result, 4, item);
+  item = caml_copy_int64((int64_t)snapshot.expired_at_ns);
+  Store_field(result, 5, item);
+  item = caml_copy_int64((int64_t)snapshot.raised_scope_id);
+  Store_field(result, 6, item);
+  item = caml_copy_int64((int64_t)snapshot.raised_at_ns);
+  Store_field(result, 7, item);
+  item = caml_copy_int64((int64_t)snapshot.raised_scope_started_ns);
+  Store_field(result, 8, item);
+  item = caml_copy_int64((int64_t)snapshot.raised_scope_requested_until_ns);
+  Store_field(result, 9, item);
+  item = caml_copy_int64((int64_t)snapshot.raised_scope_until_ns);
+  Store_field(result, 10, item);
+  Store_field(result, 11, Val_int(snapshot.expired_by_worker));
+  Store_field(result, 12, Val_bool(snapshot.expired));
+  Store_field(result, 13, Val_bool(snapshot.raised_scope_expired));
+  Store_field(result, 14, Val_bool(snapshot.valid));
+  CAMLreturn(result);
+}
+CAMLprim value caml_robdd_deadline_clear_snapshot(value unit) {
+  CAMLparam1(unit);
+  backend_68mt_deadline_clear_snapshot();
   CAMLreturn(Val_unit);
 }

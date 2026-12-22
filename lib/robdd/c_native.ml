@@ -2,6 +2,10 @@ exception Deadline_exceeded
 let () = Callback.register_exception "robdd.deadline_exceeded" Deadline_exceeded
 external deadline_begin : float -> unit = "caml_robdd_deadline_begin"
 external deadline_end : unit -> unit = "caml_robdd_deadline_end"
+external deadline_last_snapshot : unit ->
+  int64 * int64 * int64 * int64 * int64 * int64 * int64 * int64 * int64 * int64 * int64 * int * bool * bool * bool
+  = "caml_robdd_deadline_last_snapshot"
+external deadline_clear_snapshot : unit -> unit = "caml_robdd_deadline_clear_snapshot"
 let with_deadline ~seconds run =
   if not(Float.is_finite seconds) || seconds<0. then invalid_arg "ROBDD deadline duration";
   deadline_begin seconds;

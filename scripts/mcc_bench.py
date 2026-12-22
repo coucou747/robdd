@@ -432,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
                                  'colored-upper-witnesses.json', 'ctl-lassos.json',
                                  'paired-colored-ctl.json', 'paired-colored-ctl-certificate.json',
                                  'certified-domain.json', 'certified-domain-application.json', 'state-space-witnesses.json',
-                                 'ctl-isolated-profile.json', 'structural-pruning.json',
+                                 'ctl-isolated-profile.json', 'ctl-deadline-journal.jsonl', 'structural-pruning.json',
                                  'deadlock-state-equation.json', 'forced-deadlock-prefix.json'}
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if name not in allowed_files or set(query) - {'attempt', 'tail'}:

@@ -102,9 +102,16 @@ colored-upper-witnesses.json ctl-lassos.json          paired-colored-ctl.json
 paired-colored-ctl-certificate.json
 certified-domain.json      certified-domain-application.json
 state-space-witnesses.json ctl-isolated-profile.json
-structural-pruning.json    deadlock-state-equation.json
+ctl-deadline-journal.jsonl structural-pruning.json
+deadlock-state-equation.json
 forced-deadlock-prefix.json
 ```
+
+`ctl-deadline-journal.jsonl` enregistre les tentatives du planificateur CTL,
+leur budget et leur durée, l’exception de sortie, ainsi que l’échéance
+monotone demandée et effective côté C68MT. Il ajoute un événement terminal
+pour les erreurs du solveur. Après 10 000 tentatives différées, MCC lève une
+erreur interne après avoir écrit la dernière tentative dans ce journal.
 
 L’option JSON `profile-robdd-ops: true` active les compteurs détaillés C68MT
 sans activer le mode `diagnostics` ni ses changements de stratégie. Le profil

@@ -1,6 +1,35 @@
 exception Deadline_exceeded = C_native.Deadline_exceeded
 let with_deadline = C_native.with_deadline
 
+type deadline_snapshot = {
+  scope_id : int64;
+  started_ns : int64;
+  requested_until_ns : int64;
+  until_ns : int64;
+  ended_ns : int64;
+  expired_at_ns : int64;
+  raised_scope_id : int64;
+  raised_at_ns : int64;
+  raised_scope_started_ns : int64;
+  raised_scope_requested_until_ns : int64;
+  raised_scope_until_ns : int64;
+  expired_by_worker : int;
+  expired : bool;
+  raised_scope_expired : bool;
+  valid : bool;
+}
+
+let deadline_snapshot () =
+  let scope_id, started_ns, requested_until_ns, until_ns, ended_ns, expired_at_ns,
+      raised_scope_id, raised_at_ns, raised_scope_started_ns, raised_scope_requested_until_ns,
+      raised_scope_until_ns, expired_by_worker, expired, raised_scope_expired, valid =
+    C_native.deadline_last_snapshot () in
+  {scope_id; started_ns; requested_until_ns; until_ns; ended_ns; expired_at_ns;
+   raised_scope_id; raised_at_ns; raised_scope_started_ns; raised_scope_requested_until_ns;
+   raised_scope_until_ns; expired_by_worker; expired; raised_scope_expired; valid}
+
+let clear_deadline_snapshot = C_native.deadline_clear_snapshot
+
 let operation_check=Domain.DLS.new_key(fun()->ref((fun()->()),true))
 
 (** One shared native manager per process. Reapplying the functor requires

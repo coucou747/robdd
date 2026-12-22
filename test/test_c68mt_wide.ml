@@ -306,6 +306,28 @@ let deadlines () =
     expect_timeout(fun()->ignore B.(root &&& root));
     assert(B.equals B.(root &&& root)root));
   expect_timeout(fun()->Robdds.C68MT.with_deadline ~seconds:10. (fun()->ignore B.(root &&& root)));
+  Robdds.C68MT.clear_deadline_snapshot();
+  let nested_timeout=try
+    Robdds.C68MT.with_deadline ~seconds:10. (fun()->
+      Robdds.C68MT.with_deadline ~seconds:0. (fun()->ignore B.(root &&& root)));
+    false
+  with Robdds.C68MT.Deadline_exceeded->true in
+  assert nested_timeout;
+  let snapshot=Robdds.C68MT.deadline_snapshot() in
+  assert(snapshot.valid && snapshot.expired);
+  assert(snapshot.raised_at_ns>0L && snapshot.raised_scope_expired);
+  assert(snapshot.raised_scope_id=snapshot.scope_id);
+  assert(Int64.to_float(Int64.sub snapshot.requested_until_ns snapshot.started_ns)/.1e9 < 0.1);
+  Robdds.C68MT.clear_deadline_snapshot();
+  for _=1 to 10_000 do
+    Robdds.C68MT.with_deadline ~seconds:600. (fun()->
+      ignore(B.and_exists (B.VarsSet.singleton 0) root root))
+  done;
+  let long_budget_snapshot=Robdds.C68MT.deadline_snapshot() in
+  assert(long_budget_snapshot.valid && not long_budget_snapshot.expired);
+  assert(long_budget_snapshot.raised_scope_id=0L && long_budget_snapshot.raised_at_ns=0L);
+  assert(Int64.to_float(Int64.sub long_budget_snapshot.requested_until_ns
+    long_budget_snapshot.started_ns)/.1e9 > 599.);
   expect_timeout(fun()->
     let independent=Domain.spawn(fun()->assert(B.intersects root root)) in
     Domain.join independent;

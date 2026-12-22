@@ -393,7 +393,7 @@ Les fichiers de diagnostic d’une tentative sont accessibles sous
 `stdout.log`, `stderr.log`, `result.json`, `build.json`, `bfs-profile.json`,
 `event-profile.json`, `image-cache-profile.json`, `ltl-profile.json`,
 `ltl-schedule-profile.json`,
-`bdd-roots-profile.json`, `progress.json`, `bound-history.json`,
+`bdd-roots-profile.json`, `progress.json`, `ctl-deadline-journal.jsonl`, `bound-history.json`,
 `auto-strategy-history.json` et `partial-result.json`. Les paramètres `attempt` (positif, par défaut 1)
 et `tail` (octets, de 1 à 1 048 576, par défaut 65 536) sélectionnent la
 tentative et la fin du fichier. Un artefact absent renvoie `404`.
@@ -469,6 +469,12 @@ au plus 60 secondes et 5 % du budget du contexte.
 `profile-robdd-ops=true` active les métriques natives en conservant la
 stratégie normale. `diagnostics=true` demande des calculs de diagnostic
 supplémentaires et modifie les optimisations de preuve.
+
+`ctl-deadline-journal.jsonl` trace les tentatives CTL : propriété, numéro de
+passe, budget OCaml, durée, motif de sortie et échéance monotone C68MT
+demandée/effective. Le solveur ajoute aussi une ligne terminale sur les
+échecs, y compris les exceptions internes. Il s'arrête avec `Failure` après
+10 000 tentatives différées et écrit d'abord la tentative qui atteint ce seuil.
 
 `effect-fusion` (activé par défaut) regroupe, pour les préimages CTL locales,
 les transitions ayant le même effet exact sur le marquage et disjoint leurs

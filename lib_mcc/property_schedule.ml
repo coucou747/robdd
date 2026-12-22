@@ -1,6 +1,19 @@
 type failure = Time | Work | Memory
 exception Slice of failure
 
+type attempt = {
+  pass : int;
+  budget_seconds : float;
+  elapsed_seconds : float;
+  outcome : string;
+  termination_source : string;
+  deferred_attempts : int;
+  exception_message : string option;
+  native_deadline : Robdds.C68MT.deadline_snapshot;
+}
+
+let max_deferred_attempts = 10_000
+
 let pass_observer=Domain.DLS.new_key(fun()->ref ignore)
 let with_pass_observer observe run =
   let slot=Domain.DLS.get pass_observer in
@@ -42,15 +55,33 @@ let memory_reader () =
     ~cgroup:(Option.map (fun _->cgroup_bytes) cgroup)
 
 let solve ?(retry_work=false) ?(wide_slices=false) ?work_fallback
+    ?(max_deferred_attempts=max_deferred_attempts)
+    ?(on_attempt=(fun ~query:_ _->()))
     ~check ~deadline ~memory ~reclaim ~defer queries run =
+  if max_deferred_attempts<0 then invalid_arg "negative property retry limit";
   let queries=Array.of_list queries in
   let answers=Array.map snd queries in
   let pending=Array.to_list(Array.mapi(fun i answer->i,answer)answers)
     |> List.filter_map(fun (i,answer)->if Option.is_none answer then Some i else None) in
   let memory_used=memory_reader () in
   let sample=ref 0. and limit=memory/10*9 in
+  let deferred_attempts=ref 0 in
   let attempt run round until i =
     let query,_=queries.(i) in
+    let started=Unix.gettimeofday() in
+    let budget_seconds=max 0. (until-.started) in
+    Robdds.C68MT.clear_deadline_snapshot();
+    let report outcome termination_source exception_message =
+      on_attempt ~query {
+        pass=round;
+        budget_seconds;
+        elapsed_seconds=max 0. (Unix.gettimeofday()-.started);
+        outcome;
+        termination_source;
+        deferred_attempts= !deferred_attempts;
+        exception_message;
+        native_deadline=Robdds.C68MT.deadline_snapshot ();
+      } in
     let check_run () =
       check();
       let now=Unix.gettimeofday() in
@@ -62,14 +93,51 @@ let solve ?(retry_work=false) ?(wide_slices=false) ?work_fallback
     try
       sample:=0.;
       check_run();
-      answers.(i)<-Some(Robdds.C68MT.with_deadline
-        ~seconds:(max 0. (until-.Unix.gettimeofday())) (fun()->run ~check:check_run query));
+      let result=Robdds.C68MT.with_deadline
+        ~seconds:(max 0. (until-.Unix.gettimeofday())) (fun()->run ~check:check_run query) in
+      check_run();
+      answers.(i)<-Some result;
+      report "completed" "completed" None;
       None
     with (Slice _ | Robdds.C68MT.Deadline_exceeded | Out_of_memory | Status.Error(Status.Out_of_memory,_)) as exn->
+      (match exn with
+       | Robdds.C68MT.Deadline_exceeded ->
+         let snapshot=Robdds.C68MT.deadline_snapshot() in
+         if snapshot.valid &&
+            (snapshot.raised_at_ns=0L || snapshot.raised_scope_id=0L ||
+             not snapshot.raised_scope_expired ||
+             snapshot.raised_at_ns<snapshot.raised_scope_until_ns) then begin
+           report "deadline_invariant_violation" "native_deadline_invariant"
+             (Some(Printf.sprintf
+               "C raised Deadline_exceeded without an expired active scope (scope=%Ld raised_scope=%Ld raised_at=%Ld until=%Ld expired=%b)"
+               snapshot.scope_id snapshot.raised_scope_id snapshot.raised_at_ns
+               snapshot.raised_scope_until_ns snapshot.raised_scope_expired));
+           failwith (Printf.sprintf
+             "C deadline exception invariant failed (scope %Ld, raised scope %Ld)"
+             snapshot.scope_id snapshot.raised_scope_id)
+         end
+       | _->());
       let why=match exn with Slice why->why | Robdds.C68MT.Deadline_exceeded->Time | _->Memory in
+      incr deferred_attempts;
+      let termination_source=match exn with
+        | Slice Time->"ocaml_slice_deadline"
+        | Robdds.C68MT.Deadline_exceeded->"native_deadline"
+        | Slice Work->"work_budget"
+        | Slice Memory | Out_of_memory | Status.Error(Status.Out_of_memory,_)->"memory_limit"
+        | _->"exception" in
+      report ("deferred_" ^ (match why with Time->"time"|Work->"work"|Memory->"memory"))
+        termination_source (Some(Printexc.to_string exn));
       defer query round why;
       if why=Memory then reclaim ();
-      Some(i,why) in
+      if !deferred_attempts>max_deferred_attempts then
+        failwith (Printf.sprintf
+          "property scheduler exceeded %d deferred attempts (last pass %d)"
+          max_deferred_attempts round);
+      Some(i,why)
+    | exn ->
+      let backtrace=Printexc.get_raw_backtrace() in
+      report "raised" "exception" (Some(Printexc.to_string exn));
+      Printexc.raise_with_backtrace exn backtrace in
   let rec sweep round count = function
     | []->[]
     | i::rest->

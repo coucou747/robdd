@@ -9,6 +9,24 @@ let write_atomic path value =
 
 let write filename value = Option.iter(fun path->write_atomic path value)(destination filename)
 
+let append_jsonl filename value =
+ Option.iter(fun path->
+   try
+     let output=open_out_gen [Open_creat;Open_append;Open_text] 0o600 path in
+     Fun.protect ~finally:(fun()->close_out_noerr output) (fun()->
+       output_string output (Yojson.Safe.to_string value);
+       output_char output '\n';
+       flush output)
+   with Sys_error _ | Unix.Unix_error _ | Out_of_memory -> ())
+   (destination filename)
+
+let journal_failure status message =
+ append_jsonl "ctl-deadline-journal.jsonl" (`Assoc[
+   "event",`String "solver_failure";
+   "status",`String status;
+   "message",`String message;
+   "wall_time_unix_seconds",`Float(Unix.gettimeofday())])
+
 type answers = {
   path : string;
   input : (string * Yojson.Safe.t) list;

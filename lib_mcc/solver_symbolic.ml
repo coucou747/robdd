@@ -599,7 +599,11 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
            | None->
              if native then begin Gc.full_major();Robdds.C68MT.collect() end;
              symbolic ()
-         with Probe_budget->None in
+         with Probe_budget | Robdds.C68MT.Deadline_exceeded->None
+            | Out_of_memory | Error(Out_of_memory,_)->
+              Gc.full_major();
+              if native then Robdds.C68MT.collect();
+              None in
          Option.map(fun (path,marking)->
            if Array.exists(fun event->Petri.enabled event marking)net.transitions then
              fail Internal_error "CTL deadlock witness has an enabled transition";
@@ -680,8 +684,49 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
          progress ~details:["pass",`Int round;"reason",`String reason;
            "fixedpoint_resumes",`Int !fixedpoint_resumes]
            "properties" (Some ("deferred "^p.id)) in
+       let deadline_json (snapshot:Robdds.C68MT.deadline_snapshot) =
+         let ns value=`Intlit(Int64.to_string value) in
+         let seconds start finish =
+           `Float(Int64.to_float(Int64.sub finish start)/.1e9) in
+         `Assoc["valid",`Bool snapshot.valid;
+           "scope_id",`Intlit(Int64.to_string snapshot.scope_id);
+           "raised_scope_id",`Intlit(Int64.to_string snapshot.raised_scope_id);
+           "raised_at_monotonic_ns",ns snapshot.raised_at_ns;
+           "raised_scope_started_ns",ns snapshot.raised_scope_started_ns;
+           "raised_scope_requested_until_ns",ns snapshot.raised_scope_requested_until_ns;
+           "raised_scope_until_ns",ns snapshot.raised_scope_until_ns;
+           "raised_scope_expired",`Bool snapshot.raised_scope_expired;
+           "started_monotonic_ns",ns snapshot.started_ns;
+           "requested_until_monotonic_ns",ns snapshot.requested_until_ns;
+           "effective_until_monotonic_ns",ns snapshot.until_ns;
+           "ended_monotonic_ns",ns snapshot.ended_ns;
+           "expired_at_monotonic_ns",ns snapshot.expired_at_ns;
+           "expired_by_worker_id",(if snapshot.expired then `Int snapshot.expired_by_worker
+             else `Null);
+           "requested_seconds",seconds snapshot.started_ns snapshot.requested_until_ns;
+           "effective_seconds",seconds snapshot.started_ns snapshot.until_ns;
+           "elapsed_seconds",seconds snapshot.started_ns snapshot.ended_ns;
+           "clamped_by_enclosing_deadline",`Bool(snapshot.requested_until_ns>snapshot.until_ns);
+           "c_poll_observed_expiration",`Bool snapshot.expired] in
+       Progress.append_jsonl "ctl-deadline-journal.jsonl" (`Assoc[
+         "event",`String "scheduler_started";
+         "global_budget_seconds",`Float(max 0.(start+.config.timeout-.Unix.gettimeofday()));
+         "max_deferred_attempts",`Int Property_schedule.max_deferred_attempts;
+         "pending_properties",`Int(List.length formulas)]);
+       let on_attempt ~(query:Property.t) (attempt:Property_schedule.attempt) =
+         Progress.append_jsonl "ctl-deadline-journal.jsonl" (`Assoc[
+           "event",`String "attempt";
+           "property",`String query.id;
+           "pass",`Int attempt.pass;
+           "deferred_attempts",`Int attempt.deferred_attempts;
+           "outcome",`String attempt.outcome;
+           "termination_source",`String attempt.termination_source;
+           "budget_seconds",`Float attempt.budget_seconds;
+           "elapsed_seconds",`Float attempt.elapsed_seconds;
+           "exception",(match attempt.exception_message with None->`Null|Some message->`String message);
+           "c_deadline",deadline_json attempt.native_deadline]) in
        let verdicts=Property_schedule.solve ~retry_work:early_enabled ~wide_slices:true
-         ~check ~deadline:(start+.config.timeout)
+         ~on_attempt ~check ~deadline:(start+.config.timeout)
          ~memory:(Config.memory_bytes config.memory) ~reclaim ~defer probes (fun ~check property->
            B.with_native_operation_check ~check (fun()->solve_property ~check property)) in
        Some (verdicts,`List(List.rev !strategies),P.domain_cache_hits domain_cache)

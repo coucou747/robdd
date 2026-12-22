@@ -5,6 +5,13 @@ val destination : string -> string option
 
 (** Persist a named progress document. *)
 val write : string -> Yojson.Safe.t -> unit
+
+(** Append one durable JSON value to a run-scoped JSONL journal. Filesystem
+    errors are ignored so diagnostics cannot replace the solver's failure. *)
+val append_jsonl : string -> Yojson.Safe.t -> unit
+
+(** Append a terminal solver failure to the CTL deadline journal. *)
+val journal_failure : string -> string -> unit
 type answers = {
   path : string;
   input : (string * Yojson.Safe.t) list;
