@@ -133,7 +133,7 @@ let cooperative_temporal ~run_context ~check ~start ~progress ~guard_seeds
      refresh ()
    end in
  let started=Unix.gettimeofday() in
- let filename=if ctl then "ctl-isolated-profile.json" else "ltl-profile.json" in
+ let filename=if ctl then "ctl-isolated-profile.json" else "ltl-schedule-profile.json" in
  let profile=Progress.create ~filename ~started:start () in
  let history=ref [] in
  let save current =
@@ -221,49 +221,19 @@ let cooperative_temporal ~run_context ~check ~start ~progress ~guard_seeds
    | Error(Variable_limit,message) | Adaptive_error(Variable_limit,message,_)->Result.Error(`Failure(Ltl_isolation.Variable_limit message))
    | Error(Unsupported,message) | Adaptive_error(Unsupported,message,_)->Result.Error(`Failure(Ltl_isolation.Unsupported message)) in
  let local_profile ()=
-   let read name fields=match Progress.destination name with
-     | None->[]
+   let read name=match Progress.destination name with
+     | None->`Null
      | Some file->
-       (try match Yojson.Safe.from_file file with
-         | `Assoc entries->List.filter(fun(key,_)->List.mem key fields)entries
-         | _->[]
-        with Sys_error _ | Yojson.Json_error _->[]) in
-   `Assoc(read "progress.json" ["phase";"step";"variables";"fixedpoint_resumes"]) in
- let attempt ~round ~generation:version ~until id =
-   let started=Unix.gettimeofday() in
-   let property=Hashtbl.find rewritten id in
-   let quotient=ctl_quotient version property in
-   let selected,task=match quotient with None-> !reduced,property | Some(q,p)->q.Population.net,p in
-   let invariants,bounds=context_certificates (Option.map fst quotient) in
-   progress ~details:["id",`String id;"pass",`Int round;"budget_seconds",`Float(until-.started)]
-     "properties" (Some(logic^"_cooperative_probe"));
-   let outcome=execute_local run_context ~until ~cooperative_ctl:ctl ~invariants ~bounds selected [task] in
-   let failure=match outcome with
-     | Result.Ok _ | Result.Error `Refresh->None
-     | Result.Error(`Failure why)->Some why in
-   save(`Assoc["event",`String "cooperative_probe";"id",`String id;
-     "generation",`Int version;"seconds",`Float(Unix.gettimeofday()-.started);
-     "solved",`Bool(Hashtbl.mem answers id)]);
-   if failure=Some Ltl_isolation.Memory then begin Gc.full_major();Robdds.C68MT.collect() end;
-   (match failure,variable_fallback with
-    | Some(Ltl_isolation.Variable_limit message),Some fallback when not !fallback_attempted->
-      fallback_attempted:=true;
-      let ids=pending() in
-      (try
-         let open Yojson.Safe.Util in
-         let result=fallback (Some ids) (Error(Variable_limit,message)) in
-         List.iter(fun(id,value)->if List.mem id ids then record id (to_bool value))
-           (member "verdicts" result |> to_assoc)
-       with Error((Variable_limit|Unsupported),_) | Adaptive_error((Variable_limit|Unsupported),_,_)->())
-    | _->());
-   refresh();failure in
+       (try Yojson.Safe.from_file file
+        with Sys_error _ | Yojson.Json_error _->`Null) in
+   `Assoc["progress",read "progress.json";
+     "ltl_profile",read "ltl-profile.json";
+     "ltl_run_profile",read "ltl-run-profile.json";
+     "auto_strategy_history",read "auto-strategy-history.json"] in
  refresh();
  Option.iter(fun id->
-   if not(Hashtbl.mem original id) then fail Invalid_input ("unknown focus property "^id);
-   if List.mem id (pending ()) then
-     let now=Unix.gettimeofday() in
-     let until=min (start+.config.timeout) (now+.600.) in
-     ignore(attempt ~round:0 ~generation:!generation ~until id))config.focus_property;
+   if not(Hashtbl.mem original id) then fail Invalid_input ("unknown focus property "^id))
+   config.focus_property;
  (* Compatible properties share one in-process preparation and retain their
     fixed-point checkpoints between slices. Certified feedback requests a new
     preparation only after the current scheduling pass has unwound. *)
@@ -278,10 +248,17 @@ let cooperative_temporal ~run_context ~check ~start ~progress ~guard_seeds
      | (quotient,first)::rest->
        let same,others=List.partition(fun (peer,_)->Option.equal (==) quotient peer)rest in
        (quotient,first::List.map snd same)::group others in
-   group (List.map select ids) in
+   let groups=group (List.map select ids) in
+   if ctl then groups else
+   List.concat_map(fun (quotient,queries)->
+     let _,bounds=context_certificates quotient in
+     let groups,profile=Auto_strategy.ltl_context_groups ~check ~certified_bounds:bounds
+       !reduced config queries in
+     save(`Assoc["event",`String "order_grouping";"generation",`Int !generation;
+       "groups",`List(List.map(fun queries->`List(List.map(fun(p:Property.t)->`String p.id)queries))groups);
+       "selection",profile]);
+     List.map(fun queries->quotient,queries)groups)groups in
  let deadline=start+.config.timeout in
- (* Leave a separate reserve for individual retries after shared contexts. *)
- let shared_deadline=Unix.gettimeofday()+.max 0. (deadline-.Unix.gettimeofday())*.0.6 in
  let solve_context ~until quotient queries =
    let version= !generation and started=Unix.gettimeofday() in
    let ids=List.map(fun (p:Property.t)->p.id)queries in
@@ -304,55 +281,67 @@ let cooperative_temporal ~run_context ~check ~start ~progress ~guard_seeds
    let solved,_unsolved=List.partition(Hashtbl.mem answers)ids in
    save(`Assoc(["event",`String "context_finished";"outcome",`String outcome;
      "seconds",`Float(Unix.gettimeofday()-.started);
+     "slice_budget_seconds",`Float(until-.started);
      "solved",`List(List.map(fun id->`String id)solved);"worker",worker]@details));
-   refresh () in
- let rec solve_contexts ids =
+   refresh (),result in
+ (* Forward roots, LTL fixpoints, atom valuations and the prepared model are
+    local to one solver invocation. Keep each compatible group in one live
+    invocation for its whole budget; certified feedback is the only reason
+    to build a new context. *)
+ let last_failure=ref None in
+ let rec solve_generation () =
    check();
-   let remaining=List.filter(fun id->not(Hashtbl.mem answers id))ids in
-   let now=Unix.gettimeofday() in
-   if now+.0.05<shared_deadline then match contexts remaining with
-   | []->()
-   | (quotient,queries)::_->
-     let selected=List.map(fun (p:Property.t)->p.id)queries in
-     let share=(shared_deadline-.now)*.float_of_int(List.length queries)/.float_of_int(List.length remaining) in
-     let version= !generation in
-     solve_context ~until:(now+.share) quotient queries;
-     let next=if !generation<>version then pending()
-       else List.filter(fun id->not(List.mem id selected))remaining in
-     solve_contexts next in
- (* Probe every unresolved query before granting a long shared context.
-    A successful probe immediately feeds the certified reduction loop. *)
- (
+   let generation_before= !generation in
    let waiting=pending() in
-   let now=Unix.gettimeofday() in
-   let probe_deadline=now+.min (5.*.float_of_int(List.length waiting)) (max 0. (deadline-.now)*.0.15) in
-   List.iteri(fun index id->
-     refresh();
-     let now=Unix.gettimeofday() in
-     if not(Hashtbl.mem answers id) && now<probe_deadline then begin
-       let share=(probe_deadline-.now)/.float_of_int(List.length waiting-index) in
-       ignore(attempt ~round:0 ~generation:!generation ~until:(now+.min 5. share) id)
-     end)waiting);
- let waiting=pending () in
- if List.exists(fun (_,queries)->List.length queries>1)(contexts waiting) then solve_contexts waiting;
- let missed=Ltl_isolation.schedule ~check ~deadline
-   ~generation:(fun()-> !generation)
-   ~pending ~attempt in
- if missed<>[] then begin
-   match List.find_map(function _,Ltl_isolation.Error msg->Some msg | _->None)missed with
-   | Some msg->fail Internal_error msg
-   | None->
-     if List.exists(fun (_,reason)->reason=Ltl_isolation.Time)missed then
-       fail Timeout ("cooperative "^logic^" property time budget exhausted")
-     else if List.exists(fun (_,reason)->reason=Ltl_isolation.Memory)missed then
-       fail Out_of_memory ("cooperative "^logic^" property memory budget exhausted")
-     else
-       match List.find_map(function id,Ltl_isolation.Variable_limit msg->Some(id,msg) | _->None)missed with
-       | Some(id,msg)->fail Variable_limit (id^": "^msg)
-       | None->
-         let id,message=List.find_map(function id,Ltl_isolation.Unsupported msg->Some(id,msg) | _->None)missed
-           |>Option.get in
-         fail Unsupported (id^": "^message)
+   let waiting=match config.focus_property with
+     | Some id when List.mem id waiting->id::List.filter((<>)id)waiting
+     | _->waiting in
+   if waiting<>[] && Unix.gettimeofday()+.0.05<deadline then begin
+     let groups=contexts waiting in
+     let rec run_groups groups = match groups with
+       | []->()
+       | (quotient,queries)::rest ->
+         let now=Unix.gettimeofday() in
+         let query_ids=List.map(fun (p:Property.t)->p.id)queries in
+         let remaining_count=List.length queries+
+           List.fold_left(fun n (_,queries)->n+List.length queries)0 rest in
+         let share=(deadline-.now)*.float_of_int(List.length query_ids)/.
+           float_of_int(max 1 remaining_count) in
+         if share>0.05 then begin
+           let version= !generation in
+           let _refreshed,result=solve_context ~until:(min deadline (now+.share)) quotient queries in
+           (match result with Result.Error(`Failure why)->last_failure:=Some why | _->());
+           (match result,variable_fallback with
+            | Result.Error(`Failure(Ltl_isolation.Variable_limit message)),Some fallback
+                when not !fallback_attempted->
+              fallback_attempted:=true;
+              let ids=pending() in
+              (try
+                 let open Yojson.Safe.Util in
+                 let fallback_result=fallback (Some ids) (Error(Variable_limit,message)) in
+                 List.iter(fun(id,value)->if List.mem id ids then record id (to_bool value))
+                   (member "verdicts" fallback_result |> to_assoc)
+               with Error((Variable_limit|Unsupported),_) | Adaptive_error((Variable_limit|Unsupported),_,_)->())
+            | _->());
+           if !generation=version then begin
+             if rest<>[] then (Gc.full_major();Robdds.C68MT.collect());
+             run_groups rest
+           end
+         end in
+     run_groups groups;
+     if pending()<>[] &&
+        (!generation<>generation_before || List.length(pending())<List.length waiting) &&
+        Unix.gettimeofday()+.0.05<deadline then
+       solve_generation ()
+   end in
+ solve_generation ();
+ if pending()<>[] then begin
+   match !last_failure with
+   | Some(Ltl_isolation.Memory)->fail Out_of_memory ("cooperative "^logic^" property memory budget exhausted")
+   | Some(Ltl_isolation.Variable_limit message)->fail Variable_limit message
+   | Some(Ltl_isolation.Unsupported message)->fail Unsupported message
+   | Some(Ltl_isolation.Error message)->fail Internal_error message
+   | Some Ltl_isolation.Time | None->fail Timeout ("cooperative "^logic^" property time budget exhausted")
  end;
  `Assoc["implementation",`String ("cooperative_"^logic);
    "states",`Null;"deadlocks",`Null;"variables",`Null;"nodes",`Null;"reachability_complete",`Bool false;

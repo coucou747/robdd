@@ -688,11 +688,12 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let preparation=ref [] in
    let ltl_profile=if List.mem config.exam ["LTLCardinality";"LTLFireability"] &&
        (Sys.getenv_opt "MCC_PROFILE_LTL"=Some "1" ||
-        (early_enabled && Option.is_some(Progress.destination "ltl-profile.json"))) then
+        ((early_enabled || config.profile_robdd_ops) && Option.is_some(Progress.destination "ltl-profile.json"))) then
      let checkpoint=Progress.create ~filename:"ltl-profile.json" ~started:start () in
      Some(fun details->checkpoint ~details:(("preparation",`List(List.rev !preparation))::details) "properties" (Some "ltl"))
      else None in
    let native_status=ref [] and next_sample=ref 0. and next_collection=ref 0. in
+   let temporal_baseline=ref None in
    let forced_collections=ref 0 in
    let memory_status ()=
      let heap=Int64.mul (Int64.of_int (Gc.quick_stat()).heap_words)
@@ -722,7 +723,10 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
          "bytes",i64 after.memory_bytes;"limit",i64 after.memory_limit;
          "live_nodes",i64 after.live_nodes;"collections",i64 after.collections;
          "forced_collections",`Int !forced_collections;
-         "ocaml_heap_bytes",i64 heap_bytes]]
+         "ocaml_heap_bytes",i64 heap_bytes]] @
+         (match !temporal_baseline with
+          | Some before when config.profile_robdd_ops->["temporal_native_delta",native_phase before after]
+          | _->[])
      end in
    let check_ltl ()=check();sample_memory() in
    let reclaim ()=Gc.full_major();if native then Robdds.C68MT.collect();sample_memory ~force:true () in
@@ -737,11 +741,59 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
    let ltl_forward_details : (string * Yojson.Safe.t) list ref=ref [] in
    let ltl_on_the_fly=ref ltl_on_the_fly in
    let ltl_forward_state=ref None in
+   let forward_budget=Ltl_reachability.budget ~timeout:config.timeout in
    let ltl_final_root=ref None in
+   let forward_slice_history=ref [] and temporal_window=ref `Null and domain_window=ref `Null in
+   let temporal_history=ref [] in
+   let write_ltl_run_profile ()=
+     let counters=Option.map Forward.counters !ltl_forward_state in
+     Progress.write "ltl-run-profile.json" (`Assoc[
+       "phase",`String "properties";
+       "step",`String "ltl_run_metrics";
+       "elapsed_seconds",`Float(Unix.gettimeofday()-.start);
+       "forward_reachability",`Assoc !ltl_forward_details;
+       "forward_slice_events",`List(List.rev !forward_slice_history);
+       "forward_total_seconds",(match counters with None->`Float 0.|Some c->`Float c.seconds);
+       "forward_total_slices",(match counters with None->`Int 0|Some c->`Int c.slices);
+       "domain_window",!domain_window;
+       "temporal_window",!temporal_window;
+       "temporal_windows",`List(List.rev !temporal_history)]) in
+   let run_forward_slice ~check ~seconds ~memory ~reclaim state =
+     let started=Unix.gettimeofday() in
+     let before=if native then Some(Robdds.C68MT.stats()) else None in
+     let save outcome =
+       let counters=Forward.counters state in
+       let after=if native then Some(Robdds.C68MT.stats()) else None in
+       let fields=["index",`Int counters.slices;"budget_seconds",`Float seconds;
+         "elapsed_seconds",`Float(Unix.gettimeofday()-.started);
+         "forward_cumulative_seconds",`Float counters.seconds;
+         "forward_resumes",`Int counters.resumes;"outcome",`String outcome;
+         "rss_bytes",`Int(Property_schedule.resident_bytes ())] in
+       let fields=match before,after with
+         | Some before,Some after->fields @ ["native_delta",native_phase before after;
+             "native_memory_start_bytes",`Intlit(Int64.to_string before.memory_bytes);
+             "native_memory_end_bytes",`Intlit(Int64.to_string after.memory_bytes);
+             "live_nodes_start",`Intlit(Int64.to_string before.live_nodes);
+             "live_nodes_end",`Intlit(Int64.to_string after.live_nodes)]
+         | _->fields in
+       forward_slice_history:=`Assoc fields::!forward_slice_history;
+       ltl_forward_details:=["budget_seconds",`Float forward_budget;
+         "seconds",`Float counters.seconds;"slices",`Int counters.slices;
+         "resumes",`Int counters.resumes;"last_slice_outcome",`String outcome;
+         "last_slice_seconds",`Float(Unix.gettimeofday()-.started);
+         "slice_events",`List(List.rev !forward_slice_history)];
+       write_ltl_run_profile () in
+     try
+       let outcome=Forward.slice ~check ~seconds ~memory ~reclaim state in
+       save(match outcome with Forward.Pending->"pending"|Forward.Complete _->"complete"|Forward.Disabled->"disabled");
+       outcome
+     with exn->save("raised:"^Printexc.to_string exn);raise exn in
    let reached,early=match exact_transfer_domain with
    | Some(domain,_)->Some domain,None
    | None when !ltl_on_the_fly->
-     (* Try concrete reachability first, as the historical LTL path did. *)
+     (* Keep optional closure checkpoints ready, but compile the certified
+        universe and give every temporal property a first turn before
+        spending any time on global reachability. *)
      let forward_model=S.Model.with_block_delta model in
      let state=Forward.create ~initial:(S.Model.initial model)
        ~blocks:(Array.length(S.Model.event_groups model))
@@ -755,30 +807,47 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
              ~close_below:B.close_below ~shortcut_budget ~saturation_budget
              ~shortcut_variable_limit ?profile forward_model)) in
      ltl_forward_state:=Some state;
-     let budget=min 900. (max 0. (config.timeout*.0.35)) in
-     let started=Unix.gettimeofday() in
-     let slice_started=Unix.gettimeofday() in
-     let rec initial_slices () =
-       match Forward.slice ~check ~seconds:(min 60. (max 0. (budget-.(Unix.gettimeofday()-.slice_started))))
-         ~memory:(max 1 (memory/2)) ~reclaim state with
-       | Forward.Pending when Unix.gettimeofday()-.slice_started<budget -> initial_slices ()
-       | outcome->outcome in
-     let outcome=initial_slices () in
-     let counters=Forward.counters state in
-     ltl_forward_details:=["seconds",`Float counters.seconds;"slices",`Int counters.slices;
-       "resumes",`Int counters.resumes;"budget_seconds",`Float budget;
-       "elapsed_seconds",`Float(Unix.gettimeofday()-.started);
-       "complete",`Bool(match outcome with Forward.Complete _->true|_->false)];
-     progress ~details:["forward_reachability",`Assoc !ltl_forward_details]
-       "solve" (Some "ltl_forward_initial");
-     (match outcome with
-      | Forward.Complete root->ltl_on_the_fly:=false;ltl_final_root:=Some root;Some root,None
-      | Forward.Pending | Forward.Disabled->
-        progress "solve" (Some "ltl_product_on_the_fly");
+     ltl_forward_details:=["budget_seconds",`Float forward_budget;
+       "seconds",`Float 0.;"slices",`Int 0;"resumes",`Int 0;
+       "status",`String "waiting_for_temporal_pass"];
+     write_ltl_run_profile ();
+     progress "solve" (Some "ltl_product_on_the_fly");
         snapshot_domain "before_domain";
-        let domain=S.Model.domain model in
+        let domain_started=Unix.gettimeofday() in
+        let domain_native_before=if native then Some(Robdds.C68MT.stats()) else None in
+        let domain_status=ref "running" and domain_nodes=ref `Null in
+        let domain_mode=Option.value ~default:(`String "strict")
+          (List.assoc_opt "ltl_domain" domain_details) in
+        let report_domain ()=
+          try
+            let fields=["status",`String !domain_status;"mode",domain_mode;"root_nodes",!domain_nodes;
+              "elapsed_seconds",`Float(Unix.gettimeofday()-.domain_started);
+              "rss_bytes",`Int(Property_schedule.resident_bytes ())] in
+            let fields=match domain_native_before with
+              | None->fields
+              | Some before->fields @ ["native_delta",native_phase before (Robdds.C68MT.stats())] in
+            domain_window:=`Assoc fields;
+            write_ltl_run_profile ()
+          with Out_of_memory | Sys_error _->() in
+        domain_window:=`Assoc["status",`String "running";"mode",domain_mode;
+          "started_elapsed_seconds",`Float(domain_started-.start)];
+        write_ltl_run_profile ();
+        let domain=Fun.protect ~finally:report_domain (fun()->
+          try
+            let domain=B.with_operation_check ~check:check_ltl (fun()->S.Model.domain model) in
+            (* Keep reporting cheap even when a large constructed universe
+               nearly exhausts the native manager. *)
+            if native && (Robdds.C68MT.stats()).live_nodes<=1_000_000L then
+              domain_nodes:=`Int(B.count_nodes domain);
+            domain_status:="complete";
+            domain
+          with exn->domain_status:=(match exn with
+            | Out_of_memory | Error(Out_of_memory,_)->"out_of_memory"
+            | Robdds.C68MT.Deadline_exceeded | Error(Timeout,_)->"timeout"
+            | _->"raised:"^Printexc.to_string exn);
+            raise exn) in
         snapshot_domain "after_domain";
-        Some domain,None)
+        Some domain,None
    | None->match backward_verdicts with
    | Some (verdicts,strategies,cache_hits)->None,Some (`Verdicts(verdicts,Some(`Assoc[
        "kind",`String "property-directed-backward-fixpoints";
@@ -887,9 +956,14 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      let disabled=ref false in
      let report outcome state=
        let counters=Forward.counters state in
-       ltl_forward_details:=["slices",`Int counters.slices;"resumes",`Int counters.resumes;
+       ltl_forward_details:=["budget_seconds",`Float forward_budget;"status",`String outcome;
+         "slices",`Int counters.slices;"resumes",`Int counters.resumes;
          "seconds",`Float counters.seconds;"complete",`Bool(outcome="complete");
-         "disabled",`Bool !disabled;"retained_verdicts",`Int(Hashtbl.length answers)];
+         "disabled",`Bool !disabled;"retained_verdicts",`Int(Hashtbl.length answers);
+         "slice_events",`List(List.rev !forward_slice_history)];
+       write_ltl_run_profile ();
+       Option.iter(fun emit->emit ["forward_reachability",`Assoc !ltl_forward_details;
+         "forward_slice_events",`List(List.rev !forward_slice_history)])ltl_profile;
        progress ~details:["forward_reachability",`Assoc !ltl_forward_details]
          "properties" (Some("ltl_forward_"^outcome)) in
      let release_forward ()=
@@ -898,27 +972,58 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
      let after_pass ()=match forward with
        | Some state when not !disabled && pending()->
          check_ltl();
-         let round=(Forward.counters state).slices in
+         let counters=Forward.counters state in
          let remaining=max 0. (start+.config.timeout-.Unix.gettimeofday()) in
-         let seconds=min (remaining/.2.) (min 300. (5. *. (3. ** float_of_int(min 8 round)))) in
+         let seconds=Ltl_reachability.next_slice ~budget:forward_budget
+           ~spent:counters.seconds ~slices:counters.slices ~remaining in
          if seconds>0.001 then begin
            report "slice" state;
-           match Forward.slice ~check:check_ltl ~seconds ~memory ~reclaim state with
+           match run_forward_slice ~check ~seconds ~memory:(max 1 (memory/2)) ~reclaim state with
+           | Forward.Pending when (Forward.counters state).seconds>=forward_budget->
+             Forward.disable state;disabled:=true;reclaim();report "budget_exhausted" state
            | Forward.Pending->report "deferred" state
            | Forward.Disabled->disabled:=true;report "memory_release" state
            | Forward.Complete root->
-             (* A partial reached set cannot replace the temporal universe. *)
              ltl_on_the_fly:=false;ltl_final_root:=Some root;report "complete" state;
              raise(Forward_complete root)
+         end else if Forward.release_incomplete state then begin
+           disabled:=true;reclaim();report "budget_exhausted" state
          end
        | _->() in
      let solve ~on_the_fly domain=
-       Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile:ltl_profile ?population
-         ~on_counterexample:(fun id witness->Hashtbl.replace traces id witness)
-         ~automatic:early_enabled ~deadline:(start+.config.timeout)
-         ~reclaim:release_forward ~with_operation_check:B.with_operation_check
-         ?and_exists_bounded ~memory_status:(fun ()->sample_memory ~force:true ();memory_status ())
-         ~on_the_fly ~skip:(initial_skip @ List.of_seq(Hashtbl.to_seq_keys answers)) model domain path in
+       let temporal_started=Unix.gettimeofday() in
+       let native_before=if native then Some(Robdds.C68MT.stats()) else None in
+       temporal_baseline:=native_before;
+       let status=ref "running" in
+       let finish ()=
+         let elapsed=Unix.gettimeofday()-.temporal_started in
+         let fields=["status",`String !status;"elapsed_seconds",`Float elapsed] in
+         let fields=match native_before with
+           | None->fields
+           | Some before->fields @ ["native_delta",native_phase before (Robdds.C68MT.stats())] in
+         temporal_window:=`Assoc fields;
+         temporal_history:= !temporal_window::!temporal_history;
+         temporal_baseline:=None;
+         write_ltl_run_profile () in
+       temporal_window:=`Assoc["status",`String "running";"on_the_fly",`Bool on_the_fly;
+         "started_elapsed_seconds",`Float(temporal_started-.start)];
+       write_ltl_run_profile ();
+       Fun.protect ~finally:finish (fun()->
+         try
+           let result=Temporal.solve ~check:check_ltl ~progress:ltl_progress ?profile:ltl_profile ?population
+             ~on_counterexample:(fun id witness->Hashtbl.replace traces id witness)
+             ~automatic:early_enabled ~deadline:(start+.config.timeout)
+             ~reclaim:release_forward ~with_operation_check:B.with_operation_check
+             ?and_exists_bounded ~memory_status:(fun ()->sample_memory ~force:true ();memory_status ())
+             ~on_the_fly ~skip:(initial_skip @ List.of_seq(Hashtbl.to_seq_keys answers)) model domain path in
+           status:="returned";result
+         with exn->
+           status:=(match exn with
+             | Robdds.C68MT.Deadline_exceeded | Error(Timeout,_) | Adaptive_error(Timeout,_,_)->"timeout"
+             | Out_of_memory | Error(Out_of_memory,_) | Adaptive_error(Out_of_memory,_,_)->"memory"
+             | Forward_complete _->"forward_complete"
+             | _->"raised");
+           raise exn) in
      let verdicts,diagnostics=Progress.with_additional_verdict_observer observe (fun()->
        try Property_schedule.with_additional_pass_observer after_pass (fun()->
          solve ~on_the_fly:!ltl_on_the_fly reached)

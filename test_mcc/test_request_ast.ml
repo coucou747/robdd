@@ -18,6 +18,7 @@ let () =
 
 let () =
  assert(not((Config.apply Config.defaults "requests-ast" "false").requests_ast));
+ assert((Config.apply Config.defaults "profile-robdd-ops" "true").profile_robdd_ops);
  let place id initial={Petri.id;initial=Z.of_int initial} in
  let move id source target=Petri.Arcs.transition id [source,Z.one] [target,Z.one] in
  let net={Petri.places=[|place "a" 1;place "b" 0;place "c" 1;place "d" 0|];

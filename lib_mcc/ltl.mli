@@ -79,24 +79,9 @@ module Make :
         progress:(string -> unit) ->
         deadline:float ->
         reclaim:(unit -> unit) ->
-        ?profile:((string *
-                   [> `Assoc of
-                        (string *
-                         ([> `Assoc of
-                               (string * [> `Float of float | `Int of int ])
-                               list
-                           | `Bool of bool
-                           | `Float of float
-                           | `Int of int
-                           | `Null
-                           | `String of string ]
-                          as 'a))
-                        list
-                    | `List of [> `Assoc of (string * 'a) list ] list
-                    | `Null ])
-                  list -> unit) ->
+        ?profile:((string * Yojson.Safe.t) list -> unit) ->
         ?population:Population.t ->
-        ?memory_status:(unit -> (string * 'a) list) ->
+        ?memory_status:(unit -> (string * Yojson.Safe.t) list) ->
         ?with_operation_check:(check:(unit -> unit) -> (unit -> B.t) -> B.t) ->
         ?and_exists_bounded:(work:int ->
                              B.VarsSet.t -> B.t -> B.t -> B.t option) ->

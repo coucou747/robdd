@@ -231,7 +231,7 @@ let prepare_legacy ?check ?floor_bounds (net:Petri.t) (config:Config.t) =
     Array.to_list(Array.init (Array.length net.Petri.places) (fun i->[|i|])) in
   let width_z group=if compressed then Z.of_int(max 1 (Z.numbits(Z.of_int(Array.length group)))) else
     if config.encoding="binary" then Z.of_int(max 1 (Z.numbits bounds.(group.(0)))) else Z.succ bounds.(group.(0)) in
-  let groups,ordering=if config.order="transition-interleaved" then
+  let groups,ordering=if List.mem config.order ["transition-interleaved";"transition-contiguous"] then
     let ordered,report=transition_order ?check net (Array.of_list groups) in
     Array.to_list ordered,Some report
    else groups,None in
@@ -257,7 +257,7 @@ let prepare ?(check=(fun()->())) ?(progress=(fun _->())) ?(prefer_local_guards=f
     let touches tr g=Array.exists(fun i->Petri.touches tr i)g.Reduction.places in
     let degree g=Array.fold_left(fun n tr->if touches tr g then n+1 else n)0 net.transitions in
     let ordering=ref None in
-    if config.order="transition-interleaved" then begin
+    if List.mem config.order ["transition-interleaved";"transition-contiguous"] then begin
       let comparisons=comparison_supports reduction in
       let permutation,report=transition_permutation ~check ~reduction ~comparisons
         ~comparison_order:config.comparison_order net

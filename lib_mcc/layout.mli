@@ -52,6 +52,10 @@ val bit_order : t -> (int * int) list
 (** Return the contiguous coordinate order available for this layout. *)
 val contiguous_positions : t -> (int * int) list
 
+(** Number of nodes of the conjunction of independent binary field bounds
+    in the supplied increasing coordinate order, excluding affine equations. *)
+val bound_domain_nodes : Reduction.t -> t -> (int * int) list -> Z.t
+
 (** Reserve inactive high bits only for adaptive counters. Each counter also has adjacent
     scratch slots, regardless of whether its current updates require a relation. These holes
     do not belong to the state support. *)

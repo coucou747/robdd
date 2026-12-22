@@ -51,15 +51,19 @@ let () = temporary(fun directory->
     Fun.protect ~finally:(fun()->Progress.answers:=None)(fun()->
       (try
          let result=Solver.run ~native_unfolder:fake ~properties:queries net
-           {Config.defaults with exam="LTLCardinality";auto_strat=true;workers=1;timeout=4.;memory="512MiB"} in
+           {Config.defaults with exam="LTLCardinality";auto_strat=true;profile_robdd_ops=true;
+            workers=1;timeout=4.;memory="512MiB"} in
          let open Yojson.Safe.Util in
          assert(result |> member "verdicts" |> member "easy" = `Bool true)
        with Status.Error(Status.Timeout,_) | Solver.Adaptive_error(Status.Timeout,_,_)->());
       assert(not(Sys.file_exists unexpected));
       let open Yojson.Safe.Util in
-      let profile=Yojson.Safe.from_file(Filename.concat directory "ltl-profile.json") in
-      assert(profile |> member "attempts" |> to_list |> List.exists(fun attempt->
-        attempt |> member "event" = `String "cooperative_probe"));
+      let profile=Yojson.Safe.from_file(Filename.concat directory "ltl-schedule-profile.json") in
+      let attempts=profile |> member "attempts" |> to_list in
+      assert(List.length(List.filter(fun attempt->
+        attempt |> member "event" = `String "context_start")attempts)=1);
+      assert(not(List.exists(fun attempt->
+        attempt |> member "event" = `String "cooperative_probe")attempts));
       let partial=Yojson.Safe.from_file(Filename.concat directory "partial-result.json") in
       assert(partial |> member "result" |> member "verdicts" |> member "easy" = `Bool true))));
   print_endline "Cooperative temporal budgets interrupt the compiler and retain published proofs without MCC workers")

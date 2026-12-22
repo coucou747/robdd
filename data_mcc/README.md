@@ -392,6 +392,7 @@ Les fichiers de diagnostic d’une tentative sont accessibles sous
 `/api/v1/tests/IDENTIFIANT/artifacts/NOM`. Les noms autorisés sont
 `stdout.log`, `stderr.log`, `result.json`, `build.json`, `bfs-profile.json`,
 `event-profile.json`, `image-cache-profile.json`, `ltl-profile.json`,
+`ltl-schedule-profile.json`,
 `bdd-roots-profile.json`, `progress.json`, `bound-history.json`,
 `auto-strategy-history.json` et `partial-result.json`. Les paramètres `attempt` (positif, par défaut 1)
 et `tail` (octets, de 1 à 1 048 576, par défaut 65 536) sélectionnent la
@@ -429,7 +430,7 @@ accepte les réglages suivants.
 
 | Valeurs | Options |
 | --- | --- |
-| Booléens JSON | `auto-strat`, `diagnostics`, `seed-repeated-bounds`, `effect-fusion` |
+| Booléens JSON | `auto-strat`, `diagnostics`, `profile-robdd-ops`, `seed-repeated-bounds`, `effect-fusion`, `event-groups-fixed` |
 | Entiers positifs | `group`, `batch-limit`, `relation-group-divisor` |
 | `"auto"`, entier positif ou nul, ou chaîne décimale équivalente | `bound` |
 | Noms d’options du solveur | `strategy`, `encoding`, `order`, `relation`, `transition-repr`, `temporaries`, `event-order`, `event-groups`, `reduction`, `colored-engine` |
@@ -448,9 +449,26 @@ le mode `auto-strat` du service lorsqu’il est le seul réglage donné.
 
 L’ordre ROBDD par défaut est `transition-interleaved` : il rapproche les
 groupes qui coapparaissent dans les supports de transition, puis entrelace
-leurs bits. La valeur de configuration `order=pnml` n’est plus acceptée ; les
+leurs bits. `transition-contiguous` conserve ce même classement des groupes,
+avec tous les bits de chaque groupe consécutifs. Pour un domaine LTL strict,
+le profil automatique choisit des champs contigus si la conjonction des
+bornes indépendantes dépasse un million de nœuds théoriques. Les deux coûts
+sont enregistrés dans l'historique de sélection.
+La valeur de configuration `order=pnml` n’est plus acceptée ; les
 références aux ordres PNML dans les résultats archivés décrivent les anciens
 essais et restent inchangées.
+
+En LTL, les équations de conservation denses restent utilisées dans
+l'encodage quand un domaine par phases est certifié. Les propriétés
+compatibles partagent leurs reprises. Pour quelques propriétés restantes,
+le solveur peut choisir des contextes distincts si un ordre individuel
+réduit sensiblement la portée de ses comparaisons. L'exploration globale
+facultative commence après une première passe temporelle et reçoit au total
+au plus 60 secondes et 5 % du budget du contexte.
+
+`profile-robdd-ops=true` active les métriques natives en conservant la
+stratégie normale. `diagnostics=true` demande des calculs de diagnostic
+supplémentaires et modifie les optimisations de preuve.
 
 `effect-fusion` (activé par défaut) regroupe, pour les préimages CTL locales,
 les transitions ayant le même effet exact sur le marquage et disjoint leurs

@@ -1,5 +1,5 @@
-type t = { auto_strat:bool; colored_engine:string; multispace:string; requests_ast:bool; seed_repeated_bounds:bool option; effect_fusion:bool; representation:string; temporaries:string; event_order:string; event_groups:string; batch_limit:int; diagnostics:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; comparison_order:string; focus_property:string option; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
-let defaults={auto_strat=false;colored_engine="auto";multispace="auto";requests_ast=true;seed_repeated_bounds=None;effect_fusion=true;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";batch_limit=64;diagnostics=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="transition-interleaved";comparison_order="auto";focus_property=None;group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
+type t = { auto_strat:bool; colored_engine:string; multispace:string; requests_ast:bool; seed_repeated_bounds:bool option; effect_fusion:bool; representation:string; temporaries:string; event_order:string; event_groups:string; fixed_event_groups:bool; batch_limit:int; diagnostics:bool; profile_robdd_ops:bool; bounds:string; reduction:string; exam:string; strategy:string; relation:string; relation_group_divisor:int; encoding:string; order:string; comparison_order:string; focus_property:string option; group:int; bound:Z.t; workers:int; timeout:float; memory:string }
+let defaults={auto_strat=false;colored_engine="auto";multispace="auto";requests_ast=true;seed_repeated_bounds=None;effect_fusion=true;representation="auto";temporaries="auto";event_order="pnml";event_groups="size";fixed_event_groups=false;batch_limit=64;diagnostics=false;profile_robdd_ops=false;bounds="certified";reduction="structural";exam="StateSpace";strategy="bfs-frontier";relation="local";relation_group_divisor=2;encoding="binary";order="transition-interleaved";comparison_order="auto";focus_property=None;group=8;bound=Z.one;workers=4;timeout=30.;memory="16GiB"}
 type backend = C68mt | Table
 let backend_name = function C68mt->"c68mt" | Table->"table"
 let variable_capacity = function C68mt->65_536 | Table->Sys.max_array_length
@@ -30,8 +30,10 @@ let apply c k v =
   | "temporaries"->{c with temporaries=v}
   | "event-order"->{c with event_order=v}
   | "event-groups"->{c with event_groups=v}
+  | "event-groups-fixed"->{c with fixed_event_groups=bool_of_string v}
   | "batch-limit"->{c with batch_limit=int_of_string v}
   | "diagnostics"->{c with diagnostics=bool_of_string v}
+  | "profile-robdd-ops"->{c with profile_robdd_ops=bool_of_string v}
   | "reduction"->{c with reduction=v}
   | "relation"->{c with relation=v}
   | "relation-group-divisor"->{c with relation_group_divisor=int_of_string v}
@@ -102,7 +104,7 @@ let validate c =
      (not(local_relation c) || c.representation<>"auto" || c.reduction<>"structural" ||
       c.encoding="nupn" || c.strategy="explicit") then
     Status.fail Unsupported "shared temporaries require a structurally reduced local symbolic layout with transition-repr auto";
-  if not(List.mem c.order ["transition-interleaved";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);
+  if not(List.mem c.order ["transition-interleaved";"transition-contiguous";"interaction";"nupn";"leaf-6";"hybrid";"force";"bit-interleaved"]) then Status.fail Unsupported ("order "^c.order);
   if not(List.mem c.comparison_order ["auto";"baseline";"candidate"]) then Status.fail Invalid_input "invalid comparison order";
   if Option.is_some c.focus_property && not(List.mem c.exam ["LTLCardinality";"LTLFireability"]) then
     Status.fail Invalid_input "focus-property requires an LTL examination";
@@ -110,7 +112,7 @@ let validate c =
     Status.fail Unsupported "bit-interleaved order requires structurally reduced binary symbolic encoding";
   if c.order="force" && c.encoding<>"nupn" then Status.fail Unsupported "FORCE order requires NUPN encoding"
 let to_json c =
-  let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"requests-ast",`Bool c.requests_ast;"reduction",`String c.reduction;"effect-fusion",`Bool c.effect_fusion;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
+  let fields=["transition-repr",`String c.representation;"event-order",`String c.event_order;"event-groups",`String c.event_groups;"event-groups-fixed",`Bool c.fixed_event_groups;"batch-limit",`Int c.batch_limit;"diagnostics",`String(string_of_bool c.diagnostics);"profile-robdd-ops",`String(string_of_bool c.profile_robdd_ops);"requests-ast",`Bool c.requests_ast;"reduction",`String c.reduction;"effect-fusion",`Bool c.effect_fusion;"exam",`String c.exam;"strategy",`String c.strategy;"relation",`String c.relation;"encoding",`String c.encoding;"order",`String c.order;"group",`Int c.group;"bound",`String(if c.bounds="certified" then "auto" else Z.to_string c.bound);"workers",`Int c.workers;"timeout",`Float c.timeout;"memory",`String c.memory] in
   let fields=if c.auto_strat then ("auto-strat",`String "true")::fields else fields in
   let fields=if c.comparison_order="auto" then fields else ("comparison-order",`String c.comparison_order)::fields in
   let fields=match c.focus_property with None->fields | Some id->("focus-property",`String id)::fields in

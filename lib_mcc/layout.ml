@@ -103,6 +103,36 @@ let contiguous_positions plan =
    List.init (Z.to_int width)(fun bit->group,bit))plan.widths)
  |> List.concat
 
+(* Count the ordinary ROBDD nodes of the conjunction of independent binary
+   field bounds for a high-to-low variable traversal. After a prefix, a
+   field can have two distinct nonempty residuals: unrestricted, or equal
+   to the prefix of its bound with a still restricted suffix. Independent
+   fields multiply these possibilities. This excludes affine equations
+   and native packed truth-table leaves. *)
+let bound_domain_nodes reduction plan positions =
+ let bounds=Array.map(fun (group:Reduction.group)->match group.kind with
+   | Exclusive->Z.of_int(Array.length group.places-(if group.exact then 1 else 0))
+   | Counter->
+     let p=group.places.(0) in
+     Reduction.counter_bound (Reduction.counters reduction).(p) (Reduction.bounds reduction).(p))
+   (Reduction.groups reduction) in
+ let remaining=Array.map Z.to_int plan.widths in
+ let restricted group =
+   let width=remaining.(group) in
+   let mask=Z.pred(Z.shift_left Z.one width) in
+   not(Z.equal (Z.logand bounds.(group) mask) mask) in
+ let two group =
+   Z.sign(Z.shift_right bounds.(group) remaining.(group))>0 && restricted group in
+ let active=ref 0 and nodes=ref Z.zero in
+ List.iter(fun (group,bit)->
+   assert(remaining.(group)=bit+1);
+   if two group then decr active;
+   if restricted group then nodes:=Z.add !nodes (Z.shift_left Z.one !active);
+   remaining.(group)<-bit;
+   if two group then incr active
+ )(List.rev positions);
+ !nodes
+
 let dedicated_temporary plan =
  Z.add (Z.of_int plan.union_width)
    (Array.fold_left Z.add Z.zero
@@ -211,7 +241,16 @@ let reduce ?(check=(fun()->())) ?(prefer_local_guards=false) ?floor_bounds ?cert
    let baseline=lazy((make ~check net config reduced).required) in
    let dense_domain=List.mem config.Config.exam ["LTLCardinality";"LTLFireability"] &&
      List.exists(fun (_,eq)->Reduction.dense_domain_equation eq)(Reduction.equations reduced) in
-   let allow_wider_domain=dense_domain && Option.is_none(Phase_domain.detect ~check net reduced) in
+   let phased_domain=dense_domain && Option.is_some(Phase_domain.detect ~check net reduced) in
+   let allow_wider_domain=dense_domain && not phased_domain in
+   (* With a certified phase universe, a dense conservation equation is
+      already implicit in the state encoding. Materializing its eliminated
+      counter increases the reachable BDD and changes all transition
+      supports. A larger native coordinate capacity is no reason to do so. *)
+   let protected_places=if phased_domain && not config.diagnostics then
+     Reduction.equations reduced |> List.filter_map(fun (place,eq)->
+       if Reduction.dense_domain_equation eq then Some place else None)
+     else [] in
    (* Keep the conservation equation on native layouts for unit moves.
       Materializing its eliminated place loses the exact sum in the layout. *)
    let compact_transfers=List.mem config.Config.exam
@@ -226,7 +265,8 @@ let reduce ?(check=(fun()->())) ?(prefer_local_guards=false) ?floor_bounds ?cert
      (* A hot affine guard can justify switching Table to dedicated
         temporaries. Keep the existing limit on native layouts. *)
      let extra=if critical && not(Config.fits Config.C68mt before) then 64 else 32 in
-     Z.leq after limit && Z.leq after (Z.add before (Z.of_int extra)))net config reduced
+     List.for_all(fun place->List.mem_assoc place (Reduction.equations candidate))protected_places
+     && Z.leq after limit && Z.leq after (Z.add before (Z.of_int extra)))net config reduced
  else reduced
 
 let to_json plan =`Assoc(["state_variables",`String(Z.to_string plan.state);

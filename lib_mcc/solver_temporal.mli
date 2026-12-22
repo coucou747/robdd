@@ -1,6 +1,8 @@
-(** Cooperative CTL/LTL contexts, legacy worker jobs and certified feedback. Timeouts are durations in
-    seconds; deadlines are absolute wall-clock times. A supplied [check] remains the
-    caller's cancellation hook. *)
+(** Cooperative CTL/LTL contexts, legacy worker jobs and certified feedback. Compatible
+    queries share one in-process solver invocation for their allocated budget, so
+    symbolic roots and temporal checkpoints stay live. Timeouts are durations in
+    seconds; deadlines are absolute wall-clock times. A supplied [check] remains
+    the caller's cancellation hook. *)
 
 (** Validate an isolated worker's property identifier and generation before interpreting its
     result. *)
@@ -28,8 +30,8 @@ val run_temporal_worker :
   Property.t list ->
   (Unix.process_status, Ltl_isolation.failure) Result.t
 
-(** Probe every property with a short budget, retain shared in-process contexts
-    between slices and refresh certified facts between model generations. *)
+(** Schedule compatible queries in one in-process context and refresh certified
+    facts between model generations. *)
 val cooperative_temporal :
   run_context:(check:(unit -> unit) -> until:float -> cooperative_ctl:bool ->
     invariants:Property.formula list -> bounds:(string * Z.t) list ->

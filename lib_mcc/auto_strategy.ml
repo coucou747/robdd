@@ -111,16 +111,17 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?pe
     && not few_pending in
   let state_strategy=config.exam="StateSpace" &&
     List.mem config.strategy ["block-closure";"block-delta";"hierarchical-closure"] in
-  let state_order=config.exam="StateSpace" && config.order<>Config.defaults.order in
+  let ltl=List.mem config.exam ["LTLCardinality";"LTLFireability"] in
+  let configured_order=(config.exam="StateSpace" || ltl) && config.order<>Config.defaults.order in
   let same_write=config.exam="StateSpace" && Config.compact_same_write config in
   let binary={config with Config.auto_strat=false; seed_repeated_bounds=Some false;
-    encoding="binary"; order=(if state_order then config.order else "transition-interleaved");
+    encoding="binary"; order=(if configured_order then config.order else "transition-interleaved");
     relation=(if same_write then config.relation else if factor_transition_relations then "partitioned" else "local");
     representation="auto"; reduction="structural";
     strategy=(if state_strategy then config.strategy else "bfs-frontier");
     temporaries=(if factor_transition_relations then "auto" else "shared")} in
   let nupn=
-    if config.exam<>"StateSpace" || state_order || state_strategy || same_write ||
+    if config.exam<>"StateSpace" || configured_order || state_strategy || same_write ||
        Option.is_some floor_bounds || not(Z.equal config.bound Z.one)
     then None
     else
@@ -184,11 +185,30 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?pe
          | Some layout->Symbolic.Reduced(reduction,layout,timings),true
          | None->plan,false)
       | Symbolic.Legacy _->plan,false in
+    (* The relaxed LTL universe contains only valid control codes and
+       certified phase restrictions. Interleaving is useful for arithmetic
+       in this case. A strict universe must instead join all counter bounds,
+       which can have exponentially many independent residuals. *)
+    let plan,domain_order=match plan with
+      | Symbolic.Reduced(reduction,layout,timings)
+        when ltl && not configured_order && Option.is_none layout.positions &&
+             Z.leq layout.required Config.symbolic_variable_limit ->
+        let relaxed=config.bounds="certified" && not config.diagnostics &&
+          Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction) &&
+          (Option.is_some(Phase_domain.detect ~check net reduction) ||
+           List.exists(fun (_,eq)->Reduction.dense_domain_equation eq)(Reduction.equations reduction)) in
+        let interleaved=Layout.bound_domain_nodes reduction layout (Layout.bit_order layout) in
+        if not relaxed && Z.gt interleaved (Z.of_int 1_000_000) then
+          let contiguous=Layout.contiguous_positions layout in
+          Symbolic.Reduced(reduction,{layout with positions=Some contiguous},timings),true
+        else plan,false
+      | _->plan,false in
     let profile=binary in
     let reason=if capacity_fallback then "local_updates_for_capacity"
       else if factor_transition_relations then
         if expensive_guard then "transition_relation_factorization_and_affine_guard"
         else "transition_relation_factorization"
+      else if domain_order then "contiguous_fields_for_strict_domain"
       else if grouped_codes then "contiguous_exclusive_codes_for_affine_guards"
       else if few_pending && config.exam="ReachabilityFireability" then
         "local_updates_for_remaining_fireability"
@@ -207,11 +227,68 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?pe
     else match ((if factor_transition_relations then None else block_size),support_bands) with
     | None,None->profile,plan,reason
     | Some group,_->
-      {profile with strategy="block-closure";event_groups="component";group},
+      {profile with strategy="block-closure";
+        event_groups=(if config.fixed_event_groups then config.event_groups else "component");
+        group=(if config.fixed_event_groups then config.group else group)},
       plan,"independent_components"
     | None,Some bands->
-      {profile with strategy=(if same_write then "block-closure" else "block-delta");event_groups="support"},
-      plan,Printf.sprintf "support_locality_%d_bands" bands
+      {profile with strategy=(if same_write then "block-closure" else "block-delta");
+        event_groups=(if config.fixed_event_groups then config.event_groups else "support")},
+      plan,Printf.sprintf "%ssupport_locality_%d_bands" (if domain_order then "contiguous_fields_for_strict_domain_" else "") bands
+
+(* A common order is preferable while it is competitive for each formula.
+   For a small number of remaining LTL queries, compare that order with
+   the order selected for each query alone before allocating any ROBDDs. *)
+let ltl_context_groups ~check ~certified_bounds net (config:Config.t) queries =
+  let shared reason=[queries],`Assoc["reason",`String reason] in
+  if List.length queries<2 || List.length queries>8 || not config.auto_strat ||
+     config.order<>Config.defaults.order || config.comparison_order<>"auto" ||
+     config.timeout<2. || Array.length net.Petri.places>4096 ||
+     Array.length net.transitions>4096
+  then shared "shared_context"
+  else begin
+    let exception Budget in
+    let until=Unix.gettimeofday()+.min 2. (config.timeout*.0.02) in
+    let check_probe ()=check();if Unix.gettimeofday()>=until then raise Budget in
+    let comparisons queries reduction=Property.ordering_comparisons ~check:check_probe net
+      (List.map(fun (p:Property.t)->p.formula)queries)reduction in
+    try
+      let _,plan,_=prepare ~check:check_probe ~certified_bounds
+        ~pending_properties:(List.length queries) ~comparison_supports:(comparisons queries) net config in
+      match plan with
+      | Symbolic.Legacy _->shared "legacy_layout"
+      | Symbolic.Reduced(reduction,layout,_)->
+        let groups=Array.map(fun (g:Reduction.group)->g.places)(Reduction.groups reduction) in
+        let support=Symbolic_layout.ordering_place_support ~reduction (Array.length net.places) groups in
+        let shared_order=Array.init(Array.length groups)Fun.id in
+        let candidates=List.map(fun (p:Property.t)->
+          check_probe();
+          let comparisons=comparisons [p] reduction in
+          let edges=List.filter_map(fun(places,_)->
+            let fields=List.concat_map(Array.get support)places |>List.sort_uniq Int.compare in
+            match fields with _::_::_ when List.length fields<=64->Some fields | _->None)comparisons in
+          let shared_cost=Transition_order.span ~check:check_probe (Array.length groups) edges shared_order in
+          let order,report=Symbolic_layout.transition_permutation ~check:check_probe ~reduction
+            ~comparisons ~comparison_order:config.comparison_order net groups in
+          let individual_cost=report.comparison_span_after in
+          let specific=shared_cost-individual_cost>=8 && individual_cost<=shared_cost/2 in
+          (if specific then order else shared_order),p,
+          `Assoc["id",`String p.id;"shared_comparison_span",`Int shared_cost;
+            "individual_comparison_span",`Int individual_cost;"specific_order",`Bool specific]
+        )queries in
+        let rec group = function
+          | []->[]
+          | (order,p,_)::rest->
+            let same,others=List.partition(fun(peer,_,_)->peer=order)rest in
+            (p::List.map(fun(_,p,_)->p)same)::group others in
+        let groups=group candidates in
+        groups,`Assoc["reason",`String(if List.length groups>1 then "comparison_specific_orders" else "shared_order");
+          "shared_variables",`String(Z.to_string layout.required);
+          "queries",`List(List.map(fun(_,_,details)->details)candidates)]
+    with
+    | Budget->shared "order_probe_budget"
+    | Status.Error((Status.Unsupported | Status.Variable_limit),_)->shared "order_probe_unavailable"
+  end
 
 let describe ?(details=[]) profile plan reason =
   let required=Symbolic.required_variables plan in
@@ -650,7 +727,19 @@ let plan_layout_json net profile plan =
         "exact",`Bool group.exact;"total",`String(Z.to_string group.total);
         "coefficients",`List(Array.to_list(Array.map(fun n->`String(Z.to_string n))group.coefficients))]
     )groups)) in
-    ["layout",Layout.to_json layout;"place_groups",groups_json;
+    let layout_json=match Layout.to_json layout with `Assoc fields->
+      let costs=if profile.Config.encoding="binary" &&
+          List.mem profile.exam ["LTLCardinality";"LTLFireability"] &&
+          Z.leq layout.required Config.symbolic_variable_limit then
+        let interleaved=Layout.bit_order layout and contiguous=Layout.contiguous_positions layout in
+        let positions=Symbolic_layout.state_positions profile layout in
+        ["field_order",`String(if positions=contiguous then "contiguous"
+           else if positions=interleaved then "bit_interleaved" else "custom");
+         "strict_bound_nodes_interleaved",`String(Z.to_string(Layout.bound_domain_nodes reduction layout interleaved));
+         "strict_bound_nodes_contiguous",`String(Z.to_string(Layout.bound_domain_nodes reduction layout contiguous))]
+        else [] in
+      `Assoc(fields @ costs) in
+    ["layout",layout_json;"place_groups",groups_json;
      "reduction",Reduction.to_json ~required:layout.required net reduction]
   | Symbolic.Legacy legacy->
     let compressed=profile.Config.encoding="nupn" in

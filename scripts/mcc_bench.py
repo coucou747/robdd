@@ -54,7 +54,7 @@ ENUM_OPTIONS = {
     'colored-engine': 'auto unfold factored-unfold parametric',
     'strategy': 'bfs-frontier bfs-reached chaining delta-worklist block-closure block-delta hierarchical-closure explicit',
     'encoding': 'binary one-hot nupn',
-    'order': 'transition-interleaved interaction nupn leaf-6 hybrid force bit-interleaved',
+    'order': 'transition-interleaved transition-contiguous interaction nupn leaf-6 hybrid force bit-interleaved',
     'comparison-order': 'auto baseline candidate',
     'relation': 'local partitioned global groups-same-write groups groups-fixed-mask',
     'transition-repr': 'auto relation',
@@ -64,7 +64,7 @@ ENUM_OPTIONS = {
     'reduction': 'none structural',
 }
 INT_OPTIONS = {'group', 'batch-limit', 'relation-group-divisor'}
-BOOL_OPTIONS = {'auto-strat', 'diagnostics', 'seed-repeated-bounds', 'effect-fusion'}
+BOOL_OPTIONS = {'auto-strat', 'diagnostics', 'profile-robdd-ops', 'seed-repeated-bounds', 'effect-fusion', 'event-groups-fixed'}
 LABELS = {'success': 'Réussi', 'timeout': 'Temps écoulé',
           'memory': 'Limite mémoire', 'internal-fail': 'Échec interne'}
 
@@ -424,7 +424,8 @@ class Handler(BaseHTTPRequestHandler):
                 name = parts[2]
                 allowed_files = {'stdout.log', 'stderr.log', 'result.json', 'build.json',
                                  'bfs-profile.json', 'event-profile.json',
-                                 'image-cache-profile.json', 'ltl-profile.json',
+                                 'image-cache-profile.json', 'ltl-profile.json', 'ltl-run-profile.json',
+                                 'ltl-schedule-profile.json',
                                  'bdd-roots-profile.json', 'progress.json',
                                  'bound-history.json', 'auto-strategy-history.json', 'partial-result.json',
                                  'colored-parametric.json', 'colored-fallback.json',

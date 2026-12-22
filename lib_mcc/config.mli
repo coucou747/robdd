@@ -11,8 +11,10 @@ type t = {
   temporaries : string;
   event_order : string;
   event_groups : string;
+  fixed_event_groups : bool;
   batch_limit : int;
   diagnostics : bool;
+  profile_robdd_ops : bool;
   bounds : string;
   reduction : string;
   exam : string;

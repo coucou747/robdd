@@ -1,3 +1,11 @@
+(* Give temporal products the first scheduling pass. The optional global
+   closure subsequently gets a small fraction of the original time limit. *)
+let budget ~timeout = min 60. (max 0. (timeout *. 0.05))
+
+let next_slice ~budget ~spent ~slices ~remaining =
+  max 0. (min (budget-.spent)
+    (min (remaining*.0.05) (min 10. (3. ** float_of_int(min 3 slices)))))
+
 module Make (B : Robdds.Intf.S) = struct
   type checkpoint = { reached : B.t; closed : (int * B.t) option array }
   type t = {
@@ -23,6 +31,12 @@ module Make (B : Robdds.Intf.S) = struct
     t.reached<-t.initial;
     Array.fill t.closed 0 (Array.length t.closed) None;
     t.complete<-None;t.disabled<-true
+  let release_incomplete t = match t.complete with
+    | Some _ -> false
+    | None ->
+      let was_enabled=not t.disabled in
+      disable t;
+      was_enabled
   let counters (t:t) = {slices=t.slices;resumes=max 0 (t.slices-1);seconds=t.seconds}
   let slice ~check ~seconds ~memory ~reclaim (t:t) =
     if not(Float.is_finite seconds) || seconds<0. || memory<=0 then

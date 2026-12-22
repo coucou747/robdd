@@ -42,8 +42,23 @@ module Check (B : Robdds.Intf.S with type var = int) = struct
     finish 0;
     assert(!saved && !resumed && !attempts=4);
     assert((Forward.counters state).resumes=3);
+    assert(not(Forward.release_incomplete state));
     (match slice() with Forward.Complete root->assert(B.equals root expected)|_->assert false);
     assert(!attempts=4);
+    let abandoned_runs=ref 0 in
+    let abandoned=Forward.create ~initial:(S.Model.initial model) ~blocks:0
+      ~run:(fun ~check:_ ~checkpoint:_ ~on_reached ~on_closed:_ ->
+        incr abandoned_runs;on_reached expected;
+        raise(Property_schedule.Slice Property_schedule.Work)) in
+    (match Forward.slice ~check:ignore ~seconds:1. ~memory:max_int ~reclaim:ignore abandoned with
+     | Forward.Pending->()|_->assert false);
+    assert(Forward.release_incomplete abandoned);
+    assert(not(Forward.release_incomplete abandoned));
+    (match Forward.slice ~check:ignore ~seconds:1. ~memory:max_int ~reclaim:ignore abandoned with
+     | Forward.Disabled->()|_->assert false);
+    assert(!abandoned_runs=1);
+    let domain=S.Model.domain model in
+    assert(B.equals B.(expected &&& domain) expected);
     let turns=ref 0 in
     let timed=Forward.create ~initial:B.f ~blocks:1
       ~run:(fun ~check ~checkpoint ~on_reached ~on_closed->
@@ -75,6 +90,12 @@ module Check (B : Robdds.Intf.S with type var = int) = struct
 end
 
 let () =
+  let budget=Ltl_reachability.budget ~timeout:3600. in
+  assert(budget=60.);
+  assert(Ltl_reachability.budget ~timeout:20.=1.);
+  assert(Ltl_reachability.next_slice ~budget ~spent:0. ~slices:0 ~remaining:3600.=1.);
+  assert(Ltl_reachability.next_slice ~budget ~spent:59.5 ~slices:5 ~remaining:3600.=0.5);
+  assert(Ltl_reachability.next_slice ~budget ~spent:60. ~slices:5 ~remaining:3600.=0.);
   let module Table=Robdds.Table.Make(Symbolic.V) in
   let module T=Check(Table) in T.run();
   let module Native=Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V) in

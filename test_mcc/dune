@@ -165,6 +165,14 @@
  (modules test_ltl_reachability)
  (libraries lib_mcc robdds zarith unix))
 
+(test
+ (name test_cryptominer_ltl_layout)
+ (modules test_cryptominer_ltl_layout)
+ (libraries lib_mcc robdds zarith unix yojson)
+ (deps (source_tree fixtures/cryptominer_ltl_layout) (glob_files ../scripts/*.py))
+ (action (setenv MCC_SCRIPT_DIR %{workspace_root}/scripts
+          (run %{test} %{workspace_root}/test_mcc/fixtures/cryptominer_ltl_layout))))
+
 (rule
  (alias runtest-filesystem-ltl12)
  (deps (:test test_filesystem_ltl_regression.exe)

@@ -366,11 +366,13 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    save initial;
    loop initial
 
- let solve ?(on_counterexample=(fun _ _->())) ~check ~progress ~deadline ~reclaim ?profile ?population ?(memory_status=fun ()->[])
+ let solve ?(on_counterexample=(fun _ _->())) ~check ~progress ~deadline ~reclaim
+     ?(profile:((string * Yojson.Safe.t) list -> unit) option) ?population ?(memory_status=fun ()->[])
      ?(with_operation_check=fun ~check run->check();run ())
      ?and_exists_bounded
      ?(automatic=false) ?(on_the_fly=false) ?(skip=[]) model reached properties =
   let open Yojson.Safe.Util in
+  let solve_started=Unix.gettimeofday() in
   let guarded_pre=
    if (S.Model.config model).relation="local" then Sys.getenv_opt "MCC_LTL_GUARDED_PRE" else None in
   let per_guard=guarded_pre=Some "1" and shared_guard=guarded_pre=Some "shared" in
@@ -401,7 +403,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
      List.map(fun (id,m)->id,S.Model.marking model m)path,marking,S.Model.marking model marking)
    |> Seq.memoize) in
 
-  let completed=ref [] in
+  let completed=ref [] and schedule_attempts=ref [] in
+  let attempt_started=Hashtbl.create 4 and last_profile_sample=ref `Null in
   let checkpoints=Hashtbl.create 4 and recent=ref [] and resumes=ref 0 in
   let preimage_checkpoints=Hashtbl.create 4 in
   let layer_roots layer=Array.length layer.seen+Array.length layer.frontier in
@@ -457,20 +460,27 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
        let and_exists_bounded=if resumable && bounded then and_exists_bounded else None in
        let cursor,saved=match Hashtbl.find_opt preimage_checkpoints id with
          | Some(guard,key,cursor) when may_resume && Option.equal equals guard source && equals key target->cursor,true
-         | previous->let cursor=S.Image.start_preimage ?source ?events ?and_exists_bounded model target in
-           let saved=may_resume && Option.is_none previous in
+         | _previous->let cursor=S.Image.start_preimage ?source ?events ?and_exists_bounded model target in
+           (* A cursor for a different source/target is stale. Replace it now
+              so an interruption of this new preimage can resume next slice. *)
+           let saved=may_resume in
            if saved then Hashtbl.replace preimage_checkpoints id (source,target,cursor);
            cursor,saved in
        let predecessors=with_operation_check ~check:check_run (fun()->
          S.Image.resume_preimage ~check:check_run cursor) in
        if saved then Hashtbl.remove preimage_checkpoints id;
-       reached &&& (predecessors ||| restrict source (target &&& Lazy.force deadlocks)) in
+       let stuttering=if on_the_fly && not(Lazy.is_val deadlocks) then
+         S.Image.deadlocks ~check:check_run model (restrict source target)
+         else restrict source (target &&& Lazy.force deadlocks) in
+       reached &&& (predecessors ||| stuttering) in
    progress ((if concrete_only then "ltl_witness_probe "
      else if Option.is_some checkpoint then "ltl_resumed " else "ltl_product ")^id);
    let started=Unix.gettimeofday() and next_sample=ref 0. in
+   if resumable then Hashtbl.replace attempt_started id started;
    let metric name={name;calls=0;seconds=0.} in
    let atoms_cost=metric "atoms" and labels_cost=metric "labels"
    and pre_cost=metric "petri_pre" and post_cost=metric "petri_post"
+   and post_image_cost=metric "post_image" and post_deadlock_cost=metric "post_deadlocks"
    and witness_cost=metric "witness" in
    let forward_rounds=ref 0 and backward_rounds=ref 0 and fixpoints=ref 0 in
    let event_subset=Option.map(fun ids->
@@ -484,7 +494,7 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let product_slots=List.length(member "edges" query |> to_list) in
    let stats now =
     let counters=List.map(fun m->m.name,`Assoc["calls",`Int m.calls;"seconds",`Float m.seconds])
-      [atoms_cost;labels_cost;pre_cost;post_cost;witness_cost] in
+      [atoms_cost;labels_cost;pre_cost;post_cost;post_image_cost;post_deadlock_cost;witness_cost] in
     ["id",`String id;"seconds",`Float(now-.started);"method",`String !method_used;
      "resumed_from",checkpoint_stage;
      "forward_rounds",`Int !forward_rounds;"backward_rounds",`Int !backward_rounds;
@@ -493,8 +503,11 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    let sample now operation =
     Option.iter(fun emit->
       next_sample:=now+.3.;
-      emit ["current",`Assoc(("active_operation",`String operation)::stats now);
-            "completed",`List(List.rev !completed);"recovery",`List !recovery])profile in
+      let entry=`Assoc(("active_operation",`String operation)::stats now) in
+      last_profile_sample:=entry;
+      emit ["current",entry;
+            "completed",`List(List.rev !completed);"recovery",`List !recovery;
+            "schedule_attempts",`List(List.rev !schedule_attempts)])profile in
    active_attempt:=Some id;
    sample started "formula_start";
    let measure counter f =
@@ -750,10 +763,16 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
       let post source =
         if equals source f then f else
         measure post_cost (fun()->
-          let successors=match event_subset with
+          let successors=measure post_image_cost (fun()->match event_subset with
            | None->S.Image.post model source
-           | Some events->S.Arithmetic.any(Array.to_list(Array.map(fun (event:S.event)->S.Image.image model event source)events)) in
-          reached &&& (successors ||| (source &&& Lazy.force deadlocks))) in
+           | Some events->S.Arithmetic.any(Array.to_list(Array.map(fun (event:S.event)->S.Image.image model event source)events))) in
+          (* For a product starting at the actual initial state, only the
+             current frontier needs deadlock stuttering. Constructing the
+             deadlock set of the relaxed universe can be far more expensive. *)
+          let stuttering=measure post_deadlock_cost (fun()->
+            if on_the_fly && not(Lazy.is_val deadlocks) then S.Image.deadlocks ~check:check_run model source
+            else source &&& Lazy.force deadlocks) in
+          reached &&& (successors ||| stuttering)) in
       let rec search seen frontier history =
         if complete then save(Accepting_sink {seen;frontier});
         check_run();
@@ -808,7 +827,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    if final then Option.iter(fun emit->
      completed:=`Assoc(["verdict",verdict;"trace_available",`Bool(Option.is_some witness)]@
        stats (Unix.gettimeofday()))::!completed;
-     emit ["current",`Null;"completed",`List(List.rev !completed);"recovery",`List !recovery])profile;
+     emit ["current",`Null;"completed",`List(List.rev !completed);"recovery",`List !recovery;
+       "schedule_attempts",`List(List.rev !schedule_attempts)])profile;
    id,verdict,witness in
 
   let por_attempts=ref 0 and por_witnesses=ref [] in
@@ -887,7 +907,8 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
         let entry=`Assoc(["id",(match !active_attempt with None->`Null | Some id->`String id);
           "phase",`String phase] @ memory_fields()) in
         recovery:=entry::List.take (min 63 (List.length !recovery)) !recovery;
-        emit ["current",entry;"completed",`List(List.rev !completed);"recovery",`List !recovery])profile in
+        emit ["current",entry;"completed",`List(List.rev !completed);"recovery",`List !recovery;
+          "schedule_attempts",`List(List.rev !schedule_attempts)])profile in
     emit "before_reclaim";
     clear_checkpoints ();
     reclaim ();
@@ -903,13 +924,24 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
     queries:=(index,query)::!queries) in
   let queries=List.sort (fun (a,_) (b,_)->Int.compare a b) !queries
     |> List.map(fun (_,query)->query,None) in
-  let defer query _ why =
+  let defer query round why =
+    let id=member "id" query |> to_string in
     let reason=match why with
       | Property_schedule.Time->"time"
       | Work->"work"
       | Memory->"memory" in
-    progress ("ltl_deferred "^ (member "id" query |> to_string)^" "^reason) in
-  let results=Property_schedule.solve ~retry_work:automatic ~check ~deadline
+    let now=Unix.gettimeofday() in
+    let elapsed=Option.fold ~none:0. ~some:(fun started->now-.started)
+      (Hashtbl.find_opt attempt_started id) in
+    let event=`Assoc["id",`String id;"round",`Int round;"outcome",`String reason;
+      "attempt_seconds",`Float elapsed;"solver_elapsed_seconds",`Float(now-.solve_started);
+      "last_sample",!last_profile_sample] in
+    schedule_attempts:=event::!schedule_attempts;
+    Option.iter(fun emit->emit ["current",!last_profile_sample;
+      "completed",`List(List.rev !completed);"recovery",`List !recovery;
+      "schedule_attempts",`List(List.rev !schedule_attempts)])profile;
+    progress ("ltl_deferred "^id^" "^reason) in
+  let results=Property_schedule.solve ~retry_work:automatic ~wide_slices:automatic ~check ~deadline
     ~memory:(Config.memory_bytes (S.Model.config model).memory) ~reclaim:reclaim_with_profile ~defer queries
     ?work_fallback:(if automatic && Option.is_some and_exists_bounded then
       Some(fun ~check query->

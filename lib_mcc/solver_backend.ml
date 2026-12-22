@@ -9,7 +9,7 @@ let checkpoint_schema ()= !saved_schema
 
 
 let native_backend (config:Config.t) =
-     if config.diagnostics then Unix.putenv "ROBDD_C68MT_METRICS" "1";
+     if config.diagnostics || config.profile_robdd_ops then Unix.putenv "ROBDD_C68MT_METRICS" "1";
      let budget=match Sys.getenv_opt "MCC_C68MT_NATIVE_LIMIT" with
       | Some size->Config.memory_bytes size
       | None->Config.memory_bytes config.memory / 4 * 3 in

@@ -23,6 +23,12 @@ val prepare :
   Petri.t ->
   Config.t -> Config.t * Symbolic.plan * string
 
+(** Group a small LTL remainder by substantially better comparison-specific
+    orders. The bounded preparation probe never allocates a ROBDD. *)
+val ltl_context_groups :
+  check:(unit -> unit) -> certified_bounds:(string * Z.t) list ->
+  Petri.t -> Config.t -> Property.t list -> Property.t list list * Yojson.Safe.t
+
 (** Serialize the selected strategy and its preparation details. *)
 val describe :
   ?details:(string *

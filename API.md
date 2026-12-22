@@ -94,7 +94,9 @@ Les noms actuellement autorisés sont :
 stdout.log                 stderr.log                 result.json
 build.json                 progress.json              partial-result.json
 bfs-profile.json           event-profile.json         image-cache-profile.json
-ltl-profile.json           bdd-roots-profile.json     bound-history.json
+ltl-profile.json           ltl-run-profile.json       ltl-schedule-profile.json
+bdd-roots-profile.json
+bound-history.json
 auto-strategy-history.json colored-parametric.json    colored-fallback.json
 colored-upper-witnesses.json ctl-lassos.json          paired-colored-ctl.json
 paired-colored-ctl-certificate.json
@@ -103,6 +105,19 @@ state-space-witnesses.json ctl-isolated-profile.json
 structural-pruning.json    deadlock-state-equation.json
 forced-deadlock-prefix.json
 ```
+
+L’option JSON `profile-robdd-ops: true` active les compteurs détaillés C68MT
+sans activer le mode `diagnostics` ni ses changements de stratégie. Le profil
+`ltl-run-profile.json` cumule chaque tranche du forward symbolique, ses deltas
+ROBDD et la fenêtre temporelle LTL.
+
+Pour comparer les stratégies LTL, conserver `auto-strat: true` et
+`profile-robdd-ops: true`. La valeur `order: "transition-contiguous"` conserve
+l'ordre des groupes issu des transitions et regroupe les bits de chaque champ.
+`auto-strategy-history.json` indique l'ordre physique et le coût théorique des
+bornes indépendantes pour les deux organisations des bits.
+`ltl-schedule-profile.json` conserve le choix des groupes de propriétés ainsi
+que les profils de chaque contexte terminé.
 
 Exemple pour inspecter les dernières lignes d’un journal :
 
