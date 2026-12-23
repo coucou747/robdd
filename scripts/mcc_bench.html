@@ -145,7 +145,7 @@
       <p id="score-details">Dernier essai terminé par couple · barème brut MCC</p>
       <div class="category-table-wrap">
         <table class="category-table">
-          <thead><tr><th>Catégorie</th><th>Score testé</th><th>Points obtenus / max.</th><th>Couverture</th><th>Sous le seuil</th><th>Intéressant</th><th>Compétitif</th><th>Candidat à l’or</th></tr></thead>
+          <thead><tr><th>Catégorie</th><th>Score testé</th><th>Score testé (sans références)</th><th>Points obtenus / max.</th><th>Couverture</th><th>Sous le seuil</th><th>Intéressant</th><th>Compétitif</th><th>Candidat à l’or</th></tr></thead>
           <tbody id="category-scores"></tbody>
         </table>
       </div>
@@ -272,13 +272,18 @@
         const stats = categories[name] || {};
         const available = Number(stats.possible) > 0 && Number(stats.total) > 0;
         const score = available ? 100 * Number(stats.points) / Number(stats.possible) : NaN;
-        const active = currentLevel(score, thresholds);
+        const unverifiedAvailable = Number(stats.unverified_possible) > 0;
+        const unverifiedScore = unverifiedAvailable
+          ? 100 * Number(stats.potential_points) / Number(stats.unverified_possible)
+          : NaN;
+        const active = currentLevel(unverifiedScore, thresholds);
         const row = document.createElement('tr');
         const cell = (value, className = '') => {
           const td = document.createElement('td'); td.textContent = value; if (className) td.className = className; return td;
         };
         row.append(cell(labels[name]));
         row.append(cell(Number.isFinite(score) ? `${categoryPercent.format(score)} %${Number(stats.unverified_possible) > 0 ? ' *' : ''}` : '—'));
+        row.append(cell(Number.isFinite(unverifiedScore) ? `${categoryPercent.format(unverifiedScore)} %` : '—'));
         row.append(cell(available ? `${categoryPercent.format(stats.points)} / ${categoryPercent.format(stats.possible)}` : '—'));
         row.append(cell(`${format.format(stats.tested || 0)} / ${format.format(stats.total || 0)}`));
         for (const column of columns) {

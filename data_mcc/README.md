@@ -243,8 +243,9 @@ chaque couple. Avec référence, il affiche les réponses concordantes /
 fausses ou manquantes. Sans référence, il affiche les réponses calculées /
 manquantes. Les couples sans essai terminé figurent dans **Non testés**.
 Pour `StateSpace`, le compteur couvre les quatre valeurs demandées au MCC.
-Chaque ligne indique également les points et le maximum possible pour les
-réponses qu'elle couvre. Le [barème brut MCC](https://mcc.lip6.fr/2026/pdf/rules.pdf#page=8)
+Chaque ligne indique le score testé global, le score des réponses sans
+référence et les points avec leur maximum possible. Le niveau MCC mis en
+surbrillance suit le score sans référence. Le [barème brut MCC](https://mcc.lip6.fr/2026/pdf/rules.pdf#page=8)
 accorde les points d'une réponse juste et déduit deux fois ces points pour
 une réponse fausse. Une réponse manquante vaut zéro. Sans référence, les
 points affichés supposent que toutes les réponses calculées sont justes.
