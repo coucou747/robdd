@@ -1,6 +1,8 @@
 open Lib_mcc
 open Colored_pnml
 open Model
+module Native=Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V)
+module Parametric=Colored_parametric_symbolic.Make(Native)
 let () =
   let sort={name="color";size=2;domain=Enumeration true} in
   let x={sort;value=Variable 0} in
@@ -23,7 +25,7 @@ let () =
       ~deadline:(Unix.gettimeofday()+.5.) ~count:false model) in
     assert(graph.liveness=Some expected);
     let aggregate=Colored_input.aggregate ~check:ignore model (Simulation.initial model) in
-    let non_live,_=Colored_parametric_symbolic.liveness ~check:ignore ~memory:(128*1024*1024)
+    let non_live,_=Parametric.liveness ~check:ignore ~memory:(128*1024*1024)
       ~progress:(fun ~details:_ _->()) model aggregate in
     assert(Option.is_none non_live=expected);
     let path=Filename.temp_file "liveness-semantics" ".pnml" in
@@ -49,3 +51,43 @@ let () =
     end
   )[red_cycle,true;blocked,false;impossible,false;empty,false;
     symmetric,true;symmetric_impossible,false;no_events,true]
+
+let () =
+  let net=Petri.{
+    places=[|{id="idle_1";initial=Z.one};{id="busy_1";initial=Z.zero};
+             {id="idle_2";initial=Z.one};{id="busy_2";initial=Z.zero}|];
+    transitions=[|Arcs.transition "start_1" [0,Z.one] [1,Z.one];
+                  Arcs.transition "stop_1" [1,Z.one] [0,Z.one];
+                  Arcs.transition "start_2" [2,Z.one] [3,Z.one];
+                  Arcs.transition "stop_2" [3,Z.one] [2,Z.one]|];metadata=[]} in
+  let module B=Robdds.Table.Make(Symbolic.V) in
+  let module S=Symbolic.Make(B) in
+  let module P=Property.Make(B) in
+  let config={Config.defaults with exam="Liveness";workers=1} in
+  let model=S.Compile.compile net config in
+  let full=S.Explore.explore model in
+  let targets=Array.to_list(Array.map(fun (tr:Petri.transition)->[tr.id])net.transitions) in
+  let expected=List.for_all(fun ids->
+    P.holds_initial ~check:ignore model full
+      (Property.AG(Property.EF(Property.Fireable ids))))targets in
+  assert(P.all_liveness_targets ~check:ignore model full targets=expected);
+  assert(expected);
+  let path=Filename.temp_file "symmetric-liveness" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+    Solver_serialization.write_component_pnml path net;
+    let result=Solver.run_pt path {config with auto_strat=false} in
+    assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "Liveness" = `Bool true);
+    assert(result |> Yojson.Safe.Util.member "liveness_target_orbits"
+      |> Yojson.Safe.Util.member "checked_representatives" = `Int 2));
+  let blocked={net with transitions=[|
+    Petri.Arcs.transition "start_1" [0,Z.one;1,Z.one] [1,Z.one];
+    Petri.Arcs.transition "stop_1" [0,Z.one;1,Z.one] [0,Z.one];
+    Petri.Arcs.transition "start_2" [2,Z.one;3,Z.one] [3,Z.one];
+    Petri.Arcs.transition "stop_2" [2,Z.one;3,Z.one] [2,Z.one]|]} in
+  let path=Filename.temp_file "blocked-symmetric-liveness" ".pnml" in
+  Fun.protect ~finally:(fun()->Sys.remove path)(fun()->
+    Solver_serialization.write_component_pnml path blocked;
+    let result=Solver.run_pt path {config with auto_strat=false} in
+    assert(result |> Yojson.Safe.Util.member "verdicts" |> Yojson.Safe.Util.member "Liveness" = `Bool false);
+    assert(result |> Yojson.Safe.Util.member "liveness_target_orbits"
+      |> Yojson.Safe.Util.member "checked_representatives" = `Int 2))

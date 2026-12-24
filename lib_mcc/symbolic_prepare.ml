@@ -7,7 +7,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   open Symbolic_compile.Make(B)
   open Symbolic_image.Make(B)
   open Symbolic_relations.Make(B)
-  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?(constraints=[]) ?(probe_and=fun a b->Some(a &&& b))
+  let compile_prepared ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events ?event_indices ?(constraints=[]) ?(probe_and=fun a b->Some(a &&& b))
       ?automatic ?and_exists_many_bounded ?and_exists_many ?and_exists_flip_bounded ?and_exists_assign ?and_exists_assign_except ?(defer_event_relations=false) ~backend plan net config =
     let automatic=Option.value ~default:config.Config.auto_strat automatic in
     let planned_variables=match plan with
@@ -23,7 +23,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
        && Option.is_none profile_events) in
     let model=match plan with
       | Legacy layout->compile_legacy ~backend layout net config
-      | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events
+      | Reduced(reduction,layout,timings)->compile_reduced ~check ~progress ?profile_events ?event_indices
           (* Partitioned exploration builds only the representatives needed by
              certified transition-family factors, plus residual events. *)
           ~automatic ~constraints ~probe_and ~backend ~defer_relations

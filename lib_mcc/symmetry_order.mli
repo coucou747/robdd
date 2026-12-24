@@ -15,16 +15,21 @@ type measurement = {
   preparation_nodes : int;
   preparation_operations : int;
   reached_nodes : int;
+  peak_native_nodes : int;
+  elapsed_seconds : float;
 }
 
 (** Compute improves using the checked symmetry order representation. *)
 val improves : baseline:measurement -> measurement -> bool
 
 (** Serialize the supplied value as diagnostic JSON without writing a file. *)
-val to_json : measurement -> [> `Assoc of (string * [> `Int of int ]) list ]
-exception Probe_limit
+val to_json : measurement -> [> `Assoc of (string * [> `Float of float | `Int of int ]) list ]
+exception Probe_limit of string
 
-(** Measure the supplied operation under the active profiling hooks. *)
-val measure :
+(** Measure a short transition sample on the native C68MT backend. The native manager is
+    process-global and is initialized with the supplied worker count and memory budget. *)
+val measure_c68mt :
+  ?seconds:float ->
+  ?event_indices:int array ->
   check:(unit -> unit) ->
   Petri.t -> Config.t -> Symbolic.plan -> measurement

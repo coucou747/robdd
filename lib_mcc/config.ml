@@ -6,9 +6,8 @@ let variable_capacity = function C68mt->65_536 | Table->Sys.max_array_length
 let fits backend variables=Z.leq variables (Z.of_int(variable_capacity backend))
 let backend variables =
   if fits C68mt variables then C68mt
-  else if fits Table variables then Table
-  else Status.fail Unsupported (Printf.sprintf "requires %s variables, Table maximum is %d"
-    (Z.to_string variables) (variable_capacity Table))
+  else Status.fail Unsupported (Printf.sprintf "requires %s variables, C68MT maximum is %d"
+    (Z.to_string variables) (variable_capacity C68mt))
 let symbolic_variable_limit=Z.of_int 10_000
 let check_symbolic_variables variables =
   if Z.gt variables symbolic_variable_limit then

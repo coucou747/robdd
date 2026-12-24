@@ -10,6 +10,7 @@ module Make :
 
       (** Execute this module's solving stage using the supplied model, context and callbacks. *)
       val solve :
+        auto_strategy_requested:bool ->
         certified_predicates:Property.formula list ->
         check:(unit -> unit) ->
         coverability_verdicts:(string, [> `Bool of bool ]) Hashtbl.t ->

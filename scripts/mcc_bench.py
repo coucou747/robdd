@@ -433,6 +433,7 @@ class Handler(BaseHTTPRequestHandler):
                                  'paired-colored-ctl.json', 'paired-colored-ctl-certificate.json',
                                  'certified-domain.json', 'certified-domain-application.json', 'state-space-witnesses.json',
                                  'ctl-isolated-profile.json', 'ctl-deadline-journal.jsonl', 'structural-pruning.json',
+                                 'bit-order-comparison.json',
                                  'deadlock-state-equation.json', 'forced-deadlock-prefix.json'}
                 query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if name not in allowed_files or set(query) - {'attempt', 'tail'}:

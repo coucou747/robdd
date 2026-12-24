@@ -26,8 +26,8 @@ let () =
       | `Int n->discarded:=n | _->assert false)
     model ["max",["destination"]] in
   assert(result=Some["max",Z.of_int 6] && !discarded>0)
-module R = Colored_parametric_symbolic
-module B = R.B
+module B = Robdds.C68MT.Make(struct let workers=1 let segments=64 end)(Symbolic.V)
+module R = Colored_parametric_symbolic.Make(B)
 
 let color={name="color";size=3;domain=Enumeration true}
 let dot={name="dot";size=1;domain=Dot}

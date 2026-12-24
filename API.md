@@ -103,9 +103,27 @@ paired-colored-ctl-certificate.json
 certified-domain.json      certified-domain-application.json
 state-space-witnesses.json ctl-isolated-profile.json
 ctl-deadline-journal.jsonl structural-pruning.json
+bit-order-comparison.json
 deadlock-state-equation.json
 forced-deadlock-prefix.json
 ```
+
+`bit-order-comparison.json` décrit la comparaison A/B de l’auto-strat entre
+les ordres `transition-interleaved` et `transition-contiguous`. Les deux
+sondes parcourent la même séquence de transitions, répartie en quatre bandes
+et triée par coût croissant dans chaque bande. Chaque ordre dispose de 20 s au
+total, avec un maximum de 5 s par transition (40 s au plus pour les deux
+ordres). Le rapport indique le nombre de transitions compilées, l’expiration
+du budget, le temps écoulé, les nœuds ROBDD par transition, le total par ordre
+et la taille de l’état initial.
+
+Le choix privilégie d’abord l’ordre qui compile le plus de transitions. À
+égalité, il privilégie celui qui n’a pas épuisé son budget. Les nœuds ne
+départagent que deux sondes qui ont toutes deux terminé : le total des nœuds
+natifs, puis le nombre de nœuds de l’état initial en cas d’égalité. Si les
+deux sondes expirent après le même nombre de transitions, l’ordre de départ
+`transition-interleaved` est conservé. Le solveur compile ensuite le modèle
+complet une fois dans l’ordre retenu.
 
 `ctl-deadline-journal.jsonl` enregistre les tentatives du planificateur CTL,
 leur budget et leur durée, l’exception de sortie, ainsi que l’échéance

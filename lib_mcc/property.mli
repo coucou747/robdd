@@ -179,6 +179,11 @@ module Make :
           intersection decides top-level eventuality and invariance there. *)
       val holds_initial :
         check:(unit -> unit) -> Symbolic.Make(B).model -> B.t -> formula -> bool
+
+      (** Check all AG EF fireability targets over a complete reachable set. *)
+      val all_liveness_targets :
+        check:(unit -> unit) ->
+        Symbolic.Make(B).model -> B.t -> string list list -> bool
       type domain_cache = {
         model : Symbolic.Make(B).model;
         sets : (formula, B.t) Hashtbl.t;

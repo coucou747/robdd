@@ -4,7 +4,7 @@ open Solver_backend_types
 module Make (B : Bdd) = struct
 module Forward = Ltl_reachability.Make(B)
 
-let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(config:Config.t)
+let run ~auto_strategy_requested ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(config:Config.t)
   ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~monotone ~multispace ~native ~net ~parsed
   ~(persist:string -> Yojson.Safe.t -> unit) ~plan ~population ~prepare_progress ~profile_events ~profile_phase
   ~(progress:?details:(string * Yojson.Safe.t) list -> string -> string option -> unit) ~properties ~publish_bound
@@ -88,13 +88,182 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        with Work_limit->None in
    let and_exists_assign=Some B.and_exists_assign in
    let and_exists_assign_except=Some B.and_exists_assign_except in
-   let model=S.Compile.compile_prepared ~check ~progress:prepare_progress ?profile_events
+   let defer_event_relations=early_enabled && List.mem config.exam
+     ["CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability";
+      "ReachabilityCardinality";"ReachabilityFireability";"UpperBounds"] in
+   let compile ?(check_compile=check) ?event_indices plan=S.Compile.compile_prepared ~check:check_compile ~progress:prepare_progress ?profile_events ?event_indices
      ~and_exists_many_bounded:B.and_exists_many_bounded ~and_exists_many:B.and_exists_many ~and_exists_flip_bounded:B.and_exists_flip_bounded
      ?and_exists_assign ?and_exists_assign_except ~automatic:early_enabled ~constraints ~probe_and
-     ~defer_event_relations:(early_enabled && List.mem config.exam
-       ["CTLCardinality";"CTLFireability";"LTLCardinality";"LTLFireability";
-        "ReachabilityCardinality";"ReachabilityFireability";"UpperBounds"])
-     ~backend plan net config in
+     ~defer_event_relations ~backend plan net config in
+   let write_order_comparison fields=
+     Progress.write "bit-order-comparison.json" (`Assoc fields) in
+   let model=match plan with
+     | Symbolic.Reduced(reduction,layout,timings)
+       when Auto_strategy.bit_order_probe_eligible ~auto_strategy_requested ~native config
+         ~transition_count:(Array.length net.Petri.transitions)
+         ~required_variables:layout.required ->
+       let interleaved=Layout.bit_order layout in
+       let contiguous=Layout.contiguous_positions layout in
+       let interleaved_plan=Symbolic.Reduced(reduction,{layout with positions=Some interleaved},timings) in
+       let contiguous_plan=Symbolic.Reduced(reduction,{layout with positions=Some contiguous},timings) in
+       if contiguous=interleaved then begin
+         write_order_comparison ["status",`String "skipped";
+           "reason",`String "physical_orders_identical";
+           "selected_order",`String "transition-interleaved"];
+         compile interleaved_plan
+       end else begin
+         let transition_sample ()=
+           let count=Array.length net.Petri.transitions in
+           (* Order all transitions as low-cost representatives across four
+              bands first, then progressively harder transitions. Both orders
+              receive exactly the same sequence and can use their whole budget. *)
+           let bands=Array.init 4 (fun band->
+             let first=band*count/4 and stop=(band+1)*count/4 in
+             List.init (stop-first) (fun offset->first+offset)
+             |>List.sort(fun left right->
+               let cost index=let tr=net.transitions.(index) in
+                 List.length tr.Petri.pre+List.length tr.post+List.length tr.delta in
+               let by_cost=Int.compare(cost left)(cost right) in
+               if by_cost=0 then Int.compare left right else by_cost)
+             |>Array.of_list) in
+           let rows=Array.fold_left(fun n band->max n (Array.length band))0 bands in
+           Array.concat(Array.to_list(Array.init rows (fun row->
+             Array.to_list bands
+             |>List.filter_map(fun band->if row<Array.length band then Some band.(row) else None)
+             |>Array.of_list))) in
+         let sample=transition_sample() in
+         let sample_ids=`List(Array.to_list(Array.map(fun i->`String net.transitions.(i).id)sample)) in
+         let measure order sample_plan=
+           let total_nodes=ref 0 and per_transition=ref [] in
+           let initial_state_nodes=ref None in
+           let failure=ref None in
+           let probe_started=Unix.gettimeofday() in
+           let order_deadline=probe_started+.20. in
+           Array.iter(fun index->
+             if Option.is_none !failure then begin
+               check();
+               let id=net.transitions.(index).Petri.id in
+               let remaining=order_deadline-.Unix.gettimeofday() in
+               if remaining<=0. then failure:=Some("order_wall_time",id) else begin
+               write_order_comparison ["status",`String "probing";
+                 "current_probe",`String order;"current_transition",`String id;
+                 "auto_strategy_requested",`Bool auto_strategy_requested;
+                 "profile_auto_strat",`Bool config.auto_strat;
+                 "native_backend",`Bool native;
+                 "sample_transitions",`Int(Array.length sample);"sample_ids",sample_ids;
+                 "completed_transitions",`List(List.rev !per_transition)];
+               Gc.full_major();Robdds.C68MT.collect();
+               let remaining=order_deadline-.Unix.gettimeofday() in
+               if remaining<=0. then failure:=Some("order_wall_time",id) else begin
+               let before=(Robdds.C68MT.stats()).live_nodes in
+               let transition_budget=min 5. remaining in
+               let deadline=Unix.gettimeofday()+.transition_budget in
+               let exception Probe_budget in
+               let probe_check ()=
+                 check();
+                 if Unix.gettimeofday()>=deadline then raise Probe_budget in
+               try
+                 let model=Robdds.C68MT.with_deadline ~seconds:transition_budget (fun()->
+                   compile ~check_compile:probe_check ~event_indices:[|index|] sample_plan) in
+                 ignore model;
+                 let after=(Robdds.C68MT.stats()).live_nodes in
+                 let nodes=max 0 (Int64.to_int(Int64.sub after before)) in
+                 total_nodes:= !total_nodes+nodes;
+                 per_transition:=`Assoc["transition",`String id;"native_nodes",`Int nodes]::!per_transition;
+                 if Option.is_none !initial_state_nodes then begin
+                   probe_check();
+                   initial_state_nodes:=Some(B.with_operation_check ~check:probe_check (fun()->
+                     B.count_nodes (S.Model.initial model)))
+                 end;
+                 Gc.full_major();Robdds.C68MT.collect()
+               with Probe_budget | Robdds.C_native.Deadline_exceeded->failure:=Some("wall_time",id)
+                  | Out_of_memory->failure:=Some("native_memory",id)
+               end
+               end
+             end)sample;
+           match !failure with
+           | Some(reason,id)->Some(`Assoc["status",`String "budget_exceeded";
+               "elapsed_seconds",`Float(Unix.gettimeofday()-.probe_started);
+               "order_budget_seconds",`Int 20;"transition_budget_seconds",`Int 5;
+               "budget_exhausted",`Bool true;
+               "reason",`String reason;"failed_transition",`String id;
+               "sample_transitions",`Int(Array.length sample);
+               "completed_count",`Int(List.length !per_transition);
+               "partial_native_nodes",`Int !total_nodes;
+               "initial_state_nodes",Option.fold ~none:`Null ~some:(fun n->`Int n) !initial_state_nodes;
+               "per_transition",`List(List.rev !per_transition)])
+           | None->Some(`Assoc["status",`String "completed";
+               "elapsed_seconds",`Float(Unix.gettimeofday()-.probe_started);
+               "order_budget_seconds",`Int 20;"transition_budget_seconds",`Int 5;
+               "budget_exhausted",`Bool false;
+               "sample_transitions",`Int(Array.length sample);
+               "sample_ids",sample_ids;"native_nodes",`Int !total_nodes;
+               "completed_count",`Int(List.length !per_transition);
+               "initial_state_nodes",Option.fold ~none:`Null ~some:(fun n->`Int n) !initial_state_nodes;
+               "per_transition",`List(List.rev !per_transition)]) in
+         write_order_comparison ["status",`String "probing";
+           "current_probe",`String "transition-interleaved";
+           "sample_transitions",`Int(Array.length sample);"sample_ids",sample_ids];
+         let interleaved_result=measure "transition-interleaved" interleaved_plan in
+         write_order_comparison ["status",`String "probing";
+           "current_probe",`String "transition-contiguous";
+           "sample_transitions",`Int(Array.length sample);"sample_ids",sample_ids;
+           "interleaved",Option.value ~default:`Null interleaved_result];
+         let contiguous_result=measure "transition-contiguous" contiguous_plan in
+         let number key json=match json with `Assoc fields->List.assoc_opt key fields|_->None in
+         let metric key result=Option.bind result (number key) in
+         let completed result=Option.fold ~none:false ~some:(fun r->number "status" r=Some(`String "completed"))result in
+         let integer_field key result=match metric key result with
+           | Some(`Int value)->Some value | _->None in
+         let bool_field key result=metric key result=Some(`Bool true) in
+         let probe_result result : Auto_strategy.bit_order_probe_result={
+           completed_transitions=Option.value ~default:0 (integer_field "completed_count" result);
+           all_transitions_completed=completed result;
+           budget_exhausted=bool_field "budget_exhausted" result;
+           total_native_nodes=integer_field "native_nodes" result;
+           initial_state_nodes=integer_field "initial_state_nodes" result} in
+         let interleaved_probe=probe_result interleaved_result
+         and contiguous_probe=probe_result contiguous_result in
+         let choice,selection_reason=Auto_strategy.select_bit_order
+           ~interleaved:interleaved_probe ~contiguous:contiguous_probe in
+         let interleaved_count=interleaved_probe.completed_transitions
+         and contiguous_count=contiguous_probe.completed_transitions in
+         let choose_contiguous=choice=Auto_strategy.Transition_contiguous in
+         let chosen=if choose_contiguous then "transition-contiguous" else "transition-interleaved" in
+         let both_failed=not(completed interleaved_result || completed contiguous_result) in
+         write_order_comparison ["status",`String(if both_failed then "both_probes_exceeded_budget" else "completed");
+           "comparison",`String "runtime_options_sampled_transitions";
+           "auto_strategy_requested",`Bool auto_strategy_requested;
+           "profile_auto_strat",`Bool config.auto_strat;
+           "native_backend",`Bool native;
+           "sample_transitions",`Int(Array.length sample);
+           "sample_ids",sample_ids;
+           "interleaved",Option.value ~default:`Null interleaved_result;
+           "contiguous",Option.value ~default:`Null contiguous_result;
+           "selected_order",`String chosen;
+           "selection_reason",`String selection_reason;
+           "selection_metric",`String "completed_transition_count_then_budget_then_total_native_nodes_then_initial_state_nodes";
+           "candidate_transition_count",`Int(Array.length sample);
+           "completed_count_interleaved",`Int interleaved_count;
+           "completed_count_contiguous",`Int contiguous_count;
+           "model_reused",`Bool false;
+           "full_model_compiled_once",`Bool true];
+         let selected_plan=if choose_contiguous then contiguous_plan else interleaved_plan in
+         (* Probe models are deliberately partial and cannot be reused as the
+            complete transition system. Only the winning full model is built. *)
+         compile selected_plan
+       end
+     | _->
+       if auto_strategy_requested && config.encoding="binary" && config.order="transition-interleaved" then
+         write_order_comparison ["status",`String "skipped";
+           "reason",`String "probe_conditions_not_met";
+           "auto_strategy_requested",`Bool auto_strategy_requested;
+           "profile_auto_strat",`Bool config.auto_strat;
+           "native_backend",`Bool native;
+           "backend",`String(Config.backend_name backend);
+           "transitions",`Int(Array.length net.Petri.transitions);
+           "variables",`String(Z.to_string(Symbolic.required_variables plan))];
+       compile plan in
    let domain_details=S.Diagnostics.constraint_diagnostics model in
    let domain_details=if certified_predicates=[] then domain_details else
      domain_details @ ["learned_predicates",`Int(List.length certified_predicates);
@@ -112,6 +281,9 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        Array.for_all2 (||) (Reduction.certified reduction) (Reduction.invariant_bounds reduction)
      | None -> false in
    let native_start=if native then Some(Robdds.C68MT.stats()) else None in
+   let liveness_targets=if config.exam="Liveness" && Option.is_none generic_formula then
+       Some(Liveness_symmetry.representatives ~check net)
+     else None in
    let prepared=Unix.gettimeofday() in
    let reachability_properties=lazy(match properties with
      | None->fail Invalid_input "--properties is required"
@@ -979,10 +1151,11 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        check();
        if B.equals reached B.(reached &&& S.Model.token_value model i p.initial)
        then Some () else None)net.places<>None
+     | "Liveness"->P.all_liveness_targets ~check model reached
+         (List.map(fun id->[id])(Option.value ~default:(Array.to_list(Array.map(fun (tr:Petri.transition)->tr.id)net.transitions))
+           liveness_targets))
      | _ ->Array.for_all(fun (tr:Petri.transition)->
-       let f=Property.EF(Property.Fireable[tr.id]) in
-       let f=if exam="Liveness" then Property.AG f else f in
-       P.holds_initial ~check model reached f) net.transitions in
+       P.holds_initial ~check model reached (Property.EF(Property.Fireable[tr.id]))) net.transitions in
      [exam,`Bool verdict]
    | "LTLCardinality" | "LTLFireability" ->
      let path=match properties with None->fail Invalid_input "--properties is required" | Some p->p in
@@ -1221,6 +1394,11 @@ let run ~backend ~bound_queries ~bound_witnesses ~certified_predicates ~check ~(
        "max_token_per_marking",`String(Z.to_string max_per_marking);
        "max_token_in_place",`String(Z.to_string max_in_place)] in
    with_history (`Assoc(selection @ proof @ table_details () @ !resume_details @ ["implementation",`String(Config.backend_name backend);"states",states] @ state_space_fields @ ["verdicts",`Assoc verdicts;
+     "liveness_target_orbits",(match liveness_targets with
+       | None->`Null
+       | Some targets->`Assoc["total_transitions",`Int(Array.length net.transitions);
+           "checked_representatives",`Int(List.length targets);
+           "transition_ids",`List(List.map(fun id->`String id)targets)]);
      "reachability_complete",`Bool(Option.is_some reached && not ltl_on_the_fly);
      "trace",!trace;
      "ltl",!ltl_diagnostics;

@@ -34,7 +34,13 @@ let candidate net (config:Config.t) plan families =
     if positions=baseline then None
     else Some(Symbolic.Reduced(reduction,{layout with positions=Some positions},timings))
 
-type measurement = { preparation_nodes : int; preparation_operations : int; reached_nodes : int }
+type measurement = {
+  preparation_nodes : int;
+  preparation_operations : int;
+  reached_nodes : int;
+  peak_native_nodes : int;
+  elapsed_seconds : float;
+}
 
 let improves ~baseline candidate =
   candidate.preparation_operations<=baseline.preparation_operations &&
@@ -43,60 +49,79 @@ let improves ~baseline candidate =
 
 let to_json m =
   `Assoc["preparation_nodes",`Int m.preparation_nodes;
-    "preparation_operations",`Int m.preparation_operations;"sample_reached_nodes",`Int m.reached_nodes]
+    "preparation_operations",`Int m.preparation_operations;"sample_reached_nodes",`Int m.reached_nodes;
+    "peak_native_nodes",`Int m.peak_native_nodes;
+    "elapsed_seconds",`Float m.elapsed_seconds]
 
-exception Probe_limit
+exception Probe_limit of string
 
-let measure ~check net config plan =
-  (* Use a fresh manager for each order so neither inherits the other's
-     unique table or cached operations. Bound speculative compilation. *)
-  let operations=ref 0 in
-  let limit=Unix.gettimeofday()+.0.5 in
-  let check () =
+let measure_c68mt ?(seconds=1.) ?event_indices ~check net config plan =
+  let started=Unix.gettimeofday() in
+  let limit=started+.seconds in
+  let operations=ref 0 and peak_native_nodes=ref 0 and native_start=ref 0L in
+  let check ()=
     check();
-    if Unix.gettimeofday()>limit then raise Probe_limit in
-  let tick () =
+    if Unix.gettimeofday()>=limit then raise(Probe_limit "wall_time") in
+  let observe ()=
+    let stats=Robdds.C68MT.stats() in
+    peak_native_nodes:=max !peak_native_nodes (Int64.to_int stats.live_nodes);
+    let ceiling=min (Int64.div stats.memory_limit 2L) (Int64.mul 6L (Int64.shift_left 1L 30)) in
+    if stats.memory_bytes > ceiling then raise(Probe_limit "native_memory") in
+  let tick ()=
     incr operations;
-    if !operations land 255=0 then check();
-    if !operations>200_000 then raise Probe_limit in
-  let module Table=Robdds.Table.Make(Symbolic.V) in
+    if !operations land 255=0 then begin
+      check();
+      observe()
+    end in
+  (* Initialize with the same process-wide limit and worker count as the real
+     solve. C68MT has one manager per process, so the subsequent solver reuses
+     this manager; collection between A and B clears dead probe nodes/caches. *)
+  let budget=Config.memory_bytes config.Config.memory/4*3 in
+  Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int budget);
+  if config.diagnostics || config.profile_robdd_ops then Unix.putenv "ROBDD_C68MT_METRICS" "1";
+  let module Native=Robdds.C68MT.Make(struct let workers=config.Config.workers let segments=64 end)(Symbolic.V) in
   let module B=struct
-    include Table
-    let asserttrue v=tick();asserttrue v
-    let assertfalse v=tick();assertfalse v
-    let assertvar v b=tick();assertvar v b
-    let (&&&) a b=tick();a &&& b
-    let (|||) a b=tick();a ||| b
-    let conj xs=tick();conj xs
-    let disj xs=tick();disj xs
-    let equal_var a b=tick();equal_var a b
-    let and_exists vs a b=tick();and_exists vs a b
-    let and_exists_assign vs a b assigned=tick();and_exists_assign vs a b assigned
-    let and_exists_flip vs map a b=tick();and_exists_flip vs map a b
-    let remove_variables vs a=tick();remove_variables vs a
-    let polarity_flip vs a=tick();polarity_flip vs a
-    let rename_variables map a=tick();rename_variables map a
+    include Native
+    let call f=tick();let result=f() in observe();result
+    let asserttrue v=call(fun()->asserttrue v)
+    let assertfalse v=call(fun()->assertfalse v)
+    let assertvar v b=call(fun()->assertvar v b)
+    let (&&&) a b=call(fun()->a &&& b)
+    let (|||) a b=call(fun()->a ||| b)
+    let conj xs=call(fun()->conj xs)
+    let disj xs=call(fun()->disj xs)
+    let equal_var a b=call(fun()->equal_var a b)
+    let and_exists vs a b=call(fun()->and_exists vs a b)
+    let and_exists_assign vs a b assigned=call(fun()->and_exists_assign vs a b assigned)
+    let and_exists_flip vs map a b=call(fun()->and_exists_flip vs map a b)
+    let remove_variables vs a=call(fun()->remove_variables vs a)
+    let polarity_flip vs a=call(fun()->polarity_flip vs a)
+    let rename_variables map a=call(fun()->rename_variables map a)
   end in
   let module S=Symbolic.Make(B) in
-  let config={config with Config.diagnostics=false} in
-  let run () =
-    let model=S.Compile.compile_prepared ~check:Table.checkpoint ~and_exists_assign:B.and_exists_assign
-      ~backend:Config.Table plan net config in
-    let preparation_operations= !operations in
-    let nodes=B.count_nodes in
-    let preparation_nodes=Array.fold_left(fun count (e:S.event)->
-      check();
-      let count=count+nodes (S.Model.event_guard e)+nodes (S.Model.event_overflow e) in
-      let count=match S.Model.event_update e with
-        | S.Simple u->count+nodes u.assigned
-        | S.Mixed u->count+nodes (S.Model.fixed_values u)
-        | S.Local_relation _->count in
-      if Symbolic.Deferred.is_val (S.Model.event_relation e) then count+nodes(Symbolic.Deferred.force (S.Model.event_relation e)) else count
-    )(nodes (S.Model.initial model))(S.Model.events model) in
-    let rec sample rounds reached frontier =
-      check();
-      if rounds=0 || B.equals frontier B.f then nodes reached else
-      let next=B.(&&&) (S.Image.post model frontier) (B.not' reached) in
-      sample (rounds-1) (B.(|||) reached next) next in
-    {preparation_nodes;preparation_operations;reached_nodes=sample 3 (S.Model.initial model) (S.Model.initial model)} in
-  Table.with_budget ~memory_used:(Property_schedule.memory_reader ()) ~memory:(Config.memory_bytes config.memory) ~check run
+  let run ()=
+    let check ()=check() in
+    Native.with_native_operation_check ~check (fun()->
+      native_start:=(Robdds.C68MT.stats()).operations;
+      let model=S.Compile.compile_prepared ?event_indices ~check ~and_exists_assign:B.and_exists_assign
+        ~backend:Config.C68mt plan net config in
+      observe();
+      let native_end=(Robdds.C68MT.stats()).operations in
+      let preparation_operations=Int64.to_int(Int64.sub native_end !native_start) in
+      let nodes=B.count_nodes in
+      let preparation_nodes=Array.fold_left(fun count (e:S.event)->
+        check();
+        let count=count+nodes(S.Model.event_guard e)+nodes(S.Model.event_overflow e) in
+        let count=match S.Model.event_update e with
+          | S.Simple u->count+nodes u.assigned
+          | S.Mixed u->count+nodes(S.Model.fixed_values u)
+          | S.Local_relation _->count in
+        if Symbolic.Deferred.is_val(S.Model.event_relation e) then
+          count+nodes(Symbolic.Deferred.force(S.Model.event_relation e)) else count
+      )(nodes(S.Model.initial model))(S.Model.events model) in
+      observe();
+      {preparation_nodes;preparation_operations;reached_nodes=0;peak_native_nodes= !peak_native_nodes;
+       elapsed_seconds=Unix.gettimeofday()-.started}) in
+  Fun.protect ~finally:(fun()->Gc.full_major();Robdds.C68MT.collect()) (fun()->
+    try Robdds.C68MT.with_deadline ~seconds (fun()->run())
+    with Robdds.C_native.Deadline_exceeded->raise(Probe_limit "native_deadline"))

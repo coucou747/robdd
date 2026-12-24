@@ -252,7 +252,7 @@ let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_de
        Option.bind (Property.stable_marking_groups ~check net generic_formula)
          (Explicit.stable_marking_witnesses ~check net)
      else None) in
-   let profile_events=if Sys.getenv_opt "MCC_PROFILE_EVENTS"=Some "1" then
+   let profile_events=if Sys.getenv_opt "MCC_PROFILE_EVENTS"=Some "1" || config.profile_robdd_ops then
      let checkpoint=Progress.create ~filename:"event-profile.json" ~started:start () in
      Some(fun step details->checkpoint ~details "prepare" (Some step))
      else None in
@@ -262,7 +262,7 @@ let solve_remaining ~certified_bounds ~certified_predicates ~check ~component_de
    let table_checkpoint=ref None in
    let previous_reservation=ref None in
    let module Backend = Solver_backend.Make(Retry_table) in
-   let solve = Backend.solve ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~net ~parsed ~persist ~profile_events ~properties ~report_multispace ~stable_witnesses ~start ~state_space_proofs ~sum_cap ~table_checkpoint ~verified_fireability ~with_history
+   let solve = Backend.solve ~auto_strategy_requested:config.auto_strat ~certified_predicates ~check ~coverability_verdicts ~early_enabled ~early_ltl ~generic_formula ~net ~parsed ~persist ~profile_events ~properties ~report_multispace ~stable_witnesses ~start ~state_space_proofs ~sum_cap ~table_checkpoint ~verified_fireability ~with_history
    in
    let rec attempt ?(allow_population=true) floors =
      progress "prepare" None;

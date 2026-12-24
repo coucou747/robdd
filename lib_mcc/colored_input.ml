@@ -494,10 +494,10 @@ let run_direct ~start ~check config direct =
       progress ~details "solve" (Some step);
       let states,deadlocks=match plan,symbolic with
         | Functional(model,coordinates),true->
-          let symbolic_fields round=("symbolic_rounds",`Int round)::Colored_functional_symbolic.table_details () in
+          let symbolic_fields round=("symbolic_rounds",`Int round)::Colored_functional_symbolic.native_details () in
           let checkpoint round=progress ~details:(symbolic_fields round @ details) "solve" (Some step) in
-          (match Colored_functional_symbolic.state_space ~check
-              ~memory:(Config.memory_bytes config.Config.memory) ~progress:checkpoint model coordinates with
+          (match Colored_functional_symbolic.state_space ~workers:config.workers ~check
+              ~memory:(Config.memory_bytes config.Config.memory / 4 * 3) ~progress:checkpoint model coordinates with
            | Some(count,rounds,nodes)->
              decision_nodes:=`Int nodes;
              symbolic_details:=symbolic_fields rounds;

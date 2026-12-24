@@ -25,6 +25,7 @@ module Make :
                            | `Null
                            | `String of string ])
                          list -> unit) ->
+        ?event_indices:int array ->
         ?constraints:Symbolic_layout.marking_constraint list ->
         ?probe_and:(B.t -> B.t -> B.t option) ->
         ?automatic:bool ->

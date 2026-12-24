@@ -236,6 +236,65 @@ let prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?pe
         event_groups=(if config.fixed_event_groups then config.event_groups else "support")},
       plan,Printf.sprintf "%ssupport_locality_%d_bands" (if domain_order then "contiguous_fields_for_strict_domain_" else "") bands
 
+let bit_order_probe_eligible ~auto_strategy_requested ~native (config:Config.t)
+    ~transition_count ~required_variables =
+  auto_strategy_requested && native && config.encoding="binary"
+  && config.order="transition-interleaved"
+  && transition_count>=8 && transition_count<=512
+  && Z.leq required_variables (Z.of_int 512)
+
+type bit_order_probe_result={
+  completed_transitions:int;
+  all_transitions_completed:bool;
+  budget_exhausted:bool;
+  total_native_nodes:int option;
+  initial_state_nodes:int option;
+}
+
+type bit_order_choice=Transition_interleaved | Transition_contiguous
+
+let select_bit_order ~interleaved ~contiguous =
+  if interleaved.completed_transitions<>contiguous.completed_transitions then
+    (if contiguous.completed_transitions>interleaved.completed_transitions
+     then Transition_contiguous,"more_transitions_compiled"
+     else Transition_interleaved,"more_transitions_compiled")
+  else if interleaved.budget_exhausted<>contiguous.budget_exhausted then
+    (if contiguous.budget_exhausted then Transition_interleaved,"budget_not_exhausted"
+     else Transition_contiguous,"budget_not_exhausted")
+  else if interleaved.budget_exhausted || contiguous.budget_exhausted then
+    Transition_interleaved,"equal_partial_progress_keep_interleaved"
+  else if not interleaved.all_transitions_completed || not contiguous.all_transitions_completed then
+    Transition_interleaved,"incomplete_without_budget_signal_keep_interleaved"
+  else match interleaved.total_native_nodes,contiguous.total_native_nodes with
+  | Some left,Some right when left<>right->
+    (if right<left then Transition_contiguous,"lower_total_native_nodes"
+     else Transition_interleaved,"lower_total_native_nodes")
+  | _->match interleaved.initial_state_nodes,contiguous.initial_state_nodes with
+    | Some left,Some right when left<>right->
+      (if right<left then Transition_contiguous,"lower_initial_state_nodes"
+       else Transition_interleaved,"lower_initial_state_nodes")
+    | _->Transition_interleaved,"equal_nodes_keep_interleaved"
+
+let probe_bit_order ~check net profile plan =
+  ignore check;
+  match plan with
+  | Symbolic.Reduced(_,layout,_)
+    when profile.Config.encoding="binary" && profile.order="transition-interleaved"
+      && Array.length net.Petri.transitions>=8 && Array.length net.transitions<=512
+      && Z.leq layout.required (Z.of_int 512) ->
+    (* Defer the option-faithful sample compilation until Solver_symbolic has
+       the exact constraints and helper functions used by the real solve. *)
+    let count=Array.length net.Petri.transitions in
+    Progress.write "bit-order-comparison.json" (`Assoc[
+      "status",`String "scheduled";
+      "candidate_transitions",`Int count;
+      "sampling_order",`String "low_cost_round_robin_across_four_transition_bands";
+      "order_budget_seconds",`Int 20;"transition_budget_seconds",`Int 5;
+      "transition_count",`Int count;
+      "selected_order",`String profile.order]);
+    profile,plan,"transition_order_ab_deferred_to_full_preparation"
+  | _->profile,plan,""
+
 (* A common order is preferable while it is competitive for each formula.
    For a small number of remaining LTL queries, compare that order with
    the order selected for each query alone before allocating any ROBDDs. *)
@@ -595,8 +654,8 @@ let symmetry_plan ~check ?progress ?floor_bounds ?(certified_bounds=[]) ?propert
       | Some candidate->
         Option.iter(fun emit->emit "symmetry_order_probe")progress;
         let measure plan=
-          try Some(Symmetry_order.measure ~check net profile plan)
-          with Symmetry_order.Probe_limit | Out_of_memory -> None in
+          try Some(Symmetry_order.measure_c68mt ~check net profile plan)
+          with Symmetry_order.Probe_limit _ | Out_of_memory -> None in
         let baseline_measurement=measure plan in
         let candidate_measurement=Option.bind baseline_measurement (fun _->measure candidate) in
         let report={report with baseline_measurement;candidate_measurement} in
@@ -640,6 +699,8 @@ let select ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums ?pro
           with Status.Error(Status.Invalid_input,_)->[]) in
       let profile,plan,reason=prepare ~check ?progress ?floor_bounds ?certified_bounds ?certified_sums
         ?pending_properties ?comparison_supports net config in
+      let profile,plan,order_reason=probe_bit_order ~check net profile plan in
+      let reason=if order_reason="" then reason else reason^"_"^order_reason in
       symmetry_plan ~check ?progress ?floor_bounds ?certified_bounds ?properties ?generic_formula ?colored_model_path
         ~allow_population net config profile plan reason
 

@@ -10,6 +10,7 @@ module Make :
           reachability also count states, deadlocks and nodes separately;
           absent optional counts are [null]. *)
       val run :
+        auto_strategy_requested:bool ->
         backend:Config.backend ->
         bound_queries:(string * string list) list Lazy.t ->
         bound_witnesses:(string * (Z.t * 'a)) list ->

@@ -74,7 +74,10 @@ let colored_upper_bounds ~(run_pt:pt_entry) ?native_unfolder ~start ~check ~prop
           && Z.leq places (Z.of_int capacity) then
          raise(Colored_parametric_symbolic.Unsupported "small P/T footprint favors factored unfolding")
      end in
-   let values,details=Colored_parametric_symbolic.solve ~admit ~check:check_parametric ~memory ~progress:report
+   Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int memory);
+   let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
+   let module Parametric=Colored_parametric_symbolic.Make(Native) in
+   let values,details=Parametric.solve ~admit ~check:check_parametric ~memory ~progress:report
      ~on_bound:record ~known:!known model aggregate queries in
    let verdicts=List.map(fun (id,_)->id,`String(Z.to_string(List.assoc id values)))queries in
    match Colored_input.property_result ~start "colored_parametric_robdd" verdicts with
@@ -132,13 +135,16 @@ let colored_symbolic_liveness ~start ~parsed ~check
    check();
    if Unix.gettimeofday()>=deadline then raise Colored_parametric_symbolic.Budget in
  let memory=Config.memory_bytes config.memory / 4 * 3 in
+ Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int memory);
+ let module Native=Robdds.C68MT.Make(struct let workers=config.workers let segments=64 end)(Symbolic.V) in
+ let module Parametric=Colored_parametric_symbolic.Make(Native) in
  let selection=["implementation",`String "colored_parametric_robdd";
    "reason",`String "colored_parametric_liveness"] in
  try
    let initial=Colored_pnml.Simulation.initial model in
    let aggregate=Colored_input.aggregate ~check:check_probe model initial in
    let report ~details step=progress ~details "solve" (Some step) in
-   let non_live,details=Colored_parametric_symbolic.liveness ~check:check_probe
+   let non_live,details=Parametric.liveness ~check:check_probe
      ~memory ~progress:report model aggregate in
    let verdict="Liveness",`Bool(Option.is_none non_live) in
    let proof=`Assoc["kind",`String "colored_template_reachable_preimages";

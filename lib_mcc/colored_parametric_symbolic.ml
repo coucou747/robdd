@@ -4,13 +4,17 @@ module M = Model.Int_map
 module I = Model.Int_set
 module Simulation = Colored_pnml.Simulation
 
-module B = Robdds.Table.Make(Symbolic.V)
+exception Unsupported of string
+exception Budget
+
+module Make (B : sig
+  include Robdds.Intf.S with type var = int
+  val with_native_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
+end) = struct
 module S = Symbolic.Make(B)
 open B
 open Model
 
-exception Unsupported of string
-exception Budget
 let require condition message = if not condition then raise (Unsupported message)
 
 type storage = Fixed of tokens | Packed of int | Counters
@@ -282,10 +286,9 @@ let estimate_partitions (model:Model.t) layout events =
     let estimate=List.fold_left (fun n v->Z.mul n (Z.of_int model.variables.(v).size))Z.one variables in
     variables,estimate)events
 
-let with_compiled ~admit ~symbolic_writes ~check ~memory ~progress
+let with_compiled ~admit ~symbolic_writes ~check ~memory:_ ~progress
     (model:Model.t) aggregate run =
-  B.with_budget ~memory_used:(Property_schedule.memory_reader ()) ~memory ~check (fun ()->
-    let check ()=B.checkpoint () in
+  B.with_native_operation_check ~check (fun ()->
     progress ~details:[] "certify_layout";
     let events=Array.map(fun event->match P.compile event with
       | Some plan->plan | None->raise(Unsupported "subtraction in colored arc inscription"))model.events in
@@ -413,3 +416,4 @@ let liveness ~check ~memory ~progress (model:Model.t) aggregate =
         )enabled in
       if equals can_enable reached then None else Some id)backward in
     non_live,details)
+end

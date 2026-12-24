@@ -859,6 +859,15 @@ module Make(B:Robdds.Intf.S with type var=int) = struct
    | AG condition->equals reached (evaluate ~check model reached condition)
    | _->intersects (S.Model.initial model) (evaluate ~check model reached formula)
 
+ (* On a complete reachable set, AG EF target is equivalent to saying that
+    every reached marking belongs to EF target. Avoid the outer AG fixed point
+    for each transition in the MCC Liveness examination. *)
+ let all_liveness_targets ~check model reached targets =
+   List.for_all(fun ids->
+     check();
+     let can_reach=evaluate ~check model reached (EF(Fireable ids)) in
+     equals reached can_reach)targets
+
  (* The reachable set is transition-closed and contains the initial states.
     Evaluating CTL over the complete valid domain therefore gives the same
     truth value at the initial states, while allowing backward fixed points

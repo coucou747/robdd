@@ -23,6 +23,28 @@ val prepare :
   Petri.t ->
   Config.t -> Config.t * Symbolic.plan * string
 
+(** Check whether the solver must run the selected transition bit-order A/B
+    probe. [auto_strategy_requested] is the original request flag; the prepared
+    profile intentionally clears [Config.auto_strat] to prevent reselection. *)
+val bit_order_probe_eligible :
+  auto_strategy_requested:bool -> native:bool -> Config.t ->
+  transition_count:int -> required_variables:Z.t -> bool
+
+type bit_order_probe_result = {
+  completed_transitions : int;
+  all_transitions_completed : bool;
+  budget_exhausted : bool;
+  total_native_nodes : int option;
+  initial_state_nodes : int option;
+}
+type bit_order_choice = Transition_interleaved | Transition_contiguous
+
+(** Prefer transition throughput, then an unexpired budget. Compare native
+    nodes only when both orders completed the full sample. *)
+val select_bit_order :
+  interleaved:bit_order_probe_result -> contiguous:bit_order_probe_result ->
+  bit_order_choice * string
+
 (** Group a small LTL remainder by substantially better comparison-specific
     orders. The bounded preparation probe never allocates a ROBDD. *)
 val ltl_context_groups :

@@ -264,6 +264,7 @@ module Make (B : Robdds.Intf.S with type var = int) : sig
       val compile_prepared :
         ?check:(unit -> unit) -> ?progress:(string -> unit) ->
         ?profile_events:(string -> (string * Yojson.Safe.t) list -> unit) ->
+        ?event_indices:int array ->
         ?constraints:marking_constraint list -> ?probe_and:(B.t -> B.t -> B.t option) ->
         ?automatic:bool -> ?and_exists_many_bounded:(work:int -> B.VarsSet.t -> B.t -> B.t array -> B.t array) ->
         ?and_exists_many:(B.VarsSet.t -> B.t -> B.t array -> B.t array) ->

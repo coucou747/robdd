@@ -4,9 +4,6 @@
 open Colored_pnml.Model
 module Color = Colored_pnml.Model
 
-module B = Robdds.Table.Make(Symbolic.V)
-open B
-
 type layout = {
   places:int;
   width:int;
@@ -88,22 +85,18 @@ let classify (model:Color.t) coordinates =
 
 let eligible model coordinates = Option.is_some(classify model coordinates)
 
+module Make (B : sig
+  include Robdds.Intf.S with type var = int
+  val with_native_operation_check : check:(unit -> unit) -> (unit -> 'a) -> 'a
+end) = struct
+open B
+
 let all xs=match xs with []->B.t | _->B.conj xs
-let any xs=match xs with []->B.f | _->B.disj xs
 let same_bits left right=all(List.map2 B.equal_var (Array.to_list left)(Array.to_list right))
 let constant_bits bits value=all(Array.to_list(Array.mapi(fun bit variable->
   B.assertvar variable (value land (1 lsl bit)<>0))bits))
 let different_bits left right=B.not'(same_bits left right)
 let iff a b=(a &&& b) ||| (B.not' a &&& B.not' b)
-
-let le bits bound =
-  let less=ref B.f and equal=ref B.t in
-  for bit=Array.length bits-1 downto 0 do
-    let value=B.asserttrue bits.(bit) in
-    if bound land (1 lsl bit)<>0 then less:= !less ||| (!equal &&& B.not' value);
-    equal:= !equal &&& (if bound land (1 lsl bit)<>0 then value else B.not' value)
-  done;
-  !less ||| !equal
 
 let image ~check layout states relation written =
   check();
@@ -147,9 +140,7 @@ let gate_relation layout =
   same_bits old.(0) old.(layout.places-1)
   &&& increment_relation old.(0) target.(0) (layout.places-1)
 
-let table_details ()=Progress.table_statistics (B.statistics ()) (B.memory_statistics ())
-
-let state_space ~check ~memory ~progress (model:Color.t) coordinates =
+let state_space ~check ~memory:_ ~progress (model:Color.t) coordinates =
   match classify model coordinates with
   | None->None
   | Some(places,width,_,_)->
@@ -157,10 +148,7 @@ let state_space ~check ~memory ~progress (model:Color.t) coordinates =
     let report () =
       next_report:=Unix.gettimeofday ()+.15.;
       progress !rounds in
-    let on_sample ()=if Unix.gettimeofday ()>= !next_report then report () in
-    let failure_details ()=("symbolic_rounds",`Int !rounds)::table_details () in
     let run () =
-      let check=B.checkpoint in
       let current=vars width places false and next=vars width places true in
       let layout={places;width;current;next;
         state_vars=Array.to_list current|>List.concat_map Array.to_list} in
@@ -196,5 +184,17 @@ let state_space ~check ~memory ~progress (model:Color.t) coordinates =
       done;
       let count=B.count_exact layout.state_vars !reached |> Z.of_string in
       Some(count, !rounds, B.count_nodes !reached) in
-    Progress.with_table_statistics failure_details (fun () ->
-      B.with_budget ~memory_used:(Property_schedule.memory_reader ()) ~memory ~check ~on_sample run)
+    B.with_native_operation_check ~check run
+end
+
+let native_details ()=
+  let stats=Robdds.C68MT.stats() in
+  ["native_memory_bytes",`Int(Int64.to_int stats.memory_bytes);
+   "native_peak_bytes",`Int(Int64.to_int stats.peak_bytes);
+   "native_live_nodes",`Int(Int64.to_int stats.live_nodes)]
+
+let state_space ?(workers=1) ~check ~memory ~progress model coordinates =
+  Unix.putenv "ROBDD_C68MT_MEMORY_LIMIT" (string_of_int memory);
+  let module B=Robdds.C68MT.Make(struct let workers=workers let segments=64 end)(Symbolic.V) in
+  let module Engine=Make(B) in
+  Engine.state_space ~check ~memory ~progress model coordinates

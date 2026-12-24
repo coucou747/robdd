@@ -152,7 +152,8 @@ let case_3 () =
   let describe net config=Auto_strategy.select ~check:ignore net config |> Auto_strategy.describe_selection in
   assert(Config.variable_capacity Config.C68mt=65536);
   List.iter(fun n->assert(Config.backend(Z.of_int n)=Config.C68mt))[255;256;257;65535;65536];
-  assert(Config.backend(Z.of_int 65537)=Config.Table);
+  (try ignore(Config.backend(Z.of_int 65537));assert false
+   with Status.Error(Status.Unsupported,_)->());
   (* Keep solver fixtures bounded; test the actual capacity boundary above. *)
   let limit=256 in
   let at=describe (independent_population limit) config |> member "symmetry" in
@@ -252,6 +253,28 @@ let case_4 () =
   print_endline "Marked graph liveness certificates agree with symbolic verdicts"
 
 let run () =
+  let selected_profile={Config.defaults with auto_strat=false;encoding="binary";
+    order="transition-interleaved"} in
+  assert(Auto_strategy.bit_order_probe_eligible ~auto_strategy_requested:true ~native:true
+    selected_profile ~transition_count:16 ~required_variables:(Z.of_int 70));
+  assert(not(Auto_strategy.bit_order_probe_eligible ~auto_strategy_requested:false ~native:true
+    selected_profile ~transition_count:16 ~required_variables:(Z.of_int 70)));
+  assert(not(Auto_strategy.bit_order_probe_eligible ~auto_strategy_requested:true ~native:false
+    selected_profile ~transition_count:16 ~required_variables:(Z.of_int 70)));
+  let probe completed_transitions all_transitions_completed budget_exhausted total_native_nodes initial_state_nodes =
+    Auto_strategy.{completed_transitions;all_transitions_completed;budget_exhausted;
+      total_native_nodes;initial_state_nodes} in
+  let choice i c=Auto_strategy.select_bit_order ~interleaved:i ~contiguous:c |> fst in
+  assert(choice (probe 3 false true (Some 100) (Some 10))
+    (probe 4 false true (Some 200) (Some 20))=Auto_strategy.Transition_contiguous);
+  assert(choice (probe 4 false true (Some 100) (Some 10))
+    (probe 4 true false (Some 200) (Some 20))=Auto_strategy.Transition_contiguous);
+  assert(choice (probe 16 true false (Some 100) (Some 10))
+    (probe 16 true false (Some 90) (Some 20))=Auto_strategy.Transition_contiguous);
+  assert(choice (probe 16 true false (Some 100) (Some 20))
+    (probe 16 true false (Some 100) (Some 10))=Auto_strategy.Transition_contiguous);
+  assert(choice (probe 4 false true (Some 10) (Some 1))
+    (probe 4 false true (Some 20) (Some 2))=Auto_strategy.Transition_interleaved);
   case_1 ();
   case_2 ();
   case_3 ();

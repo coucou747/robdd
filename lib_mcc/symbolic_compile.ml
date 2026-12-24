@@ -5,6 +5,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
   open Symbolic_model.Make(B)
   open Symbolic_arithmetic.Make(B)
   let compile_reduced ?(check=(fun()->())) ?(progress=(fun _->())) ?profile_events
+      ?event_indices
       ~automatic ~constraints ~probe_and ~backend ~defer_relations reduction (layout:Layout.t) timings (net:Petri.t) (config:Config.t) =
     let groups=Reduction.groups reduction in
     let bounds=Reduction.bounds reduction in
@@ -57,8 +58,19 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       | Some emit,Some(index,id)->
         let timings=Hashtbl.fold(fun name (calls,seconds) acc->
           (name,`Assoc["calls",`Int calls;"seconds",`Float seconds])::acc)event_timings [] in
+        let native=if backend<>Config.C68mt then [] else
+          let stats=Robdds.C68MT.stats() in
+          ["native_memory_bytes",`Int(Int64.to_int stats.memory_bytes);
+           "native_peak_bytes",`Int(Int64.to_int stats.peak_bytes);
+           "native_memory_limit_bytes",`Int(Int64.to_int stats.memory_limit);
+           "native_live_nodes",`Int(Int64.to_int stats.live_nodes);
+           "native_operations",`Int(Int64.to_int stats.operations);
+           "native_tasks",`Int(Int64.to_int stats.tasks);
+           "native_gc_ns",`Int(Int64.to_int stats.gc_ns);
+           "native_reclaimed_bytes",`Int(Int64.to_int stats.reclaimed_bytes);
+           "native_refused_reservations",`Int(Int64.to_int stats.refused_reservations)] in
         emit step (["event_index",`Int index;"transition",`String id;
-                    "completed_events",`Int !completed_events;"timings",`Assoc timings] @ details)
+                    "completed_events",`Int !completed_events;"timings",`Assoc timings] @ native @ details)
       | _->() in
     let time_event step f=match profile_events with
       | None->
@@ -129,6 +141,16 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     let comparison ?place equation =
       let (constant,terms,denominator as numerator)=Petri_reduction.Equations.numerator equation in
       let numeric=defer(fun ()->affine_numerator bounds now numerator) in
+      let weight_sample step details=
+        (* This expansion is OCaml work between native ROBDD calls. Native
+           deadlines cannot interrupt it, so honor the caller's local probe
+           deadline at every affine term and bit as well. *)
+        check();
+        match profile_events with
+        | Some _->event_sample step details
+        | None->Option.iter(fun (index,id)->
+            let place=Option.value ~default:"equation" place in
+            report_event index id (step^" "^place)) !active_event in
       let weights=defer(fun ()->
         let offset=ref constant and weighted=ref [] in
         let add rank predicate weight =
@@ -136,20 +158,28 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
             offset:=Z.add !offset weight;
             weighted:=(rank,not' predicate,Z.neg weight)::!weighted
           end else if Z.sign weight>0 then weighted:=(rank,predicate,weight)::!weighted in
-        List.iter(fun(i,coefficient)->
+        List.iteri(fun term_index (i,coefficient)->
+          weight_sample "affine_weights_term_start"
+            ["term_index",`Int term_index;"place",`String net.places.(i).id];
           let variables=fields.(i).current in
           if is_counter.(i) then begin
             let counter=counters.(i) in
             offset:=Z.add !offset (Z.mul coefficient counter.residue);
             let scale=Z.mul coefficient counter.step in
             Array.iteri(fun bit variable->
+              weight_sample "affine_weights_bit_start"
+                ["term_index",`Int term_index;"place",`String net.places.(i).id;"bit",`Int bit];
               let weight=if config.encoding="one-hot" then Z.mul scale (Z.of_int bit)
                 else Z.shift_left scale bit in
-              add variable (asserttrue variable) weight
+              add variable (asserttrue variable) weight;
+              weight_sample "affine_weights_bit_done"
+                ["term_index",`Int term_index;"place",`String net.places.(i).id;"bit",`Int bit]
             )variables
           end else
             let rank=Array.fold_left max 0 variables in
-            add rank stored.(i).(0) coefficient
+            add rank stored.(i).(0) coefficient;
+          weight_sample "affine_weights_term_done"
+            ["term_index",`Int term_index;"place",`String net.places.(i).id]
         )terms;
         let ordered=Array.of_list !weighted in
         Array.stable_sort(fun (a,_,_) (b,_,_)->V.compare a b)ordered;
@@ -362,7 +392,9 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
     mark "initial";progress "events";
     let vars=Array.to_list fields |> List.concat_map(fun fld->Array.to_list fld.current) |> List.sort_uniq Int.compare in
     let phase_disabled=ref 0 in
-    let events=Array.mapi(fun ti (tr:Petri.transition)->check();
+    let event_indices=Option.value ~default:(Array.init(Array.length net.transitions)Fun.id) event_indices in
+    let events=Array.map(fun ti->check();
+      let tr=net.transitions.(ti) in
       active_event:=Some(ti,tr.id);
       report_event ti tr.id "begin";
       let empty_pre=Option.fold ~none:false ~some:(fun (p:Phase_domain.t)->
@@ -481,7 +513,7 @@ module Make (B : Robdds.Intf.S with type var = int) = struct
       Option.iter(fun _->incr completed_events;event_sample "event_complete" [];active_event:=None)profile_events;
       {provenance=[tr.id];update;assignment_key;same_write_union=false;read_support;write_set;id=tr.id;guard;overflow;affected;level;relation}
       end
-    )net.transitions in
+    )event_indices in
     mark "events";
     let global=defer(fun ()->any(Array.to_list(Array.map(fun (e:event)->Deferred.force e.relation &&& all(Array.to_list(Array.mapi(fun i fld->
       if List.mem i e.affected then t else all(List.map2 equal_var(Array.to_list fld.current)(Array.to_list fld.next)))fields)))events))) in
